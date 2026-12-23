@@ -27,20 +27,10 @@ import { parse } from 'svelte/compiler';
 export const MOUNTED_MODULE = '$lib/dev/mounted';
 
 /** Components no screen shot mounts, shown by the gallery on purpose: path → why. */
-export const GALLERY_ONLY = Object.freeze({
-  'src/lib/components/Card.svelte': 'OUTDATED (lib/outdated.ts): no redesigned page may import it; the gallery shows it beside its replacement Surface; V6.2 deletes it',
-  'src/lib/components/Chip.svelte': 'OUTDATED (lib/outdated.ts): no redesigned page may import it; the gallery shows it beside its replacement ToggleGroup or Segmented; V6.2 deletes it',
-  'src/lib/components/ChipGroup.svelte': 'OUTDATED (lib/outdated.ts): no redesigned page may import it; the gallery shows it beside its replacement ToggleGroup or Segmented; V6.2 deletes it',
-  'src/lib/components/Tile.svelte': 'OUTDATED (lib/outdated.ts): no redesigned page may import it; the gallery shows it beside its replacement StatCard; V6.2 deletes it',
-  'src/lib/components/SplitView.svelte': 'OUTDATED (lib/outdated.ts): no redesigned page may import it; the gallery shows it beside its replacement ListPanelFrame; V6.2 deletes it',
-});
+export const GALLERY_ONLY = Object.freeze({});
 
 /** Components a later group deletes: path → why (names the group). */
-export const TO_DELETE = Object.freeze({
-  'src/lib/components/SectionLabel.svelte': 'deleted by V6.2, plan v2 §8.2',
-  'src/lib/components/TrackRow.svelte': 'deleted by V6.2 with its gallery entry, plan v2 §8.2',
-  'src/lib/shell/PageStub.svelte': 'deleted by V6.2, plan v2 §8.2',
-});
+export const TO_DELETE = Object.freeze({});
 
 // ---- the scope and the transform ------------------------------------------------------------------------------
 

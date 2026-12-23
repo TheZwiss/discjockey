@@ -1,17 +1,21 @@
 <script lang="ts">
   // The selected to-do in the panel (spec §5.3, design system mockup design-system/todo.html), as a Panel: the head
-  // holds the track card (cover, name, quality, Hide at the title's end for every kind), what this to-do needs (the
+  // holds, after a failed read of the song on screen, a compact card that says why (what stands under it is from
+  // before), then the track card (cover, name, quality, or for a song waiting for a download what it waits for
+  // (`wait_mark`), Hide at the title's end when the song offers it), what this to-do needs (the
   // rekordbox check's cards, the Other note, the upgrade decision, or what is still being looked for), the cutoff as
   // a number over the spectrum, the current file (player, facts, Wrong song?; not for an upgrade decision, whose Now
-  // column says it) and "Get a lossless file" (the artist's free download, buy links, the drop zone). The body scrolls
-  // when it is long (Panel). The foot holds the to-do's own action as the screen's one filled button
-  // (actionsFor().main): Replace with lossless (the "In rekordbox" pick: Same track = swap, New track = add_new),
-  // Done, checked in rekordbox, Find a version, Show in Finder; a lossy file has none in the app (it is bought and
-  // dropped), so its foot stays empty. The upgrade decision and the rekordbox check are the shared ones
-  // (lib/decisions: UpgradeCards + UpgradeFoot, CheckCards + CheckFoot, one UpgradeFlow), as in the Library's details.
+  // column says it) and the song's bought file (the artist's free download, buy links, the drop zone, in a card titled
+  // by the engine's action). The body scrolls when it is long (Panel). The foot holds the to-do's own action as the
+  // screen's one filled button: the item's rekordbox check (Done), else the missing song's buttons, else the parked
+  // upgrade (Replace with lossless; the "In rekordbox" pick: Same track = swap, New track = add_new), else what the
+  // song's `actions` offer as `primary` and To-do has a place for (Convert or Rename for a CDJ item, Find a version),
+  // and Show in Finder whenever it is offered (the "Other" items'); a lossy file has none in the app (it is bought and
+  // dropped), so its foot stays empty. The upgrade decision and the rekordbox check are the shared ones (lib/decisions:
+  // UpgradeCards + UpgradeFoot, CheckCards + CheckFoot, one UpgradeFlow), as in the Library's details.
   // A file in the CDJ group (issue 33 stage D §6.3) shows the Library's AIFF card, with its warn note of what the CDJs
   // refuse, and "Convert to AIFF" as the foot's filled button (AiffCard + AiffFoot, one AiffFlow); Hide stays at the title's end.
-  // A song in Missing files (issue 43 §7.2): the engine's line and hint as a warn NoteCard first, then the facts of the
+  // A song whose file waits as missing (issue 43 §7.2): the engine's line and hint as a warn NoteCard first, then the facts of the
   // file it last had (no spectrum or player: there is nothing to play; an offline drive keeps its picture, which says to
   // connect it), the drop zone for a playlist song, and the foot's buttons from the engine's `missing`: its `action`,
   // "Download again" (filled) or "Don't want it…" (danger, it confirms first), and for a playlist song whose action is
@@ -21,7 +25,7 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { dropTarget } from '$lib/stores/drag';
-  import type { Spectrum as Spec, TodoItem, TrackDetail } from '$lib/bridge/types';
+  import type { Fail, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { api, runJob } from '$lib/bridge/client';
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { onEvent } from '$lib/bridge/events';
@@ -29,78 +33,64 @@
   import { NOT_WHILE_SYNC, sourceHowWords } from '$lib/copy';
   import { artistTitle, fileAway, fileAwayWords, qualityWords } from '$lib/format';
   import {
-    Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, QualityBadge, Spectrum, StatCard, Surface,
-    TrackHead, WriteButton, envelope,
+    Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Spectrum,
+    StatCard, Surface, TrackHead, WriteButton, envelope,
   } from '$lib/components';
   import {
-    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
+    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
+    canSwap, upgradeWays,
   } from '$lib/decisions';
-  import { aiffShown } from '$lib/decisions/aiffModel';
-  import { PUT_BACK_TITLE, type MissingFootButton } from '$lib/decisions/missingModel';
+  import { missingFoot, missingNote, type MissingFootButton } from '$lib/decisions/missingModel';
   import { fileName } from '$lib/decisions/decisionModel';
   import { Panel } from '$lib/frames';
-  import { actionsFor, cutoffStat, dropDecision, freeHint, qobuzText, upgradeWays } from './todoModel';
+  import { dropDecision, freeHint, qobuzText } from './todoModel';
   import BoughtFile from './BoughtFile.svelte';
 
-  let { track, item, onhidden, onversions, onlisten, onacted }: {
+  let { track, item, error = null, onretry, onhidden, onversions, onlisten, onacted }: {
     track: TrackDetail; item: TodoItem | null;
+    /** why the last read of this song failed: `track` is then what an earlier one answered */
+    error?: Fail | null;
+    /** read the song again */
+    onretry: () => void;
     /** ▶ in the player: start the to-do list (its rows with a file, in the order shown) from this track */
     onlisten?: () => void;
     /** a decision's job starts here (Replace, Discard, Done, Undo): the page keeps this item in the list and selected */
     onacted?: () => void;
-    /** after "Hide" finished */
-    onhidden: () => void;
+    /** after "Hide" of the song `track_id` finished */
+    onhidden: (track_id: string) => void;
     /** "Wrong song?" / "Find a version" (part B opens the dialog) */
     onversions: (track: TrackDetail) => void;
   } = $props();
 
-  const act = $derived(actionsFor(track, item?.group ?? null));
   const qobuz = $derived(qobuzText(track.next_qobuz_check));
-  // a song whose file waits as missing: its note and foot (actionsFor().missing); its parked better version is no
-  // decision here (there is no file to swap: Download again puts it in), and there is no file to measure
-  const gone = $derived(act.missing);
-  const cutoff = $derived(track.upgrade || gone ? null : cutoffStat(track));
+  // a song whose file waits as missing: its note and foot; its parked better version is no decision here (there is no
+  // file to swap: Download again puts it in), and there is no file to measure
+  const note = $derived(missingNote(track));
+  const gone = $derived(missingFoot(track));
+  const cutoff = $derived(track.upgrade || note ? null : track.cutoff);
   const hasFile = $derived(track.status !== 'missing');
   // the file isn't there (drive away, folder or file not found): no spectrum to ask for, the pictures say why, the
   // player stays off
   const driveAway = $derived(fileAway(track));
   const awayWords = $derived(fileAwayWords(track));
   // the note already says the file is missing; only a drive or folder that is away has a picture of its own to add
-  const goneAway = $derived(gone && track.file_state !== 'file_missing' ? awayWords : null);
+  const goneAway = $derived(note && track.file_state !== 'file_missing' ? awayWords : null);
 
-  // spectra: current (when there is a file) and upgrade; re-fetched when the file changes (audio_url carries ?v=)
-  let current = $state<Spec | null>(null);
-  let upSpec = $state<Spec | null>(null);
-  let specError = $state<string | null>(null);
-  let specLoading = $state(false);
-  let seq = 0;
+  // the pictures: the file's own and the parked better version's (PicturesFlow reads them again when a file changes)
+  const pictures = new PicturesFlow();
   $effect(() => {
-    const key = `${track.track_id}|${track.audio_url}|${track.upgrade?.audio_url ?? ''}`;
-    untrack(() => void loadSpectra(key));
+    const t = track;
+    untrack(() => pictures.show(t));
   });
-  let lastKey = '';
-  async function loadSpectra(key: string) {
-    if (key === lastKey) return;
-    const sameTrack = lastKey.split('|')[0] === track.track_id;
-    lastKey = key;
-    const my = ++seq;
-    if (!sameTrack) { current = null; upSpec = null; }
-    specError = null;
-    specLoading = true;
-    const id = track.track_id;
-    const [c, u] = await Promise.all([
-      hasFile && !driveAway ? api.spectrum(id, 'current') : Promise.resolve(null),
-      track.upgrade && !gone ? api.spectrum(id, 'upgrade') : Promise.resolve(null),
-    ]);
-    if (my !== seq) return;
-    specLoading = false;
-    if (c && c.ok) current = c.spectrum; else { current = null; if (c) specError = c.message; }
-    upSpec = u && u.ok ? u.spectrum : null;
-  }
 
-  // A file the CDJs refuse (the CDJ group's item) offers Convert to AIFF as the lib/decisions AiffCard with its own foot;
-  // never beside an upgrade (which wins, as in the Library) and not for a file that is away
-  const aiff = $derived(item?.group === 'cdj' && !track.upgrade && aiffShown(track.aiff, null, !!driveAway) ? track.aiff : null);
+  // A file the CDJs refuse (the CDJ group's item) offers Convert to AIFF as the lib/decisions AiffCard with its own foot,
+  // while Convert or Rename is among the song's buttons (the engine leaves both out beside a decision and for a file
+  // that is away)
+  const aiff = $derived.by(() => {
+    if (!item?.cdj) return null;
+    for (const a of track.actions) if (a.id === 'convert' || a.id === 'rename') return track.aiff;
+    return null;
+  });
   const aiffFlow = new AiffFlow({ origin: 'todo', onact: () => onacted?.() });
   $effect(() => aiffFlow.follow(track.track_id));
   // rekordbox as it is now, asked while the card shows and when the window gets focus back
@@ -109,18 +99,23 @@
   // the "In rekordbox" pick, the running action and an undo's refusal; a new track starts over
   const flow = new UpgradeFlow({ onact: () => onacted?.() });
   $effect(() => flow.follow(track.track_id));
-  const way = $derived(flow.way(track.upgrade ? upgradeWays(track.upgrade, !!act.upgrade?.swap) : null));
+  const swap = $derived(canSwap(track.upgrade));
+  const way = $derived(flow.way(track.upgrade ? upgradeWays(track.upgrade, swap) : null));
 
   async function hide() {
+    // both read before the job: the details fetched after it say the song is hidden, and may be another song's
+    const id = track.track_id;
+    const hiding = !track.hidden;
     flow.busy = 'hide';
-    const r = await runJob(api.hide([track.track_id], !track.hidden, track.rev));
+    const r = await runJob(api.hide([id], hiding, track.rev));
     flow.busy = null;
-    if (r.ok && act.hide === 'hide') onhidden();
+    if (r.ok && hiding) onhidden(id);
   }
   // A track without a drop zone (e.g. lossless): BoughtFile isn't there and the shell skips To-do, so an
   // unreadable drop on it would show nothing. Toast macOS's message like the shell does on other pages.
   $effect(() => onEvent((e) => {
-    if (e.type !== 'FileDropped' || act.dropZone) return;
+    if (e.type !== 'FileDropped') return;
+    for (const a of track.actions) if (a.id === 'add_bought_file') return;
     const d = dropDecision(e, get(dropTarget), track.track_id);
     if (d.do === 'message') toasts.show({ tone: 'problem', title: "Can't read this file.", body: d.text });
   }));
@@ -142,33 +137,36 @@
 </script>
 
 {#snippet hideLink()}
-  {#if act.hide}
-    <WriteButton variant="link" muted size="sm" busy={flow.busy === 'hide'} onclick={hide} data-test="hide">
-      {act.hide === 'hide' ? 'Hide' : 'Unhide'}</WriteButton>
-  {/if}
+  {#each track.actions as a (a.id)}
+    {#if a.id === 'hide'}
+      <WriteButton variant="link" muted size="sm" busy={flow.busy === 'hide'} onclick={hide} data-test="hide">
+        {a.label}</WriteButton>
+    {/if}
+  {/each}
 {/snippet}
 
 {#snippet head()}
   <div class="details" data-test="details" data-track={track.track_id}>
+    {#if error}<ProblemCard kind={error.kind} said={error.said} compact {onretry} />{/if}
     <Surface kind="card">
-      <TrackHead {track} place={track.folder} action={act.hide ? hideLink : undefined} link={track.track_link}
+      <TrackHead {track} place={track.folder} action={hideLink} link={track.track_link} wait={track.wait_mark}
         word={qualityWords(track.quality, track.quality_label)}>
         {#snippet badge(tipped)}<span data-test="details-state"><QualityBadge quality={track.quality} label={track.quality_label}
           upgrade={track.upgrade_ready} titled={!tipped} /></span>{/snippet}
       </TrackHead>
     </Surface>
 
-    {#if gone}
-      <NoteCard tone="warn" title={gone.note.title} data-test="missing-note">{gone.note.text}</NoteCard>
+    {#if note}
+      <NoteCard tone="warn" title={note.title} data-test="missing-note">{note.text}</NoteCard>
     {/if}
     {#if aiff}<AiffCard {aiff} rekordbox={aiffFlow.rekordbox} problem={aiffFlow.problem} />{/if}
-    {#if act.rekordboxDone && item}<CheckCards {item} />{/if}
+    {#if item?.check}<CheckCards {item} />{/if}
     {#if item?.group === 'other'}
       <NoteCard data-test="other">{item.detail}</NoteCard>
     {/if}
 
-    {#if track.upgrade && !gone}
-      <UpgradeCards {track} {current} upgrade={upSpec} loading={specLoading} swap={!!act.upgrade?.swap} {way}
+    {#if track.upgrade && !note}
+      <UpgradeCards {track} current={pictures.current} upgrade={pictures.upgrade} {swap} {way}
         onway={(w) => (flow.picked = w)} busy={flow.busy !== null} />
     {/if}
 
@@ -183,12 +181,12 @@
 
     {#if cutoff}
       <StatCard value={cutoff.value} unit={cutoff.value ? 'kHz' : undefined} label={cutoff.label} wrap data-test="cutoff">
-        <Spectrum spectrum={current} height={64} loading={specLoading && !current} error={specError} cutoffLabel={false}
-          away={awayWords} />
+        <Spectrum spectrum={pictures.current.spectrum} height={64} loading={pictures.current.loading}
+          error={pictures.current.error} cutoffLabel={false} away={awayWords} />
       </StatCard>
     {/if}
 
-    {#if gone}
+    {#if note}
       <!-- the file it last had: what it was and its name, to look for it; no player (nothing to play) and no Wrong song?
            (no file to be wrong) -->
       <Surface kind="card" label="Last known file" data-test="current-file">
@@ -207,15 +205,20 @@
     {:else if hasFile && !track.upgrade}
       <Surface kind="card" label="Current file" data-test="current-file">
         {#snippet header()}
-          <Button variant="link" size="sm" disabled={!!offline} title={offline} onclick={() => onversions(track)}
-            data-test="wrong-song">Wrong song?</Button>
+          {#each track.actions as a (a.id)}
+            {#if a.id === 'search_candidates'}
+              <Button variant="link" size="sm" disabled={!!offline} title={offline} onclick={() => onversions(track)}
+                data-test="wrong-song">{a.label}</Button>
+            {/if}
+          {/each}
         {/snippet}
         {#if !cutoff}
-          <Spectrum spectrum={current} height={64} loading={specLoading && !current} error={specError} away={awayWords} />
+          <Spectrum spectrum={pictures.current.spectrum} height={64} loading={pictures.current.loading}
+            error={pictures.current.error} away={awayWords} />
         {/if}
-        {#if act.listen}
+        {#if track.path}
           <MiniPlayer url={track.audio_url} title={artistTitle(track.artist, track.title)} track_id={track.track_id}
-            envelope={envelope(current)} length_s={track.duration_s} start={onlisten} />
+            envelope={envelope(pictures.current.spectrum)} length_s={track.duration_s} start={onlisten} />
         {/if}
         {#if track.format_line || track.source_full || track.source_url || qobuz}
           <div class="facts">
@@ -233,30 +236,33 @@
       </Surface>
     {/if}
 
-    {#if act.buy || act.dropZone}
-      <Surface kind="card" label={gone ? PUT_BACK_TITLE : 'Get a lossless file'} data-test="get-better">
-        {#if act.buy && track.free_downloads.length}
-          <div class="frees" data-test="free-downloads">
-            {#each track.free_downloads as f (f.url)}
-              <div class="free">
-                <div class="fline"><Badge tone="accent" text="FREE" /><ExternalLink href={f.url}
-                    label={f.direct ? 'Download on SoundCloud' : f.host} /></div>
-                <Hint text="{f.title}{f.uploader ? ` · from ${f.uploader}` : ''}" />
-                <Hint text={freeHint([f])} />
+    <!-- where a bought file goes, when one helps; a missing song's card puts its file back, with nothing to buy -->
+    {#each track.actions as a (a.id)}
+      {#if a.id === 'add_bought_file'}
+        <Surface kind="card" label={a.label} data-test="get-better">
+          {#if !track.missing}
+            {#if track.free_downloads.length}
+              <div class="frees" data-test="free-downloads">
+                {#each track.free_downloads as f (f.url)}
+                  <div class="free">
+                    <div class="fline"><Badge tone="accent" text="FREE" /><ExternalLink href={f.url}
+                        label={f.direct ? 'Download on SoundCloud' : f.host} /></div>
+                    <Hint text="{f.title}{f.uploader ? ` · from ${f.uploader}` : ''}" />
+                    <Hint text={freeHint([f])} />
+                  </div>
+                {/each}
               </div>
-            {/each}
-          </div>
-        {/if}
-        {#if act.buy}
-          <div class="buy">
-            <span class="label">{track.free_downloads.length ? 'or buy' : 'Buy'}</span>
-            <ExternalLink href={track.buy_links.beatport} label="Beatport" />
-            <ExternalLink href={track.buy_links.bandcamp} label="Bandcamp" />
-          </div>
-        {/if}
-        {#if act.dropZone}<BoughtFile {track} />{/if}
-      </Surface>
-    {/if}
+            {/if}
+            <div class="buy">
+              <span class="label">{track.free_downloads.length ? 'or buy' : 'Buy'}</span>
+              <ExternalLink href={track.buy_links.beatport} label="Beatport" />
+              <ExternalLink href={track.buy_links.bandcamp} label="Bandcamp" />
+            </div>
+          {/if}
+          <BoughtFile {track} />
+        </Surface>
+      {/if}
+    {/each}
   </div>
 {/snippet}
 
@@ -268,25 +274,30 @@
 {/snippet}
 
 {#snippet foot()}
-  {#if gone}
-    {@const f = gone.foot}
-    {@render missingButton(f, 'missing-action', 'missing-why')}
-    {#if f.also}{@render missingButton(f.also, 'missing-also', 'missing-also-why')}{/if}
-  {:else if (act.main === 'swap' || act.main === 'add_new') && track.upgrade}
-    <UpgradeFoot track_id={track.track_id} rev={track.rev} upgrade={track.upgrade} {way} {flow} />
-  {:else if act.main === 'rekordbox' && item}
+  {#if item?.check}
     <CheckFoot {item} {flow} />
-  {:else if act.main === 'find'}
-    <Button variant="filled" wide disabled={!!offline} title={offline} onclick={() => onversions(track)}
-      data-test="wrong-song">Find a version</Button>
-  {:else if act.main === 'finder'}
-    <Button variant="filled" wide onclick={finder} data-test="show-in-finder">Show in Finder</Button>
-  {:else if aiff}
-    <AiffFoot track_id={track.track_id} {aiff} flow={aiffFlow} />
+  {:else if gone}
+    {@render missingButton(gone, 'missing-action', 'missing-why')}
+    {#if gone.also}{@render missingButton(gone.also, 'missing-also', 'missing-also-why')}{/if}
+  {:else if track.upgrade}
+    <UpgradeFoot track_id={track.track_id} rev={track.rev} upgrade={track.upgrade} {way} {flow} />
+  {:else}
+    <!-- the song's buttons in the engine's order: the ones this foot has a place for. Show in Finder is the Other
+         items' own action, filled also where a Convert, which To-do offers only for a CDJ item, is the primary one -->
+    {#each track.actions as a (a.id)}
+      {#if (a.id === 'convert' || a.id === 'rename') && a.primary && aiff}
+        <AiffFoot track_id={track.track_id} {aiff} flow={aiffFlow} />
+      {:else if a.id === 'search_candidates' && a.primary}
+        <Button variant="filled" wide disabled={!!offline} title={offline} onclick={() => onversions(track)}
+          data-test="wrong-song">{a.label}</Button>
+      {:else if a.id === 'show_in_finder'}
+        <Button variant="filled" wide onclick={finder} data-test="show-in-finder">{a.label}</Button>
+      {/if}
+    {/each}
   {/if}
 {/snippet}
 
-<Panel {head} foot={act.main || aiff ? foot : undefined} />
+<Panel {head} {foot} />
 
 <style>
   /* the format reads as one piece ("Opus · 135 kbps"): a narrow panel wraps before it, never inside it */

@@ -33,7 +33,8 @@ button:active:not([aria-disabled]) { transform: scale(.97); }
 :focus { outline: none; }
 :focus-visible { outline: var(--bw-accent) solid var(--accent-line); outline-offset: 2px; }
 
-/* uppercase label look (Card, Tile, SectionLabel, KeyValue); "caps" so a page's own .label never picks it up */
+/* uppercase label look (KeyValue, the sidebar's group heads, the upgrade cards); "caps" so a page's own .label never
+   picks it up */
 .caps {
   text-transform: uppercase; font-size: var(--fs-label); color: var(--text-label);
   letter-spacing: var(--ls-label); font-weight: var(--fw-semi);

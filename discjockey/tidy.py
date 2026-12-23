@@ -172,7 +172,7 @@ def _playlist_follows(paths: Paths, m: MoveRow) -> str | None:
     frm, to = _folder_of(m.src), _folder_of(m.dst)
     try:
         _rename_playlist(paths, frm, to)
-    except (OSError, UnicodeError, config.ConfigError, pf.PlaylistsChanged):
+    except (OSError, config.ConfigError, pf.PlaylistsChanged):
         return NOT_RENAMED_BACK.format(to=to)
     return None
 

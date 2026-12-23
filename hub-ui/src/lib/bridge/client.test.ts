@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { api, onNoLibrary, runJob, _resetBridge } from './client';
 import { dispatch } from './events';
+import { failed, problemWords } from './fake/problemWords';
+import { CRASHED_MESSAGE, WINDOW_CRASH } from '../copy';
 import { toasts } from '../stores/toasts';
 import { _resetJobs } from '../stores/jobs';
 
@@ -18,9 +20,16 @@ afterEach(() => { vi.restoreAllMocks(); delete (globalThis as any).window; });
 
 describe('calls', () => {
   it('passes ok:false through unchanged', async () => {
-    const fail = { ok: false, kind: 'offline', message: 'No connection.' };
+    const fail = failed('offline', 'No connection.');
     fakeWindow({ dashboard: async () => fail });
     expect(await api.dashboard()).toEqual(fail);
+  });
+  it('gives a failure without words (a bad_args: the window\'s own mistake) the crash words', async () => {
+    fakeWindow({ dashboard: async () => ({ ok: false, kind: 'refused', message: 'bad_args' }) });
+    expect(await api.dashboard()).toEqual({ ok: false, kind: 'refused', message: 'bad_args', said: WINDOW_CRASH });
+  });
+  it('words its own crash as the engine words one', () => {
+    expect(WINDOW_CRASH).toEqual(problemWords('crashed', CRASHED_MESSAGE, null));
   });
   it('passes positional arguments in order', async () => {
     const seen: unknown[] = [];
@@ -31,7 +40,7 @@ describe('calls', () => {
   it('turns a rejected promise into crashed, without the original text', async () => {
     fakeWindow({ dashboard: async () => { throw new Error('Traceback: KeyError'); } });
     const r = await api.dashboard();
-    expect(r).toEqual({ ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' });
+    expect(r).toEqual({ ok: false, kind: 'crashed', message: 'Something went wrong. Try again.', said: WINDOW_CRASH });
   });
   it('waits for pywebviewready', async () => {
     const w = new EventTarget() as any;
@@ -66,17 +75,36 @@ describe('runJob', () => {
     expect(get(toasts)).toEqual([]);  // `success: false`: the flow shows the line itself
   });
   it('resolves an immediate refusal at once with job_id null', async () => {
-    fakeWindow({ hide: async () => ({ ok: false, kind: 'busy', message: 'Wait.' }) });
+    const busy = failed('busy', 'Wait.');
+    fakeWindow({ hide: async () => busy });
     const out = await runJob(api.hide(['t2'], true));
-    expect(out).toEqual({ ok: false, job_id: null, kind: 'busy', message: 'Wait.' });
-    expect(get(toasts)[0]).toMatchObject({ tone: 'problem', body: 'Wait.' });
+    expect(out).toEqual({ ok: false, job_id: null, kind: 'busy', message: 'Wait.', said: busy.said });
+    expect(get(toasts)[0]).toMatchObject({ tone: 'problem', title: busy.said.title_text, body: 'Wait.' });
+  });
+  it('a toast carries the engine\'s detail and way on, as the card does', async () => {
+    const no = failed('not_set_up', 'Connect Qobuz first.', 'qobuz');
+    fakeWindow({ hide: async () => no });
+    await runJob(api.hide(['t2'], true));
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: "Qobuz isn't connected.",
+      action: { label: 'Connect Qobuz →', href: '#/settings/qobuz' } }]);
+    expect(get(toasts)[0].body).toBeUndefined();   // the headline already says the whole message
   });
   it('quiet suppresses the problem toast', async () => {
     fakeWindow({ hide: async () => ({ ok: true, job_id: 'job:00000009' }) });
     const p = runJob(api.hide(['t2'], true), { quiet: true });
-    dispatch(finished('job:00000009', { ok: false, problem: 'changed', message: 'It changed.', result: null }));
-    expect(await p).toEqual({ ok: false, job_id: 'job:00000009', kind: 'changed', message: 'It changed.', result: null });
+    const said = problemWords('changed', 'It changed.', null);
+    dispatch(finished('job:00000009', { ok: false, problem: 'changed', message: 'It changed.', result: null, said }));
+    expect(await p).toEqual({ ok: false, job_id: 'job:00000009', kind: 'changed', message: 'It changed.', said, result: null });
     expect(get(toasts)).toEqual([]);
+  });
+  it('gives a failed job logged without words the crash words', async () => {
+    fakeWindow({ hide: async () => ({ ok: true, job_id: 'job:0000000d' }) });
+    const p = runJob(api.hide(['t2'], true));
+    await new Promise((r) => setTimeout(r, 0));
+    dispatch(finished('job:0000000d', { ok: false, problem: 'failed', message: 'No.', result: null }));
+    expect(await p).toMatchObject({ ok: false, said: WINDOW_CRASH });
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: WINDOW_CRASH.title_text,
+      body: WINDOW_CRASH.detail_text }]);
   });
   it('a job that ends with a problem still hands over its result (a stopped move batch)', async () => {
     fakeWindow({ tidy_up: async () => ({ ok: true, job_id: 'job:0000000b' }) });

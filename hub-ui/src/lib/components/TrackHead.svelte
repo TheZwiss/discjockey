@@ -11,25 +11,30 @@
   // "Open in {Service} ↗". It belongs to the song, file or no file, so a waiting song (`empty`) shows it too. The row
   // reaches the card's edges, so TrackHead is the one content of a padded `Surface kind="card"` (as every page has it).
   import type { Snippet } from 'svelte';
-  import type { TrackDetail, TrackLink } from '../bridge/types';
-  import { PLAYLIST_SERVICE_NAMES } from '../copy';
+  import type { TrackDetail, TrackLink, WaitMark } from '../bridge/types';
+  import { headLine } from '../format';
+  import Badge from './Badge.svelte';
   import Cover from './Cover.svelte';
   import ExternalLink from './ExternalLink.svelte';
   import ServiceMark from './ServiceMark.svelte';
   import { logoOf } from './serviceLogos';
   import { tip } from './tip';
-  import { headLine, wordHidden } from './trackHeadModel';
+  import { wordHidden } from './trackHeadModel';
 
-  let { track, place, empty = false, link = null, badge, word, action, children }: {
+  let { track, place, empty = false, link = null, wait = null, badge, word, action, children }: {
     track: Pick<TrackDetail, 'cover_url' | 'track_id' | 'title' | 'artist' | 'duration_s'>; place: string;
     /** no file yet: the cover's place is an empty dashed outline (Cover `empty`), as in the table's row */
     empty?: boolean;
     /** the song's page on its service: the "Open in {Service} ↗" row at the card's foot */
     link?: TrackLink | null;
-    /** the state line's badge (QualityBadge, Badge); `word` says it in words beside it, whole or not at all */
-    /** the state badge; its argument says whether the line's Tip (the hidden word) covers it, so the badge drops its
-     *  own titles there (one hover, one tooltip) and keeps them while the word shows (the ↑ chip's "Upgrade ready") */
+    /** what a song without a file waits for (the engine's `wait_mark`, as in the table's Quality column): when set it
+     *  is the state line's badge, in place of `badge` */
+    wait?: WaitMark | null;
+    /** the state line's badge (QualityBadge, Badge). Its argument says whether the line's Tip (the hidden word) covers
+     *  it, so the badge drops its own titles there (one hover, one tooltip) and keeps them while the word shows (the ↑
+     *  chip's "Upgrade ready") */
     badge?: Snippet<[boolean]>;
+    /** the badge in words, beside it, whole or not at all */
     word?: string;
     /** at the title's right end, e.g. Hide */
     action?: Snippet;
@@ -63,9 +68,12 @@
         {#if action}<span class="action">{@render action()}</span>{/if}
       </div>
       {#if line}<div class="sub" use:tip={{ text: line, cut: true }} data-test="head-line">{line}</div>{/if}
-      {#if badge}
+      {#if wait || badge}
         <div class="state" data-test="head-state">
-          <span class="badge" bind:this={badgeEl} use:tip={hidden && word ? word : null}>{@render badge(hidden && !!word)}</span>
+          <span class="badge" bind:this={badgeEl} use:tip={hidden && word ? word : null}>
+            {#if wait}<Badge tone={wait.tone} text={wait.text} tip={hidden && word ? null : wait.tip_text} />
+            {:else}{@render badge?.(hidden && !!word)}{/if}
+          </span>
           {#if word}<span class="word" bind:this={wordEl}
             data-hidden={hidden || undefined}>{word}</span>{/if}
         </div>
@@ -75,7 +83,8 @@
   </div>
   {#if link}
     <div class="open" data-test="head-link">
-      <ServiceMark service={logoOf(link.service)} label={PLAYLIST_SERVICE_NAMES[link.service]} />
+      <!-- the link beside the logo names the service -->
+      <span class="svc" aria-hidden="true"><ServiceMark service={logoOf(link.service)} /></span>
       <ExternalLink href={link.url} label={link.label} />
     </div>
   {/if}
@@ -89,6 +98,8 @@
   .title { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semi);
     color: var(--text-strong); overflow-wrap: anywhere; }
   .action { flex: none; }
+  /* an action slot with no element in it takes no room beside the title */
+  .action:not(:has(*)) { display: none; }
   .sub { font-size: var(--fs-small); color: var(--text-muted); min-width: 0; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; }
   /* one line, the badge's height: a word that doesn't fit beside the badge wraps onto the second line, which the
@@ -96,7 +107,9 @@
   .state { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-2);
     row-gap: var(--s-4); height: var(--h-badge-line); overflow: hidden; margin-top: var(--s-1); min-width: 0;
     --h-badge-line: 20px; }
-  .badge { flex: none; display: inline-flex; align-items: center; height: var(--h-badge-line); }
+  /* the badge sits in a line of the word's own font, so its text shares the word's baseline whatever it is handed: a
+     badge, one in a wrapper, or two side by side (a box that only centres it puts a bare badge a device pixel high) */
+  .badge { flex: none; height: var(--h-badge-line); font-size: var(--fs-small); line-height: var(--h-badge-line); }
   .word { flex: none; white-space: nowrap; font-size: var(--fs-small); color: var(--text-muted);
     line-height: var(--h-badge-line); }
   .extra { margin-top: var(--s-1); min-width: 0; }
@@ -104,5 +117,6 @@
   .open { display: flex; align-items: center; gap: var(--s-2); min-height: var(--h-list-row);
     margin: var(--s-3) calc(-1 * var(--s-4)) calc(-1 * var(--s-4)); padding: 0 var(--s-4);
     border-top: var(--bw) solid var(--line-soft); font-size: var(--fs-small); min-width: 0; }
+  .svc { display: inline-flex; flex: none; }
   .open :global(.ext) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

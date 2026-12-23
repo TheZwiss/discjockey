@@ -11,6 +11,7 @@
 //   sync:up-to-date  Spotify read, nothing to do (2 "never download" tracks)
 //   sync:crashed           a sync already running crashes; its crash note is filed as the run's report
 //   sync:stop-refused  a sync already running (as sync:converting) whose Stop safely fails
+//   sync:start-refused  Start is refused (the plan is too old): the card above the button says why
 //   sync:no-qobuz    the long plan for a colleague without Qobuz: YouTube Premium 30/day (26 used), SoundCloud Go+ 60/day
 //   sync:up-to-date-console  up to date while a tidy-up runs in the Terminal: no Start, so the shell's banner says it (a
 //                    Terminal sync shows its live view instead: console:sync-*)
@@ -35,6 +36,7 @@ import type { Bridge } from '$lib/bridge/client';
 import type { FakeContext, PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
 import { numberPlan } from '$lib/bridge/fake/plan';
+import { failed } from '$lib/bridge/fake/problemWords';
 import { FAKE_MUSIC, SPOTIFY_HINT, coverUri, previewAction, runId, samplePlaylists } from '$lib/bridge/fake/data';
 import { addPastAutoRun, readyTracks, seedUpgrades } from '$lib/bridge/fake/auto';
 import { sampleQuestions } from '$lib/bridge/fake/folders';
@@ -184,14 +186,18 @@ export const scenarios: PageFake['scenarios'] = {
   'up-to-date-answers': (s) => { s.scenario = 'sync:up-to-date'; s.imp.questions = sampleQuestions().slice(0, 2); },
   'crashed': (s) => { s.scenario = 'sync:crashed'; },
   'stop-refused': (s) => { s.scenario = 'sync:stop-refused'; },
+  'start-refused': (s) => { s.scenario = 'sync:start-refused'; },
 };
 
 export const overrides: PageFake['overrides'] = {
   // the real run(run_id) is a pywebview round trip plus a report parse; this one takes a minute
   // Stop safely fails (the foot's red alert line); every other scenario stops as the base does
   stop: (ctx, base) => async (job_id) => ctx.s.scenario === 'sync:stop-refused'
-    ? { ok: false as const, kind: 'refused' as const, message: "The sync didn't answer. It is still running; try again in a moment." }
+    ? failed('refused', "The sync didn't answer. It is still running; try again in a moment.")
     : base(job_id),
+  start_sync: (ctx, base) => async (plan_id, selected, how_many) => ctx.s.scenario === 'sync:start-refused'
+    ? failed('refused', 'That plan is more than a day old, so nothing was done.')
+    : base(plan_id, selected, how_many),
   run: (ctx, base) => async (run_id) => {
     if (ctx.s.scenario === 'sync:up-to-date-wait') await new Promise((r) => setTimeout(r, 60_000));
     return base(run_id);

@@ -12,11 +12,11 @@ const two = (n: number) => String(n).padStart(2, '0');
 /** `n one` / `n many` with {n} filled, as words.plural: `one` when n is 1. */
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', String(n)));
 
-export type Zone = { name: string; from: number; to: number };
+type Zone = { name: string; from: number; to: number };
 
 // ---------- accounts.py ----------
 
-export const ZONE_NAMES = ['careful', 'normal', 'faster', 'fast', 'risky'];
+const ZONE_NAMES = ['careful', 'normal', 'faster', 'fast', 'risky'];
 export const ZONE_TONES: MarkTone[] = ['good', 'good', 'warn', 'warn', 'problem'];
 const ZONE_TOPS: Record<Service, number[]> = { qobuz: [40, 60, 79, 100], youtube: [20, 30, 45, 60], soundcloud: [40, 60, 79, 100] };
 export const SERVICE_SIGNALS: Record<Service, AnySignalKind[]> = {
@@ -44,21 +44,21 @@ export function assessment(service: Service, limit: number): { level: number; la
 
 // ---------- words.py: shared formatters ----------
 
-export function minutesEstimate(minutes: number | null): [string, string] {
+function minutesEstimate(minutes: number | null): [string, string] {
   if (minutes === null) return ['—', ''];
   const t = Math.max(0, Math.round(minutes));
   if (t < 120) return [`~${t}`, 'min'];
   return [`~${Math.round(t / 30) / 2}`, 'h'];
 }
-export const estimateText = (minutes: number | null): string => minutesEstimate(minutes).filter(Boolean).join(' ');
-export const daysCount = (n: number): string => plural(n, '1 day', '{n} days');
+const estimateText = (minutes: number | null): string => minutesEstimate(minutes).filter(Boolean).join(' ');
+const daysCount = (n: number): string => plural(n, '1 day', '{n} days');
 export const downloadsCount = (n: number): string => plural(n, '1 download', '{n} downloads');
 const dayOf = (iso: string): Date => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
 export function dayMonth(iso: string, today: string): string {
   const d = dayOf(iso), day = `${d.getDate()}\u00A0${MONTHS[d.getMonth()]}`; // no-break: a date never splits between day and month
   return d.getFullYear() === Number(today.slice(0, 4)) ? day : `${day} ${d.getFullYear()}`;
 }
-export const clock = (iso: string): string => { const d = new Date(iso); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
+const clock = (iso: string): string => { const d = new Date(iso); return `${two(d.getHours())}:${two(d.getMinutes())}`; };
 
 // ---------- words.py: Download limits ----------
 
@@ -91,7 +91,7 @@ const SIGNAL_BAD: Record<AnySignalKind, string> = {
   search_failed: 'Search failed',
   download_rejected: 'Download refused',
   preview_only: 'Preview-only file',
-  duration_mismatch: 'Length didn’t match',
+  duration_mismatch: "Length didn't match",
   auto_stop: 'Paused',
   cookies_unreadable: 'Browser login not readable',
   bot_check: '“Not a bot” check',
@@ -110,7 +110,7 @@ const PACE: Partial<Record<AnySignalKind, [string, string]>> = {
   auto_stop: ['made Discjockey pause once', 'made Discjockey pause {n} times'],
 };
 
-export function cardStatusText(paused: boolean, newWarnings: number, warnings: number): string {
+function cardStatusText(paused: boolean, newWarnings: number, warnings: number): string {
   if (paused) return 'Paused today';
   if (newWarnings) return plural(newWarnings, '1 new warning', '{n} new warnings');
   if (warnings) return `All good · ${warnings} seen`;
@@ -126,8 +126,8 @@ export function lastDownload(iso: string | null, today: string): string | null {
   const sameDay = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` === today;
   return `last download ${sameDay ? clock(iso) : dayMonth(iso, today)}`;
 }
-export const backlogUnit = (count: number | null): string => (count === null ? '' : count === 1 ? 'track' : 'tracks');
-export function backlogLine(behind: string | null, count: number, fitsToday: boolean | null, days: number | null, limit: number): string {
+const backlogUnit = (count: number | null): string => (count === null ? '' : count === 1 ? 'track' : 'tracks');
+function backlogLine(behind: string | null, count: number, fitsToday: boolean | null, days: number | null, limit: number): string {
   if (behind) return `${behind} sets the pace`;
   if (!count) return 'Nothing waiting to download';
   if (fitsToday) return 'done today';
@@ -143,11 +143,11 @@ export const clearsText = (days: number): string => (days <= 1 ? 'clears tomorro
 export const watchedText = (titles: string[]): string => `${titles.join(' · ')}.`;
 export const limitSuggestion = (name: string, kind: AnySignalKind, n: number): string =>
   `${name} ${plural(n, ...PACE[kind]!)} this week.`;
-export const insteadOf = (was: string): string => `instead of ${was}`;
-export const extraLabel = (amount: number): string => (amount ? `+${amount}` : 'None');
+const insteadOf = (was: string): string => `instead of ${was}`;
+const extraLabel = (amount: number): string => (amount ? `+${amount}` : 'None');
 export const zoneRange = (zone: Zone, first: boolean, last: boolean): string =>
   first ? `≤ ${zone.to}` : last ? `> ${zone.from - 1}` : `${zone.from}–${zone.to}`;
-export const dayUnit = (n: number): string => (n === 1 ? 'day' : 'days');
+const dayUnit = (n: number): string => (n === 1 ? 'day' : 'days');
 export const daysToLoadText = (behind: string | null): string => (behind ? `set by ${behind}` : 'nothing to load');
 
 // ---------- views.py ----------

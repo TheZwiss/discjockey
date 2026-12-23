@@ -8,7 +8,7 @@
   // opens its row, so the ladder doubles as a map of the settings below it.
   import { untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
-  import type { DownloadsView, ProblemKind, SetupTools } from '$lib/bridge/types';
+  import type { DownloadsView, Fail, SetupTools } from '$lib/bridge/types';
   import {
     AccountFlow, AccountPanel, ListRow, ListSection, PageHeader, ProblemCard, ServiceMark, Skeleton, SourceLadder,
     StatusMark, Surface, WatchedFoldersFlow, accountBlocked,
@@ -30,9 +30,9 @@
   const row = $derived<SettingsRow | null>(isSettingsRow(params.row) ? params.row : null);
 
   let downloads = $state<DownloadsView | null>(null);
-  let downloadsError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let downloadsError = $state<Fail | null>(null);
   let tools = $state<SetupTools | null>(null);
-  let toolsError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let toolsError = $state<Fail | null>(null);
   let retry = $state(0);
   let ready = false;
 
@@ -43,9 +43,9 @@
     if (!tools) toolsError = null;  // Try again shows the skeleton until it answers
     return Promise.all([api.downloads_view(), api.setup_check_tools()]).then(([d, tl]) => {
       if (t !== turn) return;
-      if (d.ok) { downloads = d.downloads; downloadsError = null; } else downloadsError = { kind: d.kind, message: d.message };
+      if (d.ok) { downloads = d.downloads; downloadsError = null; } else downloadsError = d;
       if (tl.ok) { const { ok: _ok, ...rest } = tl; tools = rest; toolsError = null; }
-      else toolsError = { kind: tl.kind, message: tl.message };
+      else toolsError = tl;
       if (!ready) { ready = true; markReady('settings'); }
     });
   }
@@ -95,12 +95,12 @@
 {#snippet main()}
   <PageHeader title="Settings" />
   {#if downloadsError && !downloads}
-    <ProblemCard kind={downloadsError.kind} message={downloadsError.message} onretry={() => retry++} />
+    <ProblemCard kind={downloadsError.kind} said={downloadsError.said} onretry={() => retry++} />
   {:else}
     <SourceLadder {downloads} onpick={open} test="settings-ladder" />
   {/if}
   {#if !$hub.setup && $hub.setup_error}
-    <ProblemCard kind={$hub.setup_error.kind} message={$hub.setup_error.message} onretry={() => void refreshHub()}
+    <ProblemCard kind={$hub.setup_error.kind} said={$hub.setup_error.said} onretry={() => void refreshHub()}
       hint="Discjockey couldn't read your settings, so most of this list stays empty." />
   {/if}
   <Surface kind="list" style="--row-cols: 20px minmax(0, 1fr) 16px" data-test="settings-list">

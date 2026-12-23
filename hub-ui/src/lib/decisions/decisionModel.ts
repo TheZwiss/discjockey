@@ -1,12 +1,12 @@
 // The decisions a track can wait for, wherever its details show (To-do and the Library; mockup todo-decisions):
 // the upgrade ("Replace with lossless", the "In rekordbox" choice), the rekordbox check a replace leaves (its steps,
-// what was replaced, Undo), and duplicates ("Which file stays?"). Pure: the words, the choices and their outcomes,
-// and which of them the selected Library track waits for (`decisionFor`). The components beside it render them.
+// what was replaced, Undo), and duplicates ("Which file stays?"). Pure: the words, the choices and their outcomes.
+// The components beside it render them.
 import type {
   AiffBatchResult, Alignment, AutoRefused, BatchCheck, DuplicateItem, FileSide, ItemResult, ProblemKind, RekordboxCheckView, TodoItem, TrackDetail,
   UndoResult, Upgrade,
 } from '$lib/bridge/types';
-import { isBatch, isDuplicate } from '$lib/bridge/types';
+import { isBatch } from '$lib/bridge/types';
 import type { Outcome } from '$lib/components/choiceModel';
 import type { QueueItem } from '$lib/stores/queueModel';
 import type { PlayerState } from '$lib/stores/player';
@@ -126,10 +126,6 @@ export function upgradeWays(up: Upgrade, swap: boolean): UpgradeWays {
     : !fits(r) ? 'Same track needs a measured match' : up.why_not ? "Same track isn't possible for this track right now"
     : 'Same track needs an AIFF file');
   return { choice: false, options: [added], fixed: added.outcomes, reason, way: 'add_new', tip: null };
-}
-/** The way the foot runs before the user picks: Same track where it can run, else upgradeWays' fixed way. */
-export function defaultWay(up: Upgrade | null | undefined, swap: boolean): Way {
-  return up ? upgradeWays(up, swap).way : 'add_new';
 }
 
 /** The "Edit" row under the comparison: a fact about the audio (the "In rekordbox" card says what it means). */
@@ -339,7 +335,7 @@ export function fileWords(f: FileSide, files: FileSide[]): string | null {
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Under the duplicates' button: the files that don't stay aren't deleted (one line at 1100). */
-export const SUPERSEDED_NOT_DELETED = 'Not deleted: kept in Superseded/';
+const SUPERSEDED_NOT_DELETED = 'Not deleted: kept in Superseded/';
 /** The pick in "Which file stays?": a file's id, 'all' (Keep both / Keep all), or null (nothing picked yet). */
 export type DuplicatePick = number | 'all' | null;
 /** The foot's button and the line under it: named by the result ("Keep the AIFF", then "Not deleted: kept in
@@ -352,28 +348,6 @@ export function keepWords(files: FileSide[], pick: DuplicatePick): { label: stri
   const label = `Keep ${fileWords(kept, files) ?? 'this file'}`;
   // which file leaves is already in its row ("→ Goes to Superseded/"); the line says only that it isn't deleted
   return { label: cap(label), hint: SUPERSEDED_NOT_DELETED, ready: true };
-}
-
-// ---------- which decision a track waits for (the Library's details) ----------
-/** What the details of one track decide, in the to-do list's order (its groups' order: the rekordbox check, the
- *  duplicates, then the upgrade): the check a replace (or a wrong song) left, a duplicate group one of its files is
- *  in, the upgrade parked for it; null when it waits for none of them. The check and the group come from the to-do
- *  list (the track's details don't carry them); the upgrade from the details, so a track the to-do list doesn't show
- *  (in no playlist) can still be upgraded, unless its file waits as missing (`missing` set: nothing to swap). */
-export type Decision = { kind: 'check'; item: TodoItem } | { kind: 'duplicate'; item: DuplicateItem }
-  | { kind: 'upgrade' } | null;
-export function decisionFor(items: TodoItem[], track: Pick<TrackDetail, 'track_id' | 'path' | 'upgrade'> & Partial<Pick<TrackDetail, 'missing'>>): Decision {
-  for (const i of items) {
-    // a track a batch upgraded is decided on its own here (its single check card): the batch is one item in To-do
-    const own = isBatch(i) ? i.batch.tracks.find((t) => t.track_id === track.track_id) : i;
-    if (own && own.group === 'rekordbox_check' && !own.pair && own.track_id === track.track_id) return { kind: 'check', item: own };
-    if (isDuplicate(i) && i.pair.files.some((f) => f.song_key === track.track_id || (!!track.path && f.path === track.path))) {
-      return { kind: 'duplicate', item: i };
-    }
-  }
-  // a song whose file waits as missing has no file to swap: its parked version goes in with Download again (To-do), so the
-  // Library offers no upgrade for it (footAction says `missing`)
-  return track.upgrade && !track.missing ? { kind: 'upgrade' } : null;
 }
 
 // ---------- several upgrades selected (plan stage B §6.2) ----------

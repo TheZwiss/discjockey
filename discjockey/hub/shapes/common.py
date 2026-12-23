@@ -22,7 +22,8 @@ FailKind = alias(
             "config_invalid", "qobuz_login_failed", "login_failed", "changed", "refused", "failed", "stopped",
             "protected", "crashed", "no_library", "setting_off", "exists", "rekordbox_open", "bad_args"],
     doc="The `kind` of a failed answer: a `ProblemKind`, or `bad_args` for what only the command line sends (a typed "
-        "id or word that names nothing; the window never sends one and shows it as `crashed`).")
+        "id or word that names nothing). The window sends what makes one in one case, `edit_favourites` with a place "
+        "that went away since the sidebar was read, and shows its `message`; any other it shows as `crashed`.")
 Quality = alias(
     "Quality", Literal["lossless", "good_lossy", "weak", "fake", "missing"], const="QUALITIES",
     doc="A song's colour class: lossless green, good_lossy yellow, weak red (cutoff 17 kHz or less), fake purple, "
@@ -41,6 +42,12 @@ SettingKey = alias(
 FailOutcome = alias(
     "FailOutcome", Literal["failed", "bad_args", "busy", "needs_person", "stopped", "refused"],
     doc="The command line's outcome of a problem (`outcomes.KIND_OUTCOME`).")
+ProblemGoto = alias(
+    "ProblemGoto",
+    Literal["retry", "report", "setup", "setup_music", "playlists", "settings_spotify", "settings_qobuz",
+            "settings_soundcloud"],
+    doc="Where a problem's button leads: `retry` asks again, `report` opens the run's report, `setup` and "
+        "`setup_music` Setup (its music step), `playlists` the Playlists page, `settings_*` that service's Settings row.")
 LibraryFilter = alias(
     "LibraryFilter", Literal["all", "lossless", "good_lossy", "weak", "fake", "upgrade_ready"],
     doc="Which songs the Library lists.")
@@ -71,14 +78,19 @@ ErrorKind = alias(
     "ErrorKind", Literal["network", "qobuz", "other", "not_found"],
     doc="What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found).")
 
+ActionId = alias(
+    "ActionId",
+    Literal["make_aiff", "batch_resume", "convert", "rename", "todo", "search_candidates", "add_bought_file",
+            "show_in_finder", "hide"],
+    doc="The catalogue method a button (`Action.id`) calls. The one list.")
+
 Tone = alias(
     "Tone",
     Literal["good", "warn", "problem", "none", "info", "muted", "accent", "default", "danger", "quiet", "primary"],
     const="TONES",
     doc="The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow, "
         "`problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a "
-        "button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this "
-        "list; it never adds a second one.")
+        "button that destroys, `primary` the main button, `quiet` the plain button.")
 MarkTone = alias(
     "MarkTone", Literal["good", "warn", "problem"],
     doc="The colour of a status mark: `good` green, `warn` yellow, `problem` red. A subset of `Tone` for a field whose "
@@ -121,10 +133,22 @@ class Outcome(TypedDict):
 
 @shape
 class Action(TypedDict):
-    """A button the answer offers."""
-    id: Annotated[str, F("The catalogue method the button calls.", shown=False)]
+    """A button the answer offers. Every list of them (`hub/actions.py` builds them) keeps these rules:
+
+    1. `id` is the catalogue method the button calls (`ActionId`).
+    2. An id stands once in a list: two buttons of one method that differ in an argument are named fields, not two rows.
+    3. The order is the order drawn: a page draws the ids it has a place for, leaves out the rest and never sorts.
+    4. At most one `primary` in a list, the filled button while no decision stands; a decision's foot has its own.
+    5. An action that makes no sense for the song is not in the list; one that only has to wait is there, `blocked`,
+       with its reason in `blocked_text`.
+    6. `blocked` never speaks of a running job: that a write or a sync runs is the window's one fact for every button.
+    7. `command` is a line that runs as printed, except `add_bought_file`'s, where `PATH` stands for the file.
+    8. `tip_text` says what the button does, as its tooltip, and is null when the label says it; it is never why the
+       button is blocked."""
+    id: Annotated[ActionId, F("The catalogue method the button calls.", shown=False)]
     label: Annotated[str, F("The button's words.")]
-    primary: Annotated[bool, F("Whether it is the page's main button.")]
+    tip_text: Annotated[str | None, F("What the button does, as its tooltip, or null when the label says it.")]
+    primary: Annotated[bool, F("Whether it is the list's main button.")]
     blocked: Annotated[bool, F("Whether it cannot be pressed now; `blocked_text` says why.")]
     blocked_text: Annotated[str | None, F("Why it cannot be pressed, or null when it can.")]
     command: Annotated[str, F("The command line a person types for the same thing (from the catalogue).")]
@@ -190,6 +214,16 @@ class TrackRow(TypedDict):
 
 
 @shape
+class WaitMark(TypedDict):
+    """What a song without a file waits for, on its Library row and its details: the red NOT FOUND, or a quiet Waiting or
+    Switched off."""
+    tone: Annotated[Literal["missing", "quiet"], F("`missing`: a red badge (nothing usable was found); `quiet`: a "
+                                                  "muted word.")]
+    text: Annotated[str, F("\"NOT FOUND\", \"Waiting\" or \"Switched off\".")]
+    tip_text: Annotated[str, F("Its tooltip.")]
+
+
+@shape
 class Result(TypedDict):
     """One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
     `events.Result`."""
@@ -215,6 +249,23 @@ class Result(TypedDict):
 
 
 @shape
+class ProblemAction(TypedDict):
+    """The one way on from a problem."""
+    label: Annotated[str, F("The button's words.")]
+    goto: Annotated[ProblemGoto, F("Where it leads; the window maps it to an address or to its own Retry / Open "
+                                   "report.", shown=False)]
+
+
+@shape
+class ProblemWords(TypedDict):
+    """A problem as a page says it (`words.problem_words`)."""
+    title_text: Annotated[str, F("The headline.")]
+    detail_text: Annotated[str | None, F("The message without a repeat of the headline; null when the headline (or "
+                                         "the button) says it all.")]
+    action: Annotated[ProblemAction | None, F("The way on, or null when there is none.")]
+
+
+@shape
 class FailNext(TypedDict):
     """One command that moves on after a problem."""
     run: Annotated[str, F("The command line to run.")]
@@ -231,13 +282,17 @@ class FailPersonStep(TypedDict):
 
 @shape
 class Fail(TypedDict):
-    """A problem answer: `{ok: false, kind, message}` and, from the bridge decorator, the command line's view of it
-    (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter. `outcome`, `reason`, `next`,
-    `person_steps` and `data` are always present on an answer of the engine, optional here so the fake bridge needs
-    no change. The window never sends what makes a `bad_args`: a failure the command line gets is a `CliFail`."""
+    """A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge
+    decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter.
+    `said` (but on a `bad_args`), `outcome`, `reason`, `next`, `person_steps` and `data` are always present on an
+    answer of the engine, optional here so a failure the window makes itself needs no command line fields. A `bad_args`
+    is a `CliFail` without `said`; the window never sends what makes one, except `edit_favourites` with a place that
+    went away since the sidebar was read."""
     ok: Annotated[Literal[False], F("Always false on a problem.", shown=False)]
     kind: Annotated[ProblemKind, F("Why it failed; the window reads this.")]
     message: Annotated[str, F("Plain words for the person.")]
+    said: NotRequired[Annotated[ProblemWords, F(
+        "The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.")]]
     service: NotRequired[Annotated[PlaylistService, F(
         "Set when a playlist service caused the problem (a SourceError); absent for every other.")]]
     setting: NotRequired[Annotated[SettingKey, F(
@@ -255,7 +310,7 @@ class Fail(TypedDict):
 class CliFail(Fail):
     """A failed answer as any caller can get it: a `Fail` whose `kind` can also be `bad_args` (a typed id or word that
     names nothing: `BadId`, an unknown `--plan`). Every failure the engine answers is checked against this shape."""
-    kind: Annotated[FailKind, F("Why it failed; `bad_args` only for the command line.")]
+    kind: Annotated[FailKind, F("Why it failed; `bad_args` as `FailKind` says.")]
 
 
 @shape

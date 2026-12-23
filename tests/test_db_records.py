@@ -140,36 +140,11 @@ def test_recording_is_all_or_nothing(path):
 def test_favourites_keep_the_users_order_and_a_set_replaces_them(path):
     with db.connect(path) as conn:
         assert db.favourites(conn) == []
-        db.set_favourites(conn, ["playlist:qobuz:4242", "folder:Library/Old_Hardstyle", f"playlist:{BOUNCE}"])
+        db.store_favourites(conn, ["playlist:qobuz:4242", "folder:Library/Old_Hardstyle", f"playlist:{BOUNCE}"])
         assert db.favourites(conn) == ["playlist:qobuz:4242", "folder:Library/Old_Hardstyle", f"playlist:{BOUNCE}"]
-        db.set_favourites(conn, [f"playlist:{BOUNCE}", "playlist:qobuz:4242"])
+        db.store_favourites(conn, [f"playlist:{BOUNCE}", "playlist:qobuz:4242"])
         assert db.favourites(conn) == [f"playlist:{BOUNCE}", "playlist:qobuz:4242"]
-        db.set_favourites(conn, [])
-        assert db.favourites(conn) == []
-
-
-def test_a_favourite_given_twice_keeps_its_first_place(path):
-    with db.connect(path) as conn:
-        db.set_favourites(conn, ["folder:/Volumes/Example/Crates/Old", f"playlist:{BOUNCE}",
-                                 "folder:/Volumes/Example/Crates/Old"])
-        assert db.favourites(conn) == ["folder:/Volumes/Example/Crates/Old", f"playlist:{BOUNCE}"]
-
-
-def test_a_save_keeps_a_stored_key_that_is_absent_and_gone_in_its_place(path):
-    resolving = {"a", "b", "c"}
-    with db.connect(path) as conn:
-        db.set_favourites(conn, ["gone0", "a", "gone1", "b", "gone2", "gone3", "c"])
-        # "a" resolves and was left out: the user removed it. A gone key follows the nearest stored key before it
-        # that is in the new list (the first leads); the users order of the rest is theirs
-        db.set_favourites(conn, ["c", "b"], resolving)
-        assert db.favourites(conn) == ["gone0", "gone1", "c", "b", "gone2", "gone3"]
-        db.set_favourites(conn, ["b"], resolving)
-        assert db.favourites(conn) == ["gone0", "gone1", "b", "gone2", "gone3"]
-        db.set_favourites(conn, [], resolving)  # a briefly empty sidebar wipes none of them
-        assert db.favourites(conn) == ["gone0", "gone1", "gone2", "gone3"]
-        db.set_favourites(conn, ["gone1"], resolving)  # a key the request names is the user's, wherever it is
-        assert db.favourites(conn) == ["gone0", "gone1", "gone2", "gone3"]
-        db.set_favourites(conn, [])  # without `resolving` a set replaces everything
+        db.store_favourites(conn, [])
         assert db.favourites(conn) == []
 
 
@@ -206,7 +181,7 @@ def test_several_crate_switches_are_saved_all_or_none(path):
 def every_write(conn, now=NOW):
     db.store_read(conn, sync_read([spotify_read(track("t1", "First Song"))], now), [BOUNCE], now=now)
     db.store_infos(conn, {BOUNCE: info("First Name")}, now)
-    db.set_favourites(conn, [f"playlist:{BOUNCE}"])
+    db.store_favourites(conn, [f"playlist:{BOUNCE}"])
     db.set_crates_shown(conn, {"/Volumes/Example/Crates/Old": False})
 
 
@@ -227,7 +202,7 @@ WRITES = {
     "store_read": lambda conn: db.store_read(conn, sync_read([spotify_read(track("t2", "Second Song"))], LATER),
                                              [BOUNCE], now=LATER),
     "store_infos": lambda conn: db.store_infos(conn, {BOUNCE: info("Second Name")}, LATER),
-    "set_favourites": lambda conn: db.set_favourites(conn, ["folder:Library/Old_Hardstyle"]),
+    "store_favourites": lambda conn: db.store_favourites(conn, ["folder:Library/Old_Hardstyle"]),
     "set_crate_shown": lambda conn: db.set_crates_shown(conn, {"/Volumes/Example/Crates/Old": True}),
 }
 

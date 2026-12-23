@@ -39,7 +39,7 @@ def valid(value, schema, defs) -> bool:
         return False
     if isinstance(value, dict) and "properties" in schema:
         props = schema["properties"]
-        return set(value) == set(props) and all(valid(value[k], props[k], defs) for k in props)
+        return set(schema["required"]) <= set(value) <= set(props) and all(valid(value[k], props[k], defs) for k in value)
     if isinstance(value, list) and "items" in schema:
         return all(valid(v, schema["items"], defs) for v in value)
     return True

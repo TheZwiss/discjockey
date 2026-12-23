@@ -49,7 +49,8 @@ export const PROBLEM_KINDS: readonly ProblemKind[] = [
 ];
 /**
  * The `kind` of a failed answer: a `ProblemKind`, or `bad_args` for what only the command line sends (a typed
- * id or word that names nothing; the window never sends one and shows it as `crashed`).
+ * id or word that names nothing). The window sends what makes one in one case, `edit_favourites` with a place
+ * that went away since the sidebar was read, and shows its `message`; any other it shows as `crashed`.
  */
 export type FailKind =
   | 'busy'
@@ -97,6 +98,20 @@ export type PlaylistService = 'spotify' | 'qobuz' | 'soundcloud' | 'youtube_musi
 export type SettingKey = 'read_liked_music';
 /** The command line's outcome of a problem (`outcomes.KIND_OUTCOME`). */
 export type FailOutcome = 'failed' | 'bad_args' | 'busy' | 'needs_person' | 'stopped' | 'refused';
+/**
+ * Where a problem's button leads: `retry` asks again, `report` opens the run's report, `setup` and
+ * `setup_music` Setup (its music step), `playlists` the Playlists page, `settings_*` that service's Settings
+ * row.
+ */
+export type ProblemGoto =
+  | 'retry'
+  | 'report'
+  | 'setup'
+  | 'setup_music'
+  | 'playlists'
+  | 'settings_spotify'
+  | 'settings_qobuz'
+  | 'settings_soundcloud';
 /** Which songs the Library lists. */
 export type LibraryFilter = 'all' | 'lossless' | 'good_lossy' | 'weak' | 'fake' | 'upgrade_ready';
 /**
@@ -147,11 +162,21 @@ export type Source = 'qobuz' | 'youtube_music' | 'soundcloud' | 'youtube' | 'man
 export type SourceHow = 'exact' | 'isrc' | 'name' | 'upload' | 'fallback' | 'chosen';
 /** What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found). */
 export type ErrorKind = 'network' | 'qobuz' | 'other' | 'not_found';
+/** The catalogue method a button (`Action.id`) calls. The one list. */
+export type ActionId =
+  | 'make_aiff'
+  | 'batch_resume'
+  | 'convert'
+  | 'rename'
+  | 'todo'
+  | 'search_candidates'
+  | 'add_bought_file'
+  | 'show_in_finder'
+  | 'hide';
 /**
  * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
  * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
- * button that destroys, `primary` the main button, `quiet` the plain button. A later group extends this list;
- * it never adds a second one.
+ * button that destroys, `primary` the main button, `quiet` the plain button.
  */
 export type Tone =
   | 'good'
@@ -219,13 +244,26 @@ export type Outcome = {
   /** The line, in words. */
   text: string;
 };
-/** A button the answer offers. */
+/**
+ * A button the answer offers. Every list of them (`hub/actions.py` builds them) keeps these rules: 1. `id` is
+ * the catalogue method the button calls (`ActionId`). 2. An id stands once in a list: two buttons of one
+ * method that differ in an argument are named fields, not two rows. 3. The order is the order drawn: a page
+ * draws the ids it has a place for, leaves out the rest and never sorts. 4. At most one `primary` in a list,
+ * the filled button while no decision stands; a decision's foot has its own. 5. An action that makes no sense
+ * for the song is not in the list; one that only has to wait is there, `blocked`, with its reason in
+ * `blocked_text`. 6. `blocked` never speaks of a running job: that a write or a sync runs is the window's one
+ * fact for every button. 7. `command` is a line that runs as printed, except `add_bought_file`'s, where `PATH`
+ * stands for the file. 8. `tip_text` says what the button does, as its tooltip, and is null when the label
+ * says it; it is never why the button is blocked.
+ */
 export type Action = {
   /** The catalogue method the button calls. */
-  id: string;
+  id: ActionId;
   /** The button's words. */
   label: string;
-  /** Whether it is the page's main button. */
+  /** What the button does, as its tooltip, or null when the label says it. */
+  tip_text: string | null;
+  /** Whether it is the list's main button. */
   primary: boolean;
   /** Whether it cannot be pressed now; `blocked_text` says why. */
   blocked: boolean;
@@ -322,6 +360,18 @@ export type TrackRow = {
   rev: string | null;
 };
 /**
+ * What a song without a file waits for, on its Library row and its details: the red NOT FOUND, or a quiet
+ * Waiting or Switched off.
+ */
+export type WaitMark = {
+  /** `missing`: a red badge (nothing usable was found); `quiet`: a muted word. */
+  tone: 'missing' | 'quiet';
+  /** "NOT FOUND", "Waiting" or "Switched off". */
+  text: string;
+  /** Its tooltip. */
+  tip_text: string;
+};
+/**
  * One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
  * `events.Result`.
  */
@@ -362,6 +412,22 @@ export type Result = {
   /** `run(run_id)` only: the cover of rows shown one by one. */
   cover_url?: string | null;
 };
+/** The one way on from a problem. */
+export type ProblemAction = {
+  /** The button's words. */
+  label: string;
+  /** Where it leads; the window maps it to an address or to its own Retry / Open report. */
+  goto: ProblemGoto;
+};
+/** A problem as a page says it (`words.problem_words`). */
+export type ProblemWords = {
+  /** The headline. */
+  title_text: string;
+  /** The message without a repeat of the headline; null when the headline (or the button) says it all. */
+  detail_text: string | null;
+  /** The way on, or null when there is none. */
+  action: ProblemAction | null;
+};
 /** One command that moves on after a problem. */
 export type FailNext = {
   /** The command line to run. */
@@ -379,11 +445,12 @@ export type FailPersonStep = {
   then: string | null;
 };
 /**
- * A problem answer: `{ok: false, kind, message}` and, from the bridge decorator, the command line's view of it
- * (issue 39, `discjockey/hub/outcomes.py`); the window ignores the latter. `outcome`, `reason`, `next`,
- * `person_steps` and `data` are always present on an answer of the engine, optional here so the fake bridge
- * needs no change. The window never sends what makes a `bad_args`: a failure the command line gets is a
- * `CliFail`.
+ * A problem answer: `{ok: false, kind, message}`, the window's words for it (`said`) and, from the bridge
+ * decorator, the command line's view of it (issue 39, `discjockey/hub/outcomes.py`); the window ignores the
+ * latter. `said` (but on a `bad_args`), `outcome`, `reason`, `next`, `person_steps` and `data` are always
+ * present on an answer of the engine, optional here so a failure the window makes itself needs no command line
+ * fields. A `bad_args` is a `CliFail` without `said`; the window never sends what makes one, except
+ * `edit_favourites` with a place that went away since the sidebar was read.
  */
 export type Fail = {
   /** Always false on a problem. */
@@ -392,6 +459,10 @@ export type Fail = {
   kind: ProblemKind;
   /** Plain words for the person. */
   message: string;
+  /**
+   * The problem as a page says it; on every answer of the engine but `bad_args`. A command prints `message`.
+   */
+  said?: ProblemWords;
   /** Set when a playlist service caused the problem (a SourceError); absent for every other. */
   service?: PlaylistService;
   /** Only with kind `setting_off` (add_playlist for a link that needs a Settings choice that is off). */
@@ -416,7 +487,7 @@ export type Fail = {
  * shape.
  */
 export type CliFail = Omit<Fail, 'kind'> & {
-  /** Why it failed; `bad_args` only for the command line. */
+  /** Why it failed; `bad_args` as `FailKind` says. */
   kind: FailKind;
 };
 /** An answer or a job result with nothing in it (`{}`). */
@@ -694,73 +765,6 @@ export type MissingDetail = MissingView & {
    */
   hint_library: string;
 };
-/**
- * One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
- * `file_state` but `here`.
- */
-export type TrackDetail = TrackRow & {
-  /** False: an imported file whose sound isn't judged yet; `quality_line` then ends "sound not checked yet". */
-  sound_checked: boolean;
-  /**
-   * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
-   * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
-   * its `status` is `missing`).
-   */
-  file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
-  /** Where the file sits, as the Folder column says it; null without a file. */
-  place: string | null;
-  /**
-   * The cutoff in words, as the stat card says it ("16.0 kHz · where the highs end · lossless reaches about 22
-   * kHz"); null for a lossless or missing file and for a sound not checked yet.
-   */
-  cutoff_text: string | null;
-  /** The song's ISRC, or null. */
-  isrc: string | null;
-  /** The playlist folders holding the song, null until the playlists were read. */
-  playlists: string[] | null;
-  /** How many playlists hold the song; null until the playlists were read. */
-  in_playlist_count: number | null;
-  /** The file's source and quality ("YouTube OPUS · cutoff 16.0 kHz"); null without a file. */
-  quality_line: string | null;
-  /** The file itself ("AIFF · 16-bit", "WAV · 24-bit", "FLAC"); null without a file. */
-  format_line: string | null;
-  /** The source in full words ("YouTube Music", "bought", "your own file"); null without a file. */
-  source_full: string | null;
-  /**
-   * What the download was made from ("Opus · 135 kbps", "FLAC"); null without a file and for an own or bought
-   * file.
-   */
-  source_format_line: string | null;
-  /** How the source was found; null for an own or bought file and for a file from before this was stored. */
-  source_how: SourceHow | null;
-  /** The source's page; null when it is the song's own page (`track_link`). */
-  source_url: string | null;
-  /** The track's page on the service it was read from, or null. */
-  track_link: TrackLink | null;
-  /** An ISO date, `next_sync`, or null. */
-  next_qobuz_check: string | null;
-  /** The sources the user rejected for this song. */
-  rejected_sources: string[];
-  /** Search links to buy the song. */
-  buy_links: TrackBuyLinks;
-  /** The artists' free downloads found on SoundCloud while the track is not lossless. */
-  free_downloads: FreeDownload[];
-  /** The path a bought file would be dropped at. */
-  bought_name: string;
-  /** The media URL of the file; null for every `file_state` but `here`. */
-  audio_url: string | null;
-  /** The parked better version, or null. */
-  upgrade: Upgrade | null;
-  /** What Convert and the clean name can do for this file, or null. */
-  aiff: TrackAiff | null;
-  /** The song's file waits as missing (issue 43), or null. */
-  missing: MissingDetail | null;
-};
-/** The answer of `track`. */
-export type TrackAnswer = {
-  /** The song's details. */
-  track: TrackDetail;
-};
 /** Why the CDJ-3000 or the CDJ-2000NXS2 refuses or stutters on a file (`cdj.cdj_problem`). */
 export type CdjWhy = CdjWords & {
   /** The problem's key. */
@@ -1013,6 +1017,168 @@ export type BatchCheckItem = TodoItemBase & {
   /** The batch. */
   batch: BatchCheck;
 };
+/** The song has an open check in rekordbox. */
+export type CheckDecision = {
+  /** `check`. */
+  kind: 'check';
+  /** The to-do item's id: the song's key. */
+  item_id: string;
+  /** The check as To-do lists it for this song (never a batch's item): the panel draws its steps. */
+  item: TodoItem;
+};
+/** A duplicate group holds one of the song's files. */
+export type DuplicateDecision = {
+  /** `duplicate`. */
+  kind: 'duplicate';
+  /** The to-do item's id: the group's id. */
+  item_id: string;
+  /** The group as To-do lists it: the panel draws its files. */
+  item: DuplicateItem;
+};
+/** A better version waits for the song; its facts are `TrackDetail.upgrade`. */
+export type UpgradeDecision = {
+  /** `upgrade`. */
+  kind: 'upgrade';
+  /** The to-do item's id: the song's key. */
+  item_id: string;
+};
+/** The decision a song waits for, told apart by `kind`. */
+export type TrackDecision = CheckDecision | DuplicateDecision | UpgradeDecision;
+/** The current file's cutoff as its stat card shows it: where the highs end. */
+export type Cutoff = {
+  /**
+   * The measured cutoff in kHz with one decimal ("16.0"; the card adds the unit); null when the analysis found
+   * no edge.
+   */
+  value: string | null;
+  /**
+   * What it means ("where the highs end · lossless reaches about 22 kHz"); a fake lossless file names the
+   * format it really is.
+   */
+  label: string;
+};
+/**
+ * One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
+ * `file_state` but `here`.
+ */
+export type TrackDetail = TrackRow & {
+  /** False: an imported file whose sound isn't judged yet; `quality_line` then ends "sound not checked yet". */
+  sound_checked: boolean;
+  /**
+   * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
+   * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
+   * its `status` is `missing`).
+   */
+  file_state: 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file';
+  /**
+   * A song without a file that a playlist holds and that isn't on Never download: what it waits for, the mark
+   * of its Library row (NOT FOUND, Waiting or Switched off, with its tooltip), which heads the song instead of
+   * the quality badge; null otherwise.
+   */
+  wait_mark: WaitMark | null;
+  /** Where the file sits, as the Folder column says it; null without a file. */
+  place: string | null;
+  /** The cutoff stat card; null for a lossless file, a song without a file and a sound not checked yet. */
+  cutoff: Cutoff | null;
+  /**
+   * `cutoff` as one phrase ("16.0 kHz · where the highs end · lossless reaches about 22 kHz"); null when it
+   * is.
+   */
+  cutoff_text: string | null;
+  /** The song's ISRC, or null. */
+  isrc: string | null;
+  /**
+   * The playlists whose read holds the song, switched-off ones too, as its Library row names them; null while
+   * none was read.
+   */
+  playlists: string[] | null;
+  /** How many playlists hold the song; null until the playlists were read. */
+  in_playlist_count: number | null;
+  /** The file's source and quality ("YouTube OPUS · cutoff 16.0 kHz"); null without a file. */
+  quality_line: string | null;
+  /** The file itself ("AIFF · 16-bit", "WAV · 24-bit", "FLAC"); null without a file. */
+  format_line: string | null;
+  /** The source in full words ("YouTube Music", "bought", "your own file"); null without a file. */
+  source_full: string | null;
+  /**
+   * What the download was made from ("Opus · 135 kbps", "FLAC"); null without a file and for an own or bought
+   * file.
+   */
+  source_format_line: string | null;
+  /** How the source was found; null for an own or bought file and for a file from before this was stored. */
+  source_how: SourceHow | null;
+  /** The source's page; null when it is the song's own page (`track_link`). */
+  source_url: string | null;
+  /** The track's page on the service it was read from, or null. */
+  track_link: TrackLink | null;
+  /** An ISO date, `next_sync`, or null. */
+  next_qobuz_check: string | null;
+  /**
+   * `next_qobuz_check` in words ("tried again at the next sync", "next try in 3 days"), as a Library row's
+   * `next_try_text` says it; null when it is.
+   */
+  next_qobuz_check_text: string | null;
+  /** The sources the user rejected for this song. */
+  rejected_sources: string[];
+  /** Search links to buy the song. */
+  buy_links: TrackBuyLinks;
+  /** The artists' free downloads found on SoundCloud while the track is not lossless. */
+  free_downloads: FreeDownload[];
+  /** The path a bought file would be dropped at. */
+  bought_name: string;
+  /**
+   * `bought_name` as the drop zone words it: its folder as the app words folders (the home folder as ~,
+   * another drive as "Drive › folders"), without ".wav".
+   */
+  bought_name_text: string;
+  /** The media URL of the file; null for every `file_state` but `here`. */
+  audio_url: string | null;
+  /** The parked better version, or null. */
+  upgrade: Upgrade | null;
+  /**
+   * What stands before anything else can be done with the song: its open rekordbox check, then a duplicate
+   * group with its file, then a better version waiting (none while the song's file waits as missing); null
+   * when nothing does.
+   */
+  decision: TrackDecision | null;
+  /** What Convert and the clean name can do for this file, or null. */
+  aiff: TrackAiff | null;
+  /** The song's file waits as missing, or null. */
+  missing: MissingDetail | null;
+  /** The song is on the To-do list, so "Open in To-do" lands on it: as on a Library row. */
+  in_todo: boolean;
+  /**
+   * The song's buttons (`Action`), in the order drawn: Convert or its clean name and Open in To-do (To-do
+   * first when the Convert is not `primary`), then Find a version or Wrong song?, a bought file, Show in
+   * Finder, Hide.
+   */
+  actions: Action[];
+  /** `place` as the head says it: "in Techno 2019"; null without a file. */
+  place_text: string | null;
+  /**
+   * The names of `playlists`, joined; null when no playlist holds the song, or while the playlists weren't
+   * read (`playlists` tells the two apart).
+   */
+  playlists_text: string | null;
+  /** The file's name without its folders; null without a file. */
+  file_name: string | null;
+  /** `source_url` cut short for a line ("youtube.com/watch?v=…"); null without one. */
+  source_url_text: string | null;
+  /** How the source was found, in words ("found by ISRC"); null when `source_how` is. */
+  source_how_text: string | null;
+  /**
+   * What the quality class means, beside the badge ("hard to hear" where the badge already says LOSSY, "sound
+   * not checked yet").
+   */
+  quality_text: string;
+  /** Why the file isn't there ("Offline: connect the drive"); null when it is, or without one. */
+  file_state_text: string | null;
+};
+/** The answer of `track`. */
+export type TrackAnswer = {
+  /** The song's details. */
+  track: TrackDetail;
+};
 /** The `missing_file` group's `all`: what the head link and the commands' `--all` act on. */
 export type MissingAll = {
   /** Items not hidden whose action is Download again and can run now. */
@@ -1035,6 +1201,8 @@ export type TodoGroupHead = {
   label: string;
   /** The group's one line. */
   hint: string;
+  /** Whether several items of the group can be selected at once. */
+  multi: boolean;
   /** The items of the group. */
   items: TodoItem[];
   /** The newest stopped batch with items left (`upgrade_ready`, `cdj`). */
@@ -1059,6 +1227,11 @@ export type CountedGroupAll = {
   m?: number;
   /** What waits for something else. */
   k: number;
+  /**
+   * The songs the group's "all" button selects, in list order: the items that are not hidden, in `cdj` only
+   * those that can run now (`n` of them).
+   */
+  ids: string[];
 };
 /** Every group but `missing_file`. `upgrade_ready` and `cdj` carry `all` and `stopped`. */
 export type CountedGroup = TodoGroupHead & {
@@ -1721,6 +1894,8 @@ export type ReadStatus = {
   problem: ProblemKind | null;
   /** The problem in words; empty when there is none. */
   message: string;
+  /** The last read's problem as a page says it; null when `problem` is. */
+  said: ProblemWords | null;
   /**
    * The playlist service `problem` is about; null when no service's problem. A good read clears it, and so
    * does a login made for that service (a good Setup or Settings login, or a good Check again): the page never
@@ -1729,6 +1904,18 @@ export type ReadStatus = {
   problem_service: PlaylistService | null;
   /** The services the switched-on lines of playlists.txt use, in line order. */
   services: ReadStatusService[];
+  /**
+   * A playlist service that has to be connected (or connected again) before a read: the banner's words and
+   * link; null when none.
+   */
+  login_block: ProblemWords | null;
+  /** Whether Read playlists can't run. */
+  blocked: boolean;
+  /**
+   * Why Read playlists can't run: a service to connect first, else setup to finish; null when it can. A
+   * running sync is no part of it.
+   */
+  blocked_text: string | null;
   /** playlists.txt changed since this read: the plan below is from the old lines. */
   lines_changed: boolean;
   /** A read is running now. */
@@ -2043,6 +2230,13 @@ export type Dashboard = {
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
 };
+/** A folder of the sidebar, by its key and its name. */
+export type FolderRef = {
+  /** The folder's key, `folder:<path>`. */
+  target: string;
+  /** Its name: a watched folder's own, a crate's `label`. */
+  name: string;
+};
 /** A crate: a folder below a watched import folder that holds music itself (wrapper folders get no row). */
 export type Crate = {
   /** The folder's path. */
@@ -2064,6 +2258,29 @@ export type Crate = {
   hidden: boolean;
   /** Another crate lies below it. */
   has_crates: boolean;
+  /**
+   * The folders between the watched folder and the crate, parted by blanks: more words to find it by (an album
+   * by its artist's folder).
+   */
+  search_words: string;
+};
+/** A crate as the sidebar lists it. */
+export type SidebarCrate = Crate & {
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
+  state_text: string | null;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /** What `reveal` opens in Finder: the crate's path; null while its watched folder is away. */
+  reveal_path: string | null;
+  /** The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it. */
+  around: FolderRef[];
 };
 /** A watched import folder in the sidebar, by name. */
 export type WatchedEntry = {
@@ -2082,14 +2299,27 @@ export type WatchedEntry = {
   /** How many crates it has. */
   crate_count: number;
   /** All its crates in label order, hidden ones too. */
-  crates: Crate[];
+  crates: SidebarCrate[];
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
+  state_text: string | null;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /** What `reveal` opens in Finder: the folder's path; null while it is away. */
+  reveal_path: string | null;
 };
 /**
  * A Favourite, resolved. Keys whose playlist or folder is gone are left out of the answer (the engine keeps
- * them stored, also through a `set_favourites` that does not name them).
+ * them stored, and an edit leaves them their places).
  */
 export type Favourite = {
-  /** `playlist:<ref>` or `folder:<path>`: what `set_favourites` takes. */
+  /** `playlist:<ref>` or `folder:<path>`: what `edit_favourites` takes. */
   key: string;
   /** A playlist or a folder. */
   kind: 'playlist' | 'folder';
@@ -2105,6 +2335,33 @@ export type Favourite = {
   path: string | null;
   /** A playlist is `here`; a crate has its watched folder's. */
   state: FolderState;
+  /**
+   * The row's tooltip, its lines parted by a line break: its row's, but a hidden crate's leaves out that it is
+   * hidden.
+   */
+  tip_text: string;
+  /** Why the folder isn't there ("Offline: connect the drive"); null when it is. */
+  state_text: string | null;
+  /** A playlist that is switched off is dimmed; a folder never is. */
+  dim: boolean;
+  /** Why the row is dimmed ("switched off"); null when it isn't. */
+  dim_text: string | null;
+  /**
+   * A crate that is hidden from the sidebar: it has no Sync switch of its own and goes with its folder. False
+   * for everything else.
+   */
+  hidden: boolean;
+  /**
+   * What `reveal` opens in Finder: a playlist's and a Library folder's place in the music folder, an import
+   * folder's or crate's path; null while there is nothing to show (the folder is away, or a playlist has none
+   * yet).
+   */
+  reveal_path: string | null;
+  /**
+   * The folders it lies in, outer to inner: its watched folder, then the shown crates that hold it. Empty for
+   * all but a crate.
+   */
+  around: FolderRef[];
 };
 /** One line of playlists.txt in the sidebar. */
 export type SidebarPlaylist = {
@@ -2118,6 +2375,23 @@ export type SidebarPlaylist = {
   enabled: boolean;
   /** The distinct songs of its read record; null: never read. A read that found no song is 0. */
   songs: number | null;
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** The playlist is switched off: its row is dimmed. */
+  dim: boolean;
+  /** Why the row is dimmed ("switched off"); null when it isn't. */
+  dim_text: string | null;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /**
+   * What `reveal` opens in Finder: its folder in the music folder (`Library/<name>`); null until it has one.
+   */
+  reveal_path: string | null;
 };
 /** A `Library/` folder with files that no playlist line uses. */
 export type SidebarLibraryFolder = {
@@ -2127,6 +2401,17 @@ export type SidebarLibraryFolder = {
   name: string;
   /** The files at or below it. */
   files: number;
+  /**
+   * The collection's key, `playlist:<ref>` or `folder:<path>`: what `edit_favourites` and `set_sync_scope`
+   * take.
+   */
+  target: string;
+  /** The row's tooltip, its lines parted by a line break. */
+  tip_text: string;
+  /** It is one of the Favourites. */
+  favourite: boolean;
+  /** What `reveal` opens in Finder: `path`. */
+  reveal_path: string | null;
 };
 /**
  * Counts and lists for the sidebar. Every `files` count is the length of the `rows` of the view it opens, as
@@ -2135,6 +2420,8 @@ export type SidebarLibraryFolder = {
 export type Sidebar = {
   /** The to-do badge. */
   todo: number;
+  /** To-do's signal in words, "5 to look at" (words.todo_signal); null when `todo` is 0. */
+  todo_text: string | null;
   /** All tracks. */
   all_tracks: number;
   /** Songs in no playlist. */
@@ -2144,6 +2431,8 @@ export type Sidebar = {
    * dot on Download limits.
    */
   limits_warning: boolean;
+  /** That dot in words (words.limits_signal); null without `limits_warning`. */
+  limits_warning_text: string | null;
   /** The Favourites in their stored order. */
   favourites: Favourite[];
   /** Every line of playlists.txt in file order, switched-off ones too. */
@@ -2152,11 +2441,6 @@ export type Sidebar = {
   watched: WatchedEntry[];
   /** The Library folders with files that no playlist line uses, by name (case and accents ignored). */
   library_folders: SidebarLibraryFolder[];
-};
-/** What `set_favourites` answers: a brief save that starts no job. */
-export type FavouritesSaved = {
-  /** The keys now stored, in order. */
-  favourites: string[];
 };
 /** What `set_crate_shown` answers: a brief save that starts no job. */
 export type CrateSaved = {
@@ -2428,6 +2712,8 @@ export type ConsoleHolder = {
   line: string | null;
   /** What the window says while it holds the library: the job, where it runs, how far it is. */
   text: string;
+  /** `text` as a sentence, for a banner that says more after it. */
+  sentence_text: string;
   /**
    * Where it runs as the Sync page's live view says it ("In the Terminal", "In another window"); null for a
    * holder with no registry entry.
@@ -2517,6 +2803,17 @@ export type RowRemoval = {
   /** The menu item's words ("Don't want it…", "Move to Trash…", "Never download"). */
   label: string;
 };
+/** One segment of the Library's filter strip. */
+export type LibraryFilterChip = {
+  /** The filter `library` takes. */
+  key: LibraryFilter;
+  /** The segment's words. */
+  label: string;
+  /** The rows it would list (`chips`). */
+  count: number;
+  /** Its quality dot; null for All. */
+  dot: Quality | null;
+};
 /**
  * One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
  * folder: `folder` is empty and `in_playlists` false.
@@ -2534,8 +2831,8 @@ export type LibraryRow = TrackRow & {
    */
   file_state: LibraryFileState;
   /**
-   * A song without a file: `waiting` (the sync has yet to get it) or `not_found` (the sync found nothing
-   * usable); null for a row with a file.
+   * A song without a file: `waiting` (the sync has yet to get it, or its "Is this the same song?" question is
+   * open) or `not_found` (the sync found nothing usable); null for a row with a file.
    */
   wait: 'waiting' | 'not_found' | null;
   /**
@@ -2543,6 +2840,8 @@ export type LibraryRow = TrackRow & {
    * yet); null on every other row.
    */
   next_try: string | null;
+  /** `next_try` in words ("next try in 3 days", "tried again at the next sync"); null without one. */
+  next_try_text: string | null;
   /** The place in the playlist's read (playlist view only). */
   position: number | null;
   /**
@@ -2570,6 +2869,40 @@ export type LibraryRow = TrackRow & {
    * connected, its folder isn't found, or a song without a file the sync plan lacks).
    */
   removal: RowRemoval | null;
+  /**
+   * The song is on the To-do list (the row menu's "Open in To-do"): in the group of its own state, not hidden,
+   * or as an open "Is this the same song?" question. A song listed only for a rekordbox check, in a duplicate
+   * group, as a CDJ file or under "Other" doesn't count; `summary.to_do` counts the first kind only.
+   */
+  in_todo: boolean;
+  /** The file is there to play (`file_state` is `here`). */
+  playable: boolean;
+  /**
+   * The row's cover and title are dimmed: no playlist holds the song any more (never an own file), or its file
+   * isn't there.
+   */
+  dim: boolean;
+  /**
+   * Why a row whose file is here is dimmed, for its title's tooltip; null on every other row (an away row and
+   * a song without a file say why in the Quality column).
+   */
+  dim_text: string | null;
+  /**
+   * A playlist view's row whose file sits outside the playlist's own folder: "in Techno 2019", after the
+   * title; null elsewhere (the other views have the Folder column).
+   */
+  place_text: string | null;
+  /** The names of `playlists`, joined by ", "; null when none holds the song. */
+  playlists_text: string | null;
+  /** How many playlists beyond the first hold the song (0 for none or one). */
+  playlists_more: number;
+  /** A song without a file: its Quality column; null for a row with a file. */
+  wait_mark: WaitMark | null;
+  /**
+   * A song without a file: the note of its details, what it waits for or what the sync found, when Qobuz looks
+   * again and what To-do offers; null for a row with a file.
+   */
+  no_file_text: string | null;
 };
 /** One file the Move to Trash question lists. */
 export type TrashFile = {
@@ -2694,12 +3027,41 @@ export type LibrarySummary = {
   tracks: number;
   /** The share of the checked files that are lossless; null when none is checked. */
   lossless_share: number | null;
+  /**
+   * The line under the share: how many of the checked files are lossless ("290 of 460 checked tracks"), or why
+   * there is no share ("lossless · none checked yet"); a read playlist's also says its songs with a file ("9
+   * of 13 checked · 13 of 18 downloaded").
+   */
+  lossless_share_text: string;
   /** The checked files by quality class. */
   by_quality: ByQuality;
+  /**
+   * `by_quality` in words, ending in a read playlist's songs without a file ("9 lossless · 2 weak · 5
+   * waiting"); null when there is neither.
+   */
+  by_quality_text: string | null;
   /** Better versions waiting. */
   upgrades_ready: number;
-  /** What the to-do list shows of the view (in a playlist, not hidden). */
+  /**
+   * The view's files with something to do for their own state, not hidden (To-do's groups; an open "same song"
+   * question doesn't count).
+   */
   to_do: number;
+  /**
+   * How many of the `not_lossless` files are among the `to_do` ones (a lossless file with a better version
+   * waiting is in `to_do` only).
+   */
+  not_lossless_in_todo: number;
+  /**
+   * `not_lossless_in_todo` beside "Not lossless yet", in words ("all in To-do", "41 in To-do", "none in To-
+   * do"); null when `not_lossless` is 0.
+   */
+  to_do_text: string | null;
+  /**
+   * Why fewer of them are in To-do than are not lossless (files of your own in no playlist and hidden tracks
+   * aren't); null when all are, or none is not lossless.
+   */
+  to_do_tip_text: string | null;
   /** The checked files that are not lossless (good lossy + weak + fake). */
   not_lossless: number;
 };
@@ -2718,6 +3080,11 @@ export type LibraryAiffStopped = {
   left: number;
 };
 /**
+ * Which empty state the Library shows instead of its table; its one button follows it: `library` Open Sync,
+ * `gone` All tracks, `never_read` and `empty` none, `search` Clear search, `filter` Show all.
+ */
+export type LibraryEmptyKind = 'library' | 'gone' | 'never_read' | 'empty' | 'search' | 'filter';
+/**
  * One view of the library. A playlist or folder that is not there any more is no error: `empty` is `gone`,
  * `rows` and `subtitle` are empty. An empty folder, and a playlist that was read and holds nothing, both have
  * `empty` `no_match` even without search text.
@@ -2732,11 +3099,15 @@ export type Library = {
    * folder's key.
    */
   folder: string | null;
-  /** What the request asked for. */
+  /**
+   * What is answered, which may not be what was asked: a name no playlist has but a Library folder with files
+   * does, asked as a `playlist`, answers as `folder`.
+   */
   view: LibraryView;
   /**
-   * The playlist's folder name as playlists.txt spells it, or the folder's path; null for All tracks and Not
-   * in a playlist.
+   * The playlist's folder name as playlists.txt spells it (as asked for one that is `gone`), or the folder's
+   * stored path (no trailing slash, so it equals the sidebar's `path`); null for All tracks and Not in a
+   * playlist.
    */
   key: string | null;
   /**
@@ -2744,8 +3115,8 @@ export type Library = {
    */
   folder_kind: 'watched' | 'crate' | 'library' | null;
   /**
-   * The header's second line as parts in order of importance (the page drops the last parts first); empty when
-   * `gone`.
+   * What the view is, as parts in order of importance, every count in it; empty when `gone`. The page's line
+   * is `header_subtitle`, made from these.
    */
   subtitle: string[];
   /**
@@ -2756,10 +3127,41 @@ export type Library = {
   /** The rows of the view, searched and filtered. */
   rows: LibraryRow[];
   /**
+   * The order of `rows` and `also`, `-` in front for descending: the one asked for, else the view's default
+   * (`order` in a playlist, `artist` elsewhere; `order` never outside a playlist).
+   */
+  sort: LibrarySort;
+  /**
    * A playlist view: the files in the playlist's own Library folder whose song the playlist does not hold, by
    * artist then title; null elsewhere.
    */
   also: LibraryRow[] | null;
+  /** The hint beside "Also in this folder"; null without `also` rows. */
+  also_text: string | null;
+  /** How many rows `also` lists ("1,240"), for the section's head; null without `also` rows. */
+  also_count_text: string | null;
+  /**
+   * The page's second line, most important part first (the page drops the last parts first when it is too long
+   * and keeps the first whole): `subtitle`, but a read playlist's count says "13 of 18 downloaded" while the
+   * view has no file, and leaves the header while it has one (the filter strip says it there); empty when
+   * `gone`.
+   */
+  header_subtitle: string[];
+  /**
+   * The filter strip in its order; Fake only while it counts a row (after the search) or is the filter asked
+   * for.
+   */
+  filters: LibraryFilterChip[];
+  /**
+   * A watched folder or a crate with a row in a folder inside it (its Subfolder column): a hidden crate or a
+   * watched folder inside it counts.
+   */
+  has_subfolders: boolean;
+  /**
+   * A watched folder with more folders with music than the sidebar lists: why it shows as one row, and where
+   * to choose; null otherwise.
+   */
+  too_many_text: string | null;
   /**
    * A read playlist's songs: how many it lists and how many have a file; null elsewhere and while never read.
    * The page words "13 of 18 downloaded".
@@ -2773,11 +3175,44 @@ export type Library = {
   service: PlaylistService | null;
   /**
    * The newest stopped `library:*` AIFF batch with items left: the header's "Resume · {left} left"; null when
-   * none (issue 33 stage D).
+   * none.
    */
   aiff_stopped: LibraryAiffStopped | null;
+  /**
+   * The view's buttons (`Action`): `make_aiff`, or `batch_resume` while a `library:*` batch is stopped; empty
+   * while `has_any_file` is false, and for a view that is `gone` or an empty library.
+   */
+  actions: Action[];
   /** Why the page has nothing to show (`gone` adds to the usual words), or null. */
   empty: EmptyKind | null;
+  /**
+   * The headline of the empty state; with `empty_kind` null and `also` rows, the one line that stands for the
+   * playlist's own empty part of the table; null when `rows` has any.
+   */
+  empty_text: string | null;
+  /** The empty state's second line; only `never_read` has one. */
+  empty_body_text: string | null;
+  /** The empty state shown instead of the table; null when the table shows. */
+  empty_kind: LibraryEmptyKind | null;
+  /** The playlist or folder isn't there any more. */
+  gone: boolean;
+  /**
+   * The whole library holds no file yet, also while a playlist lists songs that wait (the first-run state is
+   * `empty_kind` `library`).
+   */
+  library_empty: boolean;
+  /**
+   * The view's own rows hold at least one file, before any search or filter; a file under "Also in this
+   * folder" does not count.
+   */
+  has_files: boolean;
+  /**
+   * The view's rows or its "Also in this folder" hold at least one file, before any search or filter: whether
+   * `--all --in <view>` has a file to act on.
+   */
+  has_any_file: boolean;
+  /** A playlist that is there but was in no read yet. */
+  never_read: boolean;
 };
 /** What the service says of a playlist; null on the row until it was read (refresh or add_playlist). */
 export type PlaylistInfo = {
@@ -4991,6 +5426,11 @@ export type WatchedFolderRow = {
   crates: Crate[];
   /** More than 25 crates, so they start hidden. */
   too_many: boolean;
+  /**
+   * With `too_many`: how many folders with music there are and how to choose among them
+   * (words.crates_too_many_note); null otherwise.
+   */
+  too_many_text: string | null;
   /** An import folder with at least one crate: Settings opens its crate switches on a pick. */
   crate_switches: boolean;
 };
@@ -6105,12 +6545,12 @@ export type FavouritesEdited = {
   changed: string[];
   /**
    * The keys it named that were so already: already favourites (add), no favourites (remove), or already in
-   * the asked place (move).
+   * the asked place (move, add with `to`).
    */
   unchanged: string[];
   /**
-   * `move`: the key's place among the favourites `library collections` lists, after the call; null for add and
-   * remove.
+   * `move`, and `add` with `to`: the key's place among the favourites `library collections` lists, after the
+   * call; null for remove and for add without `to`.
    */
   place: number | null;
   /** How many favourites `library collections` lists after the call. */

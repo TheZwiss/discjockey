@@ -173,7 +173,7 @@ export const KIND_SHARE: { key: KindKey; label: string; tip: string; colour: str
   { key: 'redownload', label: DOWNLOAD_AGAIN, tip: 'Songs you asked to download again because their file is missing: downloaded at this sync',
     colour: 'var(--kind-gone)' },
   { key: 'retry', label: 'Not found last time', tip: 'Not found last time: looked for again once a week', colour: 'var(--kind-retry)' },
-  { key: 'weekly', label: 'Lossy files', tip: 'Files that aren’t lossless: checked once a week for a lossless copy',
+  { key: 'weekly', label: 'Lossy files', tip: "Files that aren't lossless: checked once a week for a lossless copy",
     colour: 'var(--kind-weekly)' },
   { key: 'bought', label: 'Bought files', tip: 'Files you bought, put in their playlists: nothing to download',
     colour: 'var(--kind-bought)' },
@@ -222,8 +222,8 @@ export function planCounts(ordered: PreviewAction[], s: Scope): Record<string, n
   for (const a of ordered) if (!s.kinds.includes(kindOf(a))) for (const t of new Set(a.in)) out[t] = (out[t] ?? 0) + 1;
   return out;
 }
-/** A folder's switch in the column (issue 37). `around`: the folders around it, outer to inner (`foldersAround`);
- *  `hidden`: a crate out of the sidebar (only the filter lists it), which has no switch of its own: it goes with the
+/** A folder's switch in the column (issue 37). `around`: the folders around it, outer to inner (the sent `around`);
+ *  `hidden`: a crate out of the sidebar's Folders (listed by the filter, or as a favourite), which has no switch of its own: it goes with the
  *  folders around it (`follows`, the nearest). A folder switched off takes the folders in it along: their switches
  *  show off and can't turn on (`under`: the folder to switch on first); each keeps its own setting for then. */
 export type FolderSwitch = { on: boolean; can: boolean; under: string | null; follows: string | null };
@@ -235,12 +235,12 @@ export function folderSwitch(target: string, around: readonly { target: string; 
 }
 /** A collection's switch in the browser column, in words (its tooltip): what it holds for the sync, or why it can't
  *  switch. `n` null: the plan isn't known (reading, up to date, a run). `enabled` false: a playlist switched off on
- *  the Playlists page; `follows`: a crate out of the sidebar, which goes with that folder; `under`: a folder switched
+ *  the Playlists page; `follows`: a hidden crate, which goes with that folder; `under`: a folder switched
  *  off around it. */
 export function switchTip(name: string, o: { enabled: boolean; on: boolean; n: number | null; running: boolean;
   under?: string | null; follows?: string | null }): string {
   if (!o.enabled) return `${name} · switched off on the Playlists page`;
-  if (o.follows) return `${name} · not in the sidebar, so it goes with ${o.follows}`;
+  if (o.follows) return `${name} · hidden, so it goes with ${o.follows}`;
   if (o.running) return `${name} · ${o.on ? 'in' : 'left out of'} this sync · switch it once the sync ends`;
   if (o.under) return `${name} · left out with ${o.under} · switch ${o.under} on first`;
   if (!o.on) return `${name} · left out of the sync`;

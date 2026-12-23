@@ -51,6 +51,13 @@ class JobFinished:
     message: str  # plain English, never a traceback
     result: dict | None  # what the job returned (per kind, see the bridge contract)
     service: str | None = None  # the playlist service a failed read was about (a key of models.SERVICE_NAMES), else None
+    # the problem as a page says it (`words.problem_words`, the `ProblemWords` shape), None when ok; made here from the
+    # fields above. A log written before it still reads, so the schema does not require it
+    said: dict | None = field(init=False, default=None, metadata={"may_be_absent": True})
+
+    def __post_init__(self) -> None:
+        if not self.ok:
+            object.__setattr__(self, "said", words.problem_words(self.problem or "crashed", self.message, self.service))
 
 
 @dataclass(frozen=True)
@@ -58,8 +65,9 @@ class ConsoleBusy:
     """Another process's job holds the library lock (the window goes read-only), or has finished. `job`, `kind` and
     `line` name the job from the registry (its id, its kind, its progress line); all None for a holder that has no
     registry entry (an older Discjockey: the lock probe) and when nothing runs. `text` is what the banner says
-    (`words.holder_text`; for a holder with no registry entry the sentence for one nobody can name); None when nothing
-    runs. `where` is where it runs as the Sync page's live view says it (`words.holder_where`: "In the Terminal", "In
+    (`words.holder_text`; for a holder with no registry entry the sentence for one nobody can name) and
+    `sentence_text` the same as a sentence (`words.sentence`), for a banner that says more after it; both None when
+    nothing runs. `where` is where it runs as the Sync page's live view says it (`words.holder_where`: "In the Terminal", "In
     another window"); None for a holder with no registry entry and when nothing runs."""
     running: bool
     job: str | None = None
@@ -67,6 +75,7 @@ class ConsoleBusy:
     line: str | None = None
     text: str | None = None
     where: str | None = None
+    sentence_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -139,7 +148,10 @@ def finished_of(job_id: str, kind: str, files: registry.JobFiles | None) -> JobF
     ok = envelope.get("outcome") in ("ok", "partial")
     reason = outcomes.REASONS.get(envelope.get("reason") or "")
     message = envelope.get("message") or (reason.text if reason is not None else "")
-    return JobFinished(job_id, kind, ok, outcomes.finished_problem(envelope), message, envelope.get("data"))
+    data = envelope.get("data")
+    service = None if ok else (data or {}).get("service")  # `_job_envelope` adds it to a failed job's data
+    return JobFinished(job_id, kind, ok, outcomes.finished_problem(envelope), message, data,
+                       service if service in SERVICE_NAMES else None)
 
 
 def _same_slot(a: object, b: object) -> bool:
@@ -210,7 +222,7 @@ class HubEvents:
 # --- jobs: one file-changing job at a time, each holding the engine lock for its duration only (spec 6.2) ---
 
 CONSOLE_TEXT = "A sync is running in the terminal. Wait until it has finished."
-BUSY_TEXT = "Discjockey is still busy with the last change. Wait until it has finished."
+BUSY_TEXT = f"{words.STILL_BUSY} Wait until it has finished."
 SCANNING_TEXT = "Discjockey is checking your Library. Try again in a moment."
 # W7 (plan library stage 4 I12): every other write answers busy with these words while the import runs
 IMPORTING_TEXT = ("Discjockey is importing your music. Stop the import in Settings → Watched folders to do this now; "
@@ -266,8 +278,7 @@ def lock_free(path) -> bool:
     return True
 
 
-NOT_CONNECTED = "Connect {name} first."  # the hub's words for a playlist service that isn't logged in
-UNEXPECTED = "Something unexpected went wrong. Try again, and if it keeps happening, restart Discjockey."
+UNEXPECTED = f"{words.CRASHED_OPENING}. Try again, and if it keeps happening, restart Discjockey."
 
 
 def hub_message(kind: str, message: str, service: str | None) -> str:
@@ -275,7 +286,7 @@ def hub_message(kind: str, message: str, service: str | None) -> str:
     ("... or with `discjockey login qobuz ...`") by the sources; the hub says "Connect Qobuz first." and its card routes
     to Settings."""
     if kind == "not_set_up" and service in SERVICE_NAMES:
-        return NOT_CONNECTED.format(name=SERVICE_NAMES[service])
+        return words.NOT_CONNECTED.format(name=SERVICE_NAMES[service])
     return message
 
 
@@ -292,7 +303,7 @@ def problem_of(e: BaseException) -> tuple[str, str]:
     if isinstance(e, batches.UndoStopped):
         return "stopped", "Stopped. The tracks undone so far stay undone."
     if isinstance(e, (Cancelled, KeyboardInterrupt)):
-        return "stopped", "Stopped. Nothing was left half-done."
+        return "stopped", words.STOPPED
     if isinstance(e, rbsession.RekordboxOpen):  # a batch or an undo that needs rekordbox closed (design §8's words)
         return "rekordbox_open", str(e)
     if isinstance(e, (rbsession.Busy, library.SupportBusy)):  # another process changes rekordbox's library, or saves settings
@@ -306,6 +317,8 @@ def problem_of(e: BaseException) -> tuple[str, str]:
     if isinstance(e, (run.SetupProblem, sources.SourceError)):
         return e.kind, hub_message(e.kind, str(e), e.service)
     if isinstance(e, OpProblem):
+        return e.kind, str(e)
+    if isinstance(e, config.NotText):  # a file to fix, not a change that is refused
         return e.kind, str(e)
     if isinstance(e, config.ConfigError):
         return ("not_set_up" if e.kind == "not_set_up" else "refused"), str(e)
@@ -451,15 +464,20 @@ class Jobs:
         return [s for s in self.registry.list(self._music(), skip=self._settled) if s.get("id") not in self.own_ids]
 
     @staticmethod
+    def _holder_words(text: str) -> dict:
+        """What the window says of a holder: `text`, and `sentence_text` for a banner that says more after it."""
+        return {"text": text, "sentence_text": words.sentence(text)}
+
+    @staticmethod
     def _holder_of(states: Iterable[Mapping]) -> dict | None:
         """The newest running job among `states` (a queued one is still waiting for the lock) that holds the library lock,
-        as `{job, via, kind, line, text, where}` (`text`: what the window says of it, `words.holder_text`; `where`:
-        `words.holder_where`)."""
+        as `{job, via, kind, line, text, sentence_text, where}` (`text`: what the window says of it,
+        `words.holder_text`; `where`: `words.holder_where`)."""
         for state in states:
             if state.get("status") in registry.HOLDING and catalog.holds_library(state):
                 via, kind, line = state.get("via"), state.get("kind"), (state.get("progress") or {}).get("line")
                 return {"job": state.get("id"), "via": via, "kind": kind, "line": line,
-                        "text": words.holder_text(kind, via, line), "where": words.holder_where(via)}
+                        **Jobs._holder_words(words.holder_text(kind, via, line)), "where": words.holder_where(via)}
         return None
 
     def _foreign_holder(self) -> dict | None:
@@ -484,15 +502,16 @@ class Jobs:
         return lock is not None and not lock_free(lock) and not self._brief and briefs == self._briefs
 
     def console_holder(self) -> dict | None:
-        """Who holds the library lock besides this process, as `{job, via, kind, line, text, where}`: a foreign job of the
+        """Who holds the library lock besides this process, as `{job, via, kind, line, text, sentence_text, where}`: a
+        foreign job of the
         registry that does, else (a holder with no registry entry: an older Discjockey) the lock itself held by none of
-        this process's own job or brief save, whose fields are all None but its `text`. None when nothing else holds it."""
+        this process's own job or brief save, whose fields are all None but its words. None when nothing else holds it."""
         return self._foreign_holder() or (self._unnamed_holder() if self._console_probe() else None)
 
     @staticmethod
     def _unnamed_holder() -> dict:
-        return {"job": None, "via": None, "kind": None, "line": None, "text": words.holder_text(None, None, None),
-                "where": None}
+        return {"job": None, "via": None, "kind": None, "line": None,
+                **Jobs._holder_words(words.holder_text(None, None, None)), "where": None}
 
     def console_running(self) -> bool:
         """Another process's job holds the library lock (`console_holder`)."""
@@ -904,7 +923,7 @@ class Jobs:
         states = self.foreign_states()
         holder = self._holder_of(states)
         shown = holder or (self._unnamed_holder() if self._console_probe() else {})  # {}: nothing holds the library
-        tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # `text` follows from these
+        tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # the words follow from these
         self._holder_seen, self._looked = holder, True
         by_id = {s["id"]: s for s in states if s.get("id")}
         ended = [(before, by_id.get(job_id)) for job_id, before in self._foreign.items()
@@ -915,7 +934,7 @@ class Jobs:
             self._foreign_ended(before, now)
         if tell != self._told:
             self._told = tell
-            self.emit(ConsoleBusy(*tell, shown.get("text"), shown.get("where")))
+            self.emit(ConsoleBusy(*tell, shown.get("text"), shown.get("where"), shown.get("sentence_text")))
 
     def _foreign_ended(self, before: Mapping, now: Mapping | None) -> None:
         """A foreign job seen active at the last look is done, lost or gone: the window's `JobFinished` for it, built

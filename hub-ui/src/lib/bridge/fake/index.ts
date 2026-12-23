@@ -6,7 +6,6 @@ import { get } from 'svelte/store';
 import { installBridge } from '../client';
 import { CONTRACT_METHODS } from '../contract';
 import type { HubEvent } from '../events';
-import { DROP_BLOCKED } from '../../copy';
 import { dropTarget } from '../../stores/drag';
 import { consoleEvent, setConsole, type TerminalMode } from './console';
 import { freezeLine, type FreezeState } from './replay';
@@ -16,6 +15,9 @@ export { SCENARIOS, pageScenarios };
 export type FakeCall = { method: string; args: unknown; answer?: unknown };
 // credentials never reach the call log, neither sent nor answered
 const HIDDEN = new Set(['setup_qobuz_login', 'setup_save_client_id']);
+/** `ops.NO_ACCESS`: what a dropped file the engine can't read says */
+const NO_ACCESS = "macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in "
+  + 'System Settings → Privacy & Security → Files and Folders.';
 
 export type FakeControl = {
   scenario: string; speed: number; ctx: FakeContext;
@@ -49,9 +51,9 @@ export function installFake(scenario: string): FakeControl {
   const events: HubEvent[] = (window.__fakeEvents = []);
   // every event of the fake goes through here: logged first, the page gets its own clone
   const emit = (e: HubEvent) => { events.push(clone(e)); window.dj?.onEvent(clone(e)); };
-  // a replay with a freeze line says where it stands on <html data-fake-replay>: "heading" until the line is out, "frozen"
-  // after; the attribute is gone for a replay that ended before. The screenshots wait for it (shot-lib `settle`), so a
-  // frozen picture is the one at the freeze line and not wherever the replay had got on its real timers.
+  // a replay says where it stands on <html data-fake-replay>: "heading" to its freeze line, "frozen" at it, "live" when it
+  // has none; the attribute is gone once it has ended. The screenshots wait out "heading" and refuse "live" (shot-lib
+  // `settle`), so a picture is the one at a freeze line and not wherever a replay had got on its real timers.
   const onFreeze = (state: FreezeState | null) => {
     if (state) document.documentElement.dataset.fakeReplay = state;
     else delete document.documentElement.dataset.fakeReplay;
@@ -79,7 +81,7 @@ export function installFake(scenario: string): FakeControl {
       const t = ctx.s.tracks.find((x) => x.track_id === get(dropTarget));
       const name = t ? `${t.artist} - ${t.title}.wav` : 'Some Artist - Some Track.wav';
       const path = `/Users/you/Downloads/${name}`;
-      emit({ type: 'FileDropped', name, path, readable, message: readable ? '' : DROP_BLOCKED });
+      emit({ type: 'FileDropped', name, path, readable, message: readable ? '' : NO_ACCESS });
     },
     consoleBusy(running: boolean, kind = 'sync', mode?: TerminalMode) {
       setConsole(ctx.s, running, kind);

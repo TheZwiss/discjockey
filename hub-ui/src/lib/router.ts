@@ -1,6 +1,6 @@
 // Hash routes (plan 64.7). Pages get `params` and `query` as props.
 import { readable, type Readable } from 'svelte/store';
-import { NOT_IN_PLAYLIST, type Sidebar } from './bridge/types';
+import { NOT_IN_PLAYLIST } from './bridge/types';
 // Setup's six step ids: one list, `STEPS` of setupModel (pinned by its test to the engine's `SETUP_STEPS`)
 import { isStep } from '../pages/setup/setupModel';
 
@@ -86,22 +86,14 @@ export type LibraryTarget = { kind: 'all' } | { kind: 'unlisted' } | { kind: 'pl
   | { kind: 'folder'; path: string };
 const isPath = (s: string) => s.startsWith('Library/') || s.startsWith('/');
 /** The target of a library route's params. A `folder` param that is no path is a playlist's name: the links of
- *  before the playlist route (a player queue's href, a bookmark) keep working; `resolveTarget` turns one that names
- *  a Library folder no playlist uses into that folder once the sidebar is known. */
+ *  before the playlist route (a player queue's href, a bookmark) keep working. The engine answers one that names a
+ *  Library folder no playlist uses as that folder, and the page respells the address (`respellLibrary`). */
 export function libraryTarget(params: Record<string, string | undefined>): LibraryTarget {
   if (params.playlist !== undefined) return { kind: 'playlist', name: params.playlist };
   const f = params.folder;
   if (f === undefined) return { kind: 'all' };
   if (f === NOT_IN_PLAYLIST) return { kind: 'unlisted' };
   return isPath(f) ? { kind: 'folder', path: f } : { kind: 'playlist', name: f };
-}
-const same = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase();
-/** A playlist target the sidebar doesn't list but names a Library folder of (an old link to a folder no playlist
- *  uses) → that folder; anything else as it is. Without the sidebar the target stays. */
-export function resolveTarget(t: LibraryTarget, side: Pick<Sidebar, 'playlists' | 'library_folders'> | null): LibraryTarget {
-  if (t.kind !== 'playlist' || !side || side.playlists.some((p) => same(p.name, t.name))) return t;
-  const lib = side.library_folders.find((f) => same(f.name, t.name));
-  return lib ? { kind: 'folder', path: lib.path } : t;
 }
 /** The library route of a target; `libraryTarget(parseHash(libraryHref(t)).params)` gives `t` back. */
 export function libraryHref(t: LibraryTarget): string {
@@ -166,6 +158,20 @@ export async function go(path: string, opts: { replace?: boolean } = {}): Promis
   lastHash = target;
   if (opts.replace) window.history.replaceState(null, '', target);
   else window.history.pushState(null, '', target);
+  announce();
+  return true;
+}
+
+/** The address takes another spelling of the Library place it shows (`asked` → `there`, what the engine answers):
+ *  replaced, so Back doesn't return to the old one, and without the leave guard, as nothing is left. The query
+ *  (`?track=`) stays. false, and nothing happens, when the address has moved on since `asked`. */
+export function respellLibrary(asked: LibraryTarget, there: LibraryTarget): boolean {
+  if (!hasWindow()) return false;
+  const now = parseHash(window.location.hash);
+  if (now.name !== 'library' || targetKey(libraryTarget(now.params)) !== targetKey(asked)) return false;
+  const query = now.query.toString();
+  lastHash = `${libraryHref(there)}${query ? `?${query}` : ''}`;
+  window.history.replaceState(null, '', lastHash);
   announce();
   return true;
 }

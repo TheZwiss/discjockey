@@ -7,6 +7,8 @@
 //   reading   frozen before RunStarted
 //   running   frozen mid-download (a first open of a job half done)
 //   ended     the whole file at once; the end is sent once the window has read it
+// The URL's `freeze` (a screenshot) stands a `live` one at that line instead, every line up to there in the file from
+// the start, so what the window shows of it never depends on how long the page took to come up.
 // Its run is filed like the window's own (`onEnded`, the bridge's afterSync) the moment its last line is in the file, as
 // the Terminal's sync writes its report before it ends, so its end screen loads that run.
 import type { FakeState } from './data';
@@ -23,7 +25,9 @@ const RUN_STARTED_LINE = lineOf(STREAMS.sync, (e) => e.type === 'RunStarted');
 export type TerminalOpts = { s: FakeState; speed: number; emit: (e: HubEvent) => void; reportPath: string; mode: TerminalMode;
   /** the job's whole file, once its last line is in: the fake files its run */
   onEnded?: (lines: readonly HubEvent[]) => void;
-  /** where the replay stands when its mode freezes it (`ReplayOpts.onFreeze`) */
+  /** where a `live` job stands still (the URL's `freeze`): null runs it */
+  freeze?: number | null;
+  /** where the replay stands (`ReplayOpts.onFreeze`) */
   onFreeze?: (state: FreezeState | null) => void };
 
 export class TerminalJob {
@@ -35,12 +39,15 @@ export class TerminalJob {
 
   constructor(private o: TerminalOpts) {
     const sync = STREAMS.sync;
-    const upTo = { live: SYNC_START_LINE, reading: RUN_STARTED_LINE - 1, running: SYNC_LINES.downloading, ended: sync.length }[o.mode];
+    const stands = o.mode === 'live' && o.freeze ? Math.max(o.freeze, SYNC_START_LINE) : null;
+    const upTo = { live: stands ?? SYNC_START_LINE, reading: RUN_STARTED_LINE - 1, running: SYNC_LINES.downloading,
+      ended: sync.length }[o.mode];
     if (o.s.console_running) o.s.console_line = '';   // it has not said how far it is yet
-    for (let i = SYNC_START_LINE - 1; i < upTo; i++) this.push(rewrite(sync[i], JOB, o.reportPath), false);
+    // a `live` job's lines are ones the window's watch sees as they come: its console line goes out with them
+    for (let i = SYNC_START_LINE - 1; i < upTo; i++) this.push(rewrite(sync[i], JOB, o.reportPath), o.mode === 'live');
     if (o.mode === 'ended') { this.status = 'done'; o.onEnded?.(this.lines); return; }
     this.replay = new Replay({ events: sync, from: upTo + 1, jobId: JOB, speed: o.speed,
-      freeze: o.mode === 'live' ? null : upTo, reportPath: o.reportPath, onFreeze: o.onFreeze, emit: (e) => this.push(e, true),
+      freeze: o.mode === 'live' ? stands : upTo, reportPath: o.reportPath, onFreeze: o.onFreeze, emit: (e) => this.push(e, true),
       onDone: () => { this.status = 'done'; o.onEnded?.(this.lines); this.report(); } });
     this.replay.start();
   }

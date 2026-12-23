@@ -1,14 +1,13 @@
 // To-do page logic (Task 67, spec §5.3; design system mockup design-system/todo.html): navigation order, selection
-// across re-fetches, the filter strip, the list's sections, actions per track and the panel's main action.
+// across re-fetches, the filter strip, the list's sections and what a pick of several rows stands for.
 import type { SegOption } from '$lib/components/segmentedModel';
 import type {
   FileSide, FreeDownload, Quality, QuestionPair, QuestionWhy, Todo, TodoFilter,
-  BatchCheck, CountedGroup, MissingGroup, TodoGroupKey, TodoItem, TrackDetail,
+  BatchCheck, CountedGroup, Fail, MissingGroup, Res, TodoGroup, TodoGroupKey, TodoItem, TrackAnswer, TrackDetail,
 } from '$lib/bridge/types';
 import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
-import { dayMonth, duration, fileAway, rowAway } from '$lib/format';
-import { canSwap, defaultWay, fileName } from '$lib/decisions/decisionModel';
-import { missingFoot, missingNote, type MissingFoot, type MissingNote } from '$lib/decisions/missingModel';
+import { dayMonth, duration, rowAway } from '$lib/format';
+import { fileName } from '$lib/decisions/decisionModel';
 import { heldRow, putAt } from '$lib/decisions/hold';
 import { fitPath } from '$lib/components/fitPath';
 import { keep as keepSelected, type Selection } from '$lib/components/selectionModel';
@@ -95,11 +94,6 @@ export function keepSelection(key: string | null, before: TodoItem[], after: Tod
 }
 
 // ---------- multi-select (issue 33 stage B §6.1) ----------
-/** The groups whose items can be selected several at once (their actions run on a selection): Upgrade ready,
- *  Check in rekordbox (a batch item among single checks: Done and Undo for all their tracks, stage B §6.4), the CDJ
- *  group (Convert for several, stage D §6.3) and Missing files (Download again / Don't want it for several, issue 43 §7.4);
- *  the other groups' actions are one track's. */
-export const MULTI_GROUPS: TodoGroupKey[] = ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'];
 /** Two or more items selected, all of the Missing files group: its selection panel (MissingSelection). */
 export function multiMissing(selected: TodoItem[]): boolean {
   return selected.length > 1 && selected.every((i) => i.group === 'missing_file');
@@ -126,13 +120,17 @@ export function multiCdj(selected: TodoItem[]): boolean {
 export function multiChecks(selected: TodoItem[]): boolean {
   return selected.length > 1 && selected.every((i) => i.group === 'rekordbox_check');
 }
-/** selectionModel's scope of a key: its item's group where that group allows several, else null. */
-export function multiScope(items: TodoItem[]): (key: string) => string | null {
-  const groups = new Map(items.map((i) => [itemKey(i), i.group]));
-  return (key) => {
-    const g = groups.get(key);
-    return g && MULTI_GROUPS.includes(g) ? g : null;
-  };
+/** selectionModel's scope of a key: its item's group where the section it is listed in allows several (the engine's
+ *  `multi`), else null. */
+export function multiScope(groups: TodoGroup[]): (key: string) => string | null {
+  const scopes = new Map(groups.flatMap((g) => g.items.map((i) => [itemKey(i), g.multi ? i.group : null])));
+  return (key) => scopes.get(key) ?? null;
+}
+/** Whether the picked rows are exactly the songs a group's "all" button selects (the engine's `all.ids`, which hold no
+ *  hidden item and, in the CDJ group, none that waits): the panel then acts on the group as a whole, else on a list. */
+export function wholeGroup(ids: readonly string[] = [], picked: TodoItem[]): boolean {
+  const all = new Set(ids);
+  return ids.length > 0 && picked.length === ids.length && picked.every((i) => all.has(i.track_id));
 }
 /** The checks a batch card or a selection of checks acted on (Done, Undo all, Undo this one): the page keeps them in
  *  its panel until the next pick, whatever shape the list gives them now. `batch`: the panel was that batch's card (its
@@ -171,33 +169,6 @@ export function cdjGroup(t: Todo | null): CountedGroup | null {
   return t?.groups.find((g): g is CountedGroup => g.key === 'cdj') ?? null;
 }
 
-/** "Upgrade all · n": the group's items that Upgrade all can reach. A hidden item is left out (the hub's `upgrade_all`
- *  leaves it out, and the head's n doesn't count it), also with Show hidden on. */
-export function upgradeAllKeys(group: { items: TodoItem[] } | null): string[] {
-  return group ? group.items.filter((i) => !i.hidden).map(itemKey) : [];
-}
-/** Whether the selection is the whole group as Upgrade all means it: every item it can reach, and no hidden one (that
- *  would be a choice of its own, sent as a list). */
-export function wholeUpgradeGroup(group: { items: TodoItem[] } | null, selected: TodoItem[]): boolean {
-  const keys = upgradeAllKeys(group);
-  const picked = new Set(selected.map(itemKey));
-  return keys.length > 0 && keys.every((k) => picked.has(k)) && selected.every((i) => !i.hidden);
-}
-/** A CDJ item Convert all can reach: not hidden (`make_aiff` leaves a hidden one out) and with no `aiff` reason (a file
- *  that waits, such as one in the cloud or with rekordbox unreadable, is counted by no head and run by no Convert all). */
-const cdjReachable = (i: TodoItem): boolean => !i.hidden && i.aiff === null;
-/** "Convert all · n": the CDJ group's items Convert all can reach (`cdjReachable`), exactly the rows the head's n counts,
- *  so the click washes n rows. */
-export function cdjAllKeys(group: { items: TodoItem[] } | null): string[] {
-  return group ? group.items.filter(cdjReachable).map(itemKey) : [];
-}
-/** Whether the selection is the whole group as Convert all means it: every reachable item and nothing else (a hidden
- *  or waiting file in it is a choice of its own). The panel then runs `{kind: "cdj"}`, else the list of tracks. */
-export function wholeCdjGroup(group: { items: TodoItem[] } | null, selected: TodoItem[]): boolean {
-  const keys = cdjAllKeys(group);
-  const picked = new Set(selected.map(itemKey));
-  return keys.length > 0 && keys.every((k) => picked.has(k)) && selected.every(cdjReachable);
-}
 /** A batch's panel stays until the next pick of the user's own: while it is pinned, a re-fetch keeps only the rows
  *  still in the list selected (the batch's tracks leave it one by one) and never moves the pick to a neighbour, which
  *  could be the new check row of the batch just done. */
@@ -272,7 +243,7 @@ export function withHeldItem(view: Todo, item: TodoItem, before: Todo | null, wa
   if (!home) return view;
   const rank = (k: TodoGroupKey) => FILTER_ORDER.indexOf(k);
   const next = view.groups.findIndex((g) => rank(g.key) > rank(key));
-  const made = { key, label: home.label, hint: home.hint, items: [item] };
+  const made = { key, label: home.label, hint: home.hint, multi: home.multi, items: [item] };
   return { ...view, groups: putAt(view.groups, made, next < 0 ? view.groups.length : next), empty: null };
 }
 
@@ -295,13 +266,15 @@ export function selectFromTrack(items: TodoItem[], track_id: string | null): str
   return i ? itemKey(i) : null;
 }
 
-/** After "Good enough, hide": the next item that is not this track (the previous one at the end). */
-export function selectAfterHide(items: TodoItem[], key: string): string | null {
+/** After "Hide" of the song `hidden`: where the selection `key` moves, to the next item that is another song (at the
+ *  end the previous one; `to` null when there is none). Null: it stays. It moves on only while `key` is still on that
+ *  song: a pick made while the job ran, or the move the list's fresh answer already made, stands. */
+export function selectAfterHide(items: TodoItem[], key: string | null, hidden: string): { to: string | null } | null {
   const pos = items.findIndex((i) => itemKey(i) === key);
-  const id = items[pos]?.track_id;
-  const next = items.slice(pos + 1).find((i) => i.track_id !== id)
-    ?? items.slice(0, Math.max(0, pos)).reverse().find((i) => i.track_id !== id);
-  return next ? itemKey(next) : null;
+  if (items[pos]?.track_id !== hidden) return null;
+  const next = items.slice(pos + 1).find((i) => i.track_id !== hidden)
+    ?? items.slice(0, pos).reverse().find((i) => i.track_id !== hidden);
+  return { to: next ? itemKey(next) : null };
 }
 
 /** Whether a row is dimmed ("not in your playlists", for the older kinds). A same-song question and a duplicate
@@ -396,64 +369,15 @@ export function linkService(link: string | null): string | null {
 }
 
 // ---------- details panel ----------
-export type Actions = {
-  listen: boolean;                          // ▶ Listen (MiniPlayer), only with a file
-  versions: 'find' | 'wrong_song';          // "Find a version" (missing) / "Wrong song?" → candidates dialog
-  noneOfThese: boolean;                     // "None of these" in the dialog: not for missing tracks
-  buy: boolean;                             // Beatport / Bandcamp links
-  dropZone: boolean;                        // bought file: missing, not lossless, fake lossless
-  hide: 'hide' | 'unhide' | null;
-  upgrade: { swap: boolean; primary: 'swap' | 'add_new' } | null;
-  showInFinder: boolean;                    // "Other" items
-  rekordboxDone: boolean;                   // "Check in rekordbox" items
-  /** the panel foot's one filled button: the to-do's own action; null when it has none in the app (a lossy file
-   *  is bought and dropped: its buy links and drop zone are its actions) */
-  main: 'swap' | 'add_new' | 'rekordbox' | 'find' | 'finder' | 'download_again' | 'dont_want' | null;
-  /** a `missing_file` item (issue 43): the foot's button (Download again filled, Don't want it… danger, and for a
-   *  playlist song Don't want it… also under Download again: `foot.also`, issue 51), each disabled with the engine's
-   *  reason as tip and Hint, and the note on top of the body (line + hint); null otherwise */
-  missing: { foot: MissingFoot; note: MissingNote } | null;
-};
-
-const IMPROVABLE = ['missing', 'not_lossless', 'fake_lossless'];
-
-/** What the details panel offers for this track, seen from the selected item's group. */
-export function actionsFor(track: TrackDetail, group: TodoGroupKey | null = null): Actions {
-  const missing = track.status === 'missing';
-  const improvable = IMPROVABLE.includes(track.status);
-  const up = track.upgrade;
-  const swap = canSwap(up);
-  const check = group === 'rekordbox_check';
-  const upgrade = up ? { swap, primary: defaultWay(up, swap) } : null;
-  const finder = group === 'other' && !!track.path && !fileAway(track);   // nothing to show when the file isn't there
-  // a lossless version is ready: the upgrade decision is the way to it, so no "Get a lossless file" (buy, drop) under it
-  const getBetter = improvable && !(up && up.what === 'lossless version');
-  // a song whose file waits as missing (issue 43): its action is the foot; no parked-upgrade decision (the file isn't
-  // there to swap), no buy links; the bought file's drop zone stays for a Download again song the engine takes a file
-  // for (add_bought_file with the current file missing is pinned: tests/test_ops.py, nothing goes to Superseded; it
-  // refuses a song that is lossless already, so a lossless song has no drop zone: its file is put back by hand)
-  const gone = group === 'missing_file' && !!track.missing;
-  if (gone) {
-    const foot = missingFoot(track)!;
-    return {
-      listen: !!track.audio_url || fileAway(track), versions: 'wrong_song', noneOfThese: true, buy: false,
-      dropZone: foot.action === 'download_again' && improvable, hide: track.hidden ? 'unhide' : 'hide', upgrade: null,
-      showInFinder: false, rekordboxDone: false, main: foot.action, missing: { foot, note: missingNote(track)! },
-    };
-  }
-  return {
-    listen: !!track.audio_url || fileAway(track),   // away: the player stays, switched off, as in the Library
-    versions: missing ? 'find' : 'wrong_song',
-    noneOfThese: !missing,
-    buy: getBetter,
-    dropZone: getBetter,
-    hide: track.hidden ? 'unhide' : check ? null : improvable || group === 'other' || group === 'cdj' ? 'hide' : null,
-    upgrade,
-    showInFinder: finder,
-    rekordboxDone: check,
-    main: check ? 'rekordbox' : upgrade ? upgrade.primary : missing ? 'find' : finder ? 'finder' : null,
-    missing: null,
-  };
+/** What the panel holds of the selected song: its last details and why its last read failed. */
+export type DetailRead = { id: string | null; track: TrackDetail | null; error: Fail | null };
+export const NO_DETAILS: DetailRead = { id: null, track: null, error: null };
+/** The details after asking for the song `id` (`answer` null: just asked). Another song starts clean; a failed read of
+ *  the same one keeps what is shown and says why; a good one replaces both. */
+export function detailStep(prev: DetailRead, id: string | null, answer: Res<TrackAnswer> | null = null): DetailRead {
+  const at = id === prev.id ? prev : { ...NO_DETAILS, id };
+  if (!answer) return at;
+  return answer.ok ? { id, track: answer.track, error: null } : { ...at, error: answer };
 }
 
 /** Under an artist's free download: what the user does there and what they usually get. */
@@ -468,16 +392,6 @@ export function qobuzText(next: string | null): string | null {
   if (next === 'next_sync') return 'not there yet · looks again at the next sync';
   const day = dayMonth(next);
   return day ? `not there yet · looks again on ${day}` : null;
-}
-
-export { cueTone, cutoffStat, foundText } from '$lib/format';
-
-/** "will be filed as Library/Hard_Bounce/Armin Hermann – Get Naughty" (bought_name without the extension). */
-export function filedAs(bought_name: string): string {
-  const slash = bought_name.lastIndexOf('/');
-  const dir = bought_name.slice(0, slash + 1);
-  const name = bought_name.slice(slash + 1).replace(/\.[^.]+$/, '').replace(' - ', ' – ');
-  return `${dir}${name}`;
 }
 
 // ---------- bought file (part B) ----------
@@ -501,13 +415,3 @@ export function dropDecision(e: DroppedFile, target: string | null, selectedId: 
 export function canRetryAdd(o: { job_id: string | null; kind: string }): boolean {
   return o.job_id === null && (o.kind === 'busy' || o.kind === 'console');
 }
-
-// ---------- the decisions (shared with the Library, lib/decisions) ----------
-export {
-  KEPT_FILE, QUIT_REKORDBOX, SUPERSEDED_NOT_DELETED, canSwap, checkCard, editLine, fileFormat, fileName, fileQueue,
-  fileQueueId, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay, replaceLabel, replacedCard,
-  sinceText, upgradeWays,
-} from '$lib/decisions/decisionModel';
-export type {
-  CheckCard, CheckStep, DuplicatePick, ReplacedCard, ReplacedRow, UpgradeWays, Way, WayOption,
-} from '$lib/decisions/decisionModel';

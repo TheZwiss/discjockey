@@ -1,9 +1,9 @@
 // The live sync card as a pure function of the run state and the clock (plan Task 65, "The card state machine").
 import type { Action, Step } from '$lib/bridge/events';
-import type { Dashboard, PlaylistService, ProblemKind, Quality, Result, SourceHow } from '$lib/bridge/types';
+import type { Dashboard, ProblemKind, ProblemWords, Quality, Result, SourceHow } from '$lib/bridge/types';
 import type { LogoKey } from '$lib/components/serviceLogos';
 import type { RunState } from '$lib/stores/run';
-import { STEP_LABEL, sourceHowWords } from '$lib/copy';
+import { STEP_LABEL, WINDOW_CRASH, sourceHowWords } from '$lib/copy';
 import { runLabel } from '$lib/decisions/decisionModel';
 import { duration, khz, megabytes } from '$lib/format';
 
@@ -53,7 +53,7 @@ export type Card =
   | { kind: 'stopping' }
   | { kind: 'upgrading'; done: number; total: number; name: string | null }
   | { kind: 'finished'; exit_code: number }
-  | { kind: 'failed'; problem: ProblemKind; message: string; service: PlaylistService | null };
+  | { kind: 'failed'; problem: ProblemKind; said: ProblemWords };
 
 export function stepsFor(action: Action): Step[] {
   if (NO_STEPS.has(action.kind)) return [];
@@ -97,7 +97,7 @@ export function cardState(r: RunState, now: number,
   }
   if (r.phase === 'failed') {
     return { kind: 'failed', problem: (r.job_finished?.problem ?? 'crashed') as ProblemKind,
-      message: r.job_finished?.message ?? '', service: r.job_finished?.service ?? null };
+      said: r.job_finished?.said ?? WINDOW_CRASH };
   }
   if (r.phase === 'finished') {
     const res = r.job_finished?.result as { exit_code?: number } | null | undefined;

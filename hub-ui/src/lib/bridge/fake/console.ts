@@ -9,6 +9,7 @@
 import type { FakeState } from './data';
 import type { HubEvent } from '../events';
 import type { ConsoleHolder } from '../types';
+import { sentence } from './problemWords';
 
 const TITLES: Record<string, string> = { sync: 'Sync', tidy: 'Tidy-up' };
 /** The progress line each kind runs at in the fake (the engine's `words.job_line`) */
@@ -25,14 +26,15 @@ export const TERMINAL_SCENARIOS: Record<string, TerminalMode> = {
 const holderText = (kind: string, line: string | null) =>
   `${TITLES[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} running in the Terminal${line ? ` · ${line}` : ''}`;
 
-/** Who holds the library besides the window, as `{job, via, kind, line, text, where}`; null while none does. A state with only
+/** Who holds the library besides the window, as `{job, via, kind, line, text, sentence_text, where}`; null while none does. A state with only
  *  `console_running` set is a Terminal sync at "4 of 60". */
 export function consoleHolder(s: FakeState): ConsoleHolder | null {
   if (!s.console_running) return null;
-  if (s.console_unnamed) return { job: null, via: null, kind: null, line: null, text: UNNAMED, where: null };
+  const words = (text: string) => ({ text, sentence_text: sentence(text) });
+  if (s.console_unnamed) return { job: null, via: null, kind: null, line: null, ...words(UNNAMED), where: null };
   const kind = s.console_kind ?? 'sync';
   const line = s.console_line === '' ? null : s.console_line ?? LINES[kind] ?? null;
-  return { job: JOB, via: 'terminal', kind, line, text: holderText(kind, line), where: 'In the Terminal' };
+  return { job: JOB, via: 'terminal', kind, line, ...words(holderText(kind, line)), where: 'In the Terminal' };
 }
 
 /** Puts the Terminal's `kind` job in (running) or takes it out; a running `kind` of null is a holder nobody can name */
@@ -47,7 +49,7 @@ export function setConsole(s: FakeState, running: boolean, kind: string | null =
 export function consoleEvent(s: FakeState): HubEvent {
   const h = consoleHolder(s);
   return { type: 'ConsoleBusy', running: h !== null, job: h?.job ?? null, kind: h?.kind ?? null, line: h?.line ?? null,
-    text: h?.text ?? null, where: h?.where ?? null };
+    text: h?.text ?? null, where: h?.where ?? null, sentence_text: h?.sentence_text ?? null };
 }
 
 export const consoleScenarios: Record<string, (s: FakeState) => void> = {

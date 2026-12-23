@@ -22,6 +22,7 @@ Lines changed    no
 Reading          no
 Offline          no
 Auto read        no
+Blocked          Connect Spotify first.
 
 Read status › Services
 Service  Name     Connected

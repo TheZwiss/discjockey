@@ -12,7 +12,7 @@
 </script>
 
 <div class="dz" class:over={dragged && !busy} class:busy class:bad={!!error && !dragged} data-test="dropzone"
-  aria-label="Drop zone for the bought file of {trackName}">
+  role="group" aria-label="Drop zone for the bought file of {trackName}">
   {#if busy}
     <!-- the name has a line of its own: it breaks nowhere, a long one gives way in its middle (the end, ".wav", stays) -->
     <Spinner size={14} /><p class="big">Adding…</p>

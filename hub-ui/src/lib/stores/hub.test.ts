@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { installBridge, _resetBridge } from '../bridge/client';
 import { dispatch } from '../bridge/events';
-import { EMPTY_HUB, dataVersion, filesVersion, hub, refreshHub, refreshOnNoLibrary, readBlockIn, readNeedsSetupIn, reduceHub,
+import { EMPTY_HUB, dataVersion, filesVersion, hub, refreshHub, refreshOnNoLibrary, readBlockIn, reduceHub,
   saveCrateShown, saveCratesShown, saveFavourites } from './hub';
-import type { SetupStatus, ReadStatus } from '../bridge/types';
+import type { ReadStatus } from '../bridge/types';
 
 describe('reduceHub', () => {
   it('tracks the write job from JobStarted to JobFinished', () => {
@@ -49,6 +49,13 @@ describe('reduceHub', () => {
     expect(s.refresh_running).toBe(true);
     expect(reduceHub(s, { type: 'JobFinished', job_id: 'job:00000001', kind: 'refresh', ok: true, problem: null, message: '',
       result: null }).refresh_running).toBe(false);
+  });
+  it("says the same of the running read in read_status.reading, which the header slot reads", () => {
+    const read_status = { reading: false } as ReadStatus;
+    let s = reduceHub({ ...EMPTY_HUB, read_status }, { type: 'JobStarted', job_id: 'job:00000001', kind: 'refresh', track_id: null, batch_kind: null });
+    expect([s.refresh_running, s.read_status?.reading]).toEqual([true, true]);
+    s = reduceHub(s, { type: 'JobFinished', job_id: 'job:00000001', kind: 'refresh', ok: true, problem: null, message: '', result: null });
+    expect([s.refresh_running, s.read_status?.reading]).toEqual([false, false]);
   });
   it('remembers that the read was stopped until the next read starts', () => {
     let s = reduceHub(EMPTY_HUB, { type: 'JobStarted', job_id: 'job:00000001', kind: 'refresh', track_id: null, batch_kind: null });
@@ -109,24 +116,25 @@ describe('reduceHub', () => {
   });
   it('follows the console: the engine\'s words and what they name, until the holder ends', () => {
     const busy = { type: 'ConsoleBusy' as const, running: true, job: 'job:00000007', kind: 'sync', line: '4 of 60',
-      text: 'Sync running in the Terminal · 4 of 60', where: 'In the Terminal' };
+      text: 'Sync running in the Terminal · 4 of 60', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal · 4 of 60.' };
     const held = reduceHub(EMPTY_HUB, busy);
     expect(held.console_running).toBe(true);
     expect(held.console).toEqual({ job: 'job:00000007', kind: 'sync', line: '4 of 60', text: 'Sync running in the Terminal · 4 of 60',
-      where: 'In the Terminal' });
+      sentence_text: 'Sync running in the Terminal · 4 of 60.', where: 'In the Terminal' });
     // another window's job is told as such (the live view says "In another window", not "In the Terminal")
     expect(reduceHub(EMPTY_HUB, { ...busy, text: 'Sync running in another window · 4 of 60', where: 'In another window' }).console?.where)
       .toBe('In another window');
-    const ended = reduceHub(held, { type: 'ConsoleBusy', running: false, job: null, kind: null, line: null, text: null, where: null });
+    const ended = reduceHub(held, { type: 'ConsoleBusy', running: false, job: null, kind: null, line: null, text: null, where: null, sentence_text: null });
     expect([ended.console_running, ended.console]).toEqual([false, null]);
     // a changed line is a new event: the words follow it
     expect(reduceHub(held, { ...busy, line: '5 of 60', text: 'Sync running in the Terminal · 5 of 60' }).console?.text)
       .toBe('Sync running in the Terminal · 5 of 60');
     // a holder with no registry entry (an older Discjockey) names nothing but still has its sentence
     const unnamed = reduceHub(EMPTY_HUB, { type: 'ConsoleBusy', running: true, job: null, kind: null, line: null,
-      text: 'A Discjockey command is running in the Terminal', where: null });
+      text: 'A Discjockey command is running in the Terminal', where: null, sentence_text: 'A Discjockey command is running in the Terminal.' });
     expect([unnamed.console_running, unnamed.console]).toEqual([true, { job: null, kind: null, line: null,
-      text: 'A Discjockey command is running in the Terminal', where: null }]);
+      text: 'A Discjockey command is running in the Terminal', sentence_text: 'A Discjockey command is running in the Terminal.',
+      where: null }]);
   });
   it('AppUpdate replaces the update answer', () => {
     const url = 'https://github.com/TheZwiss/discjockey/releases/tag/v1.1.0';
@@ -144,7 +152,7 @@ describe('readBlockIn: the read is blocked only by a service playlists.txt uses 
   const both = (spotify: boolean, qobuz: boolean): ReadStatus['services'] => [
     { service: 'spotify', name: 'Spotify', connected: spotify }, { service: 'qobuz', name: 'Qobuz', connected: qobuz }];
   const ok: ReadStatus = { read_at: '2026-10-21T10:00:00Z', minutes_ago: 2, problem: null, problem_service: null,
-    message: '', services: both(true, true), lines_changed: false, reading: false, offline: false, auto_read: false };
+    message: '', services: both(true, true), said: null, login_block: null, blocked: false, blocked_text: null, lines_changed: false, reading: false, offline: false, auto_read: false };
   it('is null while nothing is known yet and while every used service is connected', () => {
     expect(readBlockIn(null)).toBeNull();
     expect(readBlockIn(ok)).toBeNull();
@@ -302,11 +310,38 @@ describe('a setup_status that fails', () => {
     });
     expect(EMPTY_HUB.setup_error).toBeNull();
     await refreshHub();
-    expect(get(hub).setup_error).toEqual({ kind: 'failed', message: "Discjockey couldn't read its setup." });
+    expect(get(hub).setup_error).toMatchObject({ kind: 'failed', message: "Discjockey couldn't read its setup." });
     fail = false;
     await refreshHub();
     expect(get(hub).setup?.music.state).toBe('ok');
     expect(get(hub).setup_error).toBeNull();
+  });
+});
+
+describe('a sidebar read that fails', () => {
+  afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
+  it('is kept as sidebar_error until a read answers, so the column can say why it has no rows', async () => {
+    (globalThis as any).window = new EventTarget();
+    let fail = true;
+    installBridge({
+      job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
+        sign_in: null }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
+      sidebar: async () => fail ? { ok: false, kind: 'config_invalid', message: "playlists.txt isn't readable as text." }
+        : { ok: true, todo: 4, favourites: [], playlists: [], folders: [] },
+      app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
+    });
+    await refreshHub();
+    expect(get(hub).sidebar_error).toMatchObject({ kind: 'config_invalid', message: "playlists.txt isn't readable as text." });
+    fail = false;
+    await refreshHub();
+    expect(get(hub).sidebar).toMatchObject({ todo: 4 });
+    expect(get(hub).sidebar_error).toBeNull();
+    // a later failed read says why but keeps the rows there are
+    fail = true;
+    await refreshHub();
+    expect(get(hub).sidebar).toMatchObject({ todo: 4 });
+    expect(get(hub).sidebar_error?.kind).toBe('config_invalid');
   });
 });
 
@@ -335,7 +370,8 @@ describe('the console state while the hub is read (B2, B4)', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
   const JOB = 'job:00000c0d';
   const busy = (job: string | null, line: string | null) => ({ type: 'ConsoleBusy' as const, running: true, job, kind: 'sync', line,
-    text: `Sync running in the Terminal${line ? ` · ${line}` : ''}`, where: 'In the Terminal' });
+    text: `Sync running in the Terminal${line ? ` · ${line}` : ''}`, where: 'In the Terminal',
+    sentence_text: `Sync running in the Terminal${line ? ` · ${line}` : ''}.` });
   const none = { ok: true, job: null, refresh_running: false, console_running: false, console: null, read_status: null, sign_in: null };
   function bridge(jobStatus: () => Promise<unknown>) {
     (globalThis as any).window = new EventTarget();
@@ -353,7 +389,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
     let reads = 0;
     let named: string | null = null;
     bridge(async () => { reads++; return named ? { ...none, console_running: true, last_sync: { job: named, args: { plan_id: 'plan:1', selected: [] }, ended: null },
-      console: { job: named, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal' } } : none; });
+      console: { job: named, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal.' } } : none; });
     await settle();
     reads = 0;
     named = JOB;
@@ -369,7 +405,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
   });
   it('a ConsoleBusy of the job the state already holds reads nothing', async () => {
     let reads = 0;
-    const named = { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal' };
+    const named = { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal.' };
     bridge(async () => { reads++; return { ...none, console_running: true, console: named }; });
     dispatch(busy(JOB, null));
     await flush();
@@ -387,7 +423,7 @@ describe('the console state while the hub is read (B2, B4)', () => {
 
   it('a ConsoleBusy during refreshHub\'s calls beats its older job_status answer', async () => {
     let answer: unknown = { ...none, console_running: true,
-      console: { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal' } };
+      console: { job: JOB, via: 'registry', kind: 'sync', line: null, text: 'Sync running in the Terminal', where: 'In the Terminal', sentence_text: 'Sync running in the Terminal.' } };
     let gate: Promise<void> = Promise.resolve();
     bridge(async () => { await gate; return answer; });
     dispatch(busy(JOB, null));
@@ -435,26 +471,6 @@ describe('a scan job in job_status', () => {
     bridge(snap('sync'));
     await refreshHub();
     expect(get(hub).job).toMatchObject({ kind: 'sync', running: true });
-  });
-});
-
-describe('readNeedsSetupIn: a not_set_up without a service is a missing playlists.txt (first-run Dashboard, §5a)', () => {
-  const ok: ReadStatus = { read_at: null, minutes_ago: null, problem: 'not_set_up', problem_service: null,
-    message: '', services: [], lines_changed: false, reading: false, offline: false, auto_read: false };
-  const setup = (playlists: boolean) => ({ playlists }) as unknown as SetupStatus;
-  it('is true for the missing playlists.txt, which is no login block', () => {
-    expect(readNeedsSetupIn(ok, null)).toBe(true);
-    expect(readNeedsSetupIn(ok, setup(false))).toBe(true);
-    expect(readBlockIn(ok)).toBeNull();
-  });
-  it('is false once setup says playlists.txt exists (the stored problem is stale; a read must be able to clear it)', () => {
-    expect(readNeedsSetupIn(ok, setup(true))).toBe(false);
-  });
-  it('is false while nothing is known, with no problem, and for a login problem (that has its own block)', () => {
-    expect(readNeedsSetupIn(null, null)).toBe(false);
-    expect(readNeedsSetupIn({ ...ok, problem: null }, null)).toBe(false);
-    expect(readNeedsSetupIn({ ...ok, problem_service: 'qobuz' }, null)).toBe(false);
-    expect(readNeedsSetupIn({ ...ok, services: [{ service: 'qobuz', name: 'Qobuz', connected: false }] }, null)).toBe(false);
   });
 });
 
@@ -522,7 +538,7 @@ describe('a full refreshHub that lands during a Favourites save', () => {
         return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
           favourites: read.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] };
       },
-      set_favourites: async (keys: string[]) => { stored = keys; return { ok: true, favourites: keys }; },
+      edit_favourites: async (_op: string, keys: string[]) => { stored = [...keys, ...stored]; return { ok: true, favourites: stored }; },
     });
     return release;
   }
@@ -530,7 +546,42 @@ describe('a full refreshHub that lands during a Favourites save', () => {
   it('does not put the old order back when its sidebar answer arrives after the save read the new one', async () => {
     const release = slowFirstSidebar();
     const refresh = refreshHub();           // its sidebar question was asked before the save wrote
-    await saveFavourites(['playlist:b', 'playlist:a']);
+    await saveFavourites('add', 'playlist:b', 1);
+    expect(order()).toEqual(['playlist:b', 'playlist:a']);
+    release();
+    await refresh;
+    expect(order()).toEqual(['playlist:b', 'playlist:a']);
+  });
+  it('a save is read back even when a full refresh asks after it and has not answered yet', async () => {
+    (globalThis as any).window = new EventTarget();
+    let stored = ['playlist:a'];
+    let release = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let calls = 0;
+    let answerSave = () => {};
+    installBridge({
+      job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null, sign_in: null }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
+      app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
+      sidebar: async () => {
+        const read = [...stored];
+        // the first read fills the sidebar; the save's own read answers when told; the full refresh's after it stays out
+        const call = ++calls;
+        if (call === 2) await new Promise<void>((r) => { answerSave = r; });
+        else if (call === 3) await gate;
+        return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
+          favourites: read.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] };
+      },
+      edit_favourites: async (_op: string, keys: string[]) => { stored = [...keys, ...stored]; return { ok: true, favourites: stored }; },
+    });
+    await refreshHub();
+    expect(order()).toEqual(['playlist:a']);
+    const saved = saveFavourites('add', 'playlist:b', 1);
+    await vi.waitFor(() => expect(calls).toBe(2));
+    const refresh = refreshHub();
+    await vi.waitFor(() => expect(calls).toBe(3));
+    answerSave();
+    await saved;
     expect(order()).toEqual(['playlist:b', 'playlist:a']);
     release();
     await refresh;
@@ -548,10 +599,9 @@ describe('a full refreshHub that lands during a Favourites save', () => {
 describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
   /** a bridge that counts the sidebar reads and keeps the Favourites the way library.db would */
-  function bridge(opts: { busy?: boolean; hang?: boolean; busyFrom?: number } = {}) {
+  function bridge(opts: { busy?: boolean; hang?: boolean } = {}) {
     (globalThis as any).window = new EventTarget();
-    const seen = { sidebars: 0, others: 0, saved: [] as unknown[][], stored: ['playlist:a'], crates: [] as string[],
-      writes: [] as string[][] };
+    const seen = { sidebars: 0, others: 0, edits: [] as unknown[][], stored: ['playlist:a'], crates: [] as unknown[][] };
     const never = new Promise<never>(() => {});   // an unrelated call that does not answer
     installBridge({
       job_status: async () => { seen.others++; if (opts.hang) return never; return { ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
@@ -560,21 +610,19 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
       sidebar: async () => { seen.sidebars++; return { ok: true, todo: 0, all_tracks: 0, not_in_playlist: 0, limits_warning: false,
         favourites: seen.stored.map((key) => ({ key })), playlists: [], watched: [], library_folders: [] }; },
       app_update: async () => { seen.others++; if (opts.hang) return never; return { ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }; },
-      set_favourites: async (keys: string[]) => {
-        seen.saved.push(keys);
+      edit_favourites: async (op: string, keys: string[], to: number | null) => {
+        seen.edits.push([op, keys, to]);
         if (opts.busy) return { ok: false, kind: 'busy', message: 'Discjockey couldn\'t save that just now.' };
-        seen.stored = keys;
-        return { ok: true, favourites: keys };
+        seen.stored = [...keys, ...seen.stored.filter((k) => !keys.includes(k))];
+        return { ok: true, favourites: seen.stored };
       },
-      set_crates_shown: async (paths: string[], shown: boolean | null) => {
-        seen.writes.push([...paths]);
-        if (opts.busyFrom !== undefined && seen.writes.length > opts.busyFrom) return { ok: false, kind: 'busy', message: 'Held.' };
-        return { ok: true, paths, shown };
+      set_crates_shown: async (paths: string[], shown: boolean) => {
+        seen.crates.push(['many', paths, shown]);
+        return opts.busy ? { ok: false, kind: 'busy', message: 'Held.' } : { ok: true, paths, shown };
       },
-      set_crate_shown: async (path: string, shown: boolean | null) => {
-        seen.crates.push(path);
-        if (opts.busyFrom !== undefined && seen.crates.length > opts.busyFrom) return { ok: false, kind: 'busy', message: 'Held.' };
-        return { ok: true, path, shown };
+      set_crate_shown: async (path: string, shown: boolean) => {
+        seen.crates.push(['one', path, shown]);
+        return opts.busy ? { ok: false, kind: 'busy', message: 'Held.' } : { ok: true, path, shown };
       },
     });
     return seen;
@@ -598,16 +646,17 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
   it('after its own save of the Favourites, which shows the stored list', async () => {
     const seen = bridge();
     await refreshHub();
-    const r = await saveFavourites(['playlist:b', 'playlist:a']);
+    const r = await saveFavourites('add', 'playlist:b', 1);
     expect(r).toMatchObject({ ok: true, favourites: ['playlist:b', 'playlist:a'] });
     expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:b', 'playlist:a']);
-    expect(seen.saved).toEqual([['playlist:b', 'playlist:a']]);
+    await saveFavourites('remove', 'playlist:b');
+    expect(seen.edits).toEqual([['add', ['playlist:b'], 1], ['remove', ['playlist:b'], null]]);
   });
   it('after a refused save too: the stored list comes back and the refusal is handed on', async () => {
     const seen = bridge({ busy: true });
     await refreshHub();
     const before = seen.sidebars;
-    const r = await saveFavourites(['playlist:b']);
+    const r = await saveFavourites('add', 'playlist:b');
     expect(r).toMatchObject({ ok: false, kind: 'busy' });
     expect(seen.sidebars).toBeGreaterThan(before);
     expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:a']);
@@ -619,37 +668,31 @@ describe('the sidebar is read again (plan library stage 5, B2.4 and D15)', () =>
     expect(await saveCrateShown('/Volumes/Example Drive/Albums/Aphex', false)).toMatchObject({ ok: true, shown: false });
     expect(seen.sidebars).toBeGreaterThan(before);
   });
-  it('after several crate switches: one write per stored value, the sidebar read once, stopping at the first refusal', async () => {
+  it('after several crate switches: one write, the sidebar read once, also after a refusal', async () => {
+    const paths = ['/A/x', '/A/y', '/A/z'];
     const seen = bridge();
     await refreshHub();
     const before = seen.sidebars;
-    const all = ['/A/x', '/A/y', '/A/z'].map((path) => ({ path, shown: true }));
-    expect(await saveCratesShown(all)).toEqual({ saved: ['/A/x', '/A/y', '/A/z'], failed: null });
-    expect(seen.writes).toEqual([['/A/x', '/A/y', '/A/z']]);   // one write, no crate saved one by one
-    expect(seen.crates).toEqual([]);
+    expect(await saveCratesShown(paths, true)).toMatchObject({ ok: true, shown: true });
+    expect(seen.crates).toEqual([['many', paths, true]]);
     expect(seen.sidebars).toBe(before + 1);
-    const held = bridge({ busyFrom: 1 });
+    const held = bridge({ busy: true });
     await refreshHub();
-    const r = await saveCratesShown([...all, { path: '/A/w', shown: null }]);
-    expect(r.saved).toEqual(['/A/x', '/A/y', '/A/z']);
-    expect(r.failed).toMatchObject({ ok: false, kind: 'busy' });
-    expect(held.writes).toEqual([['/A/x', '/A/y', '/A/z'], ['/A/w']]);
-    const busy = bridge({ busyFrom: 0 });
-    await refreshHub();
-    expect(await saveCratesShown(all)).toMatchObject({ saved: [], failed: { kind: 'busy' } });
-    expect(busy.writes).toHaveLength(1);
+    const reads = held.sidebars;
+    expect(await saveCratesShown(paths, false)).toMatchObject({ ok: false, kind: 'busy' });
+    expect(held.sidebars).toBe(reads + 1);
   });
   it('a save reads only the sidebar and does not wait for the other calls', async () => {
     const seen = bridge();
     await refreshHub();
     const others = seen.others;
-    await saveFavourites(['playlist:b']);
+    await saveFavourites('add', 'playlist:b');
     await saveCrateShown('/Volumes/Example Drive/Albums/Aphex', false);
     expect(seen.others).toBe(others);
     const hung = bridge({ hang: true });
-    const r = await saveFavourites(['playlist:b']);   // would never return if it waited for job_status or app_update
+    const r = await saveFavourites('add', 'playlist:b', 1);   // would never return if it waited for job_status or app_update
     expect(r).toMatchObject({ ok: true });
-    expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:b']);
+    expect(get(hub).sidebar?.favourites.map((f) => f.key)).toEqual(['playlist:b', 'playlist:a']);
     expect(hung.sidebars).toBeGreaterThan(0);
   });
 });

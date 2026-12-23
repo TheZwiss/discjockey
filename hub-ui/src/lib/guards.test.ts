@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { FULL_W, NARROW_BELOW, RAIL_W } from './stores/chrome';
-import { blockEdgeBlanks, handWrittenMarkers, importedBlocks, MARKER_EXCEPTIONS, outdatedBlocksIn, outdatedTokensIn, unexcusedMarkers, usesGhost } from './guards';
+import { blockEdgeBlanks, handWrittenMarkers, MARKER_EXCEPTIONS, unexcusedMarkers } from './guards';
 
 const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);
@@ -10,25 +10,6 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
 });
 
 describe('the guards on source fixtures', () => {
-  it('importedBlocks: named, aliased, type, index and direct-path imports, either quote', () => {
-    expect(importedBlocks(`import { Button, Card as Box, type Bulk } from '$lib/components';`)).toEqual(['Button', 'Card', 'Bulk']);
-    expect(importedBlocks(`import Card from "$lib/components/Card.svelte";`)).toEqual(['Card']);
-    expect(importedBlocks(`import Chip from './Chip.svelte';\nimport { Tile } from "../components";`)).toEqual(['Tile', 'Chip']);
-    expect(importedBlocks(`import { api } from '$lib/bridge/client';\nimport { Card } from './cards';`)).toEqual([]);
-  });
-  it('outdatedBlocksIn fails an outdated block, passes a current one', () => {
-    expect(outdatedBlocksIn(`import Card from '$lib/components/Card.svelte';`)).toEqual(['Card']);
-    expect(outdatedBlocksIn(`import { Surface } from '$lib/components';`)).toEqual([]);
-  });
-  it('outdatedTokensIn fails an outdated token (also with a fallback), passes a current one', () => {
-    expect(outdatedTokensIn(`.a { border-radius: var(--r-card); transition: opacity var(--t-fast, 120ms); }`)).toEqual(['--t-fast', '--r-card']);
-    expect(outdatedTokensIn(`.a { border-radius: var(--r-surface); font-size: var(--fs-bigger); }`)).toEqual([]);
-  });
-  it('usesGhost fails the ghost variant, passes the others', () => {
-    expect(usesGhost(`<Button variant="ghost">Cancel</Button>`)).toBe(true);
-    expect(usesGhost(`const b = { variant: 'ghost' };`)).toBe(true);
-    expect(usesGhost(`<Button variant="secondary">Cancel</Button> <!-- not a ghost -->`)).toBe(false);
-  });
   it('handWrittenMarkers fails a marker written in markup, passes one read in a selector', () => {
     expect(handWrittenMarkers(`<p class="err" data-note="problem">x</p><div data-banner data-surface={k} data-panel-foot>`))
       .toEqual(['data-note', 'data-banner', 'data-surface', 'data-panel-foot']);
@@ -39,6 +20,9 @@ describe('the guards on source fixtures', () => {
       .toEqual(['data-item', 'data-tone', 'data-dim', 'data-badge', 'data-list', 'data-sort-view']);
     expect(handWrittenMarkers(`<div data-list-section data-items="y" data-dimmed>{el.closest('[data-tone]')} q('[data-tone=good]')`)).toEqual([]);
     expect(handWrittenMarkers(`q('[data-test=a][data-tone=warn]')`)).toEqual([]);
+  });
+  it("handWrittenMarkers also fails a step's hit mark, which the checker excuses as it does a row's", () => {
+    expect(handWrittenMarkers('<button data-step-hit>')).toEqual(['data-step-hit']);
   });
   it('unexcusedMarkers keeps an exception up to its count, in its file and for its marker only', () => {
     expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-tone'])).toEqual([]);
@@ -86,7 +70,7 @@ describe('nothing outside the blocks writes a block marker by hand (final review
       .map((m) => `${relative(src, f)}: ${m}`));
     expect(bad).toEqual([]);
   });
-  it('each exception is still needed (phase 6 removes them by deleting the entries)', () => {
+  it('each exception is still needed', () => {
     for (const e of MARKER_EXCEPTIONS) {
       const found = handWrittenMarkers(readFileSync(join(src, e.file), 'utf8')).filter((m) => m === e.marker);
       expect(found.length, e.file).toBe(e.count);

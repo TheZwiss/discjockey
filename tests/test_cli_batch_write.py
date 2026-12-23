@@ -251,6 +251,7 @@ def test_undo_of_a_batch_leaves_a_track_a_later_batch_did_again_and_names_that_b
     assert (code, env["outcome"], env["message"]) == (PARTIAL, "partial", "1 of 2 tracks undone."), env
     states = {r["track"]: (r["state"], r["reason"]) for r in env["data"]["results"]}
     assert states == {found.tracks[1]: ("undone", None), found.tracks[0]: ("refused", "newer_batch")}
+    assert cmd(f"batch undo aiff:{later}") in [n["run"] for n in env["next"]]  # the message names no command
     assert found.entry(0)["path"] != found.olds[0]  # the track the later batch changed was not put back
     assert [i.state for i in found.batch(1).items] == ["done", "undone"]
     assert [i.state for i in found.batch(later).items] == ["done"]

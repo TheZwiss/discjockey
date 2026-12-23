@@ -42,7 +42,7 @@
     starting={flow.starting} test="existing-import" />
 {/if}
 {#if flow.error}
-  <ProblemCard kind={flow.error.kind} message={flow.error.message} onretry={() => void flow.load()} />
+  <ProblemCard kind={flow.error.kind} said={flow.error.said} onretry={() => void flow.load()} />
 {/if}
 {#if flow.data || !flow.error}
   <WatchedFolderList folders={flow.data?.folders ?? null} onremove={(f) => void flow.remove(f)} removeOff={blocked}

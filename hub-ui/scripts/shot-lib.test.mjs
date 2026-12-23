@@ -280,6 +280,7 @@ describe('collectText', () => {
   <ul data-list data-sort-view="name" data-test="sorted"><li data-item="s1">S1</li><li data-item="s2">S2</li></ul>
   <input placeholder="Search songs">
   <p class="ghost">Ghost text</p>
+  <p data-test="path"><span data-whole><span>&rarr; Drive &rsaquo; </span><wbr><span>Name</span></span></p>
   <p id="pseudo">pseudo</p><p id="quote">quote</p><p id="plain">plain</p>
   <script>window.x = "script text"</script>
 </main>
@@ -302,6 +303,8 @@ describe('collectText', () => {
       const find = (text, from = 'text') => r.texts.find((t) => t.text === text && t.from === from);
 
       expect(find('Title here')).toEqual({ text: 'Title here', from: 'text', item: null, where: 'page', main: true });
+      // a piece of a string cut into elements also carries the string
+      expect(find('Name')).toMatchObject({ where: 'path', whole: '→ Drive › Name' });
       expect(find('Alpha')).toMatchObject({ item: 'a', where: 'row-a', main: true });
       expect(find('Menu')).toMatchObject({ item: null, where: 'rail', main: false });
       expect(find('Rail tip', 'title')).toMatchObject({ where: 'rail', main: false });
@@ -374,6 +377,18 @@ describe('waitForFrozen (the settle of a shot with a frozen fake replay)', () =>
       expect(await page.evaluate(() => document.documentElement.dataset.fakeReplay)).toBe('frozen');
       await page.evaluate(() => { delete document.documentElement.dataset.fakeReplay; });
       await waitForFrozen(page, 200);                                           // no marker: nothing to wait for
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
+  it('refuses a replay that still runs on its own clock after it settled, and takes one that ended meanwhile', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser, '<!doctype html><html data-fake-replay="live"><body><p>x</p></body></html>');
+      await expect(settle(page, 10)).rejects.toThrow(/give the shot a freeze line/);
+      await page.evaluate(() => setTimeout(() => { delete document.documentElement.dataset.fakeReplay; }, 100));
+      await settle(page, 600);                                                  // over by the time the shot is taken
     } finally {
       await browser.close();
     }

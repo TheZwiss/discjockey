@@ -1,11 +1,10 @@
 // The Library details' AIFF card in each U1 state of plan §6.4 S1, from the fake scenarios' own data (the same answers
-// the page gets): whether the card shows, the button's look and words, why it may be off, the notes and rows, and that
+// the page gets): whether the card shows (Convert or Rename among the song's actions), the button's look and words, why it may be off, the notes and rows, and that
 // the finished Convert gives way to the check card.
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
-import type { Todo, TodoItem, TrackAiff, TrackDetail } from '$lib/bridge/types';
-import { aiffBlocked, aiffLabel, aiffNotes, aiffOutcomes, aiffRows, aiffShown, aiffVariant } from '$lib/decisions/aiffModel';
-import { decisionFor } from '$lib/decisions';
+import type { TrackAiff, TrackDetail } from '$lib/bridge/types';
+import { aiffBlocked, aiffLabel, aiffNotes, aiffOutcomes, aiffRows, aiffVariant } from '$lib/decisions/aiffModel';
 
 const bridge = (n: string) => createFakeBridge(`library:${n}`, { speed: 1000 });
 type F = ReturnType<typeof bridge>;
@@ -14,13 +13,13 @@ const rbOf = async (f: F) => {
   const r = (await f.rekordbox_status()) as { ok: true; state: 'ready' | 'none' | 'unreadable'; running: boolean };
   return { state: r.state, running: r.running };
 };
-/** what the page derives for a track: the card (null: none), its button and why it is off */
+const offers = (t: TrackDetail) => t.actions.some((a) => a.id === 'convert' || a.id === 'rename');
+/** what the page shows for a track: the card (null: none), its button and why it is off */
 async function card(scenario: string, id: string) {
   const f = bridge(scenario);
   const t = await detail(f, id);
-  const todo = ((await f.todo('all', false)) as Todo & { ok: true }).groups.flatMap((g) => g.items as TodoItem[]);
-  const decision = decisionFor(todo, t);
-  const aiff = aiffShown(t.aiff, decision, false) ? t.aiff : null;
+  const decision = t.decision;
+  const aiff = offers(t) ? t.aiff : null;
   const rb = await rbOf(f);
   return { t, decision, aiff, rb, label: aiff && aiffLabel(aiff), variant: aiff && aiffVariant(aiff), blocked: aiff && aiffBlocked(aiff, rb) };
 }
@@ -78,6 +77,6 @@ describe('the AIFF card in each state of the Library details', () => {
     const normal = createFakeBridge('normal', { speed: 1000 });
     const up = ((await normal.track('t2')) as { ok: true; track: TrackDetail }).track;
     expect(up.upgrade).not.toBeNull();
-    expect(aiffShown(up.aiff, { kind: 'upgrade' }, false)).toBe(false);
+    expect(offers(up)).toBe(false);
   });
 });

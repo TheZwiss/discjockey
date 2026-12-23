@@ -331,7 +331,7 @@ describe('service rows', () => {
 });
 describe('the automatic Spotify read', () => {
   const sp = (more: Partial<SyncPreview['read_status']> = {}): SyncPreview['read_status'] => ({ read_at: null, minutes_ago: null,
-    problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: false, problem_service: null, services: [], ...more });
+    problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: false, problem_service: null, services: [], said: null, login_block: null, blocked: false, blocked_text: null, ...more });
   const pv = (read_status = sp(), empty: SyncPreview['empty'] = null) => ({ read_status, empty });
   const idle = { refreshRunning: false, syncRunning: false };
   it('reads once per session: only while the hub has not read by itself yet', () => {
@@ -580,7 +580,7 @@ describe('playlists and folders in and out of the sync (issue 37)', () => {
     expect(switchTip('2019', { enabled: true, on: false, n: 3, running: false, under: 'Techno' }))
       .toBe('2019 · left out with Techno · switch Techno on first');
     expect(switchTip('2019', { enabled: true, on: true, n: 3, running: false, follows: 'Techno' }))
-      .toBe('2019 · not in the sidebar, so it goes with Techno');
+      .toBe('2019 · hidden, so it goes with Techno');
   });
 });
 

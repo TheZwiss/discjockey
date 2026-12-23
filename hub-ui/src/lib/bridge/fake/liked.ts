@@ -18,7 +18,6 @@ export const LIKED_FOLDER = 'Liked_music';
 /** The engine's words (youtube_music.SETTING_OFF, hub/api.py) */
 export const LIKED_OFF = 'Reading your Liked music is off. Turn it on in Settings.';
 export const LIKED_NEEDS_LOGIN = 'Sign in to YouTube first: Discjockey reads your Liked music through that login.';
-export const LIKED_LISTED = 'Liked music is in your playlists already.';
 export const LIKED_SETTING: SettingKey = 'read_liked_music';
 
 export const isLikedLink = (link: string) => /^https?:\/\/(?:music\.|www\.|m\.)?youtube\.com\/(?:playlist|watch)\?(?:[^#]*&)?list=LM(?:&|$)/i.test(link.trim());

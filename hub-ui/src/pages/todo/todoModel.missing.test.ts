@@ -1,12 +1,12 @@
 // To-do's Missing files group (issue 43, plan §7.1, §7.2): the model's parts, with the fake bridge's scenario
 // `missing_files` for the engine's shapes.
 import { describe, expect, it } from 'vitest';
-import type { Todo, TodoItem, TrackDetail } from '$lib/bridge/types';
+import type { Todo, TodoItem } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { missingAll, missingSet } from '$lib/bridge/fake/missingFiles';
 import { rowAway } from '$lib/format';
 import {
-  MULTI_GROUPS, actionsFor, itemKey, missingAllKeys, missingGroup, multiMissing, multiScope,
+  itemKey, missingAllKeys, missingGroup, multiMissing, multiScope,
   rowAwayTag, rowDim, rowSub, selectFromTrack, segOptions,
 } from './todoModel';
 
@@ -15,9 +15,8 @@ async function scene() {
   const ids = missingSet((f as any)._ctx.s)!;
   const todo = (await f.todo('all', false)) as Todo & { ok: true };
   const shown = (await f.todo('all', true)) as Todo & { ok: true };
-  const detail = async (id: string) => ((await f.track(id)) as { ok: true; track: TrackDetail }).track;
   const item = (id: string) => shown.groups.find((g) => g.key === 'missing_file')!.items.find((i) => i.track_id === id)!;
-  return { f, ids, todo, shown, detail, item };
+  return { f, ids, todo, shown, item };
 }
 
 describe('the group in the list', () => {
@@ -25,8 +24,7 @@ describe('the group in the list', () => {
     const { todo, ids, item } = await scene();
     const keys = todo.groups.map((g) => g.key);
     expect(keys.indexOf('missing_file')).toBe(keys[0] === 'rekordbox_check' ? 1 : 0);
-    expect(MULTI_GROUPS).toContain('missing_file');
-    const scope = multiScope([item(ids.plain), item(ids.own)]);
+    const scope = multiScope(todo.groups);
     expect(scope(itemKey(item(ids.plain)))).toBe('missing_file');
   });
   it('a row keeps its quality badge (the group says Missing), an offline drive shows its tag, and its sub line is folder · detail', async () => {
@@ -79,52 +77,5 @@ describe('the group in the list', () => {
   it('the strip counts the songs whose file is missing', () => {
     const none = { all: 0, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 0, not_found: 0, weak: 0, good_lossy: 0, fake: 0, other: 0 };
     expect(segOptions({ ...none, missing_file: 2 }, 'all').find((o) => o.key === 'missing_file')).toMatchObject({ label: 'Missing', count: 2 });
-  });
-});
-
-describe('one item (actionsFor)', () => {
-  it('a playlist song: Download again, the note, the bought file stays, no upgrade decision, no buy links', async () => {
-    const { ids, detail } = await scene();
-    const a = actionsFor(await detail(ids.parked), 'missing_file');
-    expect(a.main).toBe('download_again');
-    expect(a.missing!.foot).toMatchObject({ label: 'Download again', variant: 'filled', disabled: false });
-    expect(a.missing!.note.title).toContain('Missing since');
-    expect(a.dropZone).toBe(true);
-    expect(a.upgrade).toBeNull();
-    expect(a.buy).toBe(false);
-    expect(a.hide).toBe('hide');
-    expect(a.listen).toBe(true);   // as every file that is away: the player stays, switched off
-  });
-  it('a lossless playlist song: no drop zone (the engine refuses a bought file for a song that is lossless already)', async () => {
-    const { ids, detail } = await scene();
-    const d = await detail(ids.plain);
-    expect(d.status).toBe('lossless');
-    const a = actionsFor(d, 'missing_file');
-    expect(a.main).toBe('download_again');
-    expect(a.dropZone).toBe(false);
-  });
-  it('an own song: Don\'t want it…, no drop zone', async () => {
-    const { ids, detail } = await scene();
-    const a = actionsFor(await detail(ids.ownParked), 'missing_file');
-    expect(a.main).toBe('dont_want');
-    expect(a.missing!.foot).toMatchObject({ label: 'Don\'t want it…', variant: 'danger' });
-    expect(a.dropZone).toBe(false);
-  });
-  it('a song the action can\'t run for: the button disabled with the engine\'s reason as tip and hint', async () => {
-    const { ids, detail } = await scene();
-    const a = actionsFor(await detail(ids.twice), 'missing_file');
-    expect(a.missing!.foot).toMatchObject({ disabled: true, tip: null });
-    expect(a.missing!.foot.hint).toBeNull();   // the note above says it: a state is said once
-    expect(a.missing!.note.text).toBe("Delete or move away the copies you don't want; the one left links again.");
-  });
-  it('a hidden song offers Unhide', async () => {
-    const { ids, detail } = await scene();
-    expect(actionsFor(await detail(ids.hidden), 'missing_file').hide).toBe('unhide');
-  });
-  it('the same song seen from another group keeps that group\'s actions and has no missing foot', async () => {
-    const { ids, detail } = await scene();
-    const a = actionsFor(await detail(ids.ownCheck), 'rekordbox_check');
-    expect(a.missing).toBeNull();
-    expect(a.main).toBe('rekordbox');
   });
 });

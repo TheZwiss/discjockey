@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { createFakeBridge } from './bridge/fake/bridge';
+import { failed } from './bridge/fake/problemWords';
 import { _resetBridge, installBridge } from './bridge/client';
 import { answerConfirm, confirmRequest } from './components/confirm';
 import { dataVersion, refreshHub } from './stores/hub';
@@ -95,7 +96,7 @@ describe('musicFolderFlow', () => {
   });
   it('a failed folder dialog is a Fail, not a cancel', async () => {
     const { f } = fake('no_music');
-    vi.spyOn(f, 'pick_folder').mockResolvedValue({ ok: false, kind: 'failed', message: 'The folder dialog could not open.' });
+    vi.spyOn(f, 'pick_folder').mockResolvedValue(failed('failed', 'The folder dialog could not open.'));
     const r = await chooseFolder();
     expect(!r.ok && r.message).toBe('The folder dialog could not open.');
   });
@@ -132,7 +133,7 @@ describe('musicFolderFlow', () => {
   it('when quit fails after the folder is set, says saved (the choice is kept; nothing is bumped)', async () => {
     const { f } = fake('normal');
     await refreshHub();
-    vi.spyOn(f, 'quit').mockResolvedValue({ ok: false, kind: 'busy', message: 'Discjockey is still busy with a change.' });
+    vi.spyOn(f, 'quit').mockResolvedValue(failed('busy', 'Discjockey is still busy with a change.'));
     const before = get(dataVersion);
     answerNext(true);
     const r = await useFolder('/Volumes/DJ SSD/New');

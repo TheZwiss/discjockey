@@ -12,14 +12,13 @@
   import { ListPanelFrame } from '$lib/frames';
   import { api, rekordboxStatus, runJob } from '$lib/bridge/client';
   import type { Fail, PlaylistRow, PreviewAction, RekordboxStatus, RunSummary, SyncPreview } from '$lib/bridge/types';
-  import { dataVersion, hub, readBlock, readBlocked, refreshHub, syncRunning, writeBlockedReason } from '$lib/stores/hub';
+  import { bumpData, dataVersion, hub, readBlock, readBlocked, refreshHub, syncRunning, writeBlockedReason } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
   import { getPref, setPref } from '$lib/prefs';
   import { markReady } from '$lib/ready';
   import { latestOnly } from '$lib/latest';
   import { sayInBody } from '$lib/stores/shell';
   import { artistTitle, plural } from '$lib/format';
-  import { sentence } from '$lib/copy';
   import { planCounts as publishedCounts, syncScope } from '$lib/stores/syncScope';
   import { carryTicks } from './selection';
   import {
@@ -93,6 +92,11 @@
   // other pages and the header slot say the same state with the same words (spec §11)
   const readProblem = $derived($readBlock?.kind ?? preview?.read_status.problem ?? null);
   const problemService = $derived($readBlock?.service ?? preview?.read_status.problem_service ?? null);
+  // the engine's words for it, from the read status that named it: a missing login is headed by the block's own words
+  // (the last read's problem may be another one), an expired one by the read's
+  const readSaid = $derived(!$readBlock ? preview?.read_status.said
+    : $readBlock.kind === 'login_expired' ? $hub.read_status?.said
+    : $hub.read_status?.login_block ?? $hub.read_status?.said);
   // what a missing or expired login affects: the switched-on lines of that service (playlists.txt is local, so this
   // is cheap); until it answers the line speaks of "your Qobuz playlists" without promising anything
   let lines = $state<PlaylistRow[] | null>(null);
@@ -115,7 +119,7 @@
   // states have no Start, so the console banner stays there (final review I1). While loading, both are claimed: the
   // body says them in nearly every outcome, and a banner drawn over the skeleton would jump away when the plan comes
   $effect(() => sayInBody({ console: loading || hasPlan, readStatus: loading || (!problem && !!preview) }));
-  const startTitle = $derived($hub.console ? `${sentence($hub.console.text)} Its progress shows there.`
+  const startTitle = $derived($hub.console ? `${$hub.console.sentence_text} Its progress shows there.`
     : scoped.length === 0 ? 'Everything is switched off' : chosen.length === 0 ? 'Nothing ticked' : nothingToday ? NOTHING_TODAY : undefined);
 
   /** Ticks what the engine's preset for this choice holds; a choice the plan doesn't offer changes nothing. */
@@ -257,7 +261,7 @@
     const out = await runJob(started, { quiet: true });
     starting = false;
     if (!out.ok && out.job_id === null) {
-      startProblem = { ok: false, kind: out.kind, message: out.message };
+      startProblem = { ok: false, kind: out.kind, message: out.message, said: out.said };
       void load();   // an expired or pruned plan is replaced at once; the refusal shows as before
     }
   }
@@ -271,13 +275,13 @@
       <Skeleton height={28} />
       <Skeleton lines={8} height={28} />
     {:else if problem}
-      <ProblemCard kind={problem.kind} message={problem.message} onretry={load} />
+      <ProblemCard kind={problem.kind} said={problem.said} onretry={bumpData} />
     {:else if preview}
       <!-- The read's problem is said here once (the banner stays off on this view): no Retry, since Read playlists
            sits in the header slot right above, its one place (spec §11) -->
-      {#if readProblem}
+      {#if readProblem && readSaid}
         <div data-test="read-problem">
-          <ProblemCard kind={readProblem} message={preview.read_status.message} service={problemService} hint={problemLine} />
+          <ProblemCard kind={readProblem} said={readSaid} hint={problemLine} />
         </div>
       {/if}
       {#if reading}<ReadingCard progress={$hub.read_progress} stale={hasPlan || preview.empty === 'up_to_date'} />{/if}
@@ -333,6 +337,8 @@
     <!-- the missing songs' better versions wait for rekordbox as the upgrades do: the same warn note, above Start -->
     <NoteCard tone="warn" data-test="sync-place-open">{note.text}</NoteCard>
   {/if}
+  <!-- why the last Start was refused, whole (the reason is in the detail): above Start as the notes are -->
+  {#if startProblem}<ProblemCard kind={startProblem.kind} said={startProblem.said} alert />{/if}
   <WriteButton variant="filled" wide onclick={start} busy={starting} busyLabel="Starting…"
     disabled={chosen.length === 0 || nothingToday || $hub.console_running} title={startTitle} data-test="start-sync">
     {startLabel(chosen.length, totals.downloads, totals.uses)}</WriteButton>
@@ -343,7 +349,6 @@
   {:else if note?.kind === 'place'}<Hint text={note.text} wrap balance={false} data-test="sync-place" />
   {:else if note?.kind === 'rekordbox-open' || note?.kind === 'place-open'}<span class="slot" aria-hidden="true"></span>
   {/if}
-  {#if startProblem}<ProblemCard kind={startProblem.kind} message={startProblem.message} sync compact alert />{/if}
 {/snippet}
 
 {#snippet panel()}

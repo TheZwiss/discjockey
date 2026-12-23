@@ -12,7 +12,8 @@
   // - `readStatus`: the fixed slot at the right edge (the playlists' read status), used by
   //   the pages whose content comes from the last read (Dashboard, Sync, To-do, Playlists). `readStatusInBody`: the page
   //   shows the read in progress and its problems as cards in its body (Sync before the start), so the slot keeps
-  //   only its control and the state is said once.
+  //   only its control and the state is said once. A stored read problem makes the slot long (headline, way on,
+  //   Read playlists): where it doesn't fit beside the title it takes a line of its own, still at the right edge.
   // - `actions`: the page's own controls (search, Full report), left of the read-status slot.
   // - `readStatusState`: the gallery only, shows a given read state instead of the live one.
   // - `sub` as a list of parts (Library, plan library stage 5 N14, house rule 8): the parts in order of importance
@@ -30,12 +31,12 @@
   import type { Snippet } from 'svelte';
   import ReadStatus from './ReadStatus.svelte';
   import type { ReadStatus as ReadState } from '../bridge/types';
+  import { keepDots } from '../format';
   let { title, sub, actions, readStatus = false, readStatusInBody = false, readStatusState }:
     { title: string; sub?: string | string[]; actions?: Snippet; readStatus?: boolean; readStatusInBody?: boolean;
       readStatusState?: ReadState | null } = $props();
-  const parts = $derived(Array.isArray(sub) ? sub.filter(Boolean) : null);
-  // a line breaks after the "·", never before it: the separator stays with the words it follows (no line starts "· 5 …")
-  const subText = $derived(typeof sub === 'string' ? sub.replaceAll(' · ', '\u00a0· ') : '');
+  const parts = $derived(Array.isArray(sub) ? sub : null);
+  const subText = $derived(typeof sub === 'string' ? keepDots(sub) : '');
 </script>
 
 <header class="ph" data-page-header>
@@ -87,4 +88,14 @@
   .part { white-space: pre; }
   .trail { flex: none; display: flex; align-items: center; gap: var(--s-4); }
   .actions { display: flex; align-items: center; gap: var(--s-2); }
+  /* the slot with a read problem: onto its own line, right-aligned, when the title and the page's actions leave it no
+     room, and wrapping inside if even that line is too short (a list area beside a panel, smallest window). The trail
+     lays out nothing then, so the actions and the slot break apart. A one-string lead counts with its narrowest width,
+     so a long status line wraps inside it before the actions leave the title's line; a lead of parts keeps its whole
+     width, so the slot moves down before a part drops */
+  .ph:has(:global([data-read-status] [data-note='problem'])) { flex-wrap: wrap; row-gap: var(--s-2); }
+  .ph:has(:global([data-read-status] [data-note='problem'])) .lead:not(.has-parts) { flex-basis: min-content; }
+  .ph:has(:global([data-read-status] [data-note='problem'])) .trail { display: contents; }
+  .ph:has(:global([data-read-status] [data-note='problem'])) :global([data-read-status]) { min-width: 0;
+    margin-left: auto; }
 </style>

@@ -83,6 +83,11 @@ HINT_DOWNLOAD_LIBRARY = (f"{COMES_BACK} Or open it in To-do to download it again
 HINT_PLACE_LIBRARY = (f"{COMES_BACK} Or open it in To-do to download it again: the better version already waiting for "
                       "it goes in, and nothing is downloaded. Or right-click it and choose Don't want it.")
 HINT_DONT_WANT_LIBRARY = f"{COMES_BACK} Or right-click it and choose Don't want it."
+# a song hidden from To-do is listed there only under Show hidden, which the Library has no button for: these name it
+HIDDEN_DOWNLOAD = f"{COMES_BACK} You hid it from To-do: show hidden tracks there to download it again"
+HINT_DOWNLOAD_LIBRARY_HIDDEN = f"{HIDDEN_DOWNLOAD}, or right-click it and choose Don't want it."
+HINT_PLACE_LIBRARY_HIDDEN = (f"{HIDDEN_DOWNLOAD}. The better version already waiting for it then goes in, and nothing "
+                             "is downloaded. Or right-click it and choose Don't want it.")
 HINT_DONT_WANT_PARKED = " Its better version waiting in Upgrade ready goes with it."
 
 
@@ -254,8 +259,11 @@ def _hint(key: str, e: Mapping, state: Mapping, action: str, reason: str | None,
         return f"{COMES_BACK} {REASONS['asked']}"
     waiting = bool(e.get("upgrade"))
     if action == DOWNLOAD_AGAIN:
-        return (HINT_PLACE_LIBRARY if waiting else HINT_DOWNLOAD_LIBRARY) if library else (
-            HINT_PLACE if waiting else HINT_DOWNLOAD)
+        if not library:
+            return HINT_PLACE if waiting else HINT_DOWNLOAD
+        if e.get("hidden"):
+            return HINT_PLACE_LIBRARY_HIDDEN if waiting else HINT_DOWNLOAD_LIBRARY_HIDDEN
+        return HINT_PLACE_LIBRARY if waiting else HINT_DOWNLOAD_LIBRARY
     return (HINT_DONT_WANT_LIBRARY if library else HINT_DONT_WANT) + (HINT_DONT_WANT_PARKED if waiting else "")
 
 

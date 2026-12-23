@@ -1,5 +1,7 @@
 // Toasts: bottom right above the activity bar; up to 3; info/success hide after 5 s, problems stay until closed.
 import { writable, type Readable } from 'svelte/store';
+import type { ProblemWords } from '../bridge/types';
+import { gotoLink } from '../components/problemGoto';
 
 export type ToastTone = 'info' | 'success' | 'problem';
 export type ToastAction = { label: string; href?: string; onclick?: () => void };
@@ -37,12 +39,18 @@ function show(t: Omit<Toast, 'id'>): number {
   return id;
 }
 
+/** A failed answer or job as its toast: the engine's headline, its detail and its way on, as `ProblemCard` shows it. */
+function problem(f: { said: ProblemWords }): number {
+  return show({ tone: 'problem', title: f.said.title_text, body: f.said.detail_text ?? undefined,
+    action: gotoLink(f.said.action) ?? undefined });
+}
+
 function clear(): void {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
   list.set([]);
 }
 
-export const toasts: Readable<Toast[]> & { show: typeof show; dismiss: typeof dismiss; clear: typeof clear } = {
-  subscribe: list.subscribe, show, dismiss, clear,
+export const toasts: Readable<Toast[]> & { show: typeof show; problem: typeof problem; dismiss: typeof dismiss; clear: typeof clear } = {
+  subscribe: list.subscribe, show, problem, dismiss, clear,
 };

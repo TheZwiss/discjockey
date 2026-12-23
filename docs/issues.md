@@ -3,6 +3,28 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 57. Three small faults the pictures show (found by issue 39 phase 6, fix part W5e, 2026-12-23)
+
+- **The `↑` badge sits one device pixel below the badge beside it** (`hub-ui/src/lib/components/QualityBadge.svelte`,
+  wherever "16.0 kHz ↑" shows): only the `↑` is inside a wrapper `<span>` (its "Upgrade ready" title), so it is placed
+  on a text baseline and the other badge is box-centred. Put the title on the badge itself, or make both the same kind of
+  item; every shot with the pair changes by that pixel.
+- **The Sync page's result card keeps a song's first spectrum** (`hub-ui/src/pages/sync/SyncCard.svelte`, V6.7/V6.8's
+  card): it reads the picture once per `track_id`, so a later result for the same song while the card stays mounted shows
+  the file from before. `PicturesFlow` (`lib/decisions`) already reads again on every change on disk: use it there.
+- **The fake's plain `console` scenario says two things at once**: the banner reads "4 of 60" (`console.ts` LINES) while
+  the Terminal sync the window follows says "Reading your playlists" and later "1 of 5" (the recorded stream). Only the
+  `base-shell-console` picture shows both.
+
+## 54. Until the next sync, Library playlist rows don't know the songs the last read linked (found by issue 39 phase 6, fix part E1a, 2026-12-22)
+
+A read links a new playlist's track to a song you already have (by ISRC, or a Qobuz id) by adding an alias in the plan
+only (`prep.state`); the records get it with the next sync. `views.library` takes those planned aliases for `track_link`
+alone: its `_resolver(state)` (playlist rows, the Playlists column, the sidebar's counts) and `views.song_playlists`
+(the details) know only the stored ones. So the new playlist's view lists the track as a row of its own, "Waiting ·
+Downloads at the next sync", although the sync only links it, and the song's other rows don't name that playlist. Fix
+direction: one resolver over the stored and the planned aliases for every answer that reads the playlists' records.
+
 ## 53. A context menu opened with the mouse doesn't take the arrow keys (found by issue 51's fix round F2, 2026-12-09)
 
 `hub-ui/src/lib/components/ContextMenu.svelte`: only a menu opened from the keyboard (`focusFirst`) moves focus into
@@ -35,7 +57,7 @@ To solve (a later agent, after a design round for what is a product choice):
   feature at a time, and list every difference you find in the report.
 - Audit every place that branches on `in_playlists` or `is_own` (`rg "in_playlists|is_own"` in `discjockey/` and
   `hub-ui/src`) and, for each, either remove the difference or write down why an own file must differ (for example
-  "Find a version" has no playlist to take the Qobuz id from; hiding; the dim rule in Library `rowOff`).
+  "Find a version" has no playlist to take the Qobuz id from; hiding; the dim rule in `views.row_state`).
 - Say in the sync's result rows what the check found (nothing better / better version parked / upgraded), not only the old
   file's quality. This is window wording that plan v2 phase 6 owns: check `.claude/scope-check.sh` first.
 - README (To-do), `docs/hub-bridge-contract.md` (the "own songs are on To-do only under …" line) and tests follow.

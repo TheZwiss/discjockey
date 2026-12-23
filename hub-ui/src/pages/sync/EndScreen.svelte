@@ -19,7 +19,8 @@
     Surface } from '$lib/components';
   import { ColumnFrame } from '$lib/frames';
   import { api } from '$lib/bridge/client';
-  import type { Result, RunDetail } from '$lib/bridge/types';
+  import type { Fail, Result, RunDetail } from '$lib/bridge/types';
+  import { WINDOW_CRASH } from '$lib/copy';
   import type { Readable } from 'svelte/store';
   import type { RunState } from '$lib/stores/run';
   import { markReady } from '$lib/ready';
@@ -33,7 +34,7 @@
   // the plan's new songs) count only when `run_id` is its report: a past run opened by its id is the report alone
   let { run_id, run }: { run_id: string | null; run: Readable<RunState> } = $props();
   let detail = $state<RunDetail | null>(null);
-  let loadError = $state<string | null>(null);
+  let loadError = $state<Fail | null>(null);
 
   const mine = $derived($run.job_kind === 'sync' && ($run.phase === 'finished' || $run.phase === 'failed')
     && endRunId($run) === run_id);
@@ -57,7 +58,7 @@
       let r = await api.run(run_id);
       // the run is filed right after its JobFinished; one retry covers that moment
       if (!r.ok) { await wait(500); r = await api.run(run_id); }
-      if (r.ok) detail = r.run; else loadError = r.message;
+      if (r.ok) detail = r.run; else loadError = r;
       markReady('sync');
     })();
   });
@@ -107,13 +108,10 @@
   {@render header()}
   {#if failed && $run.job_finished}
     <div data-test="sync-failed" data-problem={problem}>
-      <!-- a crash under "Sync didn't finish" is "Something went wrong": the sync wording ("The sync stopped
-           unexpectedly") would say the title again -->
-      <ProblemCard kind={problem} message={$run.job_finished.message} sync={problem !== 'crashed'}
-        service={$run.job_finished.service ?? null} report={run_id ? { run_id } : null} />
+      <ProblemCard kind={problem} said={$run.job_finished.said ?? WINDOW_CRASH} report={run_id ? { run_id } : null} />
     </div>
   {:else if loadError}
-    <ProblemCard kind="refused" message={loadError} />
+    <ProblemCard kind={loadError.kind} said={loadError.said} />
   {:else if !m}
     <!-- the stat cards themselves with "—" and a waiting bar: the blocks hold their own shape and height, so nothing
          jumps when the numbers draw (final review I4) -->

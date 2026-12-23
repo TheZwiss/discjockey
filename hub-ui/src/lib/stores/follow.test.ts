@@ -282,7 +282,7 @@ describe('followRun', () => {
 describe('terminalSync', () => {
   const busy = (running: boolean, kind: string | null = 'sync', job: string | null = 'job:00000c0d', where = 'In the Terminal'): HubEvent =>
     ({ type: 'ConsoleBusy', running, job: running ? job : null, kind: running ? kind : null, line: null, text: running ? 'Sync running in the Terminal' : null,
-      where: running ? where : null });
+      where: running ? where : null, sentence_text: running ? 'Sync running in the Terminal.' : null });
 
   it('follows the console\'s sync, is kept after the console clears, and is replaced by the next console sync', () => {
     expect(get(terminalSync)).toBeNull();
@@ -325,7 +325,8 @@ describe('terminalSync', () => {
 describe('shownSync (the sync the sidebar and the foot show)', () => {
   const busy = (running: boolean, job = 'job:00000c30'): HubEvent =>
     ({ type: 'ConsoleBusy', running, job: running ? job : null, kind: running ? 'sync' : null, line: null,
-      text: running ? 'Sync running in the Terminal' : null, where: running ? 'In the Terminal' : null });
+      text: running ? 'Sync running in the Terminal' : null, where: running ? 'In the Terminal' : null,
+      sentence_text: running ? 'Sync running in the Terminal.' : null });
   const ownStarted = (job_id: string): HubEvent => ({ type: 'JobStarted', job_id, kind: 'sync', track_id: null, batch_kind: null });
   /** Subscribes and keeps the newest value */
   function look() {

@@ -123,15 +123,16 @@ describe('the fake event log', () => {
       expect(dataset.fakeReplay).toBe('frozen');
     });
 
-    it('is "frozen" at once for a scenario that starts at its freeze line, absent without a freeze', () => {
+    it('is "frozen" at once for a scenario that starts at its freeze line, "live" without one', () => {
       vi.stubGlobal('location', { search: '?freeze=downloading' });
       installFake('syncing');
       expect(dataset.fakeReplay).toBe('frozen');
       delete dataset.fakeReplay;
       vi.stubGlobal('location', { search: '' });
       installFake('syncing');
-      vi.advanceTimersByTime(60_000);
-      expect(dataset.fakeReplay).toBeUndefined();
+      expect(dataset.fakeReplay).toBe('live');
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(dataset.fakeReplay).toBeUndefined();   // it has ended: the picture stands
     });
 
     it('consoleBusy(true, "sync", "reading") stands the Terminal sync still at its reading moment; without a mode it runs', () => {
@@ -142,10 +143,10 @@ describe('the fake event log', () => {
       expect(window.__fakeEvents!.filter((e) => e.type === 'ActionStarted')).toEqual([]);   // no track started: it stands before RunStarted
     });
 
-    it('a Terminal sync without a mode runs on the fake clock and marks nothing', () => {
+    it('a Terminal sync without a mode runs on the fake clock and says so', () => {
       installFake('normal');
       window.__fake!.consoleBusy(true);
-      expect(dataset.fakeReplay).toBeUndefined();
+      expect(dataset.fakeReplay).toBe('live');
     });
   });
 });

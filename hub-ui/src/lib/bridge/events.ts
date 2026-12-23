@@ -1,5 +1,5 @@
 // Engine and hub events, exactly as tests/fixtures/hub_events.schema.json (spec §6.4, contract "Events").
-import type { AppUpdate, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, Result } from './types';
+import type { AppUpdate, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result } from './types';
 
 export type SourceTrack = { id: string; title: string; artists: string[]; album: string; image_url: string | null;
   duration_ms: number; isrc: string | null; service: string; link: string | null; streamable: boolean;
@@ -41,10 +41,12 @@ export type HubEvent =
   | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number; text: string; share: number | null }
   | { type: 'JobStarted'; job_id: string; kind: string; track_id: string | null; batch_kind: 'upgrade' | 'convert' | 'mixed' | null }
   | { type: 'JobFinished'; job_id: string; kind: string; ok: boolean; problem: ProblemKind | null; message: string;
-      result: any | null; service?: PlaylistService | null }
-  /** another process's job holds the library (`job`, `kind` and `line` name it from the registry; all null for a holder with no registry entry, and when `running` is false); `text` is what the banner says of it (the engine's words: "Sync running in the Terminal · 4 of 60"), null when `running` is false */
+      result: any | null; service?: PlaylistService | null;
+      /** the problem as a page says it; null when the job went well (the engine always sends it; a log written before it lacks it) */
+      said?: ProblemWords | null }
+  /** another process's job holds the library (`job`, `kind` and `line` name it from the registry; all null for a holder with no registry entry, and when `running` is false); `text` is what the banner says of it (the engine's words: "Sync running in the Terminal · 4 of 60") and `sentence_text` the same as a sentence, both null when `running` is false */
   | { type: 'ConsoleBusy'; running: boolean; job: string | null; kind: string | null; line: string | null; text: string | null;
-      where: string | null }
+      where: string | null; sentence_text: string | null }
   | { type: 'FileDropped'; name: string; path: string | null; readable: boolean; message: string }
   /** `text`: what the panel says meanwhile (the engine's words); `hint_text`: its quieter line while it waits (where to sign in, how long Discjockey watches), null while it checks; `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
   | { type: 'SignInPhase'; service: 'youtube' | 'soundcloud'; phase: 'waiting' | 'checking'; browser: Browser;
@@ -79,8 +81,8 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count'],
   ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable', 'text', 'share'],
   JobStarted: ['type', 'job_id', 'kind', 'track_id', 'batch_kind'],
-  JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service'],
-  ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where'],
+  JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service', 'said'],
+  ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where', 'sentence_text'],
   FileDropped: ['type', 'name', 'path', 'readable', 'message'],
   SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'hint_text', 'offer'],
   AppUpdate: ['type', 'state', 'current', 'latest', 'url', 'about_text', 'link_text', 'panel_text'],

@@ -258,7 +258,7 @@ def result_of(paths, batch_id: int) -> BatchResult:
 
 
 NEWER_BATCH = ("A later batch ({later}) changed this track again, so this batch's step can't be undone first. "
-               "Undo that batch first (`batch undo {later}`).")
+               "Undo that batch first.")  # the window shows it too: `batch undo <later>` is the command line's `next`
 
 
 def _later_batch(conn, track: str, batch_id: int) -> int | None:

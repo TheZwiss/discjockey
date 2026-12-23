@@ -5,7 +5,6 @@
   import { api, runJob, type JobOutcome } from '$lib/bridge/client';
   import type { Candidate, Candidates, Fail, TrackDetail } from '$lib/bridge/types';
   import { Button, Dialog, ProblemCard, ProgressBar, Spinner, TextField, WriteButton, confirm } from '$lib/components';
-  import { problemCopy } from '$lib/copy';
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { CANT_PLAY, claimSound, releaseSound } from '$lib/stores/player';
   import { run } from '$lib/stores/run';
@@ -13,7 +12,6 @@
     NONE_CONFIRM, NOTHING_FOUND, SEARCHING, SEARCH_BLOCKED, canUse, dialogTitle, lengthText, lengthTone, matchText,
     matchTone, previewOffer, progressText, progressValue, secondLine, subLine,
   } from './candidates';
-  import { actionsFor } from './todoModel';
 
   let { track, onclose }: { track: TrackDetail; onclose: () => void } = $props();
 
@@ -31,7 +29,6 @@
   let playingKey = $state<string | null>(null);     // preview playing now
 
   const blocked = $derived(!$networkReadsAllowed || problem?.kind === 'sync_running');
-  const noneOfThese = $derived(actionsFor(track).noneOfThese);
   const mine = $derived(job === 'use' || job === 'link'
     ? $run.job_track_id === track.track_id && ($run.job_kind === 'use_candidate' || $run.job_kind === 'use_link')
     : false);
@@ -89,7 +86,7 @@
     if (!o.ok && o.kind === 'protected' && usingKey) gone = new Set([...gone, usingKey]);
     job = null; usingKey = null;
     if (o.ok) { open = false; onclose(); return; }   // the success toast comes from runJob; the page re-fetches
-    message = o.message || problemCopy(o.kind).title;
+    message = o.message || o.said.title_text;
   }
   async function use(c: Candidate) {
     stopPreview(); message = null; job = 'use'; usingKey = c.key;
@@ -117,7 +114,7 @@
     {:else if searching}
       <p class="loading" data-test="searching"><Spinner size={14} /> {SEARCHING}</p>
     {:else if problem}
-      <div data-test="search-problem"><ProblemCard alert kind={problem.kind} message={problem.message} onretry={search} compact /></div>
+      <div data-test="search-problem"><ProblemCard alert kind={problem.kind} said={problem.said} onretry={search} compact /></div>
     {:else if res}
       {#if blocked}<p class="note" data-test="search-blocked">{SEARCH_BLOCKED}</p>{/if}
       {#if res.candidates.length === 0}
@@ -176,7 +173,8 @@
           onenter={useLink} label="Link to another version" />
         <WriteButton size="sm" busy={job === 'link'} disabled={!link.trim() || (job !== null && job !== 'link')}
           onclick={useLink} data-test="use-link">Use link</WriteButton>
-        {#if noneOfThese}
+        <!-- only a song with a file has one to say "none of these" to -->
+        {#if track.path}
           <WriteButton size="sm" variant="secondary" busy={job === 'none'} disabled={job !== null && job !== 'none'}
             onclick={none} data-test="none-of-these">None of these</WriteButton>
         {/if}

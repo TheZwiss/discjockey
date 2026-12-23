@@ -9,7 +9,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -25,34 +25,41 @@ from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as 
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
                       PlaylistRecord, Question, WatchedFolder, file_missing, is_own, rev as record_rev, split_token, track_link as key_link)
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
-from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, tidy_rows
+from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
 from ..settings import MAX_EXTRA, Settings
-from ..words import (AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF, BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
+from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF,
+                     BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
                      CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_LABEL,
-                     CLOSE_TITLE, GAIN_KBPS, NO_CHANGE_HEADLINE, NOTHING_TO_UNDO, OTHER_FILES_BODY, OTHER_FILES_LABEL,
-                     OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
+                     CLOSE_TITLE, GAIN_KBPS, LIBRARY_FILTER_LABELS, NO_CHANGE_HEADLINE, NO_PLAYLIST_USES_IT, NOTHING_TO_UNDO, OTHER_FILES_BODY, OTHER_FILES_LABEL,
+                     OTHER_FILES_TITLE, PACE, PLAN, PLAYLIST_NOT_READ, PLAYLIST_OFF_LINE, PLAYLIST_REMOVE_LABEL, PLAYLIST_REMOVE_TITLE,
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
-                     SPOTIFY_STATE_NO_NAME, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
+                     SPOTIFY_STATE_NO_NAME, SWITCHED_OFF_DIM, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
-                     account_title, add_headline, backlog_line, backlog_unit, browser_label, card_status_text,
-                     check_downloads, checklist_text, clears_text, day_label, day_tooltip, day_unit, days_count,
-                     days_to_load_text, downloads_count, estimate_text, extra_label, files_count, folder_check_line,
-                     folder_label, folder_state, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
-                     import_done, import_phase, import_share, import_stopped, instead_of, keychain_hint,
-                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_place, liked_music_sub,
-                     limit_suggestion, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
-                     minutes_estimate, music_close_body, overlap_hint, overlap_text, overlap_unit, person_steps, playlist_found_line,
+                     account_title, add_headline, also_text, backlog_line, backlog_unit, bought_target, browser_label, card_status_text,
+                     check_downloads, checked_line, checklist_text, clears_text, count as count_words, cutoff_label,
+                     cutoff_text as cutoff_phrase, crate_tip, crates_too_many, crates_too_many_note, day_label, day_tooltip, day_unit, days_count,
+                     days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
+                     folder_check_line,
+                     folder_label, folder_state, folders_with_music, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
+                     import_done, import_phase, import_share, import_stopped, in_place, in_todo_text, in_todo_tip, instead_of, keychain_hint,
+                     ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_empty_body, library_empty_text,
+                     library_folder_tip,
+                     library_place, liked_music_sub,
+                     limit_suggestion, limits_signal, login_choice_label, login_choice_note, login_offer_hint, login_offer_text,
+                     minutes_estimate, music_close_body, names_text, next_try_text, no_file_text, overlap_hint, overlap_text, overlap_unit, person_steps,
+                     playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
-                     playlist_setup_line, playlist_track_note, plural, qobuz_share_text, removal_body, removal_title,
-                     remove_row_text, rename_headline, reopen_text, reroute_headline, rows_text, run_when, save_headline, settings_row_line,
-                     setup_step_blocked, short_day, short_path, sign_in_hint, sign_in_phase, sign_out_title,
+                     playlist_setup_line, playlist_tip, playlist_track_note, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
+                     read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
+                     save_headline, settings_row_line,
+                     setup_step_blocked, short_day, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
-                     tidy_only_yours, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
+                     tidy_only_yours, todo_signal, tracks_count, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
                      undo_confirm, undo_going,
                      undo_row_name, unknown_text, unreadable_label, unreadable_where, update_about, update_link,
-                     update_panel, verdict_sub, verdict_title, watched_text, zone_range)
+                     update_panel, verdict_sub, verdict_title, wait_text, wait_tip, watched_text, watched_tip, zone_range)
 from ..sources import SOURCES
 from ..rekordbox import eligible
 from .ids import fmt as fmt_id
@@ -92,8 +99,14 @@ def quality_class(e: dict) -> str:
     return "weak" if cutoff and cutoff <= WEAK_HZ else "good_lossy"
 
 
+def _khz_number(hz: int | None) -> str | None:
+    """A frequency in kHz with one decimal, without the unit ("16.0"); None when unknown."""
+    return f"{hz / 1000:.1f}" if hz else None
+
+
 def khz(hz: int | None) -> str | None:
-    return f"{hz / 1000:.1f} kHz" if hz else None
+    number = _khz_number(hz)
+    return f"{number} kHz" if number else None
 
 
 def quality_label(e: dict) -> str:
@@ -120,6 +133,11 @@ def quality_counts(entries: list[dict]) -> dict:
         if sound_checked(e):
             by[quality_class(e)] += 1
     return by
+
+
+def _not_lossless(by: Mapping[str, int]) -> int:
+    """How many of the counted files (`quality_counts`) are not lossless."""
+    return by["good_lossy"] + by["weak"] + by["fake"]
 
 
 # --- formulas (spec 6.9) ---
@@ -280,7 +298,8 @@ class ReadView:
     plan derived from it (None before the first good read), `read_at` when it was stored, `problem` / `problem_service` /
     `message` the newest sync read's (a failed first read shows its problem with no plan), `read_id` its name
     (`read:<n>`, None before the first good read), `auto_read` the window's one automatic read of this session has
-    started, `lines_changed` playlists.txt's lines are not those the read was made for."""
+    started, `lines_changed` playlists.txt's lines are not those the read was made for, `no_active_playlist` there is
+    no playlists.txt, or none of its lines is switched on."""
     prep: object | None = None
     read_at: datetime | None = None
     problem: str | None = None
@@ -289,6 +308,32 @@ class ReadView:
     read_id: str | None = None
     auto_read: bool = False
     lines_changed: bool = False
+    no_active_playlist: bool = False
+
+
+def read_words(problem: str | None, problem_service: str | None, message: str, services: Sequence[Mapping],
+               no_active_playlist: bool) -> dict:
+    """What the read status says: `said`, the last read's problem in words; `login_block`, the playlist service that
+    has to be connected (or connected again) before a read; `blocked` and `blocked_text`, that Read playlists can't run and why. A running
+    sync is no part of it: no answer comes when one starts. `services`: the answer's rows (`service`, `connected`).
+
+    A login is needed, in this order, when the read found one expired (Spotify when it names no service), when a
+    service playlists.txt uses isn't connected, or when the read found one missing for a service that list doesn't
+    hold (it holds only connected ones by then, and a connected one was logged in since). A read's `not_set_up` without
+    a service is a playlists.txt with no playlist switched on: once one is, the read may run."""
+    block = None
+    off = next((s["service"] for s in services if not s["connected"]), None)
+    if problem == "login_expired":
+        block = ("login_expired", problem_service or "spotify")
+    elif off:
+        block = ("not_set_up", off)
+    elif problem == "not_set_up" and problem_service and problem_service not in {s["service"] for s in services}:
+        block = ("not_set_up", problem_service)
+    needs_setup = problem == "not_set_up" and not problem_service and no_active_playlist
+    blocked_text = read_blocked_text(block[1] if block else None, needs_setup)
+    return {"said": problem_words(problem, message, problem_service) if problem else None,
+            "login_block": problem_words(block[0], None, block[1]) if block else None,
+            "blocked": blocked_text is not None, "blocked_text": blocked_text}
 
 
 def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]]) -> dict:
@@ -299,12 +344,14 @@ def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[t
     playlists.txt uses with whether its login is there; `logins` is (service, connected) in that order, worked out by
     the caller (this module does no I/O)."""
     read_at = read.read_at
+    services = [{"service": s, "name": PLAYLIST_SERVICES[s], "connected": ok} for s, ok in logins]
     return {"read_at": read_at.isoformat(timespec="seconds") if read_at else None,
             "minutes_ago": int((now - read_at).total_seconds() // 60) if read_at else None,
             "problem": read.problem, "problem_service": read.problem_service, "message": read.message,
             "lines_changed": read.lines_changed, "reading": reading, "offline": read.problem == "offline",
             "auto_read": read.auto_read,
-            "services": [{"service": s, "name": PLAYLIST_SERVICES[s], "connected": ok} for s, ok in logins]}
+            "services": services,
+            **read_words(read.problem, read.problem_service, read.message, services, read.no_active_playlist)}
 
 
 # --- run history (reports/*.json) ---
@@ -1192,20 +1239,22 @@ CUTOFF_FORMATS = {".flac": "FLAC", ".wav": "WAV", ".wave": "WAV", ".aif": "AIFF"
                   ".alac": "ALAC", ".caf": "CAF", ".wv": "WavPack", ".ape": "APE"}  # the lossless containers the page names
 
 
-def cutoff_text(e: dict) -> str | None:
-    """The cutoff as the details panel's stat card words it: where the highs end, what that means, and for a fake
-    lossless file the format it really is ("16.0 kHz · where the highs end · a lossy file inside the WAV"). None for a
-    lossless or missing file, and for one whose sound isn't checked yet (no cutoff to show; "no clear edge" would be
-    a verdict)."""
+def cutoff(e: dict) -> dict | None:
+    """The current file's cutoff as the details panel's stat card shows it: `value` (the number of kHz, None when the
+    analysis found no edge) over `label` (where the highs end and what that means, for a fake lossless file with the
+    format it really is). None for a lossless or missing file, and for one whose sound isn't checked yet (no cutoff to
+    show; "no clear edge" would be a verdict)."""
     if e["status"] in ("lossless", "missing") or not sound_checked(e):
         return None
-    value = khz(e.get("cutoff_hz"))
-    if e["status"] == "fake_lossless":
-        inside = CUTOFF_FORMATS.get(PurePosixPath(e.get("path") or "").suffix.lower())
-        label = f"where the highs end · a lossy file inside {f'the {inside}' if inside else 'a lossless file'}"
-    else:
-        label = "where the highs end · lossless reaches about 22 kHz" if value else "no clear edge in the highs"
-    return f"{value} · {label}" if value else label
+    value = _khz_number(e.get("cutoff_hz"))
+    fake = e["status"] == "fake_lossless"
+    inside = CUTOFF_FORMATS.get(PurePosixPath(e.get("path") or "").suffix.lower()) if fake else None
+    return {"value": value, "label": cutoff_label(value, fake, inside)}
+
+
+def cutoff_text(card: dict | None) -> str | None:
+    """`cutoff` as one phrase ("16.0 kHz · where the highs end · …"); None without a card."""
+    return cutoff_phrase(card["value"], card["label"]) if card else None
 
 
 def free_downloads(e: dict) -> list[dict]:
@@ -1215,14 +1264,6 @@ def free_downloads(e: dict) -> list[dict]:
         return []
     keys = ("url", "host", "direct", "title", "uploader")
     return [{k: f.get(k) for k in keys} for f in e.get("free_downloads") or [] if f.get("url")]
-
-
-def in_playlists(track_id: str, e: dict, fetched: list) -> list[str] | None:
-    """Folders of the active playlists that contain the track (from the last playlist read), or None if unknown."""
-    if not fetched:
-        return None
-    ids = {track_id, *(e.get("aliases") or [])}
-    return [fp.line.folder for fp in fetched if any(t.key in ids for t in fp.tracks)]
 
 
 def link_finder(fetched: list) -> Callable[[str, dict], dict | None]:
@@ -1512,40 +1553,87 @@ def file_online(e: dict, away: Mapping[str, str] | None = None) -> bool:
     return file_state(e, away) == "here"
 
 
+def bought_name(e: Mapping) -> str:
+    """Where a file the user buys for the song is filed, as a WAV: where `ops.bought_dest` puts it, beside the
+    current file or, without one, in the song's folder."""
+    name = f"{expected_stem(e['artist'], e['title'])}.wav"
+    return str(PurePosixPath(replacement_dir(e, "lossless")) / name)
+
+
+def bought_name_text(e: Mapping) -> str:
+    """`bought_name` as the drop zone words it: its folder as the app words folders (`place`), without ".wav"."""
+    target = PurePosixPath(bought_name(e))
+    return bought_target(place(str(target.parent)), target.stem)
+
+
 def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url | None = None,
                  media: Url | None = None, away: Mapping[str, str] | None = None, exists: bool = True,
                  place: str | None = None, rb: RekordboxStatus | None = None, auto_on: bool = True,
-                 records: Mapping | None = None, where: Callable[[str], str] | None = None) -> dict:
+                 stored: Mapping | None = None, where: Callable[[str], str] | None = None,
+                 held: Collection[str] = (), playlists: list[str] | None = None,
+                 switched_off: Collection[str] = ()) -> dict:
     """`rb`: rekordbox's cached state (HubApi._rekordbox_status; None: taken as readable), for the upgrade block's
     Same track answer. `auto_on`: Settings' Auto-upgrade switch (the block's `auto_waits` shows only while it is on).
     `away`, `exists`: see file_state (HubApi._away_roots; whether the file is at its path). Whatever the state but
-    "here", there is no `audio_url`: nothing to play. `records` (the state), `where` (Sites.place): the song's waiting
+    "here", there is no `audio_url`: nothing to play. `stored` (the state), `where` (Sites.place): the song's waiting
     file as `missing` (issue 43, `missing.detail_view`; null when its file isn't marked missing). `place`: where the
     file sits (Sites.place, D11), the same words
-    as the Folder column; None for a track without a file."""
-    folders = in_playlists(track_id, e, fetched)
+    as the Folder column; None for a track without a file. `held`: the songs with an open "same song" question
+    (`held_songs`), for `in_todo`, as on a Library row. `playlists`: the playlists that hold the song
+    (`song_playlists`), `switched_off` the names of the switched-off ones (`switched_off_names`). `fetched`: the last
+    read's playlists, for `track_link`. The words of the panel come from `track_words`.
+
+    A song without a file that has a row (a playlist holds it, and it isn't on Never download) carries that row's
+    `wait_mark`: it heads the panel instead of the quality badge, which says NOT FOUND for every song without a file."""
     state = file_state(e, away, exists) if e.get("path") else "no_file"  # a song without a file is not "here"
-    has_file = e["status"] != "missing" and e.get("source")
+    downloaded = e["status"] != "missing" and e.get("source")
     link = track_link(track_id, e, fetched)
-    return {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
-            "file_state": state, "place": place, "cutoff_text": cutoff_text(e),
-            "playlists": folders, "in_playlist_count": len(folders) if folders is not None else None,
-            "quality_line": quality_line(e["source"], e.get("source_format") or "?", e["status"], e.get("cutoff_hz"),
-                                         e.get("source_kbps"), own=is_own_file(e),
-                                         checked=sound_checked(e)) if has_file else None,
-            "format_line": file_format_line(e) if has_file else None,
-            "source_format_line": source_format_line(e) if has_file and e["source"] != "manual" else None,
-            "source_how": e.get("source_how") if has_file else None,
-            "source_full": ((OWN_FILE if is_own_file(e) else "bought" if e["source"] == "manual"
-                             else SOURCE_NAMES.get(e["source"])) if has_file else None),
-            "source_url": own_page_dropped(source_url(e.get("source"), e.get("source_id")), link),
-            "track_link": link,
-            "next_qobuz_check": next_check(e, today), "rejected_sources": list(e.get("rejected_sources") or []),
-            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
-            "bought_name": f"Library/{e['folder']}/{expected_stem(e['artist'], e['title'])}.wav",
-            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
-            "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
-            "missing": missing_rule.detail_view(track_id, e, records or {}, where, today)}
+    card = cutoff(e)
+    today_iso = today.isoformat()
+    never = (stored or {}).get("never") or {}
+    wait = None
+    if not has_file(e) and e.get("in_playlists", True) and track_id not in never:
+        wait = wait_of(track_id, e, held)
+    off = bool(playlists) and all(p in switched_off for p in playlists)  # a song one switched-on playlist holds waits
+    said = row_wait({"wait": wait, "next_try": next_due(e) if wait == "not_found" else None,
+                     "hidden": bool(e.get("hidden"))}, off, today_iso, track_id in held)
+    due = None if wait == "waiting" else next_check(e, today)  # a song that waits is not looked for: the sync gets it
+    out = {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
+           "file_state": state, "wait_mark": said["wait_mark"], "place": place, "cutoff": card,
+           "cutoff_text": cutoff_text(card),
+           "playlists": playlists, "in_playlist_count": len(playlists) if playlists is not None else None,
+           "quality_line": quality_line(e["source"], e.get("source_format") or "?", e["status"], e.get("cutoff_hz"),
+                                        e.get("source_kbps"), own=is_own_file(e),
+                                        checked=sound_checked(e)) if downloaded else None,
+           "format_line": file_format_line(e) if downloaded else None,
+           "source_format_line": source_format_line(e) if downloaded and e["source"] != "manual" else None,
+           "source_how": e.get("source_how") if downloaded else None,
+           "source_full": ((OWN_FILE if is_own_file(e) else "bought" if e["source"] == "manual"
+                            else SOURCE_NAMES.get(e["source"])) if downloaded else None),
+           "source_url": own_page_dropped(source_url(e.get("source"), e.get("source_id")), link),
+           "track_link": link,
+           "next_qobuz_check": due, "next_qobuz_check_text": next_try_text(due, today_iso),
+           "rejected_sources": list(e.get("rejected_sources") or []),
+           "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
+           "bought_name": bought_name(e), "bought_name_text": bought_name_text(e),
+           "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
+           "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
+           "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today)}
+    return {**out, "in_todo": in_todo(track_id, e, held, never), **track_words(out)}
+
+
+def track_words(track: Mapping) -> dict:
+    """The words of the details panel, from the facts of a `track` answer (`path`, `place`, `playlists`, `source_url`,
+    `source_how`, `quality`, `quality_label`, `sound_checked`, `file_state`): each is null when its fact is, or says
+    nothing."""
+    path, playlists = track["path"], track["playlists"]
+    return {"place_text": in_place(track["place"]),
+            "playlists_text": names_text(playlists) if playlists is not None else None,
+            "file_name": PurePosixPath(path).name if path else None,
+            "source_url_text": short_url(track["source_url"]),
+            "source_how_text": source_how_text(track["source_how"]),
+            "quality_text": quality_text(track["quality"], track["quality_label"], track["sound_checked"]),
+            "file_state_text": file_state_text(track["file_state"])}
 
 
 # --- library ---
@@ -1585,7 +1673,6 @@ def _matches(row: dict, filt: str) -> bool:
 
 
 LIBRARY_VIEWS = ("all", "unlisted", "playlist", "folder")
-AWAY_WORDS = {"offline": "Offline: connect the drive", "folder_missing": "Folder not found"}
 
 
 def _nfc(text: str) -> str:
@@ -1617,6 +1704,15 @@ def _holders(lines: Sequence[pf.Row], records: Mapping[str, PlaylistRecord],
             if r.folder not in names:
                 names.append(r.folder)
     return out
+
+
+def song_playlists(track_id: str, state: dict, lines: Sequence[pf.Row],
+                   records: Mapping[str, PlaylistRecord]) -> list[str] | None:
+    """The playlists that hold the song, as its Library row names them (`_holders`, switched-off ones too); None while
+    no playlist was read."""
+    if not any(r.ref in records for r in lines):
+        return None
+    return _holders(lines, records, _resolver(state)).get(track_id, [])
 
 
 @dataclass(frozen=True)
@@ -1678,6 +1774,115 @@ class _Listing(NamedTuple):
     title: str = ""
     folder_kind: str | None = None
     gone: bool = False
+    crates_below: int = 0  # a watched folder's view: how many folders with music lie inside it, the hidden ones too
+
+
+def library_target(view: str, key: str | None, playlists: Iterable[str], library_folders: Iterable[str]) -> dict:
+    """The view and key a Library request is answered with (`playlists`: the folder names of the playlists.txt lines;
+    `library_folders`: those of Library/ that hold files, repeats and all, read only for a name no line has). A playlist is named ignoring case and Unicode form, and a line
+    wins over a folder of the same name; a name no line has but a Library folder does (a link to a folder no playlist
+    uses) is that folder; any other name stays a playlist, which is then `gone`. A folder's key is its path as stored
+    (NFC, no trailing slash), so it equals the sidebar's `path`; the other views have none."""
+    if view == "folder":
+        return {"view": view, "key": _nfc(key or "").rstrip("/")}
+    if view != "playlist":
+        return {"view": view, "key": None}
+    name = fold(key or "")
+    if (line := next((p for p in playlists if fold(p) == name), None)) is not None:
+        return {"view": view, "key": line}
+    own = sorted((n for n in library_folders if fold(n) == name), key=lambda n: (fold(n), n))
+    return {"view": "folder", "key": f"Library/{own[0]}"} if own else {"view": view, "key": key}
+
+
+def wait_mark(wait: str | None, off: bool, next_try: str | None, hidden: bool, today: str) -> dict | None:
+    """The Quality column of a row without a file (`wait`, None for a row with one; `off`: its playlist is switched
+    off): a red badge for a song nothing usable was found for, else a quiet word, each with its tooltip."""
+    if wait is None:
+        return None
+    return {"tone": "missing" if wait == "not_found" else "quiet", "text": wait_text(wait, off),
+            "tip_text": wait_tip(wait, off, next_try, hidden, today)}
+
+
+def wait_of(k: str, e: dict | None, held: Collection[str]) -> str:
+    """What a song without a file waits as, the `wait` of its Library row and of its details: "not_found" when nothing
+    usable was found, else "waiting" (never tried, tried again, or held by an open "same song" question, `held`:
+    `held_songs`, so it isn't looked for, whatever the last look found). `e` None: no record of the song yet."""
+    return "not_found" if e is not None and k not in held and _group(e) == "not_found" else "waiting"
+
+
+def switched_off_names(lines: Sequence[pf.Row]) -> set[str]:
+    """The playlists that are switched off (a name used by two lines is on while one of them is)."""
+    return {r.folder for r in lines if not r.enabled} - {r.folder for r in lines if r.enabled}
+
+
+def row_wait(row: Mapping, off: bool, today: str, held: bool) -> dict:
+    """What a row without a file says of its wait, from the row's own `wait`, `next_try` and `hidden` (all null on a
+    row with a file). `off`: the view's playlist is switched off. `held`: its "Is this the same song?" question is
+    open (`held_songs`): it isn't downloaded or looked for until the answer, whatever else would hold it back."""
+    wait = row["wait"]
+    if wait is not None and held:
+        return {"wait_mark": {"tone": "quiet", "text": wait_text("waiting", False), "tip_text": ASKED_WAIT_TIP},
+                "next_try_text": None, "no_file_text": ASKED_NO_FILE_TEXT}
+    return {"wait_mark": wait_mark(wait, off, row["next_try"], row["hidden"], today),
+            "next_try_text": next_try_text(row["next_try"], today),
+            "no_file_text": None if wait is None else no_file_text(wait, row["next_try"], off, row["hidden"], today)}
+
+
+LIBRARY_FILTER_DOTS = {"all": None, "lossless": "lossless", "good_lossy": "good_lossy", "weak": "weak", "fake": "fake",
+                       "upgrade_ready": "lossless"}
+
+
+def library_filters(chips: Mapping[str, int], chosen: str) -> list[dict]:
+    """The Library's filter strip in its order (`LIBRARY_FILTERS`), each with its count and quality dot; Fake only when
+    there are fake files or it is the filter chosen."""
+    return [{"key": f, "label": LIBRARY_FILTER_LABELS[f], "count": chips[f], "dot": LIBRARY_FILTER_DOTS[f]} for f in LIBRARY_FILTERS
+            if f != "fake" or chips[f] or chosen == f]
+
+
+def header_subtitle(subtitle: Sequence[str], songs: Mapping | None, strip: bool) -> list[str]:
+    """The header's second line: `subtitle`, most important part first. `songs` (a read playlist only) says how many of
+    its songs have a file, and its count is the part after the service (the second). With the filter strip shown
+    (`strip`: the view holds a file) the count leaves the header, as the strip says it; without the strip a playlist
+    with songs still to download says "0 of 18 downloaded" instead. Every other view, and a playlist whose songs all
+    have a file and has no strip, keeps `subtitle`."""
+    parts = list(subtitle)
+    if songs is None or len(parts) < 2:
+        return parts
+    if strip:
+        return [parts[0], *parts[2:]]
+    if songs["listed"] > songs["with_file"]:
+        parts[1] = downloaded_of(songs["with_file"], songs["listed"])
+    return parts
+
+
+def folder_crates(folder_kind: str | None, below: int, rows: Sequence[Mapping]) -> dict:
+    """What a folder view says of the folders inside it: whether any of its rows (`rows`: before the search and the
+    filter) says one as its Subfolder, the column only a watched folder's and a crate's rows fill (a watched folder
+    inside it is no crate of it, but counts); and why a watched folder with more than CRATE_LIMIT folders with music
+    (`below`, hidden ones too) shows as one row in the sidebar (None otherwise)."""
+    return {"has_subfolders": any(r["subfolder"] for r in rows),
+            "too_many_text": crates_too_many_note(below) if folder_kind == "watched" and below > CRATE_LIMIT else None}
+
+
+def row_state(row: Mapping, switched_off: Collection[str]) -> dict:
+    """What a Library row's file and playlists mean for the table: whether it plays (its file is there), whether cover
+    and title are dimmed (no playlist that is switched on holds the song, never an own file; or the file isn't there)
+    and why, for a dimmed row whose file is here. `switched_off`: the names of the switched-off playlists; a song one
+    of the others holds again, read since the last sync, is not dimmed."""
+    here = row["file_state"] == "here"
+    off = not row["in_playlists"] and not row["own"] and all(p in switched_off for p in row["playlists"])
+    return {"playable": here, "dim": off or not here, "dim_text": row_dim_text(off, here, len(row["playlists"]))}
+
+
+def row_place(place: str | None, playlist: bool) -> dict:
+    """A playlist's row says where its file sits when that is not the playlist's own folder (`place` is None there);
+    the other views have the Folder column."""
+    return {"place_text": in_place(place) if playlist else None}
+
+
+def row_playlists(names: Sequence[str]) -> dict:
+    """The playlists that hold the song, by name, and how many of them follow the first."""
+    return {"playlists_text": names_text(names), "playlists_more": max(len(names) - 1, 0)}
 
 
 def _playlist_songs(record: PlaylistRecord | None, resolve: Callable[[str], str],
@@ -1704,14 +1909,16 @@ def _also_keys(line: pf.Row, held: Collection[str], with_file: Mapping[str, dict
 def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, with_file: Mapping[str, dict], found: Sites,
                    resolve: Callable[[str], str], holders: Mapping[str, list], row: Callable[..., dict],
                    link_of: Callable[[str, dict], dict | None], removal: Callable[[str, dict | None], dict | None],
-                   cover: Url | None) -> _Listing:
+                   finish: Callable[[dict, str, dict | None], dict], cover: Url | None,
+                   asked: Collection[str]) -> _Listing:
     """A playlist's view (D9): its read record's songs in order, each once, one without a file a row too, then `also`:
-    the files in its own Library folder whose song it doesn't hold. `record` None: not read yet."""
+    the files in its own Library folder whose song it doesn't hold. `record` None: not read yet. `asked`: the songs an
+    open "Is this the same song?" question holds."""
     rows: list[dict] = []
     read_at = record.read_at if record else None
     label = f"{PLAYLIST_SERVICES[line.service]} playlist" if line.service else "playlist"
-    subtitle = ((lambda n: [label, "not read yet"]) if record is None else
-                (lambda n: [label, n, *(["switched off"] if not line.enabled else []), f"Library › {line.folder}"]))
+    subtitle = ((lambda n: [label, PLAYLIST_NOT_READ]) if record is None else
+                (lambda n: [label, n, *([SWITCHED_OFF_DIM] if not line.enabled else []), f"Library › {line.folder}"]))
     songs_read = _playlist_songs(record, resolve, state.get("never") or {})
     held = {k for k, _ in songs_read}
     for k, t in songs_read:
@@ -1724,13 +1931,16 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
                 # the song's own length, else the one the playlist gives
                 "duration_ms": (e or {}).get("duration_ms") or t.duration_ms,
                 "status": "missing", "path": None, "source": None, "cutoff_hz": None, "upgrade": None}
-        rows.append({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
-                     "in_missing_files": False, "removal": removal(k, e),
-                     "wait": "not_found" if e is not None and _group(e) == "not_found" else "waiting",
-                     # when a song nothing usable was found for is looked for again (To-do's next-try line)
-                     "next_try": next_due(e) if e is not None and _group(e) == "not_found" else None,
-                     "position": t.position, "place": None, "subfolder": None,
-                     "playlists": holders.get(k, [line.folder]), "track_link": link_of(k, e or {})})
+        wait = wait_of(k, e, asked)
+        rows.append(finish({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
+                            "in_missing_files": False, "removal": removal(k, e),
+                            "wait": wait,
+                            # when a song nothing usable was found for is looked for again (To-do's next-try line)
+                            "next_try": next_due(e) if wait == "not_found" else None,
+                            "next_try_text": None,  # `finish` words it (`row_wait`); it stands after its fact (D4.2)
+                            "position": t.position, "place": None, "place_text": None, "subfolder": None,
+                            "playlists": holders.get(k, [line.folder]), "playlists_text": None,
+                            "track_link": link_of(k, e or {})}, k, e))
     also = [row(k, with_file[k], place=None) for k in _also_keys(line, held, with_file, found)]
     # the playlist's songs (D5: what the sidebar counts) and how many have a file
     songs = ({"listed": len(held), "with_file": sum(1 for r in rows if r["file_state"] != "no_file")}
@@ -1769,9 +1979,11 @@ def _folder_rows(key: str, with_file: Mapping[str, dict], found: Sites, away: Ma
     folder's rows say their crate as `subfolder`, a crate's the folders between."""
     nkey, root, folder_kind, inside = _folder_scope(key, with_file, found)
     title = _folder_title(nkey, folder_kind, found)
+    below = found.crate_counts[nkey] if folder_kind == "watched" else \
+        sum(1 for c in found.crates if c.startswith(nkey + "/"))
     name = PurePosixPath(nkey).name
     gone = folder_kind is None or (folder_kind != "watched" and not inside)
-    away_part = [AWAY_WORDS[s]] if (s := _folder_state(away, nkey)) != "here" else []
+    away_part = [file_state_text(s)] if (s := _folder_state(away, nkey)) != "here" else []
     rows = []
     for k, e in inside:
         between = _nfc(e["path"])[len(nkey) + 1:].split("/")[:-1]  # the folders from the folder to the file
@@ -1785,15 +1997,15 @@ def _folder_rows(key: str, with_file: Mapping[str, dict], found: Sites, away: Ma
     subtitle: Callable[[str], list[str]] = lambda n: [n, "every folder"]
     if folder_kind == "watched":
         count = found.crate_counts[nkey]
-        subtitle = lambda n: [n, *away_part, *([plural(count, "1 folder with music", "{n} folders with music")]
-                                              if count else []), place(nkey)]
+        subtitle = lambda n: [n, *away_part, *([folders_with_music(count)] if count else []),
+                              place(nkey)]
     elif folder_kind == "crate":
         tip = " › ".join([found.roots[root], *nkey[len(root) + 1:].split("/")])
         subtitle = lambda n: [n, *away_part, tip]
     elif folder_kind == "library":
         used = any(fold(r.folder) == fold(name) for r in lines)
-        subtitle = lambda n: [n, *([] if used else ["no playlist uses it"]), f"Library › {name}"]
-    return _Listing(rows, subtitle, title=title, folder_kind=folder_kind, gone=gone)
+        subtitle = lambda n: [n, *([] if used else [NO_PLAYLIST_USES_IT]), f"Library › {name}"]
+    return _Listing(rows, subtitle, title=title, folder_kind=folder_kind, gone=gone, crates_below=below)
 
 
 def _unlisted(with_file: Mapping[str, dict]) -> list[str]:
@@ -1801,9 +2013,14 @@ def _unlisted(with_file: Mapping[str, dict]) -> list[str]:
     return [k for k, e in with_file.items() if not e.get("in_playlists")]
 
 
+def has_file(e: Mapping) -> bool:
+    """Whether the song has a file now (one that waits as missing still counts: it is known where it was)."""
+    return e["status"] != "missing" and bool(e.get("path"))
+
+
 def files_with_file(state: dict) -> dict[str, dict]:
     """The songs that have a file now, by key, in state order: every view's pool."""
-    return {k: e for k, e in state["tracks"].items() if e["status"] != "missing" and e.get("path")}
+    return {k: e for k, e in state["tracks"].items() if has_file(e)}
 
 
 class LibraryFiles(NamedTuple):
@@ -1819,7 +2036,7 @@ def library_files(state: dict, view: str, key: str | None, *, lines: Sequence[pf
     once, in the view's order, with no filter, search or sort: the set "All" means to Make all lossless files AIFF (plan
     stage D §0.6). A playlist's are its read songs that have a file in the playlist's order, then the files of its own
     Library folder it doesn't hold (`also`); a view nothing is known by (an unknown playlist or folder) holds none. It
-    builds no rows and looks at no file."""
+    builds no rows and looks at no file. `view` and `key` are the pair `library` answers (`library_target`)."""
     with_file = files_with_file(state)
     if view == "all":
         return LibraryFiles("All tracks", list(with_file))
@@ -1851,11 +2068,70 @@ def view_known(state: dict, view: str, key: str | None, *, lines: Sequence[pf.Ro
     return True
 
 
+def library_state(view: str, gone: bool, read_at: str | None, library_files: int, view_files: int) -> dict:
+    """What a Library view is about, whatever it lists: `gone` (the playlist or folder isn't there any more),
+    `library_empty` (no file in the whole library), `has_files` (the view's own rows hold one, `view_files`, before any
+    search or filter; a playlist's `also` files do not count) and
+    `never_read` (a playlist that is there but was in no read)."""
+    return {"gone": gone, "library_empty": not library_files, "has_files": view_files > 0,
+            "never_read": view == "playlist" and not gone and read_at is None}
+
+
+def library_empty(lib: Mapping, query: str, filt: str) -> str | None:
+    """Which empty state a view shows instead of its table (a `LibraryEmptyKind`), None when the table has rows.
+    `lib`: the answer as built (`empty`, `gone`, `never_read`, `rows`)."""
+    if lib["empty"] == "empty_library":
+        return "library"
+    if lib["gone"]:
+        return "gone"
+    if lib["rows"]:
+        return None
+    if lib["never_read"]:
+        return "never_read"
+    if search_query(query):
+        return "search"
+    return "empty" if filt == "all" else "filter"
+
+
+def library_empty_words(lib: Mapping, query: str, filt: str) -> dict:
+    """`empty_text`, `empty_body_text` and `empty_kind` of a view (`lib` as for `library_empty`, with `view`, `title` and
+    `also`). A playlist whose own part is empty beside its folder's other files (`also`) keeps its table: no
+    `empty_kind`, and `empty_text` is the one line that stands for that part."""
+    kind = library_empty(lib, query, filt)
+    beside = kind not in (None, "library", "gone") and bool(lib["also"])
+    return {"empty_text": kind and library_empty_text(kind, lib["view"], lib["title"], query, beside),
+            "empty_body_text": None if beside or kind is None else library_empty_body(kind),
+            "empty_kind": None if beside else kind}
+
+
+def applied_sort(view: str, sort: str | None) -> str:
+    """The order a view's rows are in, "-" in front for descending: the one asked for, else the view's own (`order` in a
+    playlist, `artist` elsewhere). Only a playlist has an order of its own: `order` asked elsewhere is `artist`."""
+    asked = sort or ("order" if view == "playlist" else "artist")
+    return asked.replace("order", "artist") if view != "playlist" else asked
+
+
+def to_do_words(in_todo: int, not_lossless: int) -> dict:
+    """What the strip says beside "Not lossless yet" about To-do: `to_do_text` and the reason as `to_do_tip_text`
+    (None when there is nothing to say). `in_todo`: how many of those `not_lossless` files are in To-do."""
+    return {"to_do_text": in_todo_text(in_todo, not_lossless), "to_do_tip_text": in_todo_tip(in_todo, not_lossless)}
+
+
+def strip_words(by_quality: Mapping[str, int], tracks: int, songs: Mapping | None) -> dict:
+    """The strip's two sentences: `lossless_share_text`, the line under the share, and `by_quality_text`, the quality
+    bar in words. `tracks`: the view's songs with a file; `songs`: a read playlist's `{listed, with_file}`, else None.
+    Its songs without a file are the bar's "waiting"."""
+    waiting = max(0, songs["listed"] - songs["with_file"]) if songs else 0
+    return {"lossless_share_text": checked_line(by_quality["lossless"], sum(by_quality.values()), tracks, songs),
+            "by_quality_text": quality_split(by_quality, waiting)}
+
+
 def library(state: dict, view: str, key: str | None, query: str, filt: str, sort: str | None, cover: Url | None = None,
-            away: Mapping[str, str] | None = None, *, lines: Sequence[pf.Row],
+            away: Mapping[str, str] | None = None, *, today: date, lines: Sequence[pf.Row],
             records: Mapping[str, PlaylistRecord] | None = None, watched: Sequence[WatchedFolder] = (),
             fetched: list = (), planned: Mapping[str, Sequence[str]] | None = None,
-            aiff_stopped: tuple[int, int] | None = None, in_plan: Collection[str] = ()) -> dict:
+            aiff_stopped: tuple[int, int] | None = None, in_plan: Collection[str] = (),
+            held: Collection[str] = ()) -> dict:
     """One view of the library (plan library stage 5, I4, D9-D12). `view`: LIBRARY_VIEWS; `key`: the playlist's folder
     name (as playlists.txt spells it, any case) for "playlist", a folder's snapshot path (`Library/<name>`, or the
     absolute path in an import folder) for "folder", else ignored. filt: LIBRARY_FILTERS. sort: a SORTS key, "-" in
@@ -1883,14 +2159,32 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     Issue 43 FC: every row carries `in_missing_files`, whether To-do's Missing files group lists the song
     (`missing.in_group`; true only for a row whose file waits as missing, false for every other row).
 
+    Every row also says what the table shows of it (`row_state`, `row_place`, `row_playlists`) and `in_todo`, whether
+    the song is on the To-do list (`in_todo`; `held`: the songs with an open "same song" question, `held_songs`).
+
+    Beside `empty` (why there is nothing to show, for the commands) the answer says which empty state the page shows and
+    its words (`library_empty_words`), what the view is about (`library_state`) and `also_text`.
+
     Issue 51: every row carries `removal`, what its right-click offers to get rid of the song (`removal_of`). `in_plan`:
     the keys of the songs the sync plan holds (HubApi's prep: the actions' `track_id`s), the only songs without a file
-    that offer Never download."""
+    that offer Never download.
+
+    `view` and `key` in the answer are what is answered, which may differ from what was asked (`library_target`: a
+    Library folder asked by its name as a playlist). Every row without a file says what it waits for (`row_wait`, its
+    words against `today`), and the answer says what the page's header and filter strip show (`header_subtitle`,
+    `library_filters`) and what a folder view knows of its folders inside (`folder_crates`)."""
     records = records or {}
     with_file = files_with_file(state)
     found = sites(state, lines, watched)
+    answered = library_target(view, key, [r.folder for r in lines],
+                              (n for e in with_file.values() if (n := found.library_folder(e["path"]))))
+    view, key = answered["view"], answered["key"]
+    line = next((r for r in lines if r.folder == key), None) if view == "playlist" else None
+    off = line is not None and not line.enabled
+    today_iso = today.isoformat()
     resolve = _resolver(state)
     holders = _holders(lines, records, resolve)
+    switched_off = switched_off_names(lines)
     find_link = link_finder(list(fetched))
 
     def link_of(k: str, e: dict) -> dict | None:  # the aliases the last read's linking added count too, as in track()
@@ -1899,15 +2193,27 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     def removal(k: str, e: dict | None) -> dict | None:
         return removal_of(k, e, away, in_plan)
 
+    never = state.get("never") or {}
+
+    def finish(out: dict, k: str, e: dict | None) -> dict:
+        """Add to a row the fields that follow from its own (`e` None: no record of the song yet). `place_text` and
+        `playlists_text` stand beside their facts already: the command line prints a fact's words in its column."""
+        return {**out, "in_todo": in_todo(k, e, held, never), **row_state(out, switched_off),
+                **row_place(out["place"], view == "playlist"), **row_playlists(out["playlists"]),
+                **row_wait(out, off, today_iso, k in held)}
+
     def row(k: str, e: dict, **extra) -> dict:
-        return {**track_row(k, e, cover), "sound_checked": sound_checked(e), "file_state": file_state(e, away),
-                "in_missing_files": file_missing(e) and missing_rule.in_group(e), "removal": removal(k, e),
-                "wait": None, "next_try": None, "position": None, "place": found.place(e["path"]), "subfolder": None,
-                "playlists": holders.get(k, []), "track_link": link_of(k, e), **extra}
+        return finish({**track_row(k, e, cover), "sound_checked": sound_checked(e), "file_state": file_state(e, away),
+                       "in_missing_files": file_missing(e) and missing_rule.in_group(e), "removal": removal(k, e),
+                       "wait": None, "next_try": None, "next_try_text": None, "position": None,
+                       "place": found.place(e["path"]),
+                       "place_text": None, "subfolder": None, "playlists": holders.get(k, []), "playlists_text": None,
+                       "track_link": link_of(k, e), **extra}, k, e)
 
     rows: list[dict] = []
     also = folder_kind = read_at = enabled = service = songs = None
     gone = False
+    crates_below = 0
     title, shown_key, folder = "All tracks", None, None
     subtitle: Callable[[str], list[str]] = lambda n: [n, "every folder"]
     if view == "unlisted":
@@ -1917,32 +2223,37 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     elif view == "all":
         rows = [row(k, e) for k, e in with_file.items()]
     elif view == "playlist":
-        line = next((r for r in lines if fold(r.folder) == fold(key or "")), None)
-        title = shown_key = folder = line.folder if line else key or ""
+        title = shown_key = folder = key or ""
         gone = line is None
         if line is not None:
             listing = _playlist_rows(line, records.get(line.ref), state, with_file, found, resolve, holders, row,
-                                     link_of, removal, cover)
+                                     link_of, removal, finish, cover, held)
             rows, also, songs, subtitle = listing.rows, listing.also, listing.songs, listing.subtitle
             read_at, enabled, service = listing.read_at, line.enabled, line.service
     else:  # a folder
-        shown_key = folder = key or ""
-        listing = _folder_rows(shown_key, with_file, found, away, lines, row)
+        shown_key = folder = key
+        listing = _folder_rows(key, with_file, found, away, lines, row)
         rows, subtitle, title, folder_kind, gone = (listing.rows, listing.subtitle, listing.title, listing.folder_kind,
                                                     listing.gone)
+        crates_below = listing.crates_below
     have = [r for r in rows if r["file_state"] != "no_file"]
+    has_any_file = bool(have or also)  # before the search and the filter narrow them: `library_files` holds one
+    inner = folder_crates(folder_kind, crates_below, rows)  # likewise before them: its Subfolder column stays
     entries = [state["tracks"][r["track_id"]] for r in have]
     # sound_checked: false while an imported file has only the codec's provisional quality: the page says "sound not
     # checked yet", and no count below holds the file (it still counts under All and in "tracks")
     by = quality_counts(entries)
     counted = sum(by.values())
     # the view at a glance (the panel's overview): unaffected by the search and the filter
+    not_lossless = _not_lossless(by)  # checked files: the strip's "Not lossless yet" row
+    listed = [e for r, e in zip(have, entries) if has_state_to_do(r["track_id"], e, held, never)]
+    lossy_listed = _not_lossless(quality_counts(listed))  # To-do also lists lossless files (a better version waits)
+    strip = strip_words(by, len(have), songs)
     summary = {"tracks": len(have), "lossless_share": round(by["lossless"] / counted, 4) if counted else None,
-               "by_quality": by, "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
-               # checked files that aren't lossless: the strip's "Not lossless yet" row
-               "not_lossless": by["good_lossy"] + by["weak"] + by["fake"],
-               "to_do": sum(1 for e in entries if (e.get("in_playlists") or file_missing(e)) and not e.get("hidden")
-                            and _group(e) is not None)}
+               "lossless_share_text": strip["lossless_share_text"], "by_quality": by,
+               "by_quality_text": strip["by_quality_text"], "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
+               "not_lossless": not_lossless, "to_do": len(listed), "not_lossless_in_todo": lossy_listed,
+               **to_do_words(lossy_listed, not_lossless)}
     q = search_query(query)
     if q:
         rows = [r for r in rows if matches_search(q, r["artist"], r["title"])]
@@ -1953,15 +2264,22 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
              for f in LIBRARY_FILTERS}
     rows = [r for r in rows if _matches(r, filt or "all")]
     also = [r for r in also if _matches(r, filt or "all")] if also is not None else None
-    order = (sort or ("order" if view == "playlist" else "artist")).lstrip("-")
-    order = "artist" if order == "order" and view != "playlist" else order
+    applied = applied_sort(view, sort)
     for lst in (rows, also or []):
-        sort_rows(lst, order, (sort or "").startswith("-"))
+        sort_rows(lst, applied.lstrip("-"), applied.startswith("-"))
     empty = ("gone" if gone else None if rows or also else "empty_library" if not with_file else "no_match")
+    facts = library_state(view, gone, read_at, len(with_file), len(have))
+    parts = [] if gone else subtitle(tracks_count(len(have)))
+    empty_words = library_empty_words({"view": view, "title": title, "empty": empty, "rows": rows, "also": also, **facts},
+                                      query, filt or "all")
     return {"title": title, "folder": folder, "view": view, "key": shown_key, "folder_kind": folder_kind,
-            "subtitle": [] if gone else subtitle(plural(len(have), "1 track", "{n} tracks")), "summary": summary, "chips": chips,
-            "rows": rows, "also": also, "songs": songs, "read_at": read_at, "enabled": enabled, "service": service,
-            "empty": empty,
+            "subtitle": parts, "header_subtitle": header_subtitle(parts, songs, summary["tracks"] > 0), "summary": summary,
+            "chips": chips, "filters": library_filters(chips, filt or "all"), **inner,
+            "rows": rows, "sort": applied,
+            "also": also, "also_text": also_text(title, facts["never_read"]) if also else None,
+            "also_count_text": count_words(len(also)) if also else None,
+            "songs": songs, "read_at": read_at, "enabled": enabled, "service": service,
+            "empty": empty, **empty_words, **facts, "has_any_file": has_any_file,
             "aiff_stopped": {"batch_id": aiff_stopped[0], "left": aiff_stopped[1]} if aiff_stopped else None}
 
 
@@ -1975,8 +2293,10 @@ FOLDER_STATE = {"unmounted": "offline", "missing": "folder_missing"}  # scanner.
 
 
 def _natural(text: str) -> list:
-    """A sort key that reads numbers as numbers and ignores case ("Set 2" before "Set 10")."""
-    return [int(part) if part.isdigit() else part for part in re.split(r"([0-9]+)", fold(text))]
+    """A sort key that reads numbers as numbers and ignores case ("Set 2" before "Set 10"). Only the runs of 0-9 the
+    split takes out are numbers: `②`, `²` or `٣` in a folder's name are digits to `isdigit` and stay text."""
+    parts = re.split(r"([0-9]+)", fold(text))
+    return [int(part) if i % 2 else part for i, part in enumerate(parts)]
 
 
 def listed_counts(paths: Iterable[str], folders: Iterable[WatchedFolder]) -> dict[int, int]:
@@ -1996,9 +2316,10 @@ def crates(files: Iterable[str], watched: Iterable[str], overrides: Mapping[str,
     files that are there (absolute for an import folder); `watched`: the import folders' paths; `overrides`:
     db.crate_overrides (crate path -> shown). A crate is any folder below a watched folder that holds a file itself;
     wrapper folders get no row, and the files directly in the watched folder belong to no crate. A file under two
-    watched folders belongs to the deeper one. Returns, for every watched path, `{"too_many", "crate_count",
+    watched folders belongs to the deeper one, also when it lies directly in it (that folder is then no crate of the
+    outer one: it has its own row). Returns, for every watched path, `{"too_many", "crate_count",
     "crates"}` with the crates in label order (natural numbers, case-folded) as Crate shapes (I4): its `files` are
-    the files at or below it, `hidden` is the user's switch or, without one, the default (shown; hidden under a
+    the files at or below it (a deeper watched folder's too, as its view lists them), `hidden` is the user's switch or, without one, the default (shown; hidden under a
     folder with more than CRATE_LIMIT crates), `has_crates` says another crate lies below it. A label never depends
     on what is hidden: every crate of every watched folder counts for the same-name rule."""
     roots = {w: PurePosixPath(w) for w in watched}
@@ -2006,13 +2327,15 @@ def crates(files: Iterable[str], watched: Iterable[str], overrides: Mapping[str,
     below: dict[PurePosixPath, int] = {}
     for f in files:
         folder = PurePosixPath(f).parent
-        inside = [w for w, r in roots.items() if folder != r and folder.is_relative_to(r)]
+        inside = [w for w, r in roots.items() if folder.is_relative_to(r)]
         if not inside:
             continue
         w = max(inside, key=lambda w: len(roots[w].parts))
-        holding[w].add(folder)
+        if folder != roots[w]:
+            holding[w].add(folder)
+        outermost = min(len(roots[w].parts) for w in inside)  # count up to the outermost watched folder
         for d in (folder, *folder.parents):
-            if d == roots[w]:
+            if len(d.parts) <= outermost:
                 break
             below[d] = below.get(d, 0) + 1
     outer = {w: {d: next((a for a in d.parents if a in dirs), None) for d in dirs} for w, dirs in holding.items()}
@@ -2024,12 +2347,13 @@ def crates(files: Iterable[str], watched: Iterable[str], overrides: Mapping[str,
         parents = {anc for anc in found.values() if anc is not None}  # a crate has crates when one has it nearest
         rows = []
         for d, anc in found.items():
+            way = d.relative_to(root).parts
             label = (f"{anc.name} › {d.name}" if anc is not None
                      else f"{d.name} · {d.parent.name}" if same_name[fold(d.name)] > 1 else d.name)
             rows.append({"path": str(d), "label": label, "name": d.name,
-                         "tip": " › ".join([root.name or w, *d.relative_to(root).parts]), "files": below[d],
+                         "tip": " › ".join([root.name or w, *way]), "files": below[d],
                          "hidden": not overrides.get(str(d), not too_many),
-                         "has_crates": d in parents})
+                         "has_crates": d in parents, "search_words": " ".join(way[:-1])})
         rows.sort(key=lambda r: (_natural(r["label"]), r["path"]))
         out[w] = {"too_many": too_many, "crate_count": len(rows), "crates": rows}
     return out
@@ -2048,10 +2372,84 @@ def place(path: str) -> str:
     return path
 
 
+def _ancestors(path: str) -> Iterator[str]:
+    """The folders that hold the absolute `path`, outer to inner (string work: asked once per crate of the sidebar)."""
+    end = path.find("/", 1)
+    while end != -1:
+        yield path[:end]
+        end = path.find("/", end + 1)
+
+
+def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping], library_folders: Sequence[Mapping],
+                 favourites: Collection[str] = (), unmade: Collection[str] = ()
+                 ) -> tuple[list[dict], list[dict], list[dict], dict[str, dict]]:
+    """The sidebar's rows with what each says and offers (its collection key, its tooltip, why it is away or dimmed,
+    whether it is a Favourite, what Show in Finder opens, the folders around a crate), and the Favourites they answer,
+    by key. `favourites`: the pinned keys. `unmade`: the playlists (by name) with no folder in Library/ yet, which
+    have nothing to show in Finder; a folder that is away has nothing to show either. `playlists`: rows of name, ref, service, enabled, songs; `watched`: entries of
+    path, name, place, files, state, too_many, crate_count and their `crates`; `library_folders`: path, name, files.
+    A Favourite says what its row says, but a crate's tooltip leaves out that it is hidden from the sidebar: as a
+    Favourite it is on screen. `hidden` still says it: a hidden crate has no switch of its own. A folder that is away is
+    not dim; its fact is `state_text`."""
+    targets: dict[str, dict] = {}
+    pinned = set(favourites)
+
+    def favourite(target: str, kind: str, name: str, count: int | None, tip: str, reveal_path: str | None, *,
+                  service: str | None = None, enabled: bool = True, path: str | None = None, state: str = "here",
+                  around: Sequence[dict] = (), hidden: bool = False) -> None:
+        off = not enabled
+        targets[target] = {"kind": kind, "name": name, "service": service, "enabled": enabled, "count": count,
+                           "path": path, "state": state, "tip_text": tip, "state_text": file_state_text(state),
+                           "dim": off, "dim_text": SWITCHED_OFF_DIM if off else None, "hidden": hidden,
+                           "reveal_path": reveal_path,
+                           "around": list(around)}
+
+    said_playlists = []
+    for p in playlists:
+        target = f"playlist:{p['ref']}"
+        tip = playlist_tip(p["name"], p["service"], p["songs"], p["enabled"])
+        off = not p["enabled"]
+        shows = None if p["name"] in unmade else f"Library/{p['name']}"
+        said_playlists.append({**p, "target": target, "tip_text": tip, "dim": off,
+                               "dim_text": SWITCHED_OFF_DIM if off else None, "favourite": target in pinned,
+                               "reveal_path": shows})
+        favourite(target, "playlist", p["name"], p["songs"], tip, shows, service=p["service"], enabled=p["enabled"])
+    said_folders = []
+    for f in library_folders:
+        target, tip = f"folder:{f['path']}", library_folder_tip(f["name"], f["files"])
+        said_folders.append({**f, "target": target, "tip_text": tip, "favourite": target in pinned,
+                             "reveal_path": f["path"]})
+        favourite(target, "folder", f["name"], f["files"], tip, f["path"], path=f["path"])
+    said_watched = []
+    for w in watched:
+        state, away = w["state"], file_state_text(w["state"])
+        target = f"folder:{w['path']}"
+        tip = watched_tip(w["place"], w["files"], sum(1 for c in w["crates"] if not c["hidden"]),
+                                w["crate_count"], w["too_many"], state)
+        here = state == "here"
+        favourite(target, "folder", w["name"], w["files"], tip, w["path"] if here else None, path=w["path"], state=state)
+        shown = {c["path"]: c["label"] for c in w["crates"] if not c["hidden"]}
+        crates_said = []
+        for c in w["crates"]:
+            def said(hidden: bool, c: Mapping = c) -> str:
+                return crate_tip(c["tip"], c["files"], state, w["name"], hidden, w["too_many"], w["crate_count"])
+            key = f"folder:{c['path']}"
+            shows = c["path"] if here else None
+            around = [{"target": target, "name": w["name"]},
+                      *({"target": f"folder:{a}", "name": shown[a]} for a in _ancestors(c["path"]) if a in shown)]
+            crates_said.append({**c, "target": key, "tip_text": said(c["hidden"]), "state_text": away,
+                                "favourite": key in pinned, "reveal_path": shows, "around": around})
+            favourite(key, "folder", c["label"], c["files"], said(False), shows, path=c["path"], state=state,
+                      around=around, hidden=c["hidden"])
+        said_watched.append({**w, "crates": crates_said, "target": target, "tip_text": tip, "state_text": away,
+                             "favourite": target in pinned, "reveal_path": w["path"] if here else None})
+    return said_playlists, said_watched, said_folders, targets
+
+
 def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: bool = False, *,
             records: Mapping[str, PlaylistRecord] | None = None, favourites: Sequence[str] = (),
             overrides: Mapping[str, bool] | None = None, watched: Sequence[WatchedFolder] = (),
-            away: Mapping[int, str] | None = None) -> dict:
+            away: Mapping[int, str] | None = None, unmade: Collection[str] = ()) -> dict:
     """The sidebar's numbers (plan library stage 5, I4). `lines`: every playlist line of playlists.txt in file order,
     switched-off ones too (playlists_file.load(...).rows). A playlist's `songs` are the distinct songs of its read
     record (D5: a token resolves through a song's key or alias; one never read has None); `records`:
@@ -2059,7 +2457,8 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
     and the files at or below, found by the file's place (`Sites.library_folder`), as the folder view lists them. `watched`: db.watched_folders (the Library among them is left out), `away`: folder id
     -> why it isn't there (scanner.away_reason); `watched` entries come by name, each with its crates (`crates`,
     `overrides` = db.crate_overrides). `favourites`: db.favourites; a key whose playlist or folder is gone is left
-    out (stored as it is), the rest come resolved in the stored order."""
+    out (stored as it is), the rest come resolved in the stored order. `unmade`: the lines' folders that are not in
+    Library/ (`sidebar_rows`)."""
     records = records or {}
     with_file = tracks_with_file(state)
     # the Library folders by the place of the file, as the folder view lists it (`Sites.library_folder`; D5)
@@ -2088,22 +2487,11 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
         entries.append({"path": str(f.path), "name": root.name or str(f.path), "place": place(str(f.path)),
                         "files": listed[f.id],
                         "state": FOLDER_STATE.get((away or {}).get(f.id), "here"), **found[str(f.path)]})
-    targets: dict[str, dict] = {}
-    for p in playlists:
-        targets[f"playlist:{p['ref']}"] = {"kind": "playlist", "name": p["name"], "service": p["service"],
-                                           "enabled": p["enabled"], "count": p["songs"], "path": None,
-                                           "state": "here"}
-    for lf in library_folders:
-        targets[f"folder:{lf['path']}"] = {"kind": "folder", "name": lf["name"], "service": None, "enabled": True,
-                                           "count": lf["files"], "path": lf["path"], "state": "here"}
-    for w in entries:
-        targets[f"folder:{w['path']}"] = {"kind": "folder", "name": w["name"], "service": None, "enabled": True,
-                                          "count": w["files"], "path": w["path"], "state": w["state"]}
-        for c in w["crates"]:
-            targets[f"folder:{c['path']}"] = {"kind": "folder", "name": c["label"], "service": None, "enabled": True,
-                                              "count": c["files"], "path": c["path"], "state": w["state"]}
-    return {"todo": todo_count, "all_tracks": len(with_file),
+    playlists, entries, library_folders, targets = sidebar_rows(playlists, entries, library_folders, favourites,
+                                                               unmade)
+    return {"todo": todo_count, "todo_text": todo_signal(todo_count), "all_tracks": len(with_file),
             "not_in_playlist": sum(1 for e in with_file if not e.get("in_playlists")), "limits_warning": warnings,
+            "limits_warning_text": limits_signal(warnings),
             "favourites": [{"key": k, **targets[k]} for k in dict.fromkeys(favourites) if k in targets],
             "playlists": playlists, "watched": entries, "library_folders": library_folders}
 
@@ -2150,6 +2538,8 @@ TODO_GROUPS = [("rekordbox_check", "Check in rekordbox", "the file changed; reko
 
 
 TODO_GROUP_KEYS = tuple(g for g, _, _ in TODO_GROUPS)
+# the groups where several items can be selected at once (`groups[].multi`): each has an action on a selection
+MULTI_GROUPS = ("upgrade_ready", "rekordbox_check", "cdj", "missing_file")
 FREE_GROUPS = ("not_found", "weak", "good_lossy", "fake")  # where an artist's free download is worth a tag
 
 
@@ -2208,13 +2598,49 @@ def todo_listed(k: str, e: dict, held: Collection[str], never: Mapping[str, obje
     return not (e["status"] == "missing" and k in never)
 
 
+def _listed_group(k: str, e: dict, held: Collection[str], never: Mapping[str, object],
+                  others: Collection[str]) -> str | None:
+    """The To-do group that lists the song for what it is, CDJ files aside: its state's (`_group`), else "other" when
+    something blocks it (`others`: `todo_others`); None when To-do doesn't list it (`todo_listed`)."""
+    if not todo_listed(k, e, held, never):
+        return None
+    return _group(e) or ("other" if k in others else None)
+
+
+def own_group(k: str, e: dict, held: Collection[str], decided: Collection[str], never: Mapping[str, object],
+              others: Collection[str]) -> str | None:
+    """The To-do group one song stands in for what it is (`track().actions`), as `todo` puts it there, hidden or not:
+    "cdj" for an own file CDJs play badly (not while a question or duplicate group holds it, `decided`), else
+    `_listed_group`. A check, a question and a duplicate group are not a song's own group."""
+    if cdj_rule.group_members({"tracks": {k: e}}, include_hidden=True, held=decided):
+        return "cdj"
+    return _listed_group(k, e, held, never, others)
+
+
+def has_state_to_do(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
+    """Whether the song has something to do for its own state: To-do lists it in that state's group and it isn't hidden.
+    The one rule of a view's `summary.to_do` and of `upgrade_ready_keys`. A song listed only for another reason (an open
+    question, a rekordbox check, a CDJ file, "Other") has none. `e` None: a playlist song with no record yet."""
+    return e is not None and todo_listed(k, e, held, never) and _group(e) is not None and not e.get("hidden")
+
+
+def in_todo(k: str, e: dict | None, held: Collection[str], never: Mapping[str, object]) -> bool:
+    """A Library row's `in_todo`, whether the song is on the To-do list (its "Open in To-do" lands there): it has
+    something to do for its own state (`has_state_to_do`), or its "Is this the same song?" question is open (`held`)."""
+    return k in held or has_state_to_do(k, e, held, never)
+
+
+def held_songs(state: dict, questions: Sequence[Question]) -> set[str]:
+    """The playlist songs an open "Is this the same song?" question waits on: not to do anything else with meanwhile."""
+    return {q.song_key for q in questions if question_open(q, state)}
+
+
 def upgrade_ready_keys(state: dict, held: Collection[str] = ()) -> list[str]:
     """The songs of To-do's Upgrade ready list that are not hidden, in state order: the one answer the window's
     Upgrade all and the console's `upgrade list` / `apply --all` share. The console has no plan, so `held` stays
     empty there (a song with a question has no file to upgrade)."""
     never = state.get("never") or {}
-    return [k for k, e in state["tracks"].items()
-            if todo_listed(k, e, held, never) and _group(e) == "upgrade_ready" and not e.get("hidden")]
+    return [k for k, e in state["tracks"].items() if has_state_to_do(k, e, held, never) and _group(e) == "upgrade_ready"]
 
 
 def _detail(group: str, e: dict, today: date, other: str | None, rb: RekordboxStatus | None = None,
@@ -2501,6 +2927,13 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
                       "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None}}
 
 
+def group_all_ids(group: str, items: Sequence[Mapping]) -> list[str]:
+    """The songs the "all" button of a counted group (`upgrade_ready`, `cdj`) selects (`all.ids`), in list order: its
+    items that are not hidden, in `cdj` only those with no reason to wait (`aiff` null: the head's `n`). Upgrade ready
+    keeps an item that needs a choice or waits: what runs of the selection is Upgrade all's to say."""
+    return [i["track_id"] for i in items if not i["hidden"] and (group != "cdj" or i["aiff"] is None)]
+
+
 def _upgrade_all(rows: list[dict], stopped: tuple[int, int] | None) -> dict:
     """`all` and `stopped` of the Upgrade ready group (see `todo`)."""
     n = m = k = 0
@@ -2513,7 +2946,7 @@ def _upgrade_all(rows: list[dict], stopped: tuple[int, int] | None) -> dict:
             m += 1
         else:
             k += 1
-    return {"all": {"n": n, "m": m, "k": k},
+    return {"all": {"n": n, "m": m, "k": k, "ids": group_all_ids("upgrade_ready", rows)},
             "stopped": {"batch_id": stopped[0], "left": stopped[1]} if stopped else None}
 
 
@@ -2574,6 +3007,69 @@ def not_a_string(filt: Collection[str] | None) -> None:
         raise TypeError("filt is a collection of group keys or None, not a string")
 
 
+def _check_item(k: str, e: dict, size: int, cover: Url | None, away: Mapping[str, str] | None,
+                root: Path | None) -> dict:
+    """A song's open rekordbox check as a To-do item (`size`: how many open checks its batch has, 1 without one)."""
+    check = e["rekordbox_check"]
+    return {**track_row(k, e, cover), "group": "rekordbox_check", "detail": check_status(check),
+            "check": check_view(check, size, k, _absolute(root, e.get("path"))), "can_undo": can_undo(e),
+            "file_state": row_file_state(e, away)}
+
+
+def open_check_item(state: dict, key: str, cover: Url | None = None, away: Mapping[str, str] | None = None,
+                    root: Path | None = None) -> dict | None:
+    """`_check_item` for one song, None without an open check. A song of a batch gets its own check item, sized as the
+    batch's open checks are."""
+    e = state["tracks"][key]
+    check = e.get("rekordbox_check")
+    if not check:
+        return None
+    batch = check.get("batch")
+    size = sum(1 for o in state["tracks"].values()
+               if (o.get("rekordbox_check") or {}).get("batch") == batch) if batch else 1
+    return _check_item(key, e, size, cover, away, root)
+
+
+def _one_per_group(duplicates: Sequence[DuplicateGroup]) -> list[DuplicateGroup]:
+    """The plan's same-song groups and the records' same-audio ones, one per id: the same audio wins."""
+    found: dict[str, DuplicateGroup] = {}
+    for g in duplicates:
+        if g.id not in found or g.why == "same_audio":
+            found[g.id] = g
+    return list(found.values())
+
+
+def _item_order(item: Mapping) -> tuple:
+    """The order of a To-do group's items: a batch first, then by folder, artist and title."""
+    return "batch" not in item, fold(item["folder"]), fold(item["artist"]), fold(item["title"])
+
+
+def duplicate_items(duplicates: Sequence[DuplicateGroup], dup_files: Mapping[str, Sequence[DupFile]], state: dict,
+                    cover: Url | None = None, audio: Url | None = None,
+                    away: Mapping[str, str] | None = None) -> list[dict]:
+    """The To-do items of the duplicate groups that are there to act on, in To-do's order."""
+    items = (_duplicate_item(g, dup_files.get(g.id, ()), state, cover, audio, away)
+             for g in _one_per_group(duplicates))
+    return sorted((i for i in items if i is not None), key=_item_order)
+
+
+def track_decision(track_id: str, e: Mapping, check_item: dict | None, duplicates: Sequence[dict],
+                   upgrade: dict | None) -> dict | None:
+    """What stands before anything else can be done with the song (`track().decision`), None when nothing does: its open
+    rekordbox check (`check_item`), then the first duplicate group one of its files is in, by its song or its path
+    (`duplicates`: `duplicate_items`), then a better version waiting (`upgrade`: the panel's block; not while the song's
+    file waits as missing, which has nothing to swap: Download again puts the parked version in)."""
+    if check_item is not None:
+        return {"kind": "check", "item_id": check_item["track_id"], "item": check_item}
+    path = e.get("path")
+    for item in duplicates:
+        if any(f["song_key"] == track_id or (path and f["path"] == path) for f in item["pair"]["files"]):
+            return {"kind": "duplicate", "item_id": item["track_id"], "item": item}
+    if upgrade is not None and not file_missing(e):
+        return {"kind": "upgrade", "item_id": track_id}
+    return None
+
+
 def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: dict[str, str], today: date,
          cover: Url | None = None, questions: Sequence[Question] = (), duplicates: Sequence[DuplicateGroup] = (),
          dup_files: Mapping[str, Sequence[DupFile]] | None = None, audio: Url | None = None,
@@ -2585,7 +3081,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
          cdj_waits: Mapping[str, str] | None = None, decided: Collection[str] = (), root: Path | None = None,
          place: Callable[[str], str] | None = None) -> dict:
     """`filt`: the groups to list (a collection of keys), None for every one (never a bare string: `"all" in "all"`
-    reads a group key as part of a word). Groups in this order: Check in rekordbox, Missing files, Is this the same song?, Duplicates, Upgrade ready, Won't play well on
+    reads a group key as part of a word). Each group says whether several of its items can be selected at once
+    (`multi`, `MULTI_GROUPS`); `upgrade_ready` and `cdj` also list in `all.ids` the songs their "all" button selects
+    (`group_all_ids`). Groups in this order: Check in rekordbox, Missing files, Is this the same song?, Duplicates, Upgrade ready, Won't play well on
     CDJs, Not found, Weak, Good lossy, Fake lossless, Other. `others`: track id -> what blocks it (a move blocked by another file, several
     files that could be it). Hidden tracks are left out unless show_hidden. "Check in rekordbox" lists every track
     with a `rekordbox_check`, hidden or not, so a track can be in two groups; chips["all"] counts each track once.
@@ -2657,17 +3155,12 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     hidden = 0
     hidden_in: dict[str, int] = {}  # group -> how many hidden items it holds (a one-group listing's empty words)
     listed: set[str] = set()
-    held: set[str] = set()  # playlist songs waiting for an answer: not Not found meanwhile
+    held = held_songs(state, questions)  # playlist songs waiting for an answer: not Not found meanwhile
     for q in questions:
         if (item := _question_item(q, state, cover, audio, away)) is not None:  # none: the question went stale, no wait
             items["same_song"].append(item)
             listed.add(q.song_key)
-            held.add(q.song_key)
-    groups_by_id: dict[str, DuplicateGroup] = {}
-    for g in duplicates:
-        if g.id not in groups_by_id or g.why == "same_audio":
-            groups_by_id[g.id] = g
-    for g in groups_by_id.values():
+    for g in _one_per_group(duplicates):
         if g.id in counted:
             listed.add(g.id)
         elif (item := _duplicate_item(g, (dup_files or {}).get(g.id, ()), state, cover, audio, away)) is not None:
@@ -2676,24 +3169,14 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     for k, e in state["tracks"].items():
         if e.get("rekordbox_check"):
             bid = e["rekordbox_check"].get("batch")
-            check_item = {**track_row(k, e, cover), "group": "rekordbox_check",
-                          "detail": check_status(e["rekordbox_check"]),
-                          "check": check_view(e["rekordbox_check"], len(batch_checks.get(bid, ())) or 1, k,
-                                              _absolute(root, e.get("path"))),
-                          "can_undo": can_undo(e), "file_state": row_file_state(e, away)}
             if bid in batched:
                 if k == batched[bid][0]:  # the batch's one item stands where its first track is
                     items["rekordbox_check"].append(_batch_item(bid, [
-                        {**track_row(t, state["tracks"][t], cover), "group": "rekordbox_check",
-                         "detail": check_status(state["tracks"][t]["rekordbox_check"]),
-                         "check": check_view(state["tracks"][t]["rekordbox_check"], len(batched[bid]), t,
-                                             _absolute(root, state["tracks"][t].get("path"))),
-                         "can_undo": can_undo(state["tracks"][t]),
-                         "file_state": row_file_state(state["tracks"][t], away)} for t in batched[bid]],
+                        _check_item(t, state["tracks"][t], len(batched[bid]), cover, away, root) for t in batched[bid]],
                         (started_by or {}).get(bid), (batch_kinds or {}).get(bid), today))
                     listed.add(f"batch:{bid}")
             else:
-                items["rekordbox_check"].append(check_item)
+                items["rekordbox_check"].append(_check_item(k, e, 1, cover, away, root))
                 listed.add(k)
         if k in members:  # an own file CDJs play badly: this group only (hidden as any item)
             if e.get("hidden"):
@@ -2704,9 +3187,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
             items["cdj"].append(_cdj_item(k, e, members[k], cover, away, rb, present, cdj_waits))
             listed.add(k)
             continue
-        if not todo_listed(k, e, held, never):
-            continue
-        group = _group(e) or ("other" if k in others else None)
+        group = _listed_group(k, e, held, never, others)
         if group is None:
             continue
         if e.get("hidden"):
@@ -2727,7 +3208,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         items[group].append(item)
         listed.add(k)
     for rows in items.values():
-        rows.sort(key=lambda r: ("batch" not in r, fold(r["folder"]), fold(r["artist"]), fold(r["title"])))
+        rows.sort(key=_item_order)
     chips = {"all": len(listed), **{g: len(v) for g, v in items.items()}}
     shown = [r for r in items["missing_file"] if not r["hidden"]]  # what the head link selects (a song that can't act too)
     extra = {"missing_file": {"all": {**{a: sum(1 for r in shown for b in (r["missing"], r["missing"]["also"])
@@ -2735,9 +3216,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
                                          for a in missing_rule.ACTIONS},
                                       "label": missing_rule.select_all_label(len(shown))}},
              "upgrade_ready": _upgrade_all(items["upgrade_ready"], stopped),
-             "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1]},
+             "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1], "ids": group_all_ids("cdj", items["cdj"])},
                      "stopped": {"batch_id": cdj_stopped[0], "left": cdj_stopped[1]} if cdj_stopped else None}}
-    groups = [{"key": g, "label": label, "hint": hint, "items": items[g], **extra.get(g, {})}
+    groups = [{"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g], **extra.get(g, {})}
               for g, label, hint in TODO_GROUPS if items[g] and (filt is None or g in filt)]
     empty = None
     if not chips["all"]:
@@ -3019,7 +3500,7 @@ def named_apart(names: Iterable[str], name: str) -> bool:
     """Another folder in `names` (every watched folder's name, `name`'s own among them) has the same name, case aside:
     then its short path is said with it. The one rule behind `label_text`, the row of the folders and the removal
     question."""
-    return sum(n.lower() == name.lower() for n in names) > 1
+    return sum(fold(n) == fold(name) for n in names) > 1
 
 
 def folder_named_apart(folders: Iterable[WatchedFolder], folder: WatchedFolder) -> bool:
@@ -3086,7 +3567,7 @@ def beside_facts(row: Mapping, words: Mapping[str, Mapping[str, object]]) -> dic
 
 def folder_texts(answer: Mapping, home: str) -> dict:
     """`watched_folders`' answer with its words and marks: each row's `state_text`, `tone`, `files_text`, `label_text`,
-    `path_text`, `remove_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
+    `path_text`, `remove_text`, `too_many_text` and `crate_switches`; each unreadable file's `name` and `where_text`; and the list's `watching`,
     `unreadable_text` and Settings' `row`. `answer`: the rows and files as the facts give them (`folders`, `unreadable`,
     `waiting`, `stopped`); `home`: the home folder."""
     rows = answer["folders"]
@@ -3103,7 +3584,8 @@ def folder_texts(answer: Mapping, home: str) -> dict:
     shown = [{**beside_facts(r, {"path": {"path_text": short_path(r["path"], home)}, "name": {"label_text": label(r),
                                                                      "remove_text": remove_row_text(label(r)) if r["kind"] == "import" else None},
                                  "state": {"state_text": folder_state(r["kind"], r["state"], r["waiting"]), "tone": tone(r)},
-                                 "files": {"files_text": files_count(r["files"])}}),
+                                 "files": {"files_text": files_count(r["files"])},
+                                 "too_many": {"too_many_text": crates_too_many_note(len(r["crates"])) if r["too_many"] else None}}),
               "crate_switches": r["kind"] == "import" and bool(r["crates"])} for r in rows]
     imports = [r for r in rows if r["kind"] == "import"]
     first_away = next((r for r in imports if r["state"] in ("offline", "missing")), None)

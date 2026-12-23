@@ -15,6 +15,12 @@ export function duration(s: number | null | undefined): string {
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;
   return h ? `${h}:${two(m)}:${two(sec)}` : `${m}:${two(sec)}`;
 }
+/** A track head's line, "Artist · 3:12 · place": the parts that are known, in that order. It stays on one line and
+ *  ends in "…" when the panel is narrow; the whole line is then its Tip (TrackHead). */
+export function headLine(artist: string, seconds: number | null | undefined, place: string): string {
+  // 0 is a length nobody knows (a song only read from its playlist): no part, not "0:00"
+  return [artist, seconds ? duration(seconds) : '', place].filter(Boolean).join(' · ');
+}
 /** The seconds left of a countdown that had `from` left at `startedMs`, read at `nowMs` (both from Date.now(), the
  *  page's clock: a countdown that ran on performance.now would not follow it). Never below 0, never above `from` (the
  *  Mac's clock set back). */
@@ -110,6 +116,19 @@ export function clock(iso: string | null | undefined): string {
   const d = iso ? parse(iso) : null;
   return d ? `${two(d.getHours())}:${two(d.getMinutes())}` : NONE;
 }
+/** A label with its count or its signal in words, "Weak · 7", "To-do · 5 to look at"; one that wasn't sent leaves the
+ *  label alone (Segmented's More menu, the rail's tooltips). */
+export function withCount(label: string, signal: number | string | null | undefined): string {
+  return signal === null || signal === undefined ? label : `${label} · ${asShown(signal)}`;
+}
+/** A value as a card shows it: "—" for one that wasn't sent (null or an empty text). */
+export function orDash(value: string | number | null | undefined): string {
+  return value === null || value === undefined || value === '' ? NONE : asShown(value);
+}
+/** A number is a count and gets its separators; words stay as sent. */
+function asShown(value: string | number): string {
+  return typeof value === 'number' ? count(value) : value;
+}
 /** A count with thousands separators: 5318 → "5,318" (the app's numbers are English). */
 export function count(n: number): string {
   return n.toLocaleString('en-US');
@@ -129,6 +148,19 @@ export function signed(n: number): string {
 /** "Artist – Title" with an en dash. */
 export function artistTitle(artist: string | null | undefined, title: string | null | undefined): string {
   return [artist, title].filter((x) => x && String(x).trim()).join(' – ');
+}
+/** A status line of " · " parts, so that it breaks after a "·" and never before it: the separator stays with the words
+ *  it follows (no line starts "· 5 …"). */
+export function keepDots(text: string): string {
+  return text.replaceAll(' · ', '\u00a0· ');
+}
+/** A tooltip of several facts, one a line; a fact that isn't there takes no line. */
+export function titleLines(...lines: (string | null | undefined)[]): string {
+  return lines.filter(Boolean).join('\n');
+}
+/** A table's Length cell: a song without a file (`noFile`) whose length isn't known shows a dash, not "0:00". */
+export function lengthText(seconds: number, noFile: unknown): string {
+  return noFile && !seconds ? '–' : duration(seconds);
 }
 /** ".../reports/2026-10-16_132430.md" → "2026-10-16_132430". */
 export function runIdFromReport(path: string | null | undefined): string | null {
@@ -172,12 +204,6 @@ export function dayMonth(iso: string | null | undefined): string {
 /** The upgrade box's heading: "Upgrade ready", and for a better lossy stream what it is ("· 256 kbps version"). */
 export function upgradeLabel(what: string | null | undefined): string {
   return what && what !== 'lossless version' ? `Upgrade ready · ${what}` : 'Upgrade ready';
-}
-
-/** Green dot for the same edit (exact, or shifted by a few ms: the engine's `alignment.result`), yellow for anything
- *  that doesn't match. */
-export function cueTone(result: string | null | undefined): 'lossless' | 'good_lossy' {
-  return result === 'exact' || result === 'shifted' ? 'lossless' : 'good_lossy';
 }
 
 /** Text for searching: Unicode-normalised, case-insensitive and accent-free, the same idea as the library search
@@ -231,11 +257,10 @@ export function fitMiddle(text: string, fits: (text: string) => boolean, sep?: s
   return cut(lo);
 }
 
-/** What a watched folder's state line and a file's picture say when its drive is away (library stage 4, W3). */
-export const OFFLINE_WORDS = 'Offline: connect the drive';
-/** What a file's picture says in the Library and To-do panels when the file isn't there, by why. */
+/** What a file's picture says in the Library and To-do panels when the file isn't there, by why (a watched folder's
+ *  state line says the same of a drive that is away). */
 export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
-  offline: OFFLINE_WORDS,
+  offline: 'Offline: connect the drive',
   folder_missing: 'Folder not found',
   file_missing: "This file isn't there any more.",
 };
@@ -260,32 +285,9 @@ export const fileAwayWords = (t: Pick<TrackDetail, 'status' | 'file_state'>): st
   return away ? FILE_STATE_WORDS[away] : null;
 };
 
-/** The name of a file's container as people say it ("FLAC", "WAV", "AIFF"), from its path's extension; null for none
- *  we know (a path without an extension, a lossy format). */
-const FILE_FORMATS: Record<string, string> = { flac: 'FLAC', wav: 'WAV', wave: 'WAV', aif: 'AIFF', aiff: 'AIFF', aifc: 'AIFF',
-  alac: 'ALAC', caf: 'CAF', wv: 'WavPack', ape: 'APE' };
-export function fileFormat(path: string | null | undefined): string | null {
-  const m = /\.([A-Za-z0-9]+)$/.exec(path ?? '');
-  return (m && FILE_FORMATS[m[1].toLowerCase()]) || null;
-}
-
 /** A format's words for display with no line break inside "16-bit": the hyphen after a bit depth becomes a no-break
  *  hyphen (U+2011). Used wherever the UI prints a format or kind line ("FLAC · 24-bit · 96 kHz", "24-bit AIFF → 16-bit
  *  AIFF"); the engine's strings and every comparison stay plain. */
 export function formatWords(text: string): string {
   return text.replace(/(\d)-(?=bit\b)/gi, '$1\u2011');
-}
-
-/** The current file's cutoff as a number for its StatCard (where the highs end, over the spectrum; To-do and
- *  Library): null for a lossless file or none (nothing to show), "—" (value null) when the analysis found no edge.
- *  A fake lossless file names the format it really is ("a lossy file inside the WAV"), else says "a lossless file". */
-export function cutoffStat(t: Pick<TrackDetail, 'status' | 'cutoff_hz'> & { sound_checked?: boolean; path?: string | null }): { value: string | null; label: string } | null {
-  // a file whose sound isn't checked yet has no cutoff to show: "no clear edge" would be a verdict
-  if (t.status === 'lossless' || t.status === 'missing' || t.sound_checked === false) return null;
-  const value = t.cutoff_hz ? (t.cutoff_hz / 1000).toFixed(1) : null;
-  if (t.status === 'fake_lossless') {
-    const format = fileFormat(t.path);
-    return { value, label: `where the highs end · a lossy file inside ${format ? `the ${format}` : 'a lossless file'}` };
-  }
-  return { value, label: value ? 'where the highs end · lossless reaches about 22 kHz' : 'no clear edge in the highs' };
 }

@@ -26,12 +26,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ..problem import Problem
+from .outcomes import PLAN_EXPIRED, PLAN_TOO_OLD
 
 PLANS_DIR = "plans"
 LIFETIME = timedelta(hours=24)  # how long a plan can be run
 KEPT = timedelta(days=7)        # how long its file stays (so that "expired" can be told from "unknown")
 ID_FORMAT = re.compile(r"plan:([0-9a-f]{12})")
-EXPIRED = "That plan is {why}. Make a new one."
 
 
 class UnknownPlan(Problem):
@@ -48,7 +48,7 @@ class PlanExpired(Problem):
 
     def __init__(self, why: str, command: str | None):
         next = [{"run": f"{command} --dry-run", "why": "makes a new plan"}] if command else []
-        super().__init__(EXPIRED.format(why=why), reason="plan_expired", next=next)
+        super().__init__(PLAN_EXPIRED.format(why=why), reason="plan_expired", next=next)
 
 
 @dataclass(frozen=True)
@@ -159,7 +159,7 @@ def load(support: Path, identifier: str, root: str | None, *, now: datetime | No
     if plan.root != root:
         raise PlanExpired("for another music folder", plan.command)
     if (now or datetime.now()) - plan.created > LIFETIME:
-        raise PlanExpired("more than a day old", plan.command)
+        raise PlanExpired(PLAN_TOO_OLD, plan.command)
     return plan
 
 

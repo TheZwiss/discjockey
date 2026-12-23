@@ -137,10 +137,10 @@
  {
   "name": "base-shell-console",
   "route": "#/playlists",
-  "scenario": "console",
+  "scenario": "console", "query": {"freeze": "started"},
   "reads": ["app_update", "job_events", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
   "steps": [
-   {
+   { "wait": "[data-test=activity-bar]" }, {
     "wait": "[data-test=banner-console]"
    }
   ]
@@ -401,7 +401,7 @@
     "press": "End"
    },
    {
-    "eval": "const a = document.activeElement; if (a.textContent.trim() !== 'Open in to-do') throw new Error('End goes to the last enabled item: ' + a.textContent); if (a.dataset.test === 'g-menu-removal') throw new Error('the arrow keys skip the waiting item')"
+    "eval": "const a = document.activeElement; if (a.textContent.trim() !== 'Open in To-do') throw new Error('End goes to the last enabled item: ' + a.textContent); if (a.dataset.test === 'g-menu-removal') throw new Error('the arrow keys skip the waiting item')"
    }
   ]
  },

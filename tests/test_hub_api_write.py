@@ -239,7 +239,7 @@ def test_a_write_refused_for_a_terminal_job_names_it_in_the_answers_data(root):
     answer = api.hide(["t2"], True)
     assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}  # the words stay
     assert answer["data"] == {"holder": {"job": files.id, "via": "terminal", "kind": "sync", "line": "4 of 60",
-                                         "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal"}}
+                                         "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal", "sentence_text": "Sync running in the Terminal · 4 of 60."}}
     assert answer["outcome"] == "busy" and answer["reason"] == "console"
     files.release_claim()
     assert outcomes.KIND_OUTCOME["console"] == "busy"
@@ -256,12 +256,13 @@ def test_a_reloaded_window_learns_who_holds_the_library_from_job_status_at_once(
         status = reloaded.job_status()
         assert status["console_running"] is True
         assert status["console"] == {"job": files.id, "via": "terminal", "kind": "sync", "line": "4 of 60",
-                                     "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal"}
+                                     "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal", "sentence_text": "Sync running in the Terminal · 4 of 60."}
     with run_lock(root.lock):  # a holder the registry knows nothing of: nobody can name it
         status = make_api(root)[0].job_status()
         assert status["console_running"] is True
         assert status["console"] == {"job": None, "via": None, "kind": None, "line": None,
-                                     "text": "A Discjockey command is running in the Terminal", "where": None}
+                                     "text": "A Discjockey command is running in the Terminal", "where": None,
+                                     "sentence_text": "A Discjockey command is running in the Terminal."}
 
 
 def test_rescan_library_answers_busy_and_console_at_once(root):
@@ -2102,6 +2103,22 @@ def test_the_sidebar_counts_duplicate_groups_without_loading_their_files(lib, mo
     assert api.sidebar()["todo"] == total["all"] and loaded == []
 
 
+def test_track_waits_for_the_duplicate_group_to_do_lists_and_for_none_while_its_drive_is_away(lib):
+    import shutil
+    paths, folder, fakes = lib
+    shutil.copy(folder / "Example Artist - Song 1.aiff", folder / "Example Artist - Song 1 copy.aiff")
+    api, rec = make_api(paths)
+    assert wait_job(api, rec, api.add_watched_folder(str(folder))).ok
+    listed = next(g for g in api.todo("all", True)["groups"] if g["key"] == "duplicate")["items"]
+    assert len(listed) == 1
+    for side in listed[0]["pair"]["files"]:
+        assert api.track(side["song_key"])["track"]["decision"] == {
+            "kind": "duplicate", "item_id": listed[0]["track_id"], "item": listed[0]}
+    assert api.track("t1")["track"]["decision"] is None  # in no group
+    folder.rename(folder.with_name("Music (ejected)"))  # no scan has run: the rows still say online
+    assert api.track(side["song_key"])["track"]["decision"] is None
+
+
 def test_a_duplicate_group_in_a_folder_that_just_went_away_leaves_the_list_and_every_count(lib):
     import shutil
     paths, folder, fakes = lib
@@ -2263,7 +2280,9 @@ def test_the_sidebar_and_the_settings_rows_list_the_crates_of_a_watched_folder(t
     assert [(c["label"], c["files"], c["has_crates"], c["hidden"]) for c in w["crates"]] == [
         ("Hard", 3, True, False), ("Hard › 2019", 1, False, False), ("House", 1, False, False)]
     row = api.watched_folders()["folders"][1]
-    assert (row["crates"], row["too_many"]) == (w["crates"], False)
+    listed = ("target", "tip_text", "state_text", "favourite", "reveal_path", "around")  # the sidebar's, beside the facts
+    assert (row["crates"], row["too_many"]) == ([{k: v for k, v in c.items() if k not in listed} for c in w["crates"]],
+                                               False)
     assert api.watched_folders()["folders"][0]["crates"] == []  # the Library has none
 
 
@@ -2334,6 +2353,9 @@ def test_a_crate_switch_stores_a_shown_state_under_a_folder_with_more_crates_tha
     assert api.set_crate_shown(crate, True)["shown"] is True and stored() == {crate: True}
     assert [c["hidden"] for c in api.sidebar()["watched"][0]["crates"]].count(False) == 1
     assert api.set_crates_shown([crate], None)["shown"] is None and stored() == {}
+    two = [crate, str(folder / "Crate 01")]
+    assert api.set_crates_shown(two, False)["shown"] is False and stored() == {}
+    assert api.set_crates_shown(two, True)["shown"] is True and stored() == dict.fromkeys(two, True)
 
 
 def test_set_crate_shown_refuses_a_path_that_is_no_crate_of_a_watched_folder(tmp_path, monkeypatch):
@@ -2361,12 +2383,26 @@ def test_set_crates_shown_saves_all_of_them_at_once_or_none(tmp_path, monkeypatc
     assert api.set_crates_shown([deep], "yes")["kind"] == "refused"
 
 
-def test_set_favourites_does_not_build_the_sidebar(tmp_path, monkeypatch):
+def test_the_sidebar_offers_show_in_finder_only_where_reveal_has_a_folder(tmp_path, monkeypatch):
+    """A playlist gets its folder with its first download; until then reveal would refuse."""
+    api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
+    playlists = lambda: api.sidebar()["playlists"]  # noqa: E731
+    unmade = [p for p in playlists() if not (paths.library / p["name"]).is_dir()]
+    assert unmade and all(p["reveal_path"] is None for p in unmade)
+    for p in unmade:
+        assert api.reveal(f"Library/{p['name']}")["kind"] == "refused"
+        (paths.library / p["name"]).mkdir()
+    assert [p["reveal_path"] for p in playlists()] == [f"Library/{p['name']}" for p in playlists()]
+    for p in playlists():
+        assert api.reveal(p["reveal_path"])["ok"]
+
+
+def test_a_favourites_edit_does_not_build_the_sidebar(tmp_path, monkeypatch):
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
     monkeypatch.setattr(type(api), "_sidebar_view", lambda *a, **k: pytest.fail("the sidebar was built"))
     hard = f"folder:{folder}/Hard"
-    assert api.set_favourites([hard, f"folder:{folder}/Gone"])["favourites"] == [hard, f"folder:{folder}/Gone"]
-    assert api.set_favourites([])["favourites"] == [f"folder:{folder}/Gone"]  # an unresolved key stays, a resolved one goes
+    assert api.edit_favourites("add", [hard])["favourites"] == [hard]
+    assert api.edit_favourites("remove", [hard])["favourites"] == []
 
 
 def test_the_keys_a_save_checks_are_the_ones_the_sidebar_resolves(tmp_path, monkeypatch):
@@ -2375,7 +2411,7 @@ def test_the_keys_a_save_checks_are_the_ones_the_sidebar_resolves(tmp_path, monk
     side = api.sidebar()
     assert crates == {c["path"] for w in side["watched"] for c in w["crates"]} != set()
     with db.connect(paths.db_file) as conn:
-        db.set_favourites(conn, sorted(keys))
+        db.store_favourites(conn, sorted(keys))
     assert {f["key"] for f in api.sidebar()["favourites"]} == keys  # every one resolves, none is missing from `keys`
     assert keys >= {f"folder:{folder}", f"folder:{folder}/Hard"} and all(k.startswith(("folder:", "playlist:")) for k in keys)
 
@@ -2425,83 +2461,95 @@ def test_the_report_folder_names_of_a_library_are_the_ones_sync_shows(tmp_path, 
     assert run.folder_names(prep) is None  # no records: the report says "your music"
 
 
-def test_set_favourites_keeps_the_order_and_the_sidebar_resolves_them(tmp_path, monkeypatch):
+def stored_favourites(paths, keys=None):
+    """The favourites in library.db; with `keys`, first replaces them by those."""
+    with db.connect(paths.db_file) as conn:
+        if keys is not None:
+            db.store_favourites(conn, keys)
+        return db.favourites(conn)
+
+
+def shown_favourites(api):
+    return [f["key"] for f in api.sidebar()["favourites"]]
+
+
+def test_the_sidebar_resolves_the_favourites_in_their_order_and_leaves_out_a_gone_one(tmp_path, monkeypatch):
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
     ref = api.sidebar()["playlists"][1]["ref"]
-    keys = [f"folder:{folder}/Hard", f"playlist:{ref}", "playlist:gone", f"folder:{folder}/Hard"]
-    assert api.set_favourites(keys) == {"ok": True, "favourites": [f"folder:{folder}/Hard", f"playlist:{ref}",
-                                                                   "playlist:gone"]}
-    assert [(f["key"], f["name"]) for f in api.sidebar()["favourites"]] == [
-        (f"folder:{folder}/Hard", "Hard"), (f"playlist:{ref}", "Powertrance")]  # the gone key stays stored, unshown
-    assert api.set_favourites([f"playlist:{ref}"])["favourites"] == [f"playlist:{ref}", "playlist:gone"]
-    assert api.set_favourites([])["favourites"] == ["playlist:gone"] and api.sidebar()["favourites"] == []
-    for bad in ("playlist:x", [3], ["x:y"], None):
-        assert api.set_favourites(bad)["kind"] == "refused", bad
+    hard, play = f"folder:{folder}/Hard", f"playlist:{ref}"
+    stored_favourites(paths, ["playlist:gone"])
+    assert api.edit_favourites("add", [hard, play])["favourites"] == ["playlist:gone", hard, play]
+    assert [(f["key"], f["name"]) for f in api.sidebar()["favourites"]] == [(hard, "Hard"), (play, "Powertrance")]
+    assert stored_favourites(paths) == ["playlist:gone", hard, play]  # the gone key stays stored, unshown
 
 
-def test_a_save_keeps_the_favourites_that_are_gone_right_now_and_removes_the_ones_the_user_took_out(tmp_path, monkeypatch):
+def test_an_edit_keeps_the_favourites_that_are_gone_right_now_in_their_places(tmp_path, monkeypatch):
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
     ref = api.sidebar()["playlists"][1]["ref"]
     hard, house, play = f"folder:{folder}/Hard", f"folder:{folder}/House", f"playlist:{ref}"
-    api.set_favourites([hard, house, play])
-    # a watched folder removed: its crates are not in the sidebar, the UI saves what it shows
+    api.edit_favourites("add", [hard, house, play])
+    # a watched folder removed: its crates are not in the sidebar, and no edit of what is takes them along
     fid = next(r["id"] for r in api.watched_folders()["folders"] if r["kind"] == "import")
     wait_job(api, rec, api.remove_watched_folder(fid))
-    assert [f["key"] for f in api.sidebar()["favourites"]] == [play]
-    assert api.set_favourites([play])["favourites"] == [hard, house, play]
-    assert api.set_favourites([])["favourites"] == [hard, house]  # a briefly empty sidebar wipes nothing
-    # added back: they are shown again, in their place
+    assert shown_favourites(api) == [play]
+    assert api.edit_favourites("remove", [play])["favourites"] == [hard, house]
+    assert api.edit_favourites("add", [play], 1)["favourites"] == [hard, house, play]
+    # added back: they are shown again, in their places
     wait_job(api, rec, api.add_watched_folder(str(folder)))
-    assert api.set_favourites([play])["favourites"] == [play]  # now they resolve, so leaving them out removes them
-    api.set_favourites([hard, house, play])
-    assert [f["key"] for f in api.sidebar()["favourites"]] == [hard, house, play]
+    assert shown_favourites(api) == [hard, house, play]
 
 
-def test_a_playlist_taken_out_of_the_file_and_added_again_keeps_its_favourite(tmp_path, monkeypatch):
+def test_a_playlist_renamed_or_taken_out_of_the_file_and_added_again_keeps_its_favourite(tmp_path, monkeypatch):
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
     ref = api.sidebar()["playlists"][1]["ref"]
     play, hard = f"playlist:{ref}", f"folder:{folder}/Hard"
-    api.set_favourites([hard, play])
+    api.edit_favourites("add", [hard, play])
     text = paths.playlists_file.read_text()
+    assert "Powertrance" in text
+    paths.playlists_file.write_text(text.replace("Powertrance", "Renamed"))
+    assert [(f["key"], f["name"]) for f in api.sidebar()["favourites"]] == [(hard, "Hard"), (play, "Renamed")]
     paths.playlists_file.write_text("\n".join(l for l in text.splitlines() if ref not in l) + "\n")
-    assert [f["key"] for f in api.sidebar()["favourites"]] == [hard]
-    assert api.set_favourites([hard])["favourites"] == [hard, play]  # the save after the user reordered kept it
+    assert shown_favourites(api) == [hard]
+    assert api.edit_favourites("move", [hard], 1)["favourites"] == [hard, play]  # an edit meanwhile keeps it
     paths.playlists_file.write_text(text)
-    assert [f["key"] for f in api.sidebar()["favourites"]] == [hard, play]
+    assert shown_favourites(api) == [hard, play]
 
 
 def test_a_favourite_or_a_crate_switch_saves_during_a_sync_and_a_console_run_without_a_job(tmp_path, monkeypatch):
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
+    hard = f"folder:{folder}/Hard"
     release = threading.Event()
     job = api._jobs.start("sync", lambda ctx: release.wait(5) and None)
-    assert api.set_favourites(["folder:Library/Hard_Bounce"])["ok"]
+    assert api.edit_favourites("add", [hard])["ok"]
     assert api.set_crate_shown(str(folder / "House"), False)["ok"]
     release.set()
     api._jobs.wait(5)
     with run_lock(paths.lock):
-        assert api.set_favourites([])["ok"] and api.set_crate_shown(str(folder / "House"), None)["ok"]
+        assert api.edit_favourites("remove", [hard])["ok"] and api.set_crate_shown(str(folder / "House"), None)["ok"]
     assert api._jobs.running() is None and rec.finished().job_id == job.id  # no job of its own
 
 
 def test_a_save_that_cannot_get_the_database_answers_busy_and_changes_nothing(tmp_path, monkeypatch):
     import sqlite3
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
-    api.set_favourites(["folder:Library/Hard_Bounce"])  # stored; no line uses the key as a folder, so none is shown
+    hard = f"folder:{folder}/Hard"
+    api.edit_favourites("add", [hard])
     monkeypatch.setattr("discjockey.hub.api.BRIEF_WRITE_WAIT_MS", 50)
     other = sqlite3.connect(str(paths.db_file), isolation_level=None)
     other.execute("BEGIN IMMEDIATE")  # a running job's write transaction
     try:
-        answers = [api.set_favourites([]), api.set_crate_shown(str(folder / "House"), False)]
+        answers = [api.edit_favourites("remove", [hard]), api.set_crate_shown(str(folder / "House"), False)]
         assert api.sidebar()["ok"]  # reading still works beside the writer
     finally:
         other.execute("ROLLBACK")
         other.close()
     assert [(a["ok"], a["kind"]) for a in answers] == [(False, "busy"), (False, "busy")]
     assert all("Try again" in a["message"] for a in answers)
+    assert stored_favourites(paths) == [hard]
     with db.connect(paths.db_file) as conn:
-        assert db.favourites(conn) == ["folder:Library/Hard_Bounce"] and db.crate_overrides(conn) == {}
+        assert db.crate_overrides(conn) == {}
     assert not api.sidebar()["watched"][0]["crates"][2]["hidden"]
-    assert api.set_favourites([])["ok"]  # once the writer is done it works
+    assert api.edit_favourites("remove", [hard])["ok"]  # once the writer is done it works
 
 
 def test_the_events_that_tell_the_page_to_read_the_sidebar_again(tmp_path, monkeypatch):
@@ -2524,10 +2572,15 @@ def test_the_events_that_tell_the_page_to_read_the_sidebar_again(tmp_path, monke
 def test_a_save_that_fails_for_any_other_reason_than_a_lock_does_not_say_try_again(tmp_path, monkeypatch):
     import sqlite3
     api, rec, paths, folder = crate_library(tmp_path, monkeypatch)
+
+    def fail(error):
+        def write(conn, keys):
+            raise error
+        return write
     for error in (sqlite3.DatabaseError("file is not a database"),
                   sqlite3.OperationalError("attempt to write a readonly database")):
-        monkeypatch.setattr(db, "set_favourites", lambda conn, keys, resolving=None, error=error: (_ for _ in ()).throw(error))
-        answer = api.set_favourites([])
+        monkeypatch.setattr(db, "_write_favourites", fail(error))
+        answer = api.edit_favourites("add", [f"folder:{folder}/Hard"])
         assert (answer["ok"], answer["kind"]) == (False, "config_invalid"), error
         assert "Try again" not in answer["message"]
     locked = sqlite3.OperationalError("database is locked")
@@ -2540,7 +2593,7 @@ def test_a_save_without_library_db_is_refused_and_says_what_to_do(tmp_path, monk
     api._jobs.wait(5)
     for name in ("library.db", "library.db-wal", "library.db-shm"):
         (paths.data / name).unlink(missing_ok=True)
-    answers = [api.set_favourites([]), api.set_crate_shown(str(folder / "House"), False)]
+    answers = [api.edit_favourites("add", [f"folder:{folder}/Hard"]), api.set_crate_shown(str(folder / "House"), False)]
     assert [(a["ok"], a["kind"]) for a in answers] == [(False, "refused")] * 2
     assert all("open Discjockey again" in a["message"] and "Try again" not in a["message"] for a in answers)
 
@@ -2638,7 +2691,9 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
     assert load_state(root)["never"] == {}
     assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
     mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
-    assert mixed.ok and mixed.result["words"] == "1 song is left out of every sync. 1 song is skipped."
+    assert mixed.ok and mixed.result["words"] == (
+        "1 song is left out of every sync: to get it back, choose Download for it under Never download on the Sync page. "
+        "1 song is skipped.")
     assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
         ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
     assert mixed.result["results"][0]["artist"] and mixed.result["results"][0]["title"]

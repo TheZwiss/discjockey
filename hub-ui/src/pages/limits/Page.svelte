@@ -15,16 +15,15 @@
   } from '$lib/components';
   import { ListPanelFrame, Panel } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
-  import type { LimitCard, ProblemKind, Service, ServiceUsage, WhatIf } from '$lib/bridge/types';
+  import type { Fail, LimitCard, Service, ServiceUsage, WhatIf } from '$lib/bridge/types';
   import { go } from '$lib/router';
   import { dataVersion } from '$lib/stores/hub';
-  import { problemCopy } from '$lib/copy';
   import { markReady } from '$lib/ready';
   import { view } from '$lib/view';
   import UsageChart from './UsageChart.svelte';
   import {
     HONEST_NOTE, SLIDER_MAX, SUGGESTION_WHY, WHAT_IF_THROTTLE_MS, clampLimit, isChanged, isService,
-    pageTitle, type Draft,
+    pageTitle, saveProblem, type Draft, type SaveProblem,
   } from './limitsModel';
 
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
@@ -32,15 +31,18 @@
   const service = $derived<Service>(isService(params.service) ? params.service : 'qobuz');
   let cards = $state<LimitCard[]>([]);
   let anySetUp = $state(false);
-  const serviceName = $derived(cards.find((c) => c.service === service)?.name ?? '');   // the sent name of the page's service
   let usage = $state<ServiceUsage | null>(null);
   let shownFor = $state<Service | null>(null);
+  // the service whose numbers are on the page, which lags the route's `service` while that one's read is out or failed:
+  // what the page says, saves and asks about is this one
+  const shownService = $derived(shownFor ?? service);
+  const serviceName = $derived(cards.find((c) => c.service === shownService)?.name ?? '');   // its sent name
   let loaded = $state(view(false, 'loading'));
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
   let draft = $state<Draft>({ limit: 60, extra: 0 });
   let whatIf = $state<WhatIf | null>(null);
   let saving = $state(false);
-  let saveError = $state<{ title: string | null; message: string } | null>(null);
+  let saveError = $state<SaveProblem | null>(null);
   let seeing = $state(false);     // "Got it" pressed: the warnings dim at once, before the job confirms
   let retry = $state(0);
   let ready = false;
@@ -69,7 +71,7 @@
         if (r.usage && !keepDraft) draft = { limit: r.usage.setting.limit, extra: r.usage.setting.extra_today };
         justSaved = false;
       } else {
-        loadError = { kind: r.kind, message: r.message };
+        loadError = r;
       }
       if (!ready) { ready = true; markReady('limits'); }
     });
@@ -95,7 +97,7 @@
       timer = setTimeout(() => {
         lastSent = Date.now();
         const id = ++reqId;
-        void api.limits_what_if(service, d.limit, d.extra).then((r) => { if (id === reqId && r.ok) whatIf = r; });
+        void api.limits_what_if(shownService, d.limit, d.extra).then((r) => { if (id === reqId && r.ok) whatIf = r; });
       }, wait);
     });
     return () => clearTimeout(timer);
@@ -116,13 +118,15 @@
     if (!usage) return;
     saving = true;
     saveError = null;
-    const r = await runJob(api.save_limits(service, draft.limit, draft.extra), { quiet: true });
+    const r = await runJob(api.save_limits(shownService, draft.limit, draft.extra), { quiet: true });
     saving = false;
     if (!r.ok) {
-      saveError = { title: r.kind === 'refused' ? null : problemCopy(r.kind).title, message: r.message };
+      saveError = saveProblem(r);
       return;
     }
     justSaved = true;
+    // after a failed switch the saved service is the one shown: the route goes back to it, so it is read again
+    if (loadError) pick(shownService);
     load();
   }
   function back() {
@@ -132,7 +136,7 @@
   }
   async function gotIt() {
     seeing = true;
-    const r = await runJob(api.mark_warnings_seen(service), { success: false });
+    const r = await runJob(api.mark_warnings_seen(shownService), { success: false });
     if (!r.ok) seeing = false;   // the toast says why; the warnings stay new
   }
 
@@ -153,7 +157,7 @@
   {#if loaded}
     <div class="cards" role="tablist" aria-label="Services">
       {#each cards as c (c.service)}
-        <SelectCard title={c.name} selected={c.service === service} off={!c.set_up} onclick={() => pick(c.service)}
+        <SelectCard title={c.name} selected={c.service === (loadError ? shownService : service)} off={!c.set_up} onclick={() => pick(c.service)}
           test="service-card-{c.service}">
           {#if c.status}
             <span class="use"><b>{c.used}</b> of {c.allowance} today</span>
@@ -167,24 +171,28 @@
     </div>
   {/if}
 
-  {#if loadError && !usage}
-    <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
-  {:else if loaded && !usage}
+  <!-- a failed read is said above the last numbers read, which would otherwise go stale unnoticed -->
+  {#if loadError}
+    <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
+  {/if}
+  {#if loaded && !usage}
     <Surface kind="card" data-test="limits-not-set-up">
       {#if anySetUp}
         <EmptyState title="{serviceName} is not set up"
           body="It finds better files for tracks Qobuz doesn't have, with its own daily limit."
-          action={{ label: `Set up ${serviceName}`, href: `#/settings/${service}` }} />
+          action={{ label: `Set up ${serviceName}`, href: `#/settings/${shownService}` }} />
       {:else}
         <EmptyState title="No daily limits to set" body="Only the free sources are in use, so downloads have no daily limit."
           action={{ label: 'Set up Qobuz', href: '#/settings/qobuz' }} />
       {/if}
     </Surface>
   {:else if !usage}
-    <div class="pair" data-test="limits-loading">
-      <StatCard value={null} label="today" /><StatCard value={null} label="Backlog" />
-    </div>
-    <Surface kind="card"><Skeleton height={90} /></Surface>
+    {#if !loadError}
+      <div class="pair" data-test="limits-loading">
+        <StatCard value={null} label="today" /><StatCard value={null} label="Backlog" />
+      </div>
+      <Surface kind="card"><Skeleton height={90} /></Surface>
+    {/if}
   {:else}
     <div class="pair">
       <StatCard value={usage.left_today} unit="left of {usage.today.allowance}" label="{usage.name} today"
@@ -269,7 +277,7 @@
     <Surface kind="card" tone={shown.assessment.tone} data-test="verdict">
       <div class="verdict" class:catching><StatusMark tone={shown.assessment.tone} />
         <span class="vt"><b class={shown.assessment.tone}>{shown.assessment.title_text}</b><span>{shown.assessment.sub_text}</span></span>
-        <InfoTip label="How sure is this?">{HONEST_NOTE[service]}</InfoTip></div>
+        <InfoTip label="How sure is this?">{HONEST_NOTE[shownService]}</InfoTip></div>
     </Surface>
     <div class="pair" class:catching>
       <StatCard value={shown.days_compare?.value_text ?? null} unit={shown.days_compare?.unit_text} label="Backlog done in" data-test="days">
@@ -290,7 +298,7 @@
   {:else if loaded && !usage}
     <EmptyState title={anySetUp ? `Set up ${serviceName} to give it a daily limit.`
       : 'Each paid service you set up gets its own daily limit.'} />
-  {:else}
+  {:else if !loadError}
     <Surface kind="card"><Skeleton lines={4} /></Surface>
   {/if}
 {/snippet}

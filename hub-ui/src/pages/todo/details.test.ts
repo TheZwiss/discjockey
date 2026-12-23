@@ -1,0 +1,161 @@
+// What To-do's details draw from the selected item and the song's answer (`check`, `missing`, `upgrade`, `actions`),
+// rendered on the server with the fake backend's own details: the foot holds the check's, the missing song's or the
+// upgrade's buttons, else the one button of the song's actions To-do has a place for.
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { render } from 'svelte/server';
+import Details from './Details.svelte';
+import { createFakeBridge } from '$lib/bridge/fake/bridge';
+import { missingSet } from '$lib/bridge/fake/missingFiles';
+import type { Action, ActionId, Fail, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
+
+// the compare player stops its animation when it goes, which the server render does at once
+beforeAll(() => { vi.stubGlobal('cancelAnimationFrame', () => {}); });
+afterAll(() => { vi.unstubAllGlobals(); });
+
+type Fake = ReturnType<typeof createFakeBridge>;
+const fake = (scenario: string): Fake => createFakeBridge(scenario, { speed: 1000 });
+async function itemsOf(f: Fake, group: TodoGroupKey): Promise<TodoItem[]> {
+  const r = await f.todo('all', true);
+  if (!r.ok) throw new Error(r.message);
+  return r.groups.find((g) => g.key === group)?.items ?? [];
+}
+async function detailOf(f: Fake, id: string): Promise<TrackDetail> {
+  const r = await f.track(id);
+  if (!r.ok) throw new Error(r.message);
+  return r.track;
+}
+/** the first item of a group (or the one of `id`) with its song's details */
+async function picked(scenario: string, group: TodoGroupKey, id?: string) {
+  const f = fake(scenario);
+  const item = (await itemsOf(f, group)).find((i) => !id || i.track_id === id);
+  if (!item) throw new Error(`no ${group} item in ${scenario}`);
+  return { item, track: await detailOf(f, item.track_id) };
+}
+const offer = (id: ActionId, label: string, primary = false): Action =>
+  ({ id, label, tip_text: null, primary, blocked: false, blocked_text: null, command: '' });
+
+const testIds = (html: string): string[] => [...html.matchAll(/data-test="([^"]*)"/g)].map((m) => m[1]);
+/** the panel's html, the `data-test`s of its body and of its foot in the order drawn */
+function draw(track: TrackDetail, item: TodoItem | null, more: { error?: Fail } = {}) {
+  const none = () => {};
+  const { body } = render(Details, { props: { track, item, onhidden: none, onversions: none, onretry: none, ...more } });
+  const at = body.indexOf('data-panel-foot');
+  const foot = at < 0 ? '' : body.slice(at);
+  return { body, tests: testIds(body), foot: testIds(foot), footHtml: foot };
+}
+
+describe("an open rekordbox check comes first", () => {
+  it('draws its steps and Done, and offers no Hide', async () => {
+    const { item, track } = await picked('library:aiff-check-converted', 'rekordbox_check');
+    const d = draw(track, item);
+    expect(d.foot).toContain('rekordbox-done');
+    expect(d.tests).not.toContain('hide');
+    expect(d.tests).not.toContain('aiff-card');
+    // a song already hidden can still be unhidden: the engine offers it, and the panel draws what it is offered
+    const hidden = { ...track, hidden: true, actions: [...track.actions, offer('hide', 'Unhide')] };
+    expect(draw(hidden, item).tests).toContain('hide');
+  });
+});
+
+describe('a failed re-read of the song on screen', () => {
+  it('says so in a compact card above the details, which stay', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const error = { ok: false as const, kind: 'error' as const, message: 'x',
+      said: { headline: 'Something went wrong.', detail: null, way: null } } as unknown as Fail;
+    const d = draw(track, item, { error });
+    const card = d.body.indexOf('data-note="problem"');
+    expect(card).toBeGreaterThan(-1);
+    expect(card).toBeLessThan(d.body.indexOf('data-test="head-line"'));
+    expect(d.tests).toContain('current-file');
+    expect(draw(track, item).body).not.toContain('data-note="problem"');
+  });
+});
+
+describe('a parked upgrade', () => {
+  it('Replace with lossless and Discard, and no current file card', async () => {
+    const { item, track } = await picked('normal', 'upgrade_ready', 't2');
+    const d = draw(track, item);
+    expect(d.foot).toEqual(['upgrade-replace', 'upgrade-discard']);
+    expect(d.tests).not.toContain('current-file');
+    expect(d.tests).not.toContain('get-better');
+  });
+});
+
+describe('a song whose file waits as missing', () => {
+  const ids = () => missingSet((fake('missing_files') as any)._ctx.s)!;
+
+  it('a playlist song: the note, Download again over Don\'t want it, its file put back with nothing to buy', async () => {
+    const { item, track } = await picked('missing_files', 'missing_file', ids().parked);
+    const d = draw(track, item);
+    expect(d.tests).toContain('missing-note');
+    expect(d.foot.filter((t) => t.startsWith('missing'))).toEqual(['missing-action', 'missing-also']);
+    expect(d.body).toContain('Put its file back');
+    expect(d.tests).toContain('bought-file');
+    expect(d.body).not.toContain('Beatport');
+    expect(d.tests).not.toContain('wrong-song');
+    expect(d.body).not.toContain('data-test="upgrade-');
+  });
+  it('a lossless one takes no bought file; an own one is not downloaded again', async () => {
+    const plain = await picked('missing_files', 'missing_file', ids().plain);
+    expect(draw(plain.track, plain.item).tests).not.toContain('get-better');
+    const own = await picked('missing_files', 'missing_file', ids().ownParked);
+    const d = draw(own.track, own.item);
+    expect(d.tests).not.toContain('get-better');
+    expect(d.footHtml).toContain('data-action="dont_want"');
+    expect(d.footHtml).not.toContain('data-action="download_again"');
+  });
+  it('a hidden one offers Unhide', async () => {
+    const { item, track } = await picked('missing_files', 'missing_file', ids().hidden);
+    expect(draw(track, item).body).toContain('Unhide');
+  });
+  it('with an open check, the foot is the check\'s and the note still says the file is missing', async () => {
+    const { item, track } = await picked('missing_files', 'rekordbox_check', ids().ownCheck);
+    const d = draw(track, item);
+    expect(d.foot).toContain('rekordbox-done');
+    expect(d.tests).not.toContain('missing-action');
+    expect(d.tests).toContain('missing-note');
+  });
+});
+
+describe("the song's actions, where no decision stands", () => {
+  it('a song without a file: Find a version, buy links and the drop zone under the action\'s own words', async () => {
+    const { item, track } = await picked('normal', 'not_found');
+    const d = draw(track, item);
+    expect(d.foot).toEqual(['wrong-song']);
+    expect(d.footHtml).toContain('Find a version');
+    expect(d.body).toContain('Get a lossless file');
+    expect(d.body).toContain('Beatport');
+    expect(d.tests).toContain('hide');
+    expect(d.tests).not.toContain('current-file');
+  });
+  it('a lossy file: Wrong song? over the current file, its player, and an empty foot', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw(track, item);
+    expect(d.foot).toEqual([]);
+    expect(d.tests).toContain('wrong-song');
+    expect(d.body).toContain('Wrong song?');
+    expect(d.body).toContain('class="mini');
+    expect(draw({ ...track, path: null }, item).body).not.toContain('class="mini');
+  });
+  it('an Other item: Show in Finder, also where a Convert To-do doesn\'t offer is the primary one', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const other: TodoItem = { ...item, group: 'other' };
+    const actions = [offer('convert', 'Convert to AIFF', true), offer('search_candidates', 'Wrong song?'),
+      offer('show_in_finder', 'Show in Finder')];
+    const d = draw({ ...track, actions }, other);
+    expect(d.foot).toEqual(['show-in-finder']);
+    expect(d.tests).not.toContain('aiff-card');
+    expect(draw({ ...track, actions: actions.slice(0, 2) }, other).foot).toEqual([]);
+  });
+  it('a CDJ item: the AIFF card and Convert while the song offers it', async () => {
+    const { item, track } = await picked('todo:cdj', 'cdj');
+    expect(track.actions.map((a) => a.id)).toContain('convert');
+    const d = draw(track, item);
+    expect(d.tests).toContain('aiff-card');
+    expect(d.foot).toEqual(['aiff-run']);
+    expect(d.tests).toContain('hide');
+    const without = draw({ ...track, actions: track.actions.filter((a) => a.id !== 'convert') }, item);
+    expect(without.tests).not.toContain('aiff-card');
+    expect(without.foot).toEqual([]);
+  });
+});

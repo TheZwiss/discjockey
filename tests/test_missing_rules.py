@@ -246,6 +246,22 @@ def test_the_details_line_and_hint_by_action():
     assert d["action"] == "dont_want" and d["upgrade_waiting"] is True       # the item's fields are in it too
 
 
+def test_the_librarys_hint_of_a_hidden_song_says_where_to_find_it():
+    """To-do lists a hidden song only under Show hidden, which "Open in To-do" doesn't switch on (the Library offers
+    no such button for it)."""
+    back = "Put the file back in any watched folder and it links again with everything it had. "
+    d = missing.detail_view("t1", gone(hidden=True), state(), place, TODAY)
+    assert d["hint_library"] == back + ("You hid it from To-do: show hidden tracks there to download it again, or "
+                                        "right-click it and choose Don't want it.")
+    assert d["hint"] == missing.HINT_DOWNLOAD  # To-do's own hint: its buttons are there
+    d = missing.detail_view("t1", gone(hidden=True, upgrade=PARKED), state(), place, TODAY)
+    assert d["hint_library"] == back + (
+        "You hid it from To-do: show hidden tracks there to download it again. The better version already waiting for "
+        "it then goes in, and nothing is downloaded. Or right-click it and choose Don't want it.")
+    d = missing.detail_view("local:1", own(hidden=True), state(), place, TODAY)
+    assert d["hint_library"] == missing.HINT_DONT_WANT_LIBRARY
+
+
 def test_the_hint_does_not_advise_an_action_the_button_below_it_refuses():
     # M3: To-do's hint follows why_not; the Library's (no buttons) stays as it was
     back = missing.COMES_BACK

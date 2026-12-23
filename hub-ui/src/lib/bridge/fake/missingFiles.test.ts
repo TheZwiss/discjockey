@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createFakeBridge } from './bridge';
 import {
-  ACTION_WORDS, COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_PLACE,
+  ACTION_WORDS, COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_DOWNLOAD_LIBRARY_HIDDEN, HINT_PLACE_LIBRARY_HIDDEN, HINT_PLACE,
   HINT_PLACE_LIBRARY, HINT_DONT_WANT, HINT_DONT_WANT_LIBRARY, HINT_DONT_WANT_PARKED, HINT_TWICE, REASON_WORDS, WILL, neverSome,
   missingSet, missingView, reasonWords, shortDay, summary, whyNot,
 } from './missingFiles';
@@ -76,6 +76,9 @@ describe('the fake speaks the engine\'s words (missing.py)', () => {
     expect(HINT_DOWNLOAD_LIBRARY).toBe(built('HINT_DOWNLOAD_LIBRARY'));
     expect(HINT_PLACE_LIBRARY).toBe(built('HINT_PLACE_LIBRARY'));
     expect(HINT_DONT_WANT_LIBRARY).toBe(built('HINT_DONT_WANT_LIBRARY'));
+    const hidden = (name: string) => constant(name).replace('{HIDDEN_DOWNLOAD}', built('HIDDEN_DOWNLOAD'));
+    expect(HINT_DOWNLOAD_LIBRARY_HIDDEN).toBe(hidden('HINT_DOWNLOAD_LIBRARY_HIDDEN'));
+    expect(HINT_PLACE_LIBRARY_HIDDEN).toBe(hidden('HINT_PLACE_LIBRARY_HIDDEN'));
     expect(HINT_DONT_WANT_PARKED).toBe(constant('HINT_DONT_WANT_PARKED'));
     expect(HINT_TWICE).toBe(constant('HINT_TWICE'));
   });
@@ -146,6 +149,8 @@ describe('the scenario missing_files', () => {
     expect((await detail(set.parked)).missing!.hint_library).toBe(HINT_PLACE_LIBRARY);
     expect((await detail(set.plain)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY);
     expect((await detail(set.plain)).missing!.line).toMatch(/^Missing since \d+ \w{3}\. It was in /);
+    // hidden: To-do lists it only under Show hidden, which the hint names
+    expect((await detail(set.hidden)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY_HIDDEN);
   });
 
   it('a song found in two places: Download again is blocked, the line names both', async () => {

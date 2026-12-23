@@ -134,7 +134,8 @@ def test_rekordbox_that_is_not_there_or_reads_is_ok(state, problem):
 
 
 def test_a_lock_held_by_nobody_the_registry_names_is_a_note():
-    holder = {"job": None, "via": None, "kind": None, "line": None, "text": words.UNNAMED_HOLDER, "where": None}
+    holder = {"job": None, "via": None, "kind": None, "line": None, "text": words.UNNAMED_HOLDER, "where": None,
+              "sentence_text": words.sentence(words.UNNAMED_HOLDER)}
     p = only("stale_lock", lock_holder=holder)
     assert p["level"] == "note" and p["text"] == ("Something outside Discjockey's job list holds your library: "
                                                   + words.UNNAMED_HOLDER + ".")

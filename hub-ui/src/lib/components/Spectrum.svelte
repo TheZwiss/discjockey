@@ -3,16 +3,16 @@
 </script>
 
 <script lang="ts">
-  // Canvas cols × bands (y = band, low at the bottom), colour map --spec-0…5 by v/255, dashed cutoff line. Nothing to
-  // draw: "No file yet", or, for a file that isn't there (`away`: the words for why), those.
+  // Canvas cols × bands (y = band, low at the bottom), colour map --spec-0…5 by v/255, dashed cutoff line. A skeleton
+  // while the first picture is fetched (`loading`); one already there stays while the next is. Nothing to draw:
+  // "No file yet", or, for a file that isn't there (`away`: the words for why), those.
   import type { Spectrum } from '../bridge/types';
   import { khz } from '../format';
   import { colourMap, decodeSpectrum, hexRgb, showTopLabel } from './spectrum-data';
   import Skeleton from './Skeleton.svelte';
 
-  let { spectrum, height = 96, loading = false, cutoffLabel = true, error = null, noFile = false, away = null }:
+  let { spectrum, height = 96, loading = false, cutoffLabel = true, error = null, away = null }:
     { spectrum: Spectrum | null; height?: number; loading?: boolean; cutoffLabel?: boolean; error?: string | null;
-      noFile?: boolean;
       /** the file isn't there (drive away, folder or file not found): these words instead of "No file yet" */
       away?: string | null } = $props();
   let canvas: HTMLCanvasElement | undefined = $state();
@@ -38,18 +38,22 @@
     }
     g.putImageData(img, 0, 0);
   });
+  // a strip too low for a second line (the upgrade's Now/New boxes): its words stay on one, whole in its title
+  const low = $derived(height < 40);
   const cut = $derived(spectrum?.cutoff_hz ? Math.min(1, spectrum.cutoff_hz / spectrum.max_hz) : null);
 </script>
 
 <div class="spec" style:height="{height}px">
-  {#if loading}
+  {#if loading && !spectrum}
     <Skeleton height={height - 2} />
   {:else if error}
-    <div class="msg bad">{error}</div>
-  {:else if !spectrum || noFile}
-    <div class="msg" data-test="spectrum-empty">{away ?? 'No file yet'}</div>
+    <div class="msg bad" class:low title={error}><span>{error}</span></div>
+  {:else if !spectrum}
+    <div class="msg" class:low title={away ?? undefined} data-test="spectrum-empty"><span>{away ?? 'No file yet'}</span></div>
   {:else}
-    <canvas bind:this={canvas} aria-label="Spectrum{cut ? `, cut off at ${khz(spectrum.cutoff_hz)}` : ''}"></canvas>
+    <!-- a canvas is read as a picture with its name only when it says it is one (Svelte counts it as interactive) -->
+    <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+    <canvas bind:this={canvas} role="img" aria-label="Spectrum{cut ? ', cut off at ' : ''}{cut ? khz(spectrum.cutoff_hz) : ''}"></canvas>
     {#if cut !== null}
       <div class="cut" style:bottom="{cut * 100}%"></div>
       <!-- near the top the label goes below the line; above it, it would be cut off by the frame -->
@@ -72,5 +76,7 @@
   .axis.top { top: 3px; }
   .msg { height: 100%; display: flex; align-items: center; justify-content: center; color: var(--text-label);
     font-size: var(--fs-small); }
+  .msg span { min-width: 0; text-align: center; }
+  .low span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 var(--s-1); }
   .bad { color: var(--q-weak); }
 </style>

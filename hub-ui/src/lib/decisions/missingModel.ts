@@ -9,9 +9,6 @@ import type { MissingAction, MissingConfirm, MissingItemResult, MissingPreview, 
 import type { MissingPreviews } from './flows.svelte';
 import { plural } from '$lib/format';
 
-/** The title of the drop zone's card on a missing song: the dropped file is put in as the song's file. */
-export const PUT_BACK_TITLE = 'Put its file back';
-
 /** The selection panel's head: "{k} songs selected". */
 export const missingSelectedTitle = (k: number): string => `${plural(k, 'song', 'songs')} selected`;
 

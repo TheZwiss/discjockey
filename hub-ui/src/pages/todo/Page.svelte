@@ -8,7 +8,7 @@
   // DuplicateDetails, built from the item's `pair` alone (their songs need no track() call: a question's song may not
   // be downloaded, a duplicate group is no track).
   // Multi-select (issue 33 stage B §6.1, lib/components/selectionModel): ⌘-click, ⇧-click and ⌘A select several items
-  // of one group where the group allows it (todoModel MULTI_GROUPS); every selected row wears the picked wash, and
+  // of one group where the group allows it (the engine's `multi`); every selected row wears the picked wash, and
   // two or more Upgrade ready items show the selection panel (lib/decisions/UpgradeSelection). The group's head
   // carries "Upgrade all · n" (selects the group) or, while a Same track batch is stopped, "Resume · k left". A batch
   // keeps its panel until the next pick, also when its tracks have left the group (`pinned`).
@@ -27,7 +27,7 @@
   import { api } from '$lib/bridge/client';
   import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
   import { hub, writeBlockedReason } from '$lib/stores/hub';
-  import type { AiffScope, Fail, Todo, TodoFilter, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
+  import type { AiffScope, CountedGroup, Fail, Todo, TodoFilter, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { filesVersion } from '$lib/stores/hub';
   import { dropTarget } from '$lib/stores/drag';
   import {
@@ -47,11 +47,10 @@
   import { artistTitle } from '$lib/format';
   import {
     FILTER_MAX, segOptions, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, itemKey, keepSelection,
-    batchListStep, cdjAllKeys, cdjGroup, checksPanelShows, coalesce, heldChecks, keepPinned, missingAllKeys,
+    batchListStep, cdjGroup, checksPanelShows, coalesce, heldChecks, keepPinned, missingAllKeys,
     missingGroup, multiCdj, multiChecks, multiMissing, multiScope, openCount, queueRows, rowAwayTag, rowBadge, rowDim, rowSub,
-    selectAfterHide, selectFromTrack, upgradeAllKeys, upgradeGroup, wholeCdjGroup, wholeUpgradeGroup,
-    withHeldItem, MULTI_GROUPS,
-    type CheckHold, type TodoHold,
+    selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
+    type CheckHold, type DetailRead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
   import QuestionDetails from './QuestionDetails.svelte';
@@ -74,7 +73,7 @@
   const items = $derived(flatten(data));
   const selected = $derived(items.find((i) => itemKey(i) === selKey) ?? null);
   const order = $derived(items.map(itemKey));
-  const scopeOf = $derived(multiScope(items));
+  const scopeOf = $derived(multiScope(data?.groups ?? []));
   // two or more Upgrade ready items: the selection panel; a batch's panel also stays for its own tracks while it runs,
   // and after it until the next pick (`pinned`)
   const selItems = $derived(items.filter((i) => isSelected(sel, itemKey(i))));
@@ -98,14 +97,14 @@
     if (panelChecks) checkHold = { ids: panelChecks.tracks.map((t) => t.track_id), batch: panelChecks.batch ? { id: panelChecks.batch.id } : null };
   } });
   const upGroup = $derived(upgradeGroup(data));
-  const wholeGroup = $derived(multiUp && wholeUpgradeGroup(upGroup, selItems));
+  const allUp = $derived(multiUp && wholeGroup(upGroup?.all?.ids, selItems));
   // two or more CDJ files: the AIFF batch panel for them, or for the whole group (Convert all). `aiffPinned`: the panel
   // of a batch it started (or a Resume, or one found running) stays, with its progress and result, until the next pick,
   // whatever the selection becomes as the files leave the group; `pinnedScope` is what it was started for
   const cdjG = $derived(cdjGroup(data));
   const multiCdjSel = $derived(multiCdj(selItems));
   const cdjScope = $derived<AiffScope | null>(!multiCdjSel ? null
-    : wholeCdjGroup(cdjG, selItems) ? { kind: 'cdj' } : { kind: 'tracks', tracks: selItems.map((i) => i.track_id) });
+    : wholeGroup(cdjG?.all?.ids, selItems) ? { kind: 'cdj' } : { kind: 'tracks', tracks: selItems.map((i) => i.track_id) });
   let aiffPinned = $state(false);
   let pinnedScope = $state<AiffScope | null>(null);
   const aiffRun = $derived(!!aiffBatch.view && aiffPinned);
@@ -278,9 +277,10 @@
     }
   });
 
-  // details: track() on selection, again after every finished job (the old one stays while re-fetching)
-  let track = $state<TrackDetail | null>(null);
-  let trackError = $state<Fail | null>(null);
+  // details: track() on selection, again after every finished job (the old one stays while re-fetching, and after a
+  // re-read that fails: todoModel detailStep)
+  let read = $state.raw<DetailRead>(NO_DETAILS);
+  const track = $derived(read.track);
   let tseq = 0;
   // the import's items have their panel from the item itself: no track() for them, and no track to select
   const selId = $derived(selected && !selected.pair && !isBatch(selected) ? selected.track_id : null);
@@ -294,11 +294,10 @@
   });
   async function loadTrack(id: string | null) {
     const my = ++tseq;
-    if (!id) { track = null; trackError = null; return; }
-    if (track && track.track_id !== id) track = null;
+    read = detailStep(read, id);
+    if (!id) return;
     const r = await api.track(id);
-    if (my !== tseq) return;
-    if (r.ok) { track = r.track; trackError = null; } else trackError = r;
+    if (my === tseq) read = detailStep(read, id, r);
   }
 
   function pick(f: TodoFilter) {
@@ -337,13 +336,16 @@
       picked(escapeSelection(sel));
     }
   }
-  function hidden() {
-    if (!showHidden && selKey) pickOne(selectAfterHide(items, selKey));
+  function hidden(track_id: string) {
+    if (showHidden) return;
+    const move = selectAfterHide(items, selKey, track_id);
+    if (move) pickOne(move.to);
   }
 
-  /** "Upgrade all · n": the group selected, its first item the anchor; the panel then offers it. */
-  function upgradeAll() {
-    const keys = upgradeAllKeys(upGroup);
+  /** "Upgrade all · n" / "Convert all · n": the songs the engine names (`all.ids`) selected, the first one the anchor;
+   *  the panel then offers them. */
+  function pickAll(group: CountedGroup | null) {
+    const keys = group?.all?.ids.map((id) => itemKey({ group: group.key, track_id: id })) ?? [];
     picked(keys.length ? { keys, anchor: keys[0] } : NO_SELECTION);
   }
   /** "Resume · k left": confirmed when the batch started, so it runs at once; its panel shows the progress. */
@@ -352,11 +354,6 @@
     upgradeBatch.clear();
     pinned = true;
     void upgradeBatch.resume(batch_id);
-  }
-  /** "Convert all · n": the CDJ group selected, its first item the anchor; the panel then offers it. */
-  function convertAll() {
-    const keys = cdjAllKeys(cdjG);
-    picked(keys.length ? { keys, anchor: keys[0] } : NO_SELECTION);
   }
   /** "Resume · k left" of a stopped Convert all: confirmed when the batch started, so it runs at once; the panel shows it. */
   function resumeCdj(batch_id: number) {
@@ -437,7 +434,7 @@
   {/if}
 {/snippet}
 
-{#snippet row(i: TodoItem)}
+{#snippet row(i: TodoItem, multi: boolean)}
   {@const key = itemKey(i)}
   {@const batch = isBatch(i) ? i.batch : null}
   <!-- a batch's row: the first track's cover, the engine's `row_name` over its `row_sub` -->
@@ -453,7 +450,7 @@
       text="FREE" /></span>{/if}</span>
   {/snippet}
   {@const on = isSelected(sel, key)}
-  <ListRow item={i.track_id} {lead} {name} {sub} {trailing} selected={on} multi={MULTI_GROUPS.includes(i.group)} reveal={on && key === sel.anchor} pick off={rowDim(i)}
+  <ListRow item={i.track_id} {lead} {name} {sub} {trailing} selected={on} {multi} reveal={on && key === sel.anchor} pick off={rowDim(i)}
     onclick={(e) => choose(key, e)}
     title={batch ? batch.tracks.map((t) => artistTitle(t.artist, t.title)).join('\n') : artistTitle(i.artist, i.title)}
     test="todo-row" data-key={key} data-track={i.track_id} data-batch={batch?.id} />
@@ -467,7 +464,7 @@
     <Button variant="link" size="sm" disabled={!!$writeBlockedReason || upgradeBatch.view?.phase === 'running'}
       title={$writeBlockedReason ?? undefined} onclick={() => resume(r.batch_id)} data-test="todo-resume">{resumeLabel(r.left)}</Button>
   {:else if !upGroup?.stopped && upgradeAllShown(upGroup?.all?.n ?? 0)}
-    <Button variant="link" size="sm" onclick={upgradeAll} data-test="todo-upgrade-all">{upgradeAllLabel(upGroup?.all?.n ?? 0)}</Button>
+    <Button variant="link" size="sm" onclick={() => pickAll(upGroup)} data-test="todo-upgrade-all">{upgradeAllLabel(upGroup?.all?.n ?? 0)}</Button>
   {/if}
 {/snippet}
 
@@ -478,7 +475,7 @@
     <Button variant="link" size="sm" disabled={!!$writeBlockedReason || aiffBatch.view?.phase === 'running'}
       title={$writeBlockedReason ?? undefined} onclick={() => resumeCdj(r.batch_id)} data-test="todo-cdj-resume">{resumeLabel(r.left)}</Button>
   {:else if !cdjG?.stopped && upgradeAllShown(cdjG?.all?.n ?? 0)}
-    <Button variant="link" size="sm" onclick={convertAll} data-test="todo-convert-all">{convertAllLabel(cdjG?.all?.n ?? 0)}</Button>
+    <Button variant="link" size="sm" onclick={() => pickAll(cdjG)} data-test="todo-convert-all">{convertAllLabel(cdjG?.all?.n ?? 0)}</Button>
   {/if}
 {/snippet}
 
@@ -493,7 +490,7 @@
   <PageHeader title="To-do" sub={data?.sub} readStatus />
 
   {#if error}
-    <ProblemCard kind={error.kind} message={error.message} onretry={load} compact={!!data} />
+    <ProblemCard kind={error.kind} said={error.said} onretry={load} compact={!!data} />
   {/if}
 
   {#if data}
@@ -513,7 +510,7 @@
         {#each data.groups as g (g.key)}
           {#if sections}<ListSection label={g.label} summary={String(openCount(g.items, extraKey))} hint={g.hint} wrap
             action={headAction(g.key)} test="todo-section" />{/if}
-          {#each g.items as i (itemKey(i))}{@render row(i)}{/each}
+          {#each g.items as i (itemKey(i))}{@render row(i, g.multi)}{/each}
         {/each}
       </Surface>
     {/if}
@@ -524,7 +521,7 @@
 
 {#snippet waiting()}<Skeleton lines={6} height={18} gap={10} />{/snippet}
 {#snippet failed()}
-  {#if trackError}<ProblemCard kind={trackError.kind} message={trackError.message} compact onretry={() => loadTrack(selId)} />{/if}
+  {#if read.error}<ProblemCard kind={read.error.kind} said={read.error.said} compact onretry={() => loadTrack(selId)} />{/if}
 {/snippet}
 
 {#snippet panel()}
@@ -543,7 +540,7 @@
     <BatchCheckCards tracks={panelChecks.tracks} batch={panelChecks.batch} selected={panelChecks.batch ? undefined : selItems.length || undefined} nameOf={(i) => artistTitle(i.artist, i.title)}
       flow={checksFlow} />
   {:else if selPanel}
-    <UpgradeSelection items={selItems.filter((i) => i.group === 'upgrade_ready')} all={wholeGroup}
+    <UpgradeSelection items={selItems.filter((i) => i.group === 'upgrade_ready')} all={allUp}
       nameOf={(i) => artistTitle(i.artist, i.title)} ondrop={(i) => {
         picked(dropSelected(sel, itemKey(i)));
         if (sel.keys.length < 2) void focusSelected();   // the selection panel gives way: focus the row left
@@ -555,9 +552,9 @@
     {#key selected.pair.group_id}<DuplicateDetails item={selected} onacted={acted} />{/key}
   {:else if track}
     <Details {track} item={selected?.track_id === track.track_id && !hold?.ghost ? selected : null} onhidden={hidden}
-      onversions={openVersions} onlisten={() => track && listenFrom(track)} onacted={() => acted(null)} />
+      error={read.error} onretry={() => loadTrack(selId)} onversions={openVersions} onlisten={() => track && listenFrom(track)} onacted={() => acted(null)} />
   {:else}
-    <Panel head={trackError ? failed : waiting} />
+    <Panel head={read.error ? failed : waiting} />
   {/if}
 {/snippet}
 

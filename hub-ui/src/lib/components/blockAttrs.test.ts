@@ -6,8 +6,6 @@ import { createRawSnippet, type Component } from 'svelte';
 import { render } from 'svelte/server';
 import Badge from './Badge.svelte';
 import Banner from './Banner.svelte';
-import Card from './Card.svelte';
-import Chip from './Chip.svelte';
 import Hint from './Hint.svelte';
 import ListRow from './ListRow.svelte';
 import NoteCard from './NoteCard.svelte';
@@ -19,7 +17,6 @@ import SecretField from './SecretField.svelte';
 import ServiceMark from './ServiceMark.svelte';
 import StatusMark from './StatusMark.svelte';
 import Surface from './Surface.svelte';
-import Tile from './Tile.svelte';
 
 const html = (text: string) => createRawSnippet(() => ({ render: () => `<span>${text}</span>` }));
 const attr = (body: string, name: string, tag?: string) => {
@@ -45,11 +42,6 @@ describe('data-tone', () => {
     expect(on(Banner, { text: 'a', tone: 'warn' }, 'data-tone', 'div')).toBe('warn');
     expect(on(Banner, { text: 'a', tone: 'info' }, 'data-tone', 'div')).toBe('info');
     expect(on(Banner, { text: 'a' }, 'data-tone', 'div')).toBeUndefined();
-  });
-  it('Card', () => {
-    expect(on(Card, { tone: 'problem', children: html('x') }, 'data-tone', 'section')).toBe('problem');
-    expect(on(Card, { tone: 'accent', children: html('x') }, 'data-tone', 'section')).toBe('accent');
-    expect(on(Card, { children: html('x') }, 'data-tone', 'section')).toBeUndefined();
   });
   it('Hint', () => {
     expect(on(Hint, { text: 'a', tone: 'problem' }, 'data-tone', 'p')).toBe('problem');
@@ -87,11 +79,6 @@ describe('data-tone', () => {
     expect(on(StatusMark, { tone: 'good' }, 'data-tone', 'span')).toBe('good');
     expect(on(StatusMark, { tone: 'problem' }, 'data-tone', 'span')).toBe('problem');
   });
-  it('Tile', () => {
-    expect(on(Tile, { label: 'a', value: 1, tone: 'accent' }, 'data-tone', 'div')).toBe('accent');
-    expect(on(Tile, { label: 'a', value: 1, tone: 'problem' }, 'data-tone', 'div')).toBe('problem');
-    expect(on(Tile, { label: 'a', value: 1 }, 'data-tone', 'div')).toBeUndefined();
-  });
   it("Surface writes the page's tone; a caller's own data-tone wins", () => {
     expect(on(Surface, { tone: 'warn', children: html('x') }, 'data-tone', 'div')).toBe('warn');
     expect(on(Surface, { children: html('x') }, 'data-tone', 'div')).toBeUndefined();
@@ -116,12 +103,6 @@ describe('data-list and data-sort-view', () => {
 });
 
 describe('data-dim', () => {
-  it('Chip writes the prop both ways, nothing when unset (not count === 0)', () => {
-    expect(on(Chip, { label: 'a', dim: true }, 'data-dim', 'button')).toBe('true');
-    expect(on(Chip, { label: 'a', dim: false }, 'data-dim', 'button')).toBe('false');
-    expect(on(Chip, { label: 'a' }, 'data-dim', 'button')).toBeUndefined();
-    expect(on(Chip, { label: 'a', count: 0 }, 'data-dim', 'button')).toBeUndefined();
-  });
   it('ServiceMark', () => {
     expect(on(ServiceMark, { service: 'qobuz', dim: true }, 'data-dim', 'span')).toBe('true');
     expect(on(ServiceMark, { service: 'qobuz', dim: false }, 'data-dim', 'span')).toBe('false');
@@ -148,8 +129,6 @@ describe('the default look (no tone passed)', () => {
   it('keeps the class each block had before the attributes', () => {
     expect(cls(Badge, { text: 'a' }, 'span')).toMatch(/^badge muted( |$)/);
     expect(cls(Banner, { text: 'a' }, 'div')).toMatch(/^banner info( |$)/);
-    expect(cls(Card, { children: html('x') }, 'section')).toContain('card default');
-    expect(cls(Tile, { label: 'a', value: 1 }, 'div')).toMatch(/^tile default( |$)/);
     expect(cls(Surface, { children: html('x') }, 'div')).toContain('tone-default');
     const note = body(NoteCard, { children: html('x') });
     expect(attr(note, 'class', 'div')).toContain('tone-default');
@@ -157,8 +136,7 @@ describe('the default look (no tone passed)', () => {
     expect(body(Ring, { value: 1, max: 2 })).toMatch(/class="val accent[ "]/);
     expect(body(ProgressBar, { value: 0.5 })).toMatch(/class="fill accent[ "]/);
   });
-  it('keeps ListRow without off and Chip without dim undimmed', () => {
+  it('keeps ListRow without off undimmed', () => {
     expect(cls(ListRow, { name: html('a') }, 'div')).not.toMatch(/\boff\b/);
-    expect(cls(Chip, { label: 'a' }, 'button')).not.toMatch(/\bdim\b/);
   });
 });

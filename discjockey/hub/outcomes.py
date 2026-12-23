@@ -23,6 +23,14 @@ EXIT = {"ok": 0, "failed": 1, "bad_args": 2, "busy": 3, "needs_person": 4, "stop
 DONE_STATES = ("done", "undone")  # an item's states that mean it went through (an undo's is `undone`)
 PRECEDENCE = ("bad_args", "busy", "refused", "needs_person", "stopped", "failed", "partial", "ok")
 
+# The first sentences of two reasons, which head them in the window (`words.OWN_HEADLINES`)
+LIBRARY_JOB = "Another Discjockey job is working on your music folder."
+PLAN_OUTDATED = "Things changed since the plan was made."
+# A `--plan` or a window's plan that can't be run (`plan_store.PlanExpired`). It says only what happened, so it is true
+# where the window has read a new plan already and in the Terminal, whose `next` names the dry run
+PLAN_EXPIRED = "That plan is {why}, so nothing was done."
+PLAN_TOO_OLD = "more than a day old"
+
 
 @dataclass(frozen=True)
 class Reason:
@@ -54,7 +62,7 @@ REASONS: dict[str, Reason] = {
         "conflicting_flags": "Two of the options say opposite things.",
     }),
     **_group("busy", {
-        "library_lock": "Another Discjockey job is working on your music folder. Wait until it has finished.",
+        "library_lock": f"{LIBRARY_JOB} Wait until it has finished.",
         "rekordbox_lock": "Another Discjockey window or terminal is changing your rekordbox library.",
         "support_lock": "Another Discjockey process is saving its own settings. Try again in a moment.",
         "sync_running": "A sync is running. Wait until it has finished.",
@@ -78,14 +86,14 @@ REASONS: dict[str, Reason] = {
         "no_library": "There is no music folder to work in yet, or it is not there.",
         "not_set_up": "This needs a setup step that is not done yet.",
         "needs_yes": "This changes things, so it needs --yes. Nothing was done.",
-        "changed": "Things changed since the plan was made, so nothing was done.",
+        "changed": f"{PLAN_OUTDATED} Nothing was done.",
         "rev_changed": "This song changed since it was read, so nothing was done. Read it again for its new rev.",
         "version_changed": "Your playlists changed since that version was read, so nothing was done. List them again "
                            "for the new version.",
         "needs_choice": "This needs a choice only you can make. Nothing was done.",
         "not_stopped": "That job is not stopped, so it cannot be carried on.",
         "not_running": "Nothing is running, so there is nothing to stop.",
-        "plan_expired": "That plan is more than a day old. Make a new one.",
+        "plan_expired": PLAN_EXPIRED.format(why=PLAN_TOO_OLD),
         "setting_off": "A choice in Settings that this needs is off.",
         "facts_missing": "Discjockey does not know enough about the files yet. Run a sync or a scan first.",
         "window_job": "That job belongs to the window, so only the window can do this to it.",

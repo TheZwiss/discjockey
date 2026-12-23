@@ -18,14 +18,35 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
+from ...hub.shapes.common import Action
 from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
-VERBOSE_ONLY = frozenset({"rev"})  # a field with no words of its own that only `--verbose` prints (a record's revision)
+# fields only `--verbose` prints: a record's revision; what a command prints already (a problem's `said` and
+# `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence, a collection row's `favourite`
+# beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
+# collection row's addresses for Show in Finder and the switches around it, `reveal_path` and `around`, and the words
+# its crate search adds, `search_words`); and the window's short forms of numbers the page prints (the Library strip's
+# To-do words beside `to_do` and `not_lossless`, its line under the share and its quality bar in words beside
+# `by_quality` and `songs`, the count in the head over a playlist's other files). A raw fact whose
+# words are among these prints itself. And a row's dimming (`dim`, `dim_text`): it says again what `enabled`,
+# `in_playlists` and `file_state` say
+VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
+                          "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
+                          "by_quality_text", "also_count_text", "dim", "dim_text"})
+# a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
+# under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
+BUTTON_KEYS = frozenset(Action.__annotations__)
+BUTTON_DRAWING = frozenset({"id", "primary"})
+BUTTON_HEADERS = {"label": "Action", "tip_text": "What it does"}
+# fields that are not printed when they say the `message` of the same object word for word
+REPEATS_MESSAGE = frozenset({"blocked_text"})
 
 
-LABELS = {"dont_want": "Don't want it"}  # a field name whose words an apostrophe makes: Missing files' `all.dont_want`
+# a field name whose words the field name alone does not make (Missing files' `all.dont_want`, the sidebar's `todo` count)
+LABELS = {"dont_want": "Don't want it", "todo": "To-do", "to_do": "To-do", "in_todo": "In To-do",
+          "not_lossless_in_todo": "Not lossless in To-do"}
 
 
 def label(key: str) -> str:
@@ -36,13 +57,19 @@ def label(key: str) -> str:
     return words[:1].upper() + words[1:]
 
 
+def button_words(words: str) -> str:
+    """A button's words on a plain page, without the trailing "…" that says in the window that it asks first."""
+    return words.removesuffix("…")
+
+
 def scalar(value: object) -> str:
-    """A scalar as the printer writes it: yes / no, none, the number or the text as it is."""
+    """A scalar as the printer writes it: yes / no, none, the number or the text, its lines joined by " · " (a
+    tooltip's lines: a line break would break the table)."""
     if value is None:
         return "none"
     if isinstance(value, bool):
         return "yes" if value else "no"
-    return str(value)
+    return str(value).replace("\n", " · ")
 
 
 def cell(value: object) -> str:
@@ -73,6 +100,16 @@ def _is_object_list(value: object) -> bool:
         isinstance(v, Mapping) for v in value)
 
 
+def _hidden(key: str, verbose: bool) -> bool:
+    """A field `--verbose` alone prints, by its name or as a flattened column of it (`said.title_text`)."""
+    return not verbose and key.split(".")[0] in VERBOSE_ONLY
+
+
+def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
+    """The words of `key` (`<key>_text`) are among `keys` and are printed, so they stand for it."""
+    return key + TEXT in keys and not _hidden(key + TEXT, verbose)
+
+
 def _headline(payload: Mapping, message: str | None, declared: str | None = None) -> tuple[str | None, str | None]:
     """The headline and the payload key it came from (None when it is the message). `declared`: the field the payload's
     shape marks as its headline (`F(..., headline=True)`)."""
@@ -96,8 +133,20 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]
-    shown = [k for k in keys if verbose or (k + TEXT not in keys and k not in VERBOSE_ONLY)]
-    return [(k, label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
+    buttons = BUTTON_KEYS == frozenset(keys)
+    drawing = BUTTON_DRAWING if buttons else frozenset()
+    # a collection's row (the browser column's, a Favourite) has its tooltip's facts in its columns already; and where
+    # it names its playlist (`ref`) or folder (`path`), its key `target` only says that again
+    repeated = frozenset({"tip_text"}) if "target" in keys or "key" in keys else frozenset()
+    if "target" in keys and ("ref" in keys or "path" in keys):
+        repeated |= {"target"}
+    shown = [k for k in keys if verbose or (not _worded(k, keys, verbose) and not _hidden(k, verbose)
+                                            and k not in drawing | repeated)]
+    if buttons and not verbose:
+        shown = [k for k in shown if any(row.get(k) for row in rows)]
+    headers = BUTTON_HEADERS if buttons and not verbose else {}
+    return [(k, headers[k] if k in headers else
+             label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]
 
 
@@ -112,6 +161,11 @@ def _table(rows: Sequence[Mapping], *, verbose: bool, limit: int, offset: int,
 
 def _cell_of(row: Mapping, key: str, verbose: bool) -> str:
     """One cell: the words of a fact when its column stands for the words and this row has some, else the value."""
+    if not verbose and BUTTON_KEYS == frozenset(row):
+        if key == "label":
+            return button_words(row[key])
+        if key in ("tip_text", "blocked_text") and row.get(key) is None:
+            return ""
     if not verbose and key.endswith(TEXT) and row.get(key) is None and key[:-len(TEXT)] in row:
         return cell(row[key[:-len(TEXT)]])
     return cell(row.get(key))
@@ -134,10 +188,12 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     """The scalar fields of `payload` as rows, in payload order; short lists of plain values too."""
     out = []
     for key, value in payload.items():
-        if key in skip or isinstance(value, Mapping) or _is_object_list(value) or (not verbose and key in VERBOSE_ONLY):
+        if key in skip or isinstance(value, Mapping) or _is_object_list(value) or _hidden(key, verbose):
             continue
-        if not verbose and not key.endswith(TEXT) and key + TEXT in payload:
+        if not verbose and not key.endswith(TEXT) and _worded(key, payload, verbose):
             continue  # its words stand for it
+        if not verbose and key in REPEATS_MESSAGE and value and value == payload.get("message"):
+            continue
         twin = key.endswith(TEXT) and key[:-len(TEXT)] in payload and not verbose
         out.append(Row(label(key[:-len(TEXT)]) if twin else label(key), _cell_of(payload, key, verbose)))
     return out
@@ -151,7 +207,7 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     if rows:
         out.append(Section(heading, rows))
     for key, value in payload.items():
-        if key in skip:
+        if key in skip or _hidden(key, verbose):
             continue
         name = f"{heading} › {label(key)}" if heading else label(key)
         if isinstance(value, Mapping) and value:
@@ -212,7 +268,7 @@ def _object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, 
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]
-    nested = [k for k in keys if any(_is_nested(r.get(k)) for r in rows)]
+    nested = [k for k in keys if not _hidden(k, verbose) and any(_is_nested(r.get(k)) for r in rows)]
     mixed = {k for k in nested if any(not _is_nested(r.get(k)) for r in rows)}
     columns = [(k, h) for k, h in _columns(rows, verbose) if k not in nested or k in mixed]
     shown = [{k: BELOW if k in mixed and _is_nested(v) else v for k, v in r.items()} for r in rows]

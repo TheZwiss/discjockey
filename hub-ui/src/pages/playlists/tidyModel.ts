@@ -5,7 +5,8 @@
 // results (`TidyRow.group`, `from_text`, `TidyPreview.count_text`, `SavePlaylistsResult`, `undo_blocked_text`, ...); what
 // is left here is the person's draft (their ticks and switches, carried across a newer answer), the few fixed words of
 // the panel and the result step's shape (`MoveResult`: what the panel keeps of an answer).
-import type { BatchResult, ProblemKind, RenameOffer, SaveFiles, SavePlaylistsResult, SkippedMove, TidyRow, UndoPreview }
+import type { JobOutcome } from '$lib/bridge/client';
+import type { BatchResult, RenameOffer, SaveFiles, SavePlaylistsResult, SkippedMove, TidyRow, UndoPreview }
   from '$lib/bridge/types';
 import { artistTitle, plural } from '$lib/format';
 
@@ -190,10 +191,8 @@ export function undoItems(p: UndoPreview): MoveItem[] {
 
 /** The problem the page tells (a toast) after a move job that ran `quiet`: every failure except a Stop the user
  *  pressed, which explains itself (the result lists what was not moved). Null: nothing to tell. */
-export function problemToTell(out: { ok: boolean; kind?: ProblemKind; message?: string }):
-  { kind: ProblemKind; message: string } | null {
-  if (out.ok || !out.kind || out.kind === 'stopped') return null;
-  return { kind: out.kind, message: out.message ?? '' };
+export function problemToTell<R>(out: JobOutcome<R>): Extract<JobOutcome<R>, { ok: false }> | null {
+  return out.ok || out.kind === 'stopped' ? null : out;
 }
 
 // ---- the result step ----

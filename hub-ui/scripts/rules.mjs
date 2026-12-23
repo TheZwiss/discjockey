@@ -65,7 +65,7 @@ function args(argv) {
   return a;
 }
 
-// REDESIGNED is a plain list in a .ts file so vitest can read it too; read the quoted names out of it here.
+// REDESIGNED is a plain list in a .ts file: read the quoted names out of it here.
 function redesigned() {
   const src = readFileSync(join(root, 'src/pages/designSystem.ts'), 'utf8');
   const m = /REDESIGNED\s*:\s*string\[\]\s*=\s*\[([^\]]*)\]/.exec(src);

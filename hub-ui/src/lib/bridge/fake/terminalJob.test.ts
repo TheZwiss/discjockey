@@ -18,9 +18,9 @@ const JOB = 'job:00000c0d';
 const validate = new Ajv2020({ strict: false }).compile(schema);
 
 /** A fake of `scenario` with its clock under the test's control, and the events it sent */
-function open(scenario: string) {
+function open(scenario: string, opts: { freeze?: number } = {}) {
   const sent: HubEvent[] = [];
-  const bridge = createFakeBridge(scenario, { emit: (e) => sent.push(e) });
+  const bridge = createFakeBridge(scenario, { ...opts, emit: (e) => sent.push(e) });
   const read = async (after: number) => {
     const r = await bridge.job_events(JOB, after);
     if (!r.ok) throw new Error(`job_events refused: ${r.message}`);
@@ -47,6 +47,27 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('the Terminal sync a window can follow, in the fake backend', () => {
+  it('the URL\'s freeze stands the console scenarios\' sync at its line: all of it at the first read, the console line with it', async () => {
+    const f = open('console', { freeze: SYNC_LINES.searching });
+    expect(await f.holder()).toMatchObject({ line: '4 of 60' });   // the job is made at the first read of its events
+    const first = await f.read(0);
+    expect(first).toMatchObject({ status: 'running', done: false });
+    expect(first.events).toHaveLength(SYNC_LINES.searching - SYNC_START_LINE + 1);
+    expect(first.events.at(-1)).toMatchObject({ type: 'StepChanged', step: 'search' });
+    expect(await f.holder()).toMatchObject({ line: '1 of 5' });
+    expect(f.sent.filter((e) => e.type === 'ConsoleBusy')).toEqual([expect.objectContaining({ line: '1 of 5' })]);
+    await tick(60_000);
+    expect((await f.read(first.next)).events).toEqual([]);
+  });
+
+  it('frozen at its start it has said only that it started, and the console line stays as it was read', async () => {
+    const f = open('console', { freeze: SYNC_LINES.started });
+    expect((await f.read(0)).events.map((e) => e.type)).toEqual(['JobStarted']);
+    await tick(60_000);
+    expect((await f.read(0)).events).toHaveLength(1);
+    expect(f.sent).toEqual([]);
+  });
+
   it('console:sync-live: advances with the clock, ends done, then sends JobFinished and ConsoleBusy(false)', async () => {
     const f = open('console:sync-live');
     expect(await f.holder()).toMatchObject({ text: 'Sync running in the Terminal' });   // it has not said how far it is yet

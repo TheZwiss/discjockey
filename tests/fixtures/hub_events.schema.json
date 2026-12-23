@@ -582,6 +582,12 @@
             "string",
             "null"
           ]
+        },
+        "said": {
+          "type": [
+            "object",
+            "null"
+          ]
         }
       },
       "required": [
@@ -634,6 +640,12 @@
             "string",
             "null"
           ]
+        },
+        "sentence_text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -643,7 +655,8 @@
         "kind",
         "line",
         "text",
-        "where"
+        "where",
+        "sentence_text"
       ],
       "additionalProperties": false
     },

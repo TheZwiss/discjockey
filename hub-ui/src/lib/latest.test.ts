@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latestOnly } from './latest';
+import { latestOnly, newerOnly } from './latest';
 
 describe('latestOnly', () => {
   it('keeps the reply of the newest request only', () => {
@@ -21,5 +21,25 @@ describe('latestOnly', () => {
     b.next();
     b.next();
     expect(a.isLatest(t)).toBe(true);
+  });
+});
+
+describe('newerOnly', () => {
+  it('applies an answer while a later request is still out, and never an older one over a newer one', () => {
+    const gate = newerOnly();
+    const first = gate.next();
+    const second = gate.next();
+    expect(gate.isNewer(first)).toBe(true);
+    gate.applied(first);
+    expect(gate.isNewer(second)).toBe(true);
+    gate.applied(second);
+    expect(gate.isNewer(first)).toBe(false);
+  });
+  it('applies nothing asked for before it was closed', () => {
+    const gate = newerOnly();
+    const open = gate.next();
+    gate.close();
+    expect(gate.isNewer(open)).toBe(false);
+    expect(gate.isNewer(gate.next())).toBe(true);
   });
 });

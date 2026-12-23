@@ -279,7 +279,7 @@ def test_a_missing_login_stops_before_any_network_call(paths, monkeypatch):
     with pytest.raises(run.SetupProblem) as excinfo:
         run.prepare(paths, emit=rec.append)
     assert excinfo.value.kind == "not_set_up" and excinfo.value.service == "spotify"
-    assert str(excinfo.value) == "Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, then `discjockey login sign-in spotify`."
+    assert str(excinfo.value) == "Spotify is not set up yet. Connect it in Settings."
     assert not [e for e in rec if isinstance(e, ReadingPlaylist)]
 
 
@@ -1300,7 +1300,7 @@ def test_an_upgrade_parked_and_done_in_one_sync_is_told_once(tmp_path, monkeypat
     assert ("upgrade_ready", "elsewhere") in sections
     text = path.read_text()
     assert "## Upgraded (your cues stayed) (2)" in text
-    assert "## Better version found, waiting for you (run discjockey upgrade list) (2)" in text   # stale + elsewhere
+    assert "## Better version found, waiting for you (2)" in text   # stale + elsewhere
 
 
 @needs_ffmpeg

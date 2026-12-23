@@ -17,12 +17,25 @@ const plan = async (f: ReturnType<typeof bridge>) =>
 const detail = async (f: ReturnType<typeof bridge>, id: string) => ((await f.track(id)) as { ok: true; track: TrackDetail }).track;
 
 describe('the Library fake scenarios', () => {
+  // the one scenario whose point is that reads are refused
+  const REFUSING = 'unreadable_playlists';
+
   it('every named scenario loads the library and the Music folder without error', async () => {
-    for (const n of Object.keys(scenarios ?? {})) {
+    for (const n of Object.keys(scenarios ?? {}).filter((x) => x !== REFUSING)) {
       const f = bridge(n);
       expect(await f.library('all', null, '', 'all', null), n).toMatchObject({ ok: true });
       expect(await f.todo('all', false), n).toMatchObject({ ok: true });
     }
+  });
+
+  it('unreadable_playlists refuses what reads the lines of playlists.txt, in one voice; To-do still answers', async () => {
+    const f = bridge(REFUSING);
+    const refused = [await f.sidebar(), await f.library('all', null, '', 'all', null), await f.sync_preview(), await f.playlists()];
+    for (const r of refused) {
+      expect(r).toMatchObject({ ok: false, kind: 'config_invalid', said: { title_text: 'Something in your settings needs fixing.' } });
+    }
+    expect(new Set(refused.map((r) => (r.ok ? '' : r.message))).size).toBe(1);
+    expect(await f.todo('all', false)).toMatchObject({ ok: true });
   });
 
   it('the aiff scenarios show the Music folder with its 24 songs and name each state of S1', async () => {

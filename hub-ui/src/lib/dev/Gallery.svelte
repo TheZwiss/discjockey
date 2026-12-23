@@ -2,14 +2,12 @@
   // Fake mode only (#/dev/gallery): the design system's catalogue (spec §7). One section per block, headed by the
   // block's name and the rule it carries in one line (spec §7 table and §11), with the block in every state. A page
   // agent reads it before designing; a pattern no block covers is added here centrally, never built on a page.
-  // The design-system blocks come first; then the shared components §7 doesn't rework yet; last the outdated ones,
-  // which a redesigned page must not use (outdated.ts).
+  // The design-system blocks come first; then the shared components §7 doesn't rework yet.
   import { onMount } from 'svelte';
   import { markReady } from '../ready';
-  import { OUTDATED, OUTDATED_TOKENS } from '../outdated';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, toDoWords, stripWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -23,10 +21,10 @@
   import { galleryAiffPanels } from './aiffBatchGallery';
   import {
     AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
-    AwayTag, Badge, Banner, Button, Card, FolderField, Chip, ChipGroup, ComparePlayer, Cover, DayBar, DeltaBar, Dialog, DropZone, EmptyState, ExternalLink,
+    AwayTag, Badge, Banner, Button, FolderField, ComparePlayer, Cover, DayBar, DeltaBar, Dialog, DropZone, EmptyState, ExternalLink,
     Hint, InfoTip, KeyValue, ListRow, ListLine, ListSection, MiddleText, MiniPlayer, NavIcon, NAV_ICONS, NoteCard, ServiceMark, LOGO_KEYS, LOGO_NAMES, tip, SummaryStrip, ShareBar, PageHeader, PathText, ProblemCard, ProgressBar, QualityBadge, QualityBar, RiskScale, Ring, SearchField,
-    Segmented, SectionLabel, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, SplitView, StatCard, StatusMark, Surface, Switch, TextField, Tile, Toast,
-    ToggleGroup, ToggleRow, TrackHead, TrackRow, WriteButton, setOn, type DayBarInput, type SegOption, type ToggleItem,
+    Segmented, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, StatCard, StatusMark, Surface, Switch, TextField, Toast,
+    ToggleGroup, ToggleRow, TrackHead, WriteButton, setOn, type DayBarInput, type SegOption, type ToggleItem,
     confirm, envelope, ImportCard, UnreadableList, WatchedFolderList, ContextMenu,
   } from '../components';
   import { click as clickSelect, isSelected, selectScope, type Selection } from '../components/selectionModel';
@@ -42,19 +40,23 @@
   const NAV_NAMES = { dashboard: 'Dashboard', sync: 'Sync', todo: 'To-do', playlists: 'Playlists', limits: 'Download limits',
     library: 'Library', settings: 'Settings' } as const;
   // SummaryStrip: a collection's summary in each state (the counts add up like the mockup's Rekordbox Library)
-  const strip = (o: Partial<Library['summary']> = {}): Library['summary'] => ({ tracks: 472, lossless_share: 290 / 460,
-    by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 }, upgrades_ready: 6, to_do: 41,
-    not_lossless: 170, ...o });
+  const STRIP_SONGS = { listed: 18, with_file: 13 };
+  const strip = (o: Partial<Library['summary']> = {}, songs: Library['songs'] = null): Library['summary'] => {
+    const sum = { tracks: 472, lossless_share: 290 / 460,
+      by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 }, upgrades_ready: 6, to_do: 41,
+      not_lossless: 170, not_lossless_in_todo: 41, ...o };
+    return { ...sum, ...stripWords(sum.by_quality, sum.tracks, songs), ...toDoWords(sum.not_lossless_in_todo, sum.not_lossless) };
+  };
   const STRIPS: [string, Library['summary'] | null, number][] = [
     ['fewer in To-do: files of your own in no playlist and hidden tracks aren\'t (tooltip)', strip(), 900],
-    ['all in To-do, a big library', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 9, to_do: 1530,
+    ['all in To-do, a big library', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 9, to_do: 1530, not_lossless_in_todo: 1530,
       not_lossless: 1530, by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 } }), 900],
     ['the longest words: big counts, some in To-do', strip({ tracks: 5318, lossless_share: 3776 / 5306, upgrades_ready: 1204,
-      to_do: 1234, not_lossless: 1530, by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 } }), 900],
-    ['none in To-do, no upgrades: no links, no ›', strip({ upgrades_ready: 0, to_do: 0 }), 900],
-    ['everything lossless', strip({ lossless_share: 1, upgrades_ready: 0, to_do: 0, not_lossless: 0,
+      to_do: 1234, not_lossless_in_todo: 1234, not_lossless: 1530, by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 } }), 900],
+    ['none in To-do, no upgrades: no links, no ›', strip({ upgrades_ready: 0, to_do: 0, not_lossless_in_todo: 0 }), 900],
+    ['everything lossless', strip({ lossless_share: 1, upgrades_ready: 0, to_do: 0, not_lossless_in_todo: 0, not_lossless: 0,
       by_quality: { lossless: 460, good_lossy: 0, weak: 0, fake: 0, missing: 0 } }), 900],
-    ['nothing checked yet', strip({ lossless_share: null, upgrades_ready: 0, to_do: 0, not_lossless: 0,
+    ['nothing checked yet', strip({ lossless_share: null, upgrades_ready: 0, to_do: 0, not_lossless_in_todo: 0, not_lossless: 0,
       by_quality: { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 } }), 900],
     ['waiting', null, 900],
     ['586 px: the list beside the inspector at 1280', strip(), 586],
@@ -99,6 +101,7 @@
   const specCut = fakeSpectrum(16000, 11, 268);
   const specFull = fakeSpectrum(null, 5, 156);
   const env = envelope(specFull);
+  const galleryPicture = (spectrum: typeof specFull | null, loading = false) => ({ spectrum, loading, error: null });
   const upExact = makeUpgrade(weak, 'exact', dateOnly(now));
   const upDifferent = makeUpgrade(weak, 'different', dateOnly(now));
   const toneA = toneUrl(40, 220);
@@ -129,12 +132,18 @@
     ['Long names', 'cut with …, the full name in the tooltip', np({ at: 0, items: [longItem, ...qItems], label: 'Hard_Bounce_Classics_2026' }), {}],
     ['Playing while a sync runs', 'the sync\'s short form at the right end, a link to Sync', np(), { sync: true }],
   ];
-  const sp = (o: Partial<ReadStatusT>): ReadStatusT => ({ read_at: new Date(now.getTime() - 120000).toISOString(),
-    minutes_ago: 2, problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: true,
-    problem_service: null, services: [{ service: 'spotify', name: 'Spotify', connected: true }], ...o });
+  // the words (`said`, `login_block`, `blocked_text`) are what the engine derives from the state given
+  const sp = (o: Partial<ReadStatusT>): ReadStatusT => {
+    const s = { read_at: new Date(now.getTime() - 120000).toISOString(), minutes_ago: 2, problem: null, message: '',
+      lines_changed: false, reading: false, offline: false, auto_read: true, problem_service: null,
+      services: [{ service: 'spotify' as const, name: 'Spotify', connected: true }], ...o };
+    return { ...s, ...readWords(s.problem, s.problem_service, s.message, s.services, false) };
+  };
+  const GALLERY_SYNC_CRASH = failed('crashed',
+    'The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.');
+  const GALLERY_LONG_FAILURE = failed('failed', "Couldn't move /Users/dj/Music/Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock - Never Stop Raving.aiff because the disk is full.");
   const EMPTY_KINDS: EmptyKind[] = ['no_playlists', 'not_set_up', 'empty_library', 'no_preview', 'up_to_date', 'no_match',
     'all_lossless', 'all_hidden', 'nothing_here'];
-  const BY_Q = { lossless: 226, good_lossy: 49, weak: 24, fake: 3, missing: 4 };
 
   // SourceLadder: the downloads view in the states the ladder shows (Qobuz only is the user's own setup)
   const dlAcc = (state: DownloadsView['youtube']['state']): DownloadsFacts['youtube'] => ({ state, browser: state === 'off' ? null : 'chrome',
@@ -240,7 +249,6 @@
     { key: 'playlists', label: 'First playlist', state: 'locked' },
   ];
   let stripPicked = $state('');
-  let chip = $state<'all' | 'weak' | 'fake'>('all');
   let pickedCard = $state<'q' | 'y' | 's'>('q');
   let riskValue = $state(72);
   const GALLERY_ZONES: UsageZone[] = [{ name: 'careful', from: 1, to: 40, tone: 'good', range_text: '≤ 40' },
@@ -325,13 +333,12 @@
   let dialogOpen = $state(false);
   let dialogBusy = $state(false);
   let tipDialogOpen = $state(false);
-  let selected = $state('t1');
   let answer = $state<string>('');
   // ContextMenu: a Library row's menu, its last block after a rule; `busy` dims that item as while its action runs
   let rowMenuAt = $state<{ x: number; y: number; busy: boolean } | null>(null);
   const rowMenuItems = (busy: boolean): MenuItem[] => [
     { label: 'Show details', onpick: () => (rowMenuAt = null) }, { label: 'Show in Finder', onpick: () => (rowMenuAt = null) },
-    { label: 'Open in to-do', onpick: () => (rowMenuAt = null) },
+    { label: 'Open in To-do', onpick: () => (rowMenuAt = null) },
     { label: 'Move to Trash…', onpick: () => (rowMenuAt = null), separator: true, disabled: busy, test: 'g-menu-removal' }];
   function openRowMenu(e: MouseEvent, busy: boolean) {
     e.stopPropagation();
@@ -400,7 +407,7 @@
         { folder_id: 2, path: '/Volumes/Example Drive/Music/Old/Example Artist - A Very Long Title (GUEST ONE x GUEST TWO EDIT)(1).wav', reason: 'The file is empty' }]);
   const gStopping = importView({ running: true, job_id: 'job:00000007', stopping: true, phase: null, done: 0, total: 0, finished: null }, 0, false);
   // Settings: import folders with crates are rows to pick (`onpick`), the picked one washed; `cap` keeps the list to 4 rows and a peek
-  const gCrate = (name: string) => ({ path: `/Users/you/Music/Rekordbox Library/${name}`, label: name, name, tip: `Rekordbox Library › ${name}`, files: 4, hidden: false, has_crates: false });
+  const gCrate = (name: string) => ({ path: `/Users/you/Music/Rekordbox Library/${name}`, label: name, name, tip: `Rekordbox Library › ${name}`, files: 4, hidden: false, has_crates: false, search_words: '' });
   const gPickable: WatchedFolderRow[] = gWords([
     gFacts[0],
     { id: 5, path: '/Users/you/Music/Rekordbox Library', name: 'Rekordbox Library', kind: 'import', state: 'online', files: 30, waiting: 0, unreadable: 0, crates: [gCrate('Bounce'), gCrate('Edits')], too_many: false },
@@ -526,6 +533,9 @@
       <PageHeader title="To-do" sub="18 tracks are not lossless yet · 5 questions about your files · 3 tracks to check in rekordbox · 2 upgrades are ready" readStatus readStatusState={sp({})} />
       <PageHeader title="Good morning" readStatus readStatusState={sp({ problem: 'login_expired', message: 'Your Spotify login has expired.' })} />
       <PageHeader title="Good morning" readStatus readStatusState={sp({ read_at: null, minutes_ago: null })} />
+      <!-- a stored read problem: its headline (the detail a tooltip) and way on, Read playlists kept beside them -->
+      <PageHeader title="Playlists" sub="33 tracks in your playlists" readStatus readStatusState={sp({
+        problem: 'playlist_unreadable', message: "Spotify won't show this playlist." })} />
       <!-- a used service without its login: Read playlists off, its reason names the service (the banner says it) -->
       <PageHeader title="Playlists" sub="33 tracks in your playlists" readStatus readStatusState={sp({
         services: [{ service: 'spotify', name: 'Spotify', connected: true }, { service: 'qobuz', name: 'Qobuz', connected: false }] })} />
@@ -628,8 +638,8 @@
       <div class="col tight" style="width: 900px; max-width: 100%" data-test="g-strip-waiting">
         <span class="cap">a playlist: 5 of its 18 songs have no file yet, the bar ends dashed</span>
         <SummaryStrip summary={strip({ tracks: 13, lossless_share: 9 / 13, upgrades_ready: 1, to_do: 4, not_lossless: 4,
-          by_quality: { lossless: 9, good_lossy: 1, weak: 2, fake: 1, missing: 0 } })} songs={{ listed: 18, with_file: 13 }}
-          onupgrades={() => {}} ontodo={() => {}} />
+          not_lossless_in_todo: 4, by_quality: { lossless: 9, good_lossy: 1, weak: 2, fake: 1, missing: 0 } }, STRIP_SONGS)}
+          songs={STRIP_SONGS} onupgrades={() => {}} ontodo={() => {}} />
       </div>
     </div>
   </section>
@@ -1066,20 +1076,23 @@
   </section>
 
   <section data-test="gallery-problemcard">
-    {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box; the caller\'s recovery sits in its actions (§11)')}
+    {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box, tells its detail as a tooltip and keeps the button (§11)')}
     <div class="grid2">
       {#each PROBLEM_KINDS as k (k)}
-        <ProblemCard kind={k} message="The backend's message, shown verbatim." onretry={() => toasts.show({ tone: 'info', title: 'Retry' })}
+        <ProblemCard kind={k} said={failed(k, "The backend's message, shown verbatim.").said}
+          onretry={() => toasts.show({ tone: 'info', title: 'Retry' })}
           report={k === 'crashed' ? { run_id: '2026-10-16_141111' } : null} />
       {/each}
-      <ProblemCard kind="crashed" sync message="The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there." report={{ run_id: '2026-10-16_141111' }} />
-      <ProblemCard kind="crashed" sync message="The sync stopped unexpectedly. No report could be written, but everything done up to then is saved.">
-        {#snippet actions()}<Button size="sm" onclick={() => toasts.show({ tone: 'info', title: 'Show reports folder' })}>Show reports folder</Button>{/snippet}
-      </ProblemCard>
-      <Surface label="compact, inside a card"><ProblemCard kind="login_expired" message="" compact /></Surface>
-      <ProblemCard kind="not_set_up" service="qobuz" message="Connect Qobuz first." />
-      <Surface label="service, compact (the add row)"><ProblemCard kind="not_set_up" service="spotify"
-        message="Connect Spotify first." compact /></Surface>
+      <ProblemCard kind="crashed" said={GALLERY_SYNC_CRASH.said} report={{ run_id: '2026-10-16_141111' }} />
+      <Surface label="compact, inside a card"><ProblemCard kind="login_expired" said={failed('login_expired', '').said} compact /></Surface>
+      <ProblemCard kind="not_set_up" said={failed('not_set_up', 'Connect Qobuz first.', 'qobuz').said} />
+      <Surface label="service, compact (the add row)"><ProblemCard kind="not_set_up"
+        said={failed('not_set_up', 'Connect Spotify first.', 'spotify').said} compact /></Surface>
+      <Surface label="compact with Try again, in a narrow panel"><div class="w260"><ProblemCard kind="busy"
+        said={failed('busy', 'Another Discjockey job is working on your music folder.').said} compact
+        onretry={() => toasts.show({ tone: 'info', title: 'Retry' })} /></div></Surface>
+      <ProblemCard kind="login_expired" said={failed('login_expired', '').said}
+        hint="Bouncy isn't read until you connect Spotify again. Your other playlists sync as usual." />
     </div>
   </section>
 
@@ -1102,10 +1115,7 @@
     </div>
   </section>
 
-  <!-- ─── shared components §7 doesn't rework yet ─── -->
-
-  <header class="group"><h2>Other components</h2>
-    <p class="rule">Shared and in use, not reworked by the design system yet (§7 doesn't list them); phase 2 reworks each with its page.</p></header>
+  <header class="group"><h2>Other components</h2></header>
 
   <section data-test="gallery-writebutton">
     {@render head('WriteButton', 'A Button that is off, with the reason, while a change runs or the terminal holds the library')}
@@ -1259,19 +1269,9 @@
     </div>
   </section>
 
-  <section data-test="gallery-trackrow">
-    {@render head('TrackRow · KeyValue', 'To-do and Library rows until phase 2 re-bases TrackRow on ListRow (§7)')}
+  <section data-test="gallery-keyvalue">
+    {@render head('KeyValue', 'A panel\'s facts, one per row: the name on the left, the value on an aligned column')}
     <div class="col w640">
-      <Surface kind="list">
-        <TrackRow track={lossless} selected={selected === 't1'} onclick={() => (selected = 't1')} />
-        <TrackRow track={weak} detail="matches exactly, cues stay" selected={selected === 't2'} onclick={() => (selected = 't2')} />
-        <TrackRow track={good} showFolder onclick={() => (selected = good.track_id)} selected={selected === good.track_id}>
-          {#snippet trailing()}<Button size="sm">Hide</Button>{/snippet}
-        </TrackRow>
-        <TrackRow track={fakeQ} detail="FAKE · 16.0 kHz" />
-        <TrackRow track={missing} detail="next try in 5 days" />
-        <TrackRow track={{ ...lossless, track_id: 'x', in_playlists: false }} dim showFolder detail="not in a playlist" />
-      </Surface>
       <Surface label="KeyValue">
         <KeyValue k="Source" v="Qobuz FLAC · verified lossless" />
         <KeyValue k="Source" sub="exact Qobuz track"><ExternalLink href="https://open.qobuz.com/track/112358" label="Qobuz" />{' · FLAC'}</KeyValue>
@@ -1290,10 +1290,9 @@
     {@render head('Long text', 'Every line ends in "…" or wraps inside its block, never past it (640 px column)')}
     <div class="long" data-test="long-text">
       <PageHeader title="Hard_Bounce_Extended_Afterhour_Selection_2026" sub="1,204 tracks · 82 % lossless · 3 not in a playlist">{#snippet actions()}<Button size="sm">Read now</Button>{/snippet}</PageHeader>
-      <TrackRow track={{ ...weak, artist: 'Dr. Peacock, Sefa, Partyraiser & The Very Long Featured Artist', title: 'Never Stop Raving (Extended Festival Anthem Remix 2026)' }} showFolder detail="matches exactly, cues stay" />
       <KeyValue k="File" v="Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock, Sefa, Partyraiser - Never Stop Raving (Extended Festival Anthem Remix 2026).aiff" />
       <Surface label="Never Stop Raving (Extended Festival Anthem Remix 2026) by Dr. Peacock and friends" summary="1,204 not found"><p>Body.</p></Surface>
-      <ProblemCard kind="failed" message="Couldn't move /Users/dj/Music/Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock - Never Stop Raving.aiff because the disk is full." />
+      <ProblemCard kind="failed" said={GALLERY_LONG_FAILURE.said} />
       <Toast toast={{ id: 9, tone: 'problem', title: 'Couldn\'t add Dr. Peacock, Sefa, Partyraiser – Never Stop Raving (Extended Festival Anthem Remix 2026)', body: 'Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Never_Stop_Raving_Extended_Festival_Anthem_Remix.wav' }} onclose={() => {}} />
     </div>
   </section>
@@ -1578,10 +1577,10 @@
           {#snippet badge()}<Badge tone="quiet" text="Waiting" />{/snippet}
         </TrackHead>
       </Surface>
-      <UpgradeCards track={{ ...weak, audio_url: toneA, source_format_line: 'Opus · 135 kbps', upgrade: upExact }} current={specCut}
-        upgrade={specFull} loading={false} swap way={galleryUpWay} onway={(w) => (galleryUpWay = w)} />
-      <UpgradeCards track={{ ...weak, audio_url: null, source_format_line: null, upgrade: upDifferent }} current={specCut}
-        upgrade={null} loading swap={false} way="add_new" onway={() => {}} />
+      <UpgradeCards track={{ ...weak, audio_url: toneA, source_format_line: 'Opus · 135 kbps', file_state_text: null, upgrade: upExact }} current={galleryPicture(specCut)}
+        upgrade={galleryPicture(specFull)} swap way={galleryUpWay} onway={(w) => (galleryUpWay = w)} />
+      <UpgradeCards track={{ ...weak, audio_url: null, source_format_line: null, file_state_text: null, upgrade: upDifferent }} current={galleryPicture(specCut)}
+        upgrade={galleryPicture(null, true)} swap={false} way="add_new" onway={() => {}} />
     </div>
   </section>
 
@@ -1608,51 +1607,6 @@
       <DropZone trackName="Armin Hermann – Get Naughty" error="macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in System Settings → Privacy & Security → Files and Folders." />
     </div>
   </section>
-
-  <!-- ─── outdated (outdated.ts) ─── -->
-
-  <section data-test="gallery-outdated">
-    {@render head('Outdated', 'Don\'t use in redesigned pages: outdated.ts lists them and a test fails a redesigned page that imports one; deleted when phase 2 ends (§7)')}
-    <Surface tone="warn" label="Don't use in redesigned pages">
-      <div class="outlist">
-        <span class="cap">blocks</span><span class="mono">{OUTDATED.join(' · ')}</span>
-        <span class="cap">variant</span><span class="mono">Button variant="ghost" (= secondary; use secondary or link)</span>
-        <span class="cap">tokens</span><span class="mono">{OUTDATED_TOKENS.join(' · ')}</span>
-      </div>
-    </Surface>
-    <div class="spec">
-      <span class="cap">Button ghost</span><div class="row"><Button variant="ghost">Ghost</Button><Button variant="ghost" size="sm">Ghost small</Button></div>
-      <span class="cap">Chip · ChipGroup</span>
-      <div class="col">
-        <div class="row"><Chip label="Off" count={12} /><Chip label="On" count={4} active /><Chip label="Zero" count={0} />
-          <Chip label="Weak" count={7} quality="weak" /><Chip label="Lossless" quality="lossless" /></div>
-        <ChipGroup value={chip} onchange={(k) => (chip = k)} options={[{ key: 'all', label: 'All', count: 23 },
-          { key: 'weak', label: 'Weak', count: 7, quality: 'weak' }, { key: 'fake', label: 'Fake', count: 0, quality: 'fake' }]} />
-        <ChipGroup value={chip} onchange={(k) => (chip = k)} hideZero options={[{ key: 'all', label: 'All (zero hidden)', count: 23 },
-          { key: 'weak', label: 'Weak', count: 7, quality: 'weak' }, { key: 'fake', label: 'Fake', count: 0, quality: 'fake' }]} />
-      </div>
-      <span class="cap">Card</span>
-      <div class="grid3">
-        <Card label="Default" title="Hairline card">Body text.{#snippet footer()}<Button size="sm">Action</Button>{/snippet}</Card>
-        <Card label="Accent" title="Ready to sync" tone="accent">{#snippet header()}<Badge tone="accent" text="12" />{/snippet}Accent outline.</Card>
-        <Card label="Problem" title="Needs you" tone="problem">Red outline.</Card>
-      </div>
-      <span class="cap">Tile</span>
-      <div class="row">
-        <Tile label="Lossless" value="74 %" sub="226 of 306 tracks"><QualityBar by_quality={BY_Q} /></Tile>
-        <Tile label="Qobuz today" value={37} unit="of 80" sub="60 + 20 carried over"><ProgressBar value={0.46} /></Tile>
-        <Tile label="Loading" value={null} loading />
-        <Tile label="Still to load" value={null} sub="none" />
-      </div>
-      <span class="cap">SectionLabel</span><SectionLabel text="Not found" count={3} hint="nothing usable anywhere" />
-      <span class="cap">SplitView</span>
-      <div class="framebox short">
-        <SplitView>
-          {#snippet main()}<PageHeader title="Hard_Bounce" sub="45 tracks · 82 % lossless" /><SectionLabel text="Not found" count={3} />{/snippet}
-        </SplitView>
-      </div>
-    </div>
-  </section>
 </div>
 
 <style>
@@ -1665,7 +1619,6 @@
   .rule { margin: 0; color: var(--text-muted); font-size: var(--fs-small); }
   .cap { color: var(--text-label); font-size: var(--fs-small); }
   .note { color: var(--text-label); font-size: var(--fs-small); }
-  .mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-small); color: var(--text); }
   .row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; }
   .row.top { align-items: flex-start; }
   .col { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
@@ -1692,7 +1645,6 @@
   .srow { display: flex; align-items: center; min-height: var(--h-row); padding: 0 var(--s-4); }
   .tipcell { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--text-muted); }
   .toggle-icon { display: grid; place-items: center; width: 16px; color: var(--text-muted); }
-  .outlist { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--s-2) var(--s-3); }
   .tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
   .tbl th { text-align: left; font-weight: 500; color: var(--text-label); padding: var(--s-2) var(--s-4); border-bottom: var(--bw) solid var(--surface-line); }
   .tbl td { padding: var(--s-2) var(--s-4); border-bottom: var(--bw) solid var(--surface-line); color: var(--text); }

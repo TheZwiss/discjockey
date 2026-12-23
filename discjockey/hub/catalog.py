@@ -28,6 +28,7 @@ answers the method (`shapes.ANSWERS`, read when the entry is made), None while n
 from __future__ import annotations
 
 import inspect
+import shlex
 import typing
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -236,8 +237,16 @@ def _is_built(entry: "Entry") -> bool:
 
 def command_built(command: str) -> bool:
     """Whether the command line runs `command` (its words joined by spaces): an undo command that is not built yet is no
-    undo to offer."""
-    return any(" ".join(e.command) == command and _is_built(e) for e in ENTRIES)
+    undo to offer. A row without a word (a dry run another command runs) is no command."""
+    return bool(command) and any(" ".join(e.command) == command and _is_built(e) for e in ENTRIES)
+
+
+def typed(command: str, *words: str) -> str:
+    """The command line a person types for a button: the built `command` ("aiff convert") and `words` (ids, flags,
+    paths), quoted as a shell needs them. A command the catalogue doesn't have raises: the line must run."""
+    if not command_built(command):
+        raise ValueError(f"the catalogue has no command {command!r}")
+    return f"{command} {shlex.join(words)}" if words else command
 
 
 # The dry runs that read nothing a library scan holds: their answer says no `scan library` hint (`call._dry_run`)
@@ -417,19 +426,17 @@ def _crate_entries() -> list[Entry]:
 
 
 def _favourite_entries() -> list[Entry]:
-    """`library favourites add|remove|move`: the engine applies the edit to the list (`edit_favourites`, D26); the
-    window's whole-list save `set_favourites` keeps a commandless row (`call set_favourites`)."""
+    """`library favourites add|remove|move`: the engine applies the edit to the list (`edit_favourites`, D26). `--to N`
+    says the place: `move` needs it, `add` may (one key then)."""
     examples = {"add": "library favourites add playlist:Hard_Bounce",
                 "remove": "library favourites remove playlist:Hard_Bounce",
                 "move": "library favourites move playlist:Hard_Bounce --to 1"}
-    out = [_e("edit_favourites", f"library favourites {op}", "B", example,
-              params={"keys": _positional("favourite", many=True),
-                      **({"to": Arg("--to", type="int", required=True, word="N")} if op == "move" else {})},
-              fixed={"op": op}, without=() if op == "move" else ("to",), cli_first=True, built=True,
-              answers=("refused", "library_lock"))
-           for op, example in examples.items()]
-    out.append(_e("set_favourites", "", "B", built=True, answers=("refused", "library_lock")))
-    return out
+    return [_e("edit_favourites", f"library favourites {op}", "B", example,
+               params={"keys": _positional("favourite", many=True),
+                       **({"to": Arg("--to", type="int", required=op == "move", word="N")} if op != "remove" else {})},
+               fixed={"op": op}, without=("to",) if op == "remove" else (), built=True,
+               answers=("refused", "library_lock"))
+            for op, example in examples.items()]
 
 
 ENTRIES: tuple[Entry, ...] = (

@@ -44,7 +44,7 @@
     data-test="cover-empty"></span>
 {:else if onplay}
   <button type="button" class="cover play" class:playing class:hint style:width="{size}px" style:min-width="{size}px" style:height="{size}px"
-    style:border-radius={radius} style:background={bg} tabindex="-1" aria-label="{playing ? 'Pause' : 'Play'}{name ? ` ${name}` : ''}"
+    style:border-radius={radius} style:background={bg} tabindex="-1" aria-label="{playing ? 'Pause' : 'Play'}{name ? ' ' : ''}{name}"
     title={playing ? 'Pause' : 'Play'} onclick={click} ondblclick={(e) => e.stopPropagation()} data-test="cover-play">
     {@render image()}
     <span class="ov" aria-hidden="true">

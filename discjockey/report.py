@@ -19,7 +19,7 @@ SECTIONS = [
     ("new_lossless", "New lossless tracks"),
     ("new_not_lossless", "New tracks that are not lossless"),
     ("fake", "Fake lossless (the Qobuz file is really lossy)"),
-    ("upgrade_ready", "Better version found, waiting for you (run discjockey upgrade list)"),
+    ("upgrade_ready", "Better version found, waiting for you"),
     ("swapped", "Swapped in the better version (cue points stay)"),
     ("placed_missing", "Better versions put in (their files were missing)"),
     ("added_new", "Better version added as a new file"),
@@ -373,30 +373,6 @@ def auto_upgrade_line(block: dict | None) -> str | None:
     return " ".join(out)
 
 
-def upgrades_waiting(state: dict) -> int:
-    return sum(1 for e in state["tracks"].values() if e.get("upgrade"))
-
-
-def ready_hint(count: int) -> str:
-    if count == 1:
-        return "1 better version is ready: run `discjockey upgrade list`."
-    return f"{count} better versions are ready: run `discjockey upgrade list`."
-
-
-def summary(log: RunLog, path: Path, upgrades_ready: int = 0) -> str:
-    out = ["", "Done."]
-    for key, heading in SECTIONS:
-        if log.section(key) and key != "rekordbox_check":
-            out.append(f"  {heading}: {len(log.section(key))}")
-    checks = len(log.section("rekordbox_check"))
-    if checks:
-        out.append(f"{checks} track{'s' if checks != 1 else ''} to check in rekordbox (see the report)")
-    out.append(f"Full report: {path}")
-    if upgrades_ready:
-        out.append(ready_hint(upgrades_ready))
-    return "\n".join(out)
-
-
 def render_not_lossless(state: dict) -> str:
     groups: dict[str, list[tuple[str, dict]]] = {}
     for track_id, e in state["tracks"].items():
@@ -429,7 +405,7 @@ def render_not_lossless(state: dict) -> str:
                            + (f" (uploaded by {f['uploader']})" if f.get("uploader") else ""))
             if e.get("upgrade"):
                 text = (e["upgrade"].get("alignment") or {}).get("text")
-                out.append("  - Better version ready: run `discjockey upgrade list`" + (f" ({text})" if text else ""))
+                out.append("  - Better version ready, waiting for you" + (f" ({text})" if text else ""))
             out.append(f"  - Bought copy goes to: `Library/{folder}/{expected_stem(e['artist'], e['title'])}.wav` "
                        "(or `.aiff`)")
         out.append("")

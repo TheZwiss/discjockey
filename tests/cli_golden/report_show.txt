@@ -33,7 +33,7 @@ Run › Section labels
 New lossless      New lossless tracks
 New not lossless  New tracks that are not lossless
 Fake              Fake lossless (the Qobuz file is really lossy)
-Upgrade ready     Better version found, waiting for you (run discjockey upgrade list)
+Upgrade ready     Better version found, waiting for you
 Swapped           Swapped in the better version (cue points stay)
 Placed missing    Better versions put in (their files were missing)
 Added new         Better version added as a new file

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, clock, count, cutoffStat, dateShort, dayMonth, duration, estimate, estimateText, fileFormat, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
-  qualityWords, runIdFromReport, runWhen, upgradeLabel } from './format';
+import { FILE_STATE_TAG, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, dateShort, dayMonth, duration, estimate, estimateText, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
+  qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine, orDash, withCount } from './format';
 
 describe('format', () => {
   it('estimate: one time format for every estimate (spec §11)', () => {
@@ -74,6 +74,21 @@ describe('format', () => {
     }
     expect(dateShort('2026-11-02')).not.toMatch(/Nov 2026/);   // nor between the month and the year
   });
+  it('a tooltip of several facts, one a line: a missing one takes no line', () => {
+    expect(titleLines('A – T', 'Not in any playlist any more', 'in Techno 2019')).toBe('A – T\nNot in any playlist any more\nin Techno 2019');
+    expect(titleLines('A – T', null, 'in Techno 2019')).toBe('A – T\nin Techno 2019');
+    expect(titleLines('A – T', null, undefined)).toBe('A – T');
+  });
+  it('a length cell: a song without a file and no known length shows a dash, not 0:00', () => {
+    expect(lengthText(0, { text: 'Waiting' })).toBe('–');
+    expect(lengthText(200, { text: 'Waiting' })).toBe('3:20');
+    expect(lengthText(0, null)).toBe('0:00');
+    expect(lengthText(200, null)).toBe('3:20');
+  });
+  it('rowAway names why a row\'s file is not there; a file here and a song with none are not away', () => {
+    expect([rowAway({ file_state: 'here' }), rowAway({ file_state: 'no_file' })]).toEqual([null, null]);
+    expect([rowAway({ file_state: 'offline' }), rowAway({ file_state: 'folder_missing' })]).toEqual(['offline', 'folder_missing']);
+  });
   it('plural, artistTitle, runIdFromReport', () => {
     expect(plural(1, 'track')).toBe('1 track');
     expect(plural(3, 'track')).toBe('3 tracks');
@@ -99,6 +114,13 @@ describe('format', () => {
   });
 });
 
+describe('keepDots', () => {
+  it('keeps each dot with the words before it, so a line never starts with one', () => {
+    expect(keepDots('33 tracks · 5 questions · 1 upgrade')).toBe('33 tracks\u00a0· 5 questions\u00a0· 1 upgrade');
+    expect(keepDots('No dot here')).toBe('No dot here');
+  });
+});
+
 describe('qualityWords', () => {
   it('says what the badge means without repeating it', () => {
     expect(qualityWords('good_lossy', '20.1 kHz')).toBe('lossy, hard to hear');
@@ -109,21 +131,6 @@ describe('qualityWords', () => {
     expect(qualityWords('lossless', 'LOSSLESS', false)).toBe('sound not checked yet');
     expect(qualityWords('good_lossy', 'LOSSY', false)).toBe('sound not checked yet');
   });
-  it('cutoffStat shows nothing for a file whose sound is not checked yet', () => {
-    expect(cutoffStat({ status: 'not_lossless', cutoff_hz: null, sound_checked: false })).toBeNull();
-    expect(cutoffStat({ status: 'not_lossless', cutoff_hz: null, sound_checked: true })).not.toBeNull();
-  });
-  it('cutoffStat names the format a fake lossless file really is, from its path', () => {
-    const fake = (path: string | null) => cutoffStat({ status: 'fake_lossless', cutoff_hz: 16000, path })!.label;
-    expect(fake('/Volumes/Example/x.wav')).toBe('where the highs end · a lossy file inside the WAV');
-    expect(fake('Library/A/x.FLAC')).toBe('where the highs end · a lossy file inside the FLAC');
-    expect(fake('/m/x.aiff')).toBe('where the highs end · a lossy file inside the AIFF');
-    expect(fake('/m/x.aif')).toContain('the AIFF');
-    expect(fake('/m/no-extension')).toBe('where the highs end · a lossy file inside a lossless file');
-    expect(fake(null)).toBe('where the highs end · a lossy file inside a lossless file');
-    expect(fileFormat('/m/x.mp3')).toBeNull();
-  });
-  it('OFFLINE_WORDS are the folder state line\'s words', () => expect(OFFLINE_WORDS).toBe('Offline: connect the drive'));
   it('says why a file isn\'t there, by the file state', () => {
     const t = (status: 'lossless' | 'missing', file_state: FileState | 'no_file') => ({ status, file_state });
     expect(fileAwayWords(t('lossless', 'here'))).toBeNull();
@@ -216,5 +223,39 @@ describe('secondsLeft', () => {
   it('stops at 0 and never grows when the clock is set back', () => {
     expect(secondsLeft(34, 1_000, 99_000)).toBe(0);
     expect(secondsLeft(34, 5_000, 1_000)).toBe(34);
+  });
+});
+
+describe('headLine', () => {
+  it('joins the known parts of a track head line, in order', () => {
+    expect(headLine('Lio Sander', 268, 'Hard_Bounce')).toBe('Lio Sander · 4:28 · Hard_Bounce');
+    expect(headLine('Lio Sander', null, 'Hard_Bounce')).toBe('Lio Sander · Hard_Bounce');
+    expect(headLine('', 268, '')).toBe('4:28');
+    expect(headLine('Lio Sander', 0, 'not downloaded yet')).toBe('Lio Sander · not downloaded yet');
+  });
+});
+
+describe('withCount', () => {
+  it('joins a label and its count with a dot, a count of 0 included', () => {
+    expect(withCount('Weak', 7)).toBe('Weak · 7');
+    expect(withCount('Fake', 0)).toBe('Fake · 0');
+    expect(withCount('All', 1240)).toBe('All · 1,240');
+  });
+  it('leaves the label alone when no count was sent', () => {
+    expect(withCount('All', undefined)).toBe('All');
+    expect(withCount('All', null)).toBe('All');
+  });
+});
+
+describe('orDash', () => {
+  it('shows a sent value as it is, 0 included', () => {
+    expect(orDash(0)).toBe('0');
+    expect(orDash(1240)).toBe('1,240');
+    expect(orDash('74 %')).toBe('74 %');
+  });
+  it('shows a dash for a value that was not sent', () => {
+    expect(orDash(null)).toBe('—');
+    expect(orDash(undefined)).toBe('—');
+    expect(orDash('')).toBe('—');
   });
 });

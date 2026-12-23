@@ -66,6 +66,14 @@ def operations(lib) -> str:
 
 # --- the two reads ---
 
+def test_the_track_page_of_a_duplicate_lists_the_groups_files(lib, capsys):
+    code, text, _ = run(["track", "show", "local:1"], capsys)
+    assert code == OK
+    waiting = text.split("\nWaiting for you\n")[1].split("\n\n")[0].splitlines()
+    assert waiting[0].startswith("Duplicate") and waiting[1].split() == ["Path", "Quality", "In", "playlist"]
+    assert [line.endswith("LOSSLESS  no") for line in waiting[2:4]] == [True, True]
+    assert "same_audio" not in text and "\nMore" not in text and "In To-do" not in text
+
 def test_question_list_and_duplicate_list_are_the_to_do_group_each(lib, capsys):
     api = bind.default()
     for line, key in ((["question", "list"], "same_song"), (["duplicate", "list"], "duplicate")):

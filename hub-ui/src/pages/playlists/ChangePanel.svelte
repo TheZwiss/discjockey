@@ -19,10 +19,10 @@
   } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { api } from '$lib/bridge/client';
-  import type { MoveBatches, PlaylistLine, PlaylistTrack, Playlists, ProblemKind, SaveFiles } from '$lib/bridge/types';
+  import type { Fail, MoveBatches, PlaylistLine, PlaylistTrack, Playlists, SaveFiles } from '$lib/bridge/types';
   import { dataVersion, networkReadsAllowed } from '$lib/stores/hub';
   import { artistTitle, noun, signed } from '$lib/format';
-  import { problemCopy } from '$lib/copy';
+  import { saidByWindow } from '$lib/copy';
   import { choiceKey, countLine, isOld } from '$lib/countLine';
   import { PREVIEW_DEBOUNCE_MS, previewRequests } from '$lib/previewRequests';
   import { toasts } from '$lib/stores/toasts';
@@ -75,7 +75,8 @@
     if (!dirty) { req.cancel(); line.cancel(); preview = NO_PREVIEW; counted = null; return; }
     if (!$networkReadsAllowed) {
       req.cancel();
-      preview = { loading: false, answer: { ok: false, kind: 'sync_running', message: PREVIEW_AFTER_SYNC } };
+      preview = { loading: false, answer: { ok: false, kind: 'sync_running', message: PREVIEW_AFTER_SYNC,
+        said: saidByWindow(PREVIEW_AFTER_SYNC) } };
       return;
     }
     const id = req.next();   // planned now, so an answer to older lines no longer counts
@@ -118,7 +119,7 @@
     const r = await api.preview_playlist_change(lines, null, false, files);
     if (!isCurrent()) return;
     if (!r.ok) {
-      if (line.failed()) toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+      if (line.failed()) toasts.problem(r);
       return;
     }
     line.answered();
@@ -133,14 +134,14 @@
 
   // ---------- recent moves ----------
   let moves = $state<MoveBatches | null>(null);
-  let movesFail = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let movesFail = $state<Fail | null>(null);
   let movesTurn = 0;
   async function loadMoves() {
     const t = ++movesTurn;
     const r = await api.move_batches();
     if (t !== movesTurn) return;
     if (r.ok) { const { ok: _ok, ...m } = r; moves = m; movesFail = null; }
-    else movesFail = { kind: r.kind, message: r.message };
+    else movesFail = r;
   }
   $effect(() => {
     void $dataVersion;
@@ -222,7 +223,7 @@
           { key: 'moves', label: 'Recent moves', count: moves?.total ?? null }]} />
       {#if showMoves}
         {#if movesFail}
-          <ProblemCard compact kind={movesFail.kind} message={movesFail.message} onretry={loadMoves} />
+          <ProblemCard compact kind={movesFail.kind} said={movesFail.said} onretry={loadMoves} />
         {:else if shows.movesEmpty}
           <Surface kind="card" data-test="moves-empty"><EmptyState title={NO_MOVES_YET} action={null} /></Surface>
         {/if}
@@ -241,7 +242,7 @@
         You can keep editing. Save works again after the sync.</NoteCard>
     {:else if panel.view === 'failed' && panel.fail}
       <div data-test="preview-failed">
-        <ProblemCard alert compact kind={panel.fail.kind} message={panel.fail.message} onretry={retry} />
+        <ProblemCard alert compact kind={panel.fail.kind} said={panel.fail.said} onretry={retry} />
       </div>
     {:else if panel.view === 'problem' && panel.preview?.problem}
       <NoteCard tone="problem" data-test="preview-problem">

@@ -40,11 +40,11 @@ MAX_RATE_LIMIT_WAITS = 20
 MAX_RETRY_AFTER_S = 120
 LOGIN_TIMEOUT_S = 300
 LOGIN_PORT = 8888  # must match REDIRECT_URI
-# What a source says when Spotify has no (working) login: where to connect it, in the window and on the command line
-NOT_SET_UP = ("Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify --client-id <ID>`, "
-              "then `discjockey login sign-in spotify`.")
-LOGIN_EXPIRED = "Your Spotify login has expired. Connect Spotify again in Settings, or with `discjockey login sign-in spotify`."
-LOGIN_REFUSED = "Spotify did not accept the login. Connect Spotify again in Settings, or with `discjockey login sign-in spotify`."
+# What a source says when Spotify has no (working) login. No command: the window shows these too (the command line's
+# commands are the answer's `next`)
+NOT_SET_UP = "Spotify is not set up yet. Connect it in Settings."
+LOGIN_EXPIRED = "Your Spotify login has expired. Connect Spotify again in Settings."
+LOGIN_REFUSED = "Spotify did not accept the login. Connect Spotify again in Settings."
 LOGIN_POLL_S = 0.5  # how often the login waits look at the stop flag
 DONE_PAGE = (b'<!doctype html><meta charset="utf-8"><title>Discjockey</title>'
              b'<p style="font: 16px -apple-system, sans-serif">Spotify login done. You can close this tab.</p>')

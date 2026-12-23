@@ -7,6 +7,7 @@ import type { FakeState, FakeTrack } from './data';
 import { dateOnly, inMissingGroup, makeUpgrade } from './data';
 import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
+import { NEVER_BACK } from './switches';
 import type { MissingAction, MissingAll, MissingAlso, MissingConfirm, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
   MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
@@ -42,8 +43,12 @@ export const HINT_DONT_WANT = `${COMES_BACK} Or let it go with Don't want it.`;
 export const HINT_DONT_WANT_PARKED = ' Its better version waiting in Upgrade ready goes with it.';
 /** the Library's hints: the same first sentence, the end points at To-do or the right-click (its foot has no such buttons) */
 export const HINT_DOWNLOAD_LIBRARY = `${COMES_BACK} Or open it in To-do to download it again, or right-click it and choose Don't want it.`;
+const HIDDEN_DOWNLOAD = `${COMES_BACK} You hid it from To-do: show hidden tracks there to download it again`;
+export const HINT_DOWNLOAD_LIBRARY_HIDDEN = `${HIDDEN_DOWNLOAD}, or right-click it and choose Don't want it.`;
 export const HINT_PLACE_LIBRARY = `${COMES_BACK} Or open it in To-do to download it again: the better version already waiting for it `
   + "goes in, and nothing is downloaded. Or right-click it and choose Don't want it.";
+export const HINT_PLACE_LIBRARY_HIDDEN = `${HIDDEN_DOWNLOAD}. The better version already waiting for it then goes in, `
+  + "and nothing is downloaded. Or right-click it and choose Don't want it.";
 export const HINT_DONT_WANT_LIBRARY = `${COMES_BACK} Or right-click it and choose Don't want it.`;
 export const HINT_TWICE = "Delete or move away the copies you don't want; the one left links again.";
 
@@ -142,7 +147,11 @@ function hint(t: FakeTrack, action: MissingAction, reason: MissingReason | null,
   else if (reason === 'check_open' || reason === 'place_refused') return COMES_BACK;
   else if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
   const waiting = !!t.upgrade;
-  if (action === DOWNLOAD_AGAIN) return library ? (waiting ? HINT_PLACE_LIBRARY : HINT_DOWNLOAD_LIBRARY) : waiting ? HINT_PLACE : HINT_DOWNLOAD;
+  if (action === DOWNLOAD_AGAIN) {
+    if (!library) return waiting ? HINT_PLACE : HINT_DOWNLOAD;
+    if (t.hidden) return waiting ? HINT_PLACE_LIBRARY_HIDDEN : HINT_DOWNLOAD_LIBRARY_HIDDEN;
+    return waiting ? HINT_PLACE_LIBRARY : HINT_DOWNLOAD_LIBRARY;
+  }
   return (library ? HINT_DONT_WANT_LIBRARY : HINT_DONT_WANT) + (waiting ? HINT_DONT_WANT_PARKED : '');
 }
 /** missing.detail_view: `track().missing`, the view plus its `line`, `hint` and `hint_library` */
@@ -200,7 +209,6 @@ function counts(action: MissingAction, rows: { will: boolean; upgrade_waiting: b
 /** missing.FORGETS_ONE / FORGETS_MANY and the sentences of Don't want it's question */
 export const FORGETS_ONE = 'Discjockey forgets this song, your answers about it and any better version waiting for it.';
 export const FORGETS_MANY = 'Discjockey forgets these songs, your answers about them and any better version waiting for them.';
-const NEVER_BACK = (one: string) => `to get ${one} back, choose Download for it under Never download on the Sync page.`;
 export const NEVER_ONE = `It is in your playlists and is never downloaded again: ${NEVER_BACK('it')}`;
 export const NEVER_ALL = `They are in your playlists and are never downloaded again: ${NEVER_BACK('one')}`;
 export const neverSome = (k: number): string => `${k} of them ${k === 1 ? 'is' : 'are'} in your playlists and never downloaded again: ${NEVER_BACK('one')}`;

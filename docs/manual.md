@@ -587,7 +587,8 @@ your own and bought files, show no second line.
   says **Drag a playlist or folder here**. Discjockey saves the order at once, and puts it back and tells you if it
   couldn't.
   In the Terminal: `library favourites add playlist:NAME` (or `folder:PATH`), `library favourites remove …`, and
-  `library favourites move … --to N` for the place in the list `library collections` shows.
+  `library favourites move … --to N` for the place in the list `library collections` shows. `add … --to N` puts
+  one new or existing favourite right at that place.
 - **Watched folders and their crates.** Each folder you watch (see [Your existing music](#your-existing-music))
   gets a place in the column, and the folders with music inside it, its **crates**, sit below it. Open or fold a
   watched folder with its arrow. A folder that is offline shows a **!**; its tooltip says to connect the drive.

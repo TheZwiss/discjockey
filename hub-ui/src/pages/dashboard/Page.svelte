@@ -64,7 +64,7 @@
   <PageHeader title={data?.greeting ?? 'Hello'} readStatus />
 
   {#if error}
-    <ProblemCard kind={error.kind} message={error.message} onretry={load} compact={!!data} />
+    <ProblemCard kind={error.kind} said={error.said} onretry={load} compact={!!data} />
   {/if}
 
   {#if empty === 'not_set_up' || empty === 'no_playlists'}

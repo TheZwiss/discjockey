@@ -128,6 +128,10 @@ export const readyTracks = (s: FakeState): FakeTrack[] => s.tracks.filter((t) =>
 export const placeTracks = (s: FakeState): FakeTrack[] => s.tracks.filter((t) => !!t.missing && !!t.fileGone && !!t.upgrade
   && !t.missing.found?.length && !t.away);
 
+/** A lossless track as the lossy download the engine parks an upgrade for (it checks no lossless file). */
+export function toLossy(t: FakeTrack): void {
+  if (qualityOf(t) === 'lossless') Object.assign(t, { status: 'not_lossless', source: 'youtube_music', cutoff_hz: 20000, codec: 'aac', kbps: 128 });
+}
 /** Makes `n` more tracks of the playlists wait with a lossless version of the same edit (a scenario's Upgrade ready
  *  rows), lossy files first; every other one is an MP3 (Same track makes it a new AIFF). A lossless track is turned into
  *  the lossy file it would have had. `skip` leaves tracks out. */
@@ -138,7 +142,7 @@ export function seedUpgrades(s: FakeState, n: number, skip: readonly string[] = 
     && qualityOf(t) !== 'fake');
   const picked = [...pool.filter((t) => qualityOf(t) !== 'lossless'), ...pool.filter((t) => qualityOf(t) === 'lossless')].slice(0, n);
   picked.forEach((t, i) => {
-    if (qualityOf(t) === 'lossless') Object.assign(t, { status: 'not_lossless', source: 'youtube_music', cutoff_hz: 20000, codec: 'aac', kbps: 128 });
+    toLossy(t);
     if (i % 2) Object.assign(t, { codec: 'mp3', kbps: 320 });
     t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now), i % 2 === 0);
   });

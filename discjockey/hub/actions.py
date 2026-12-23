@@ -1,0 +1,92 @@
+"""Which buttons an answer offers (`Action`, `shapes/common.py`, its rules included): the one home of that rule, over
+the answer as built. It stands beside `views`, not in it: it names commands of `catalog`, which imports `views` through
+`select`. `HubApi` calls it last."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from .. import aiff_plan, words
+from ..upgrades import LOSSLESS_VERSION
+from . import catalog, ids
+from .shapes.common import ActionId
+
+
+def _action(method: ActionId, label: str, command: str, *, tip: str | None = None, primary: bool = False,
+            blocked_text: str | None = None) -> dict:
+    return {"id": method, "label": label, "tip_text": tip, "primary": primary, "blocked": blocked_text is not None,
+            "blocked_text": blocked_text, "command": command}
+
+
+def _in_view(view: str, key: str | None) -> list[str]:
+    """`--in` for a Library view (`catalog.ALL_NARROWS`), no words for All tracks."""
+    if view == "all":
+        return []
+    return ["--in", view if key is None else f"{view}:{key}"]
+
+
+def library_actions(lib: Mapping) -> list[dict]:
+    """The buttons of a Library view's header (`lib`: `views.library`'s answer): Make AIFF, or Resume while the
+    Library's newest Convert batch is stopped; none for a view that is gone, an empty library or a view where the
+    button's command (`--all --in <view>`, `views.library_files`) finds no file, `also` files counted."""
+    if not lib["has_any_file"] or lib["gone"] or lib["library_empty"]:
+        return []
+    if stopped := lib["aiff_stopped"]:
+        return [_action("batch_resume", words.resume_label(stopped["left"]),
+                        catalog.typed("batch resume", ids.fmt("aiff", stopped["batch_id"])), tip=words.RESUME_TIP)]
+    return [_action("make_aiff", words.MAKE_AIFF,
+                    catalog.typed("aiff convert", "--all", *_in_view(lib["view"], lib["key"])),
+                    tip=words.MAKE_AIFF_TIP)]
+
+
+def _aiff_step(detail: Mapping, rb_state: str, running: bool) -> dict | None:
+    """Convert or Rename for a file that is there, when the step can run or waits for a reason the AIFF card explains.
+    Filled for a lossless file, a file the CDJs refuse and a Rename; any other lossy file only offers it: an AIFF of it
+    costs space and is no recommendation."""
+    aiff = detail["aiff"]
+    if detail["file_state"] != "here" or not aiff or not (aiff["action"] or aiff["why_not"] in aiff_plan.BLOCKED):
+        return None
+    method: ActionId = "rename" if aiff["action"] == "rename" else "convert"
+    return _action(method, words.aiff_label(aiff["action"]), catalog.typed(f"aiff {method}", detail["track_id"]),
+                   primary=method == "rename" or bool(aiff["cdj"]) or not aiff["lossy"],
+                   blocked_text=words.aiff_blocked_text(aiff["why_not"], aiff["action"], rb_state, running))
+
+
+def _wants_bought_file(detail: Mapping) -> bool:
+    """Whether a file the user buys can help: the song isn't lossless and no lossless version waits for its decision.
+    A song whose file waits as missing has no such decision: it takes one while Download again is its action."""
+    if detail["status"] == "lossless":
+        return False
+    if missing := detail["missing"]:
+        return missing["action"] == "download_again"
+    return not (detail["upgrade"] and detail["upgrade"]["what"] == LOSSLESS_VERSION)
+
+
+def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bool) -> list[dict]:
+    """The buttons of one song's details (`detail`: `track().track` as built, before `actions`). `group`: the To-do
+    group it stands in for what it is (`views.own_group`); `rb_state` / `running`: rekordbox's cached state. While a
+    decision stands (`detail["decision"]`) its own foot is the filled button, and the AIFF step and "Open in To-do"
+    wait for it. A song with an open rekordbox check is not hidden from here: the check comes first."""
+    key, missing, free = detail["track_id"], detail["missing"], detail["decision"] is None
+    step = _aiff_step(detail, rb_state, running) if free else None
+    todo = None
+    # a file the CDJs refuse is To-do's CDJ item: the AIFF step stands in for going there
+    if free and detail["in_todo"] and not (step and detail["aiff"]["cdj"]):
+        # on the list without a group of its own: its "Is this the same song?" question is open
+        todo = _action("todo", words.OPEN_IN_TODO, catalog.typed("todo list", "--group", group or "same_song"))
+    first = (step, todo) if step and step["primary"] else (todo, step)
+    offered = [a for a in first if a]
+    if not missing:
+        has_file = detail["status"] != "missing"
+        offered.append(_action("search_candidates", words.WRONG_SONG if has_file else words.FIND_A_VERSION,
+                               catalog.typed("version search", key), primary=free and not has_file))
+    if _wants_bought_file(detail):
+        offered.append(_action("add_bought_file", words.PUT_FILE_BACK if missing else words.GET_LOSSLESS_FILE,
+                               catalog.typed("version add-file", key, "PATH")))
+    if group == "other" and detail["file_state"] == "here":
+        offered.append(_action("show_in_finder", words.SHOW_IN_FINDER, catalog.typed("open file", key),
+                               primary=free and not any(a["primary"] for a in offered)))
+    checking = (detail["decision"] or {}).get("kind") == "check"  # first in the decision order
+    if detail["hidden"] or (group and not checking):
+        offered.append(_action("hide", words.UNHIDE if detail["hidden"] else words.HIDE,
+                               catalog.typed("track unhide" if detail["hidden"] else "track hide", key)))
+    return offered

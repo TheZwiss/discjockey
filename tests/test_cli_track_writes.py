@@ -123,6 +123,10 @@ def test_never_download_takes_a_song_of_the_plan_and_download_is_offered_as_the_
     assert (code, env["outcome"]) == (OK, "ok")
     assert [(r["track_id"], r["words"]) for r in env["data"]["results"]] == [
         ("t4", engine_words.SWITCH_DONE["never"]), ("t5", engine_words.SWITCH_DONE["never"])]
+    # the one line says where the window takes it back; the command line's next is its own way
+    assert "Never download on the Sync page" in env["message"]
+    (back,) = env["next"]
+    assert back["run"].endswith("track download t4 t5") and back["why"] == engine_words.NEVER_BACK_WHY
     _, plan = run_json(["sync", "plan"], capsys)
     assert {"t4", "t5"} <= {row["track_id"] for row in plan["data"]["never"]}, plan["data"]["never"]
     assert library.load_state(lib)["never"].keys() == {"t4", "t5"}
@@ -130,6 +134,7 @@ def test_never_download_takes_a_song_of_the_plan_and_download_is_offered_as_the_
     assert "track download t5" in {e["undo"] for e in history["data"]["entries"][:2]}
     code, env = run_json(["track", "download", "t5", "t4"], capsys)
     assert (code, env["outcome"]) == (OK, "ok") and library.load_state(lib)["never"] == {}
+    assert env["next"] == []
 
 
 def test_a_song_the_plan_lacks_is_skipped_and_all_skipped_is_refused_before_a_job(lib, capsys):

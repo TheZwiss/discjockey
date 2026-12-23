@@ -76,10 +76,13 @@ class NeedsChoice(UpgradeProblem):
     in a batch the track is skipped (`needs_choice`), not failed."""
 
 
+LOSSLESS_VERSION = "lossless version"  # `upgrade_name` of a lossless one: the decision is then the way to lossless
+
+
 def upgrade_name(upgrade: dict) -> str:
-    """"lossless version", or "256 kbps version" for a better lossy stream from an account (spec §4)."""
+    """`LOSSLESS_VERSION`, or "256 kbps version" for a better lossy stream from an account (spec §4)."""
     if upgrade.get("status", "lossless") == "lossless":
-        return "lossless version"
+        return LOSSLESS_VERSION
     return f"{upgrade.get('kbps') or '?'} kbps version"
 
 

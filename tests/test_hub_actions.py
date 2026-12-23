@@ -1,0 +1,123 @@
+"""The buttons an answer offers (`hub/actions.py`, `Action` in `shapes/common.py`): each action names a method of the
+catalogue and a command line the command line's own parser takes, songs and folders with any name included."""
+import itertools
+import json
+import shlex
+from pathlib import Path
+from typing import get_args
+
+import pytest
+
+from discjockey.cli import parser
+from discjockey.hub import actions, catalog, ids
+from discjockey.hub.shapes.common import ActionId
+
+NAMES = ("Hard Bounce", "Bob's \"Peak\" › Time")
+# every form of a song's key: a Spotify token, `service:id` for the other services, a user's own file
+SPOTIFY_KEY = "4uLU6hMCjMI75M1A2tKUQC"
+KEYS = (SPOTIFY_KEY, *(f"{prefix}Qx2Lr0vB7-_9" for prefix in ids.SERVICE_PREFIXES), "local:3")
+
+CASES = json.loads((Path(__file__).parent / "fixtures" / "parity" / "library.json").read_text(encoding="utf-8"))["cases"]
+LIBRARY_CASES = [c for c in CASES if c["fn"] == "library_actions"]
+TRACK_CASES = [c for c in CASES if c["fn"] == "track_actions"]
+
+
+def parsed(command: str) -> parser.Parsed:
+    return parser.parse(shlex.split(command))
+
+
+def test_every_action_id_is_a_method_of_the_catalogue_with_a_built_command():
+    for method in get_args(get_args(ActionId)[0]):
+        assert any(catalog.command_built(" ".join(e.command)) for e in catalog.by_method(method)), method
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_a_typed_command_hands_the_parser_every_key_form_of_a_song(key):
+    assert parsed(catalog.typed("track show", key)).args == {"track_id": key}
+    assert parsed(catalog.typed("track hide", key)).args == {"track_ids": [key]}
+    assert ids.parse(key, ("track",)) == ids.Ident("track", key)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_a_typed_command_keeps_a_name_with_spaces_quotes_and_arrows_one_word(name):
+    assert parsed(catalog.typed("open file", name)).args == {"track_id": name}
+    assert parsed(catalog.typed("version add-file", name, "PATH")).args == {"track_id": name, "path": "PATH"}
+    where = f"playlist:{name}"
+    assert parsed(catalog.typed("aiff convert", "--all", "--in", where)).flags.where == where
+
+
+def test_typed_alone_is_the_command_and_an_unknown_one_raises():
+    assert catalog.typed("aiff convert") == "aiff convert"
+    for unknown in ("aiff explode", "aiff", ""):
+        with pytest.raises(ValueError):
+            catalog.typed(unknown)
+
+
+@pytest.mark.parametrize("case", LIBRARY_CASES, ids=lambda c: c["id"])
+def test_a_library_view_offers_one_button_at_most_and_its_command_parses(case):
+    (lib,) = case["args"]
+    offered = actions.library_actions(lib)
+    assert len(offered) <= 1
+    for a in offered:
+        assert not a["primary"] and not a["blocked"] and a["blocked_text"] is None
+        line = parsed(a["command"])
+        assert a["id"] in {e.method for e in line.entries}
+        if a["id"] == "make_aiff":
+            assert line.flags.all and line.flags.where == (
+                None if lib["view"] == "all" else lib["view"] if lib["key"] is None else f"{lib['view']}:{lib['key']}")
+
+
+def check_list(offered: list[dict]) -> None:
+    """Rules 2, 4 and 5 of `Action`, over one list."""
+    assert len({a["id"] for a in offered}) == len(offered), offered
+    assert sum(a["primary"] for a in offered) <= 1, offered
+    for a in offered:
+        assert a["blocked"] == (a["blocked_text"] is not None), a
+
+
+@pytest.mark.parametrize("case", TRACK_CASES, ids=lambda c: c["id"])
+def test_a_songs_buttons_keep_the_rules_and_every_command_parses(case):
+    offered = actions.track_actions(*case["args"])
+    check_list(offered)
+    for a in offered:
+        line = parsed(a["command"])
+        assert a["id"] in {e.method for e in line.entries}, a
+        if a["id"] == "add_bought_file":
+            assert line.args["path"] == "PATH"
+        if a["id"] == "todo":
+            assert line.args["filter"] == [shlex.split(a["command"])[-1]]
+
+
+def test_the_rules_hold_for_every_mix_of_facts():
+    steps = [None, *({"action": act, "why_not": why, "lossy": lossy, "cdj": cdj} for act, why, lossy, cdj in (
+        ("convert", None, False, None), ("convert", None, True, None), ("convert", None, True, {"short": "x"}),
+        ("rename", None, True, None), (None, "rekordbox_unreadable", True, None),
+        ("convert", "cloud", False, None), ("rename", "rename_blocked", False, None), (None, "away", False, None)))]
+    mixes = itertools.product(
+        ("lossless", "not_lossless", "missing"), ("here", "file_missing", "no_file"), (None, {"kind": "check"}), steps,
+        (None, {"action": "download_again"}, {"action": "dont_want"}), (False, True), (False, True),
+        (None, "cdj", "other", "weak"))
+    for status, file_state, decision, aiff, missing, in_todo, hidden, group in mixes:
+        detail = {"track_id": SPOTIFY_KEY, "status": status, "file_state": file_state, "decision": decision,
+                  "aiff": aiff, "missing": missing, "in_todo": in_todo, "hidden": hidden, "upgrade": None}
+        if (status == "missing") != (file_state == "no_file"):
+            continue  # a song is missing exactly while it has no file
+        offered = actions.track_actions(detail, group, "ready", True)
+        check_list(offered)
+        assert not decision or not {a["id"] for a in offered} & {"convert", "rename", "todo"}, detail
+        assert not decision or not any(a["primary"] for a in offered), detail
+
+
+@pytest.mark.parametrize("running", (False, True))
+def test_an_open_rekordbox_blocks_the_new_name_only(running):
+    def step(act, state):
+        detail = {"track_id": SPOTIFY_KEY, "status": "lossless", "file_state": "here", "decision": None,
+                  "aiff": {"action": act, "why_not": None, "lossy": False, "cdj": None}, "missing": None,
+                  "in_todo": False, "hidden": False, "upgrade": None}
+        return actions.track_actions(detail, None, state, running)[0]
+
+    assert step("rename", "ready")["blocked_text"] == (
+        "rekordbox is open, so Discjockey can't point your track at the new name." if running else None)
+    assert not step("convert", "ready")["blocked"] and not step("convert", "unreadable")["blocked"]
+    assert not step("rename", "none")["blocked"]                       # no rekordbox on this Mac: nothing to point
+    assert step("rename", "unreadable")["blocked"]

@@ -1,23 +1,35 @@
-Title         All tracks
-Folder        none
-View          all
-Key           none
-Folder kind   none
-Subtitle      2 tracks, every folder
-Also          none
-Songs         none
-Read at       none
-Enabled       none
-Service       none
-Empty         none
-Aiff stopped  none
+Title            All tracks
+Folder           none
+View             all
+Key              none
+Folder kind      none
+Subtitle         2 tracks, every folder
+Header subtitle  2 tracks, every folder
+Has subfolders   no
+Too many text    none
+Sort             artist
+Also             none
+Songs            none
+Read at          none
+Enabled          none
+Service          none
+Empty            none
+Empty body text  none
+Empty kind       none
+Gone             no
+Library empty    no
+Has files        yes
+Never read       no
+Has any file     yes
+Aiff stopped     none
 
 Summary
-Tracks          2
-Lossless share  0.5
-Upgrades ready  0
-Not lossless    1
-To do           1
+Tracks                 2
+Lossless share         0.5
+Upgrades ready         0
+Not lossless           1
+To-do                  1
+Not lossless in To-do  1
 
 Summary › By quality
 Lossless    1
@@ -34,7 +46,21 @@ Weak           0
 Fake           0
 Upgrade ready  0
 
+Filters
+Key            Label          Count  Dot
+all            All            1      none
+lossless       Lossless       1      lossless
+good_lossy     Good lossy     0      good_lossy
+weak           Weak           0      weak
+upgrade_ready  Upgrade ready  0      lossless
+5 of 5 shown
+
 Rows
-Track id  Artist       Title        Folder       Duration s  Status    Quality   Quality label  Cutoff hz  Source  Source name  In playlists  Own  Hidden  Upgrade ready  Path                                                Added                Cover url  Sound checked  File state  In missing files  Removal action  Removal label   Wait  Next try  Position  Place        Subfolder  Playlists  Track link url                     Track link label  Track link service
-t1        Vatoz Locoz  Gimme Gimme  Hard_Bounce  156.0       lossless  lossless  LOSSLESS       none       qobuz   Qobuz        yes           no   no      no             Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff  2026-10-13T22:15:00  none       yes            here        no                trash           Move to Trash…  none  none      none      Hard_Bounce  none       none       https://open.spotify.com/track/t1  Open in Spotify   spotify
+Track id  Artist       Title        Folder       Duration s  Status    Quality   Quality label  Cutoff hz  Source  Source name  In playlists  Own  Hidden  Upgrade ready  Path                                                Added                Cover url  Sound checked  File state  In missing files  Removal action  Removal label   Wait  Next try  Position  Place        Subfolder  Playlists  Track link url                     Track link label  Track link service  In To-do  Playable  Playlists more  Wait mark  No file text
+t1        Vatoz Locoz  Gimme Gimme  Hard_Bounce  156.0       lossless  lossless  LOSSLESS       none       qobuz   Qobuz        yes           no   no      no             Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff  2026-10-13T22:15:00  none       yes            here        no                trash           Move to Trash…  none  none      none      Hard_Bounce  none       none       https://open.spotify.com/track/t1  Open in Spotify   spotify             no        yes       0               none       none
+1 of 1 shown
+
+Actions
+Action     What it does                  Command
+Make AIFF  Make all lossless files AIFF  aiff convert --all
 1 of 1 shown

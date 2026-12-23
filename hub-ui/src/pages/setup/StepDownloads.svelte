@@ -10,7 +10,7 @@
   // in or left out), still before Continue; it is never the filled button and never blocks Continue.
   import { untrack } from 'svelte';
   import { api, runJob } from '$lib/bridge/client';
-  import type { DownloadsView, ProblemKind, SetupStatus } from '$lib/bridge/types';
+  import type { DownloadsView, Fail, SetupStatus } from '$lib/bridge/types';
   import { AccountFlow, AccountPanel, NoteCard, ProblemCard, SourceLadder, Surface, ToggleRow, accountBlocked } from '$lib/components';
   import { AUTO_UPGRADE_LABEL, AUTO_UPGRADE_SETUP_SUB, shownAutoUpgrade } from '$lib/autoUpgrade';
   import { bumpData, dataVersion, hub, writeBlockedReason } from '$lib/stores/hub';
@@ -24,14 +24,14 @@
   const SERVICES: Service[] = ['qobuz', 'youtube', 'soundcloud'];
 
   let downloads = $state<DownloadsView | null>(null);
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
   let retry = $state(0);
   let turn = 0;
   function load() {
     const t = ++turn;
     void api.downloads_view().then((r) => {
       if (t !== turn) return;
-      if (r.ok) { downloads = r.downloads; loadError = null; } else loadError = { kind: r.kind, message: r.message };
+      if (r.ok) { downloads = r.downloads; loadError = null; } else loadError = r;
     });
   }
   $effect(() => {
@@ -82,9 +82,11 @@
 
 <div class="two" data-test="setup-downloads">
   <div class="ladder">
-    {#if loadError && !downloads}
-      <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
-    {:else}
+    <!-- a failed read is said above the last ladder read, which would otherwise go stale unnoticed -->
+    {#if loadError}
+      <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
+    {/if}
+    {#if downloads || !loadError}
       <SourceLadder {downloads} compact onpick={pick} test="setup-ladder" />
     {/if}
   </div>
@@ -113,7 +115,7 @@
   /* the ladder at its compact width (the 372 px it is drawn for) beside the cards, which take the rest; it stays in
      view while the cards scroll past it, so a sign-in lights its rung where the user can see it */
   .two { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: var(--s-3); align-items: start; }
-  .ladder { position: sticky; top: 0; min-width: 0; }
+  .ladder { position: sticky; top: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s-3); }
   .cards { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .card { scroll-margin-block: var(--s-4); }
 </style>

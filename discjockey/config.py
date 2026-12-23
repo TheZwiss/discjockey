@@ -4,7 +4,7 @@ from __future__ import annotations
 import unicodedata
 from pathlib import Path
 
-from . import sources
+from . import playlist_words, sources
 from .models import PlaylistLine, token
 from .names import fold
 
@@ -15,6 +15,18 @@ class ConfigError(Exception):
     def __init__(self, message: str, kind: str = "config_invalid"):
         super().__init__(message)
         self.kind = kind
+
+
+class NotText(ConfigError):
+    """playlists.txt can't be read at all: nothing is known about its lines."""
+
+
+def playlists_text(data: bytes) -> str:
+    """The bytes of playlists.txt as text; `NotText` for a file that is not UTF-8."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise NotText(playlist_words.PLAYLISTS_NOT_TEXT) from None
 
 
 def _check_folder(folder: str, where: str) -> None:
@@ -71,8 +83,8 @@ def parse_playlists(text: str) -> list[PlaylistLine]:
 
 def load_playlists(path: Path) -> list[PlaylistLine]:
     try:
-        text = path.read_text(encoding="utf-8-sig")
+        data = path.read_bytes()
     except FileNotFoundError:
-        raise ConfigError(f"{path} does not exist yet. Add a playlist on the Playlists page, or with `discjockey playlist add <link>`.",
+        raise ConfigError(f"{path} does not exist yet. Add a playlist on the Playlists page.",
                           "not_set_up") from None
-    return parse_playlists(text)
+    return parse_playlists(playlists_text(data))

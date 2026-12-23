@@ -2,18 +2,22 @@ import inspect
 import json
 import os
 import re
+import shlex
 import threading
 import time
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
-from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, fake_qobuz, fake_spotify, make_api, make_root,
-                         refreshed, wait_job, write, window)
+from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, TRACKS, entry, fake_qobuz, fake_spotify, make_api,
+                         make_root, refreshed, wait_job, write, window, write_state)
 
-from discjockey import words
-from discjockey.hub import api as api_module, jobs
+from discjockey import db, playlist_words, words
+from discjockey.cli import parser
+from discjockey.hub import api as api_module, jobs, registry
 from discjockey.hub.api import HubApi
 from discjockey.library import load_state, save_state
+from discjockey.models import DuplicateGroup, FileAudio, Question, SourceTrack
 from discjockey.settings import Settings, save_settings
 from discjockey.sources import qobuz as qobuz_source, spotify
 
@@ -35,7 +39,7 @@ CONTRACT = {
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
     "watched_folders", "import_status", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "setup_skip_import",
-    "set_favourites", "set_crate_shown", "set_crates_shown", "set_read_liked_music", "add_liked_music",
+    "edit_favourites", "set_crate_shown", "set_crates_shown", "set_read_liked_music", "add_liked_music",
     "set_auto_upgrade", "rekordbox_status", "job_events", "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "sync_scope", "set_sync_scope",
 }
 READ_ONLY = ["dashboard", "sidebar", "sync_preview", "job_status", "library", "todo", "limits",
@@ -92,6 +96,14 @@ def test_errors_are_plain_json_never_a_traceback(root):
     answer = api.dashboard()
     assert window(answer) == {"ok": False, "kind": "config_invalid", "message": answer["message"]}
     assert "library.db" in answer["message"] and "Traceback" not in answer["message"]
+
+
+def test_a_problem_is_answered_in_the_windows_words_a_typed_word_that_names_nothing_is_not(root):
+    api, _ = make_api(root)
+    refused = api.library("all", None, "", "everything")
+    assert refused["said"] == {"title_text": "That isn't possible.", "detail_text": refused["message"], "action": None}
+    bad = api.todo("nonsense")
+    assert bad["kind"] == "bad_args" and "said" not in bad
 
 
 def test_wrong_arguments_from_the_page(root, capsys):
@@ -252,6 +264,9 @@ def test_a_qobuz_playlist_without_a_qobuz_login_blocks_the_read_under_qobuz(root
     api, rec = make_api(root)
     done = wait_job(api, rec, api.refresh())
     assert (done.ok, done.problem) == (False, "not_set_up")
+    result = registry.Registry(root.support).get(done.job_id).result()  # what another process watching the job reads
+    assert jobs.finished_of(done.job_id, done.kind, registry.Registry(root.support).get(done.job_id)).service == "qobuz"
+    assert result["data"]["service"] == "qobuz"
     expected = [{"service": "spotify", "name": "Spotify", "connected": True},
                 {"service": "qobuz", "name": "Qobuz", "connected": False}]
     for status in (api.job_status()["read_status"], api.sync_preview()["read_status"], api.dashboard()["read_status"]):
@@ -273,6 +288,36 @@ def test_a_playlists_file_that_cannot_be_read_never_fails_the_poll(root):
     api, rec = make_api(root)
     status = api.job_status()
     assert status["ok"] and status["read_status"]["services"] == []
+
+
+def test_a_playlists_file_saved_in_another_encoding_is_refused_in_words(root, monkeypatch):
+    fake_spotify(monkeypatch, TRACKS)
+    api, rec = make_api(root)
+    assert wait_job(api, rec, api.refresh()).ok
+    root.playlists_file.write_bytes(b"\xff\xfe")
+    status = api.job_status()
+    assert status["ok"] and status["read_status"]["lines_changed"] is False  # the poll holds
+    assert api.dashboard()["ok"]  # it reads none of the lines
+    for answer in (api.sidebar(), api.library(), api.playlists()):
+        assert (answer["ok"], answer["kind"], answer["message"]) == (
+            False, "config_invalid", playlist_words.PLAYLISTS_NOT_TEXT)
+    done = wait_job(api, rec, api.refresh())
+    assert (done.ok, done.problem, done.message) == (False, "config_invalid", playlist_words.PLAYLISTS_NOT_TEXT)
+
+
+def test_reading_stays_off_for_a_missing_playlists_file_until_it_is_there(root):
+    root.playlists_file.unlink()
+    api, rec = make_api(root)
+    assert wait_job(api, rec, api.refresh()).problem == "not_set_up"
+    status = api.job_status()["read_status"]
+    assert status["blocked_text"] == "Finish setup first." and status["login_block"] is None
+    assert status["said"]["title_text"] == "Discjockey isn't set up yet."
+    root.playlists_file.write_text("".join(f"#off# {line}\n" for line in PLAYLISTS.splitlines()))  # none switched on
+    status = api.job_status()["read_status"]
+    assert (status["blocked"], status["blocked_text"]) == (True, "Finish setup first.")
+    root.playlists_file.write_text(PLAYLISTS)  # the stored problem is still there; the file says the read may run
+    status = api.job_status()["read_status"]
+    assert status["problem"] == "not_set_up" and (status["blocked"], status["blocked_text"]) == (False, None)
 
 
 def test_a_login_file_that_makes_no_sense_never_fails_the_poll(root, monkeypatch):
@@ -336,6 +381,107 @@ def test_library_track_and_todo(root):
     todo = api.todo()
     assert [g["key"] for g in todo["groups"]] == ["upgrade_ready", "not_found"]
     assert api.track("nope")["kind"] == "changed"
+
+
+def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
+    """`track().decision`: the song's check as `todo` lists it, a song of a batch its own check (never the batch's),
+    else the parked upgrade."""
+    state = load_state(root)
+    state["tracks"]["t1"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-10-19", "batch": 7}
+    state["tracks"]["t2"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-10-19", "batch": 7}
+    state["tracks"]["t3"]["rekordbox_check"] = {"reason": "converted", "since": "2026-10-20"}
+    write_state(root, state)
+    api, _ = make_api(root)
+    listed = {i["track_id"]: i for i in next(g for g in api.todo("all", True)["groups"]
+                                             if g["key"] == "rekordbox_check")["items"]}
+    singles = {**listed, **{t["track_id"]: t for t in listed["batch:7"]["batch"]["tracks"]}}
+    for key in ("t1", "t2", "t3"):
+        assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": singles[key]}
+    state = load_state(root)
+    for e in state["tracks"].values():
+        e.pop("rekordbox_check", None)
+    write_state(root, state)
+    assert api.track("t2")["track"]["decision"] == {"kind": "upgrade", "item_id": "t2"}
+    assert api.track("t1")["track"]["decision"] is None
+
+
+def with_question(api, monkeypatch, *, questions=(), duplicates=()):
+    """The last read's plan as `api` sees it, asking `questions` and listing `duplicates`."""
+    plan = SimpleNamespace(questions=list(questions), duplicates=list(duplicates), actions=[], ambiguous=[])
+    prep = SimpleNamespace(plan=plan, fetched=[], state={"tracks": {}})
+    monkeypatch.setattr(api, "_plan", lambda: prep)
+
+
+def store_facts(root, key, audio):
+    """The audio facts of the song's file, as the facts fill stores them."""
+    with db.connect(root.db_file) as conn:
+        [file_id] = db.files_of_song(conn, key, None)
+        db.set_file_facts(conn, file_id, audio)
+        conn.commit()
+
+
+def listed_in(api, key):
+    """The To-do groups that list the song."""
+    return [g["key"] for g in api.todo("all", True)["groups"] if any(i["track_id"] == key for i in g["items"])]
+
+
+def test_track_offers_no_hide_for_the_file_a_question_asks_about(root, monkeypatch):
+    """An own file the CDJs play badly, asked about by "Is this the same song?": To-do's CDJ group waits, and so does
+    the Hide button of its details."""
+    state = load_state(root)
+    state["tracks"]["local:1"] = entry(artist="Example Artist", title="Own", folder=None, status="lossless",
+                                       path=LOSSLESS.replace("Vatoz", "Own"), source="manual", placed_by="import",
+                                       in_playlists=False)
+    write(root, state["tracks"]["local:1"]["path"], b"own audio")
+    write_state(root, state)
+    store_facts(root, "local:1", FileAudio("flac", 192000, 24, None))
+    api, _ = make_api(root)
+    assert listed_in(api, "local:1") == ["cdj"]
+    track = SourceTrack("t3", "Gone Track", ("Some Artist",), "Al", None, 180000, None)
+    with_question(api, monkeypatch, questions=[Question("t3", track, "Hard_Bounce", "local:1", 9, "artist", None)])
+    assert listed_in(api, "local:1") == []
+    assert "hide" not in [a["id"] for a in api.track("local:1")["track"]["actions"]]
+
+
+def test_track_puts_a_song_in_the_group_to_do_lists_it_in_while_a_check_and_a_duplicate_hold_it(root, monkeypatch):
+    """A bought file the CDJs refuse with an open check, a duplicate group and a blocked move: To-do lists it under the
+    check and Other (the duplicate holds back the CDJ group), so its details offer Show in Finder, and no Hide while the
+    check is open."""
+    state = load_state(root)
+    state["tracks"]["t1"].update(source="manual", rekordbox_check={"reason": "swapped", "since": "2026-10-19"})
+    write_state(root, state)
+    store_facts(root, "t1", FileAudio("flac", 192000, 24, None))
+    root.reports.mkdir(exist_ok=True, parents=True)
+    report = {"results": [{"section": "conflicts", "track_id": "t1"}]}
+    (root.reports / "2026-11-01_100000.json").write_text(json.dumps(report), encoding="utf-8")
+    api, _ = make_api(root)
+    with api._move_log() as conn:
+        ids = sorted(i for key, path in (("t1", LOSSLESS), ("t2", LOSSY)) for i in db.files_of_song(conn, key, path))
+    with_question(api, monkeypatch, duplicates=[DuplicateGroup(f"dup:{ids[0]}-{ids[1]}", "same_song", tuple(ids))])
+    assert listed_in(api, "t1") == ["rekordbox_check", "other"]  # its duplicate is the group's own item
+    assert listed_in(api, f"dup:{ids[0]}-{ids[1]}") == ["duplicate"]
+    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "show_in_finder"]
+
+
+def test_every_song_offers_buttons_whose_commands_the_parser_takes(root):
+    """`track().actions` over the library's own songs: a parked upgrade's decision stands before "Open in To-do", and a
+    song something blocks is To-do's Other, with Show in Finder."""
+    api, _ = make_api(root)
+    keys = list(load_state(root)["tracks"])
+    for key in keys:
+        offered = api.track(key)["track"]["actions"]
+        assert len({a["id"] for a in offered}) == len(offered) and sum(a["primary"] for a in offered) <= 1
+        for a in offered:
+            line = parser.parse(shlex.split(a["command"]))
+            assert a["id"] in {e.method for e in line.entries} and a["blocked"] == (a["blocked_text"] is not None)
+    assert [a["id"] for a in api.track("t2")["track"]["actions"]] == ["search_candidates", "hide"]
+    root.reports.mkdir(exist_ok=True, parents=True)
+    report = {"results": [{"section": "conflicts", "track_id": "t1"}]}
+    (root.reports / "2026-11-01_100000.json").write_text(json.dumps(report), encoding="utf-8")
+    (root.reports / "2026-11-02_100000.json").write_text("{damaged", encoding="utf-8")  # read past
+    api, _ = make_api(root)
+    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "show_in_finder", "hide"]
+    assert next(g for g in api.todo("other", False)["groups"] if g["key"] == "other")["items"][0]["track_id"] == "t1"
 
 
 def test_a_todo_filter_that_is_no_group_is_the_command_lines_bad_args_and_cdj_is_a_group(root):

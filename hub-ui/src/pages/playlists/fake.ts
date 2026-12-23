@@ -2,11 +2,15 @@
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import { isoLocal, pathOf, type FakeMove, type FakeState, type FakeTrack } from '$lib/bridge/fake/data';
 import { undoCounts, undoGoing } from '$lib/bridge/fake/playlists';
+import { PLAYLISTS_NOT_TEXT } from '$lib/bridge/fake/problemWords';
 import { hasFile, libraryPlace, outOfPlace, undoRowName } from '$lib/bridge/fake/tidy';
 import type { UndoPreview, UndoRow } from '$lib/bridge/types';
 
 // playlists.txt gets changed in a text editor after the page loaded it (the next save is refused with `changed`)
 const changedElsewhere = new WeakSet<FakeState>();
+// after that refusal the file can't be read at all (saved in an encoding that is not text): every re-read fails
+const reloadFails = new WeakSet<FakeState>();
+const unreadable = new WeakSet<FakeState>();
 // every preview names a problem (Save is refused), e.g. a folder name the backend rejects
 const previewProblem = new WeakSet<FakeState>();
 // previews take 2.5 s (to see the dimmed "loading" panel)
@@ -43,6 +47,10 @@ const fake: PageFake = {
       s.qobuz = { ...s.qobuz, signals: [] };
     },
     'changed-elsewhere': (s) => { changedElsewhere.add(s); },
+    'reload-fails': (s) => { changedElsewhere.add(s); reloadFails.add(s); },
+    // the last read stored a problem that the header slot says itself (the widest one: headline and two buttons)
+    'read-problem': (s) => { s.read_status = { ...s.read_status, problem: 'qobuz_login_failed', problem_service: 'qobuz',
+      message: 'Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.' }; },
     'preview-problem': (s) => { previewProblem.add(s); },
     'slow-preview': (s) => { slowPreview.add(s); },
     // many tracks in several playlists: moving 03_06_2026 to the top moves tracks out of three folders (the panel's
@@ -126,6 +134,7 @@ const fake: PageFake = {
     },
     // with no playlists there is nothing to overlap (the base fake derives overlaps from its tracks)
     playlists: (ctx, base) => async () => {
+      if (unreadable.has(ctx.s)) return ctx.fail('config_invalid', PLAYLISTS_NOT_TEXT);
       const r = await base();
       return r.ok && !ctx.s.playlists.length ? { ...r, overlaps: [], overlap_cards: [] } : r;
     },
@@ -136,7 +145,9 @@ const fake: PageFake = {
     },
     save_playlists: (ctx, base) => async (lines, loaded_version, files, op, plan_id) => {
       if (changedElsewhere.has(ctx.s)) { changedElsewhere.delete(ctx.s); ctx.s.version++; }
-      return base(lines, loaded_version, files, op, plan_id);
+      const r = await base(lines, loaded_version, files, op, plan_id);
+      if (reloadFails.has(ctx.s)) unreadable.add(ctx.s);
+      return r;
     },
   },
 };

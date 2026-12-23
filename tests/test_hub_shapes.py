@@ -162,6 +162,14 @@ def test_the_object_union_validates_a_value_of_one_variant_and_lists_the_first_o
         "$.kind: expected one of ['a'], got 'c'"]
 
 
+def test_the_librarys_actions_name_the_field_that_empties_them():
+    import json
+
+    from discjockey.hub import shapes
+    doc = json.loads(shapes.schemas_text())["$defs"]["Library"]["properties"]["actions"]["description"]
+    assert "`has_any_file`" in doc
+
+
 def test_a_field_with_a_doc_and_shown_carries_them():
     reg = construct(int)
     p = reg.definition("Box")["properties"]["v"]
@@ -548,7 +556,7 @@ def test_every_mapped_name_is_a_shape_and_every_answered_method_exists():
 
 # Shapes and aliases phase 6's plan (D4.3) declares for later groups: no answer, result or hand-written window file uses
 # them yet. A group that first uses one removes it from this list; one that is not on it and is used by nothing is dead.
-DECLARED_UNUSED = {"Outcome", "OutcomeTone", "Action"}
+DECLARED_UNUSED = {"Outcome", "OutcomeTone"}
 
 
 def _named_by_the_window() -> set[str]:
@@ -1053,7 +1061,8 @@ def test_types_ts_declares_only_the_hand_helpers():
 
     text = (BRIDGE_DIR / "types.ts").read_text(encoding="utf-8")
     declared = re.findall(r"^export (?:type|const|function) (\w+)", text, re.M)
-    assert sorted(declared) == sorted(["Res", "JobStart", "NOT_IN_PLAYLIST", "isBatch", "isQuestion", "isDuplicate"])
+    # `Fail` narrows the generated one: in the window every failure carries its words (`said`)
+    assert sorted(declared) == sorted(["Res", "JobStart", "Fail", "NOT_IN_PLAYLIST", "isBatch", "isQuestion", "isDuplicate"])
 
 
 def test_client_ts_has_no_inline_answer_type_but_the_window_only_method():

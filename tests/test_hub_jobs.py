@@ -865,11 +865,13 @@ def test_a_foreign_job_that_holds_the_library_is_named_and_followed(watched):
     js.watch_registry(interval=0.05)
     try:
         other = Foreign(paths, reg)
-        assert wait_for(lambda: jobs.ConsoleBusy(True, other.id, "sync", "3 of 10", "Sync running in the Terminal · 3 of 10", "In the Terminal") in rec.events)
+        assert wait_for(lambda: jobs.ConsoleBusy(True, other.id, "sync", "3 of 10", "Sync running in the Terminal · 3 of 10", "In the Terminal",
+                                          "Sync running in the Terminal · 3 of 10.") in rec.events)
         assert js.console_running()
         other.line("4 of 10")
         assert wait_for(lambda: rec.events[-1] == jobs.ConsoleBusy(True, other.id, "sync", "4 of 10",
-                                                                     "Sync running in the Terminal · 4 of 10", "In the Terminal"))
+                                                                     "Sync running in the Terminal · 4 of 10", "In the Terminal",
+                                                                     "Sync running in the Terminal · 4 of 10."))
         other.end()
         assert wait_for(lambda: rec.events[-1] == jobs.ConsoleBusy(False, None, None, None, None))
         assert not js.console_running()
@@ -906,6 +908,16 @@ def test_a_foreign_end_is_the_windows_job_finished(watched, outcome, reason, mes
     assert len(rec.of(jobs.JobFinished)) == 1  # once
 
 
+def test_a_foreign_jobs_missing_login_still_names_its_service(watched):
+    paths, js, rec, reg = watched
+    other = Foreign(paths, reg)
+    js._look()
+    other.end("refused", "not_set_up", "Connect Qobuz first.", {"service": "qobuz"})
+    js._look()
+    [finished] = rec.of(jobs.JobFinished)
+    assert (finished.service, finished.said["title_text"]) == ("qobuz", "Qobuz isn't connected.")
+
+
 def test_a_lost_foreign_job_and_a_gone_one_finish_as_failed_with_the_worker_lost_words(watched):
     paths, js, rec, reg = watched
     lost, gone = Foreign(paths, reg), Foreign(paths, reg, library_lock=False)
@@ -918,6 +930,19 @@ def test_a_lost_foreign_job_and_a_gone_one_finish_as_failed_with_the_worker_lost
     assert set(finished) == {lost.id, gone.id}
     for event in finished.values():
         assert (event.ok, event.problem, event.message, event.result) == (False, "failed", words, None)
+
+
+def test_a_job_that_did_not_go_well_carries_its_words(env):
+    _, js, rec, _ = env
+
+    def work(ctx):
+        raise OpProblem("The file is open in another app.", "refused")
+
+    js.start("hide", work).done.wait(5)
+    assert rec.of(jobs.JobFinished)[-1].said == {"title_text": "That isn't possible.",
+                                                 "detail_text": "The file is open in another app.", "action": None}
+    js.start("hide", lambda ctx: None).done.wait(5)
+    assert rec.of(jobs.JobFinished)[-1].said is None
 
 
 def test_a_foreign_read_job_finishes_without_a_console_banner(watched):
@@ -962,7 +987,8 @@ def test_a_bare_lock_without_a_registry_entry_is_still_a_console_run(watched):
         assert js.console_running()
         js._look()
         assert rec.events[-1] == jobs.ConsoleBusy(True, None, None, None,
-                                                  "A Discjockey command is running in the Terminal", None)
+                                                  "A Discjockey command is running in the Terminal", None,
+                                                  "A Discjockey command is running in the Terminal.")
     js._look()
     assert rec.events[-1] == jobs.ConsoleBusy(False, None, None, None, None) and not js.console_running()
 
@@ -972,7 +998,7 @@ def test_another_windows_job_is_named_as_in_another_window(watched):
     other = Foreign(paths, reg, via="window")
     js.watch_registry(interval=0.05)
     try:
-        said = ("Sync running in another window · 3 of 10", "In another window")  # the live view's words, not "In the Terminal"
+        said = ("Sync running in another window · 3 of 10", "In another window", "Sync running in another window · 3 of 10.")  # the live view's words, not "In the Terminal"
         assert wait_for(lambda: jobs.ConsoleBusy(True, other.id, "sync", "3 of 10", *said) in rec.events)
         assert js.console_holder()["where"] == "In another window"
     finally:
@@ -984,7 +1010,8 @@ def test_a_write_refused_while_a_foreign_job_holds_the_library_says_who(watched)
     paths, js, rec, reg = watched
     other = Foreign(paths, reg)
     holder = {"job": other.id, "via": "terminal", "kind": "sync", "line": "3 of 10",
-              "text": "Sync running in the Terminal · 3 of 10", "where": "In the Terminal"}
+              "text": "Sync running in the Terminal · 3 of 10", "where": "In the Terminal",
+              "sentence_text": "Sync running in the Terminal · 3 of 10."}
     with pytest.raises(Busy) as excinfo:  # before the watch has looked
         js.start("hide", lambda ctx: pytest.fail("must not run"))
     assert (excinfo.value.kind, str(excinfo.value), excinfo.value.data) == ("console", jobs.CONSOLE_TEXT, {"holder": holder})
@@ -1026,7 +1053,8 @@ def test_the_holder_named_is_the_running_job_not_a_newer_queued_one(watched):
     assert excinfo.value.data["holder"]["job"] == running.id
     assert rec.of(jobs.ConsoleBusy) == [jobs.ConsoleBusy(True, running.id, "sync", "2 of 9",
                                                                       "Sync running in the Terminal · 2 of 9",
-                                                                      "In the Terminal")]
+                                                                      "In the Terminal",
+                                                                      "Sync running in the Terminal · 2 of 9.")]
     running.let_go()
     waiting.let_go()
 

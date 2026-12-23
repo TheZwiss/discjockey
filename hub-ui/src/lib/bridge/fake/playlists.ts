@@ -5,13 +5,14 @@ import type {
   AddedPlaylist, ByQuality, ChangePreviewFolder, ChangeReroute, Confirm, MoveRoute, PlaylistInfo, PlaylistLine, PlaylistOp,
   PlaylistOverlap, PlaylistRow, SettingKey, Tone, UndoRow,
 } from '../types';
-import { plural } from '../../format';
+import { count } from '../../format';
+import { fold } from './names';
 import { canonicalLink, recognise } from './recognise';
 
 export const PLAYLIST_OFF_LINE = 'switched off · files stay';
-export const PLAYLIST_NOT_READ = 'not read yet';
+const PLAYLIST_NOT_READ = 'not read yet';
 /** words.NEEDS_SETTING_LINE */
-export const NEEDS_SETTING_LINE: Record<SettingKey, string> = { read_liked_music: 'Liked music is off in Settings' };
+const NEEDS_SETTING_LINE: Record<SettingKey, string> = { read_liked_music: 'Liked music is off in Settings' };
 export const TIDY_NO_PLAYLISTS = 'Add a playlist first.';
 
 type Line = { needs_setting?: SettingKey | null; info: PlaylistInfo | null };
@@ -27,6 +28,9 @@ export function playlistInfo(r: Line): { info_text: string; info_tone: Tone } {
   return { info_text: [`"${r.info.name}"`, owner(r.info)].filter(Boolean).join(' · '), info_tone: 'muted' };
 }
 
+/** words.tracks_count: "1 track", "1,240 tracks". */
+export const tracksCount = (n: number): string => (n === 1 ? '1 track' : `${count(n)} tracks`);
+
 /** views.playlist_setup (words.playlist_setup_line): Setup's line for a saved row. */
 export function playlistSetup(r: Line & { enabled: boolean; tracks: number | null }): { setup_text: string; setup_tone: Tone } {
   if (!r.enabled) return { setup_text: PLAYLIST_OFF_LINE, setup_tone: 'muted' };
@@ -34,7 +38,7 @@ export function playlistSetup(r: Line & { enabled: boolean; tracks: number | nul
   if (l.info_tone === 'problem' || r.needs_setting || !r.info || r.tracks == null) {
     return { setup_text: l.info_text, setup_tone: l.info_tone };
   }
-  return { setup_text: `${l.info_text} · ${plural(r.tracks, 'track')}`, setup_tone: l.info_tone };
+  return { setup_text: `${l.info_text} · ${tracksCount(r.tracks)}`, setup_tone: l.info_tone };
 }
 
 /** words.playlist_lossless */
@@ -71,27 +75,25 @@ export function overlapCards(overlaps: PlaylistOverlap[], rows: Pick<PlaylistRow
 // ---------- the change half (phase 6, V6.9): the draft's refusals, the change's folders and routes, the confirms ----------
 
 /** playlist_words.FOLDER_* and PLAYLIST_* (the words of the list's rules) */
-export const FOLDER_NEEDED = 'A folder name is needed.';
-export const FOLDER_SLASH = 'A folder name can\'t contain "/".';
-export const FOLDER_PICK_ANOTHER = 'Pick another folder name.';
-export const FOLDER_USED = (folder: string) => `Another playlist already uses the folder ${folder}.`;
+const FOLDER_NEEDED = 'A folder name is needed.';
+const FOLDER_SLASH = 'A folder name can\'t contain "/".';
+const FOLDER_PICK_ANOTHER = 'Pick another folder name.';
+const FOLDER_USED = (folder: string) => `Another playlist already uses the folder ${folder}.`;
 export const PLAYLIST_LISTED = 'This playlist is already in your list.';
-export const PLAYLIST_NOT_FOUND = (name: string) => `None of your playlists is called ${name}.`;
-export const PLAYLIST_TWO = (name: string) => `${name} names more than one of your playlists: say its folder name.`;
-export const PLAYLIST_PLACE = (n: number) => `A place in your playlists goes from 1 to ${n}.`;
-export const PLAYLIST_REMOVE_TITLE = 'Remove this playlist from Discjockey?';
-export const PLAYLIST_REMOVE_LABEL = 'Remove';
-export const LIKED_MUSIC_REF = 'youtube_music:LM';
+const PLAYLIST_NOT_FOUND = (name: string) => `None of your playlists is called ${name}.`;
+const PLAYLIST_TWO = (name: string) => `${name} names more than one of your playlists: say its folder name.`;
+const PLAYLIST_PLACE = (n: number) => `A place in your playlists goes from 1 to ${n}.`;
+const PLAYLIST_REMOVE_TITLE = 'Remove this playlist from Discjockey?';
+const PLAYLIST_REMOVE_LABEL = 'Remove';
+const LIKED_MUSIC_REF = 'youtube_music:LM';
 
-/** names.fold: NFC and casefold. Upper then lower case maps the letters casefold does ("Straße" and "STRASSE" meet). */
-const fold = (s: string) => s.normalize('NFC').toUpperCase().toLowerCase();
 /** playlists_file._name: a folder as the list keeps it. */
 const nameOf = (s: string) => s.normalize('NFC').trim();
 
 /** views.found_line (words.playlist_found_line): "Qobuz · Example Curator · 18 tracks", a part not known left out. */
 export function playlistFoundLine(a: Pick<AddedPlaylist, 'service_name' | 'info' | 'tracks'>): string {
   const n = a.info?.track_count ?? a.tracks;
-  return [a.service_name, a.info ? owner(a.info) : '', n == null ? '' : plural(n, 'track')].filter(Boolean).join(' · ');
+  return [a.service_name, a.info ? owner(a.info) : '', n == null ? '' : tracksCount(n)].filter(Boolean).join(' · ');
 }
 
 /** views.read_line (words.playlist_read_line) */
@@ -180,7 +182,7 @@ export function undoCounts(rows: Pick<UndoRow, 'skip'>[]): [number, number] {
 
 /** What a draft change can be refused with: the engine's words, from `playlists_file.apply` (the fake makes an `add` and
  *  a `rename`, the two the window sends). */
-export type OpResult = { ok: true; lines: PlaylistLine[]; changed: PlaylistLine } | { ok: false; message: string };
+type OpResult = { ok: true; lines: PlaylistLine[]; changed: PlaylistLine } | { ok: false; message: string };
 
 /** playlists_file.apply (and `written`) for an add or a rename on the draft's lines: the lines after the change and the
  *  line it wrote, or the refusal. */

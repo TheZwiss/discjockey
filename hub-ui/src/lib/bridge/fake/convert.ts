@@ -7,6 +7,7 @@
 import type { AiffLeft, AiffPlan, AiffPlanItem, AiffScope, CdjWhy, TrackAiff } from '../types';
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
 import { libraryOf } from './library';
+import { fold } from './names';
 
 export const AIFF_LINE = 'AIFF · 16-bit · 44.1 kHz';
 export const NOTHING_TO_CHANGE = 'Nothing to change: these are clean AIFFs already.';
@@ -49,7 +50,6 @@ const NAMES: Record<string, string> = { opus: 'Opus', aac: 'AAC', mp3: 'MP3', fl
 const CONTAINERS: Record<string, string> = { aiff: 'AIFF', aif: 'AIFF', wav: 'WAV', flac: 'FLAC', mp3: 'MP3', ogg: 'OGG', opus: 'Opus' };
 
 const isLosslessCodec = (codec: string) => codec.startsWith('pcm_') || LOSSLESS_CODECS.includes(codec);
-const fold = (s: string) => s.normalize('NFC').toLowerCase();
 const base = (p: string) => p.split('/').pop()!;
 const dirOf = (p: string) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 const extOf = (path: string) => (/\.([^./]+)$/.exec(path)?.[1] ?? '').toLowerCase();

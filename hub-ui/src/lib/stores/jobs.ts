@@ -1,8 +1,11 @@
 // Keeps the last 50 JobFinished events by job id. JobFinished can arrive before the bridge call that started the
 // job returns (two different paths from Python), so runJob checks this cache first.
 import { onEvent, type EventOf } from '../bridge/events';
+import type { ProblemWords } from '../bridge/types';
+import { WINDOW_CRASH } from '../copy';
 
-export type JobFinished = EventOf<'JobFinished'>;
+/** A finished job as the window waits on it: a failed one always with its words (`said`). */
+export type JobFinished = EventOf<'JobFinished'> & ({ ok: true } | { ok: false; said: ProblemWords });
 export const KEEP_FINISHED = 50;
 
 const finished = new Map<string, JobFinished>();
@@ -10,11 +13,13 @@ const waiters = new Map<string, ((e: JobFinished) => void)[]>();
 
 onEvent((e) => {
   if (e.type !== 'JobFinished') return;
-  finished.set(e.job_id, e);
+  // a log written before the engine sent `said` has none: the crash words
+  const fin = (e.ok || e.said ? e : { ...e, said: WINDOW_CRASH }) as JobFinished;
+  finished.set(e.job_id, fin);
   while (finished.size > KEEP_FINISHED) finished.delete(finished.keys().next().value as string);
   const ws = waiters.get(e.job_id);
   waiters.delete(e.job_id);
-  for (const w of ws ?? []) w(e);
+  for (const w of ws ?? []) w(fin);
 });
 
 export function finishedJob(job_id: string): JobFinished | undefined {

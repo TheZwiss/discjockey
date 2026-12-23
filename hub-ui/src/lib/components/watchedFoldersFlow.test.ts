@@ -7,7 +7,7 @@ import { answerConfirm, confirmRequest } from './confirm';
 import { WatchedFoldersFlow, followsForeign } from './watchedFoldersFlow.svelte';
 
 const row = (over: Partial<WatchedFolderRow> = {}): WatchedFolderRow => ({ id: 2, path: '/Volumes/Example Drive/Music',
-  name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false,
+  name: 'Music', kind: 'import', state: 'online', files: 1240, waiting: 0, unreadable: 0, crates: [], too_many: false, too_many_text: null,
   state_text: '', tone: null, files_text: '', label_text: '', remove_text: 'Remove Music', path_text: '', crate_switches: false, ...over });
 const LIB = row({ id: 1, kind: 'library', name: 'Library', path: '/Users/you/Music/Discjockey/Library', files: 412 });
 const list = (...folders: WatchedFolderRow[]) => ({ ok: true, folders, unreadable: [], waiting: 0, stopped: false, watching: true,
@@ -153,6 +153,16 @@ describe('WatchedFoldersFlow', () => {
     expect(f.note).toEqual({ tone: 'problem', lines: ['Wait until the current change is finished.'] });
   });
 
+  it("a failed Stop's line goes once a Stop works", async () => {
+    fakeWindow({ stop: async () => ({ ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' }) });
+    const f = new WatchedFoldersFlow();
+    await f.stop();
+    expect(f.note).not.toBeNull();
+    fakeWindow();
+    await f.stop();
+    expect(f.note).toBeNull();
+  });
+
   it("Stop ends the import the status names, another process's too, then reads the card again", async () => {
     fakeWindow();
     status = { ok: true, ...FOREIGN };
@@ -233,12 +243,44 @@ describe('WatchedFoldersFlow', () => {
     expect(f.error).toBeNull();
     folders = { ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' };
     await f.load();
-    expect(f.error).toEqual({ kind: 'crashed', message: 'Something went wrong. Try again.' });
+    expect(f.error).toMatchObject({ kind: 'crashed', said: { title_text: 'Something went wrong' } });
     expect(f.data?.folders).toHaveLength(2);
     folders = list(LIB, row());
     await f.load();
     expect(f.error).toBeNull();
   });
+  it('takes an answer while a later read is still out, and never an older one over a newer one', async () => {
+    // a crate switch waits for its own read back, so a later read that is still out must not drop it
+    const answers: ((r: unknown) => void)[] = [];
+    fakeWindow({ watched_folders: () => new Promise((r) => answers.push(r)) });
+    const f = new WatchedFoldersFlow();
+    const first = f.load();
+    const second = f.load();
+    await flush();
+    answers[0](list(LIB));
+    await first;
+    expect(f.data?.folders).toHaveLength(1);
+    const third = f.load();
+    await flush();
+    answers[2](list(LIB, row(), row({ id: 3 })));
+    await third;
+    answers[1](list(LIB, row()));
+    await second;
+    expect(f.data?.folders).toHaveLength(3);
+  });
+
+  it('a read still out when the page leaves lands nothing', async () => {
+    const answers: ((r: unknown) => void)[] = [];
+    fakeWindow({ watched_folders: () => new Promise((r) => answers.push(r)) });
+    const f = new WatchedFoldersFlow();
+    const off = f.mount();
+    await flush();
+    off();
+    for (const answer of answers) answer(list(LIB));
+    await flush();
+    expect(f.data).toBeNull();
+  });
+
   it('reads the import status with the folders and keeps what the engine says', async () => {
     fakeWindow();
     status = { ok: true, ...IDLE, state: 'stopped', waiting: 12, can_continue: true,
@@ -250,7 +292,7 @@ describe('WatchedFoldersFlow', () => {
     // a failed status read is the page's error too, the folders it has stay
     status = { ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' };
     await f.load();
-    expect(f.error).toEqual({ kind: 'crashed', message: 'Something went wrong. Try again.' });
+    expect(f.error).toMatchObject({ kind: 'crashed', said: { title_text: 'Something went wrong' } });
     expect(f.data?.folders).toHaveLength(1);
     // ... but the card is gone: an old "Reading tags · 340 of 1,500" with Stop beside the error would be a guess
     expect(f.status).toBeNull();

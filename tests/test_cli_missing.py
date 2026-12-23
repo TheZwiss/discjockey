@@ -326,9 +326,12 @@ def test_track_show_words_a_missing_song_in_the_engines_lines_not_raw_keys(lib, 
     assert code == OK
     assert "\nMissing\n" in out and "Missing since 12 Nov. It was in Hard_Bounce." in out
     assert "Gets the better version already waiting for it" in out and "download_again" not in out
-    assert "Button" in out and "Download again" in out and "In To-do" in out and "yes" in out   # FC: what the window shows too
-    code, out, _ = run(["track", "show", "t7"], capsys)  # a song whose file is there has no such section
-    assert code == OK and "\nMissing\n" not in out
+    missing = out.split("\nMissing\n")[1].split("\n\n")[0]
+    assert re.search(r"(?m)^Action +Download again$", missing) and re.search(r"(?m)^In To-do +yes$", out)   # FC: as the window
+    assert "Or don't want it  Forgotten, and never downloaded again" in missing
+    assert "File state" not in out  # the Missing section says why the file isn't there
+    code, out, _ = run(["track", "show", "t7"], capsys)  # a song whose file is there and waits for nothing
+    assert code == OK and not any(f"\n{h}\n" in out for h in ("Missing", "Waiting for you", "More"))
     code, out, _ = run(["track", "show", "t2", "--verbose"], capsys)  # `--verbose` adds the raw keys beside the words
     assert "download_again" in out and "Missing since 12 Nov." in out
 

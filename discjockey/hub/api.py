@@ -66,11 +66,11 @@ from ..tools import TOOL_HINTS
 
 if TYPE_CHECKING:
     from .shapes.setup import PlaylistOp, SaveFiles
-from . import catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
+from . import actions, catalog, doctor as doctor_mod, history as history_mod, media as media_mod, plan_store, registry, select, shapes, since as since_mod, spectrum as spec, views
 from .ids import BATCH_KINDS, BadId, fmt as fmt_id, parse as parse_id
 from . import outcomes, windows
 from .outcomes import REASONS as OUTCOME_REASONS, problem_fields
-from .jobs import (NOT_CONNECTED, UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
+from .jobs import (UNEXPECTED, AppUpdate, Busy, DrivesChanged, FileDropped, Job, Jobs, PreviewStore, SignInPhase,
                    event_dict, finished_of, import_work, problem_of, refresh_work, service_of, sync_work)
 
 RUN_ID = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}")
@@ -107,14 +107,14 @@ NO_PLAN_COMMANDS = frozenset(("upgrade discard", "track undo", "batch undo", "re
 QOBUZ_PAUSED_NOTE = "Qobuz was not searched: it is paused after 3 failed requests in a row."
 PLAYLIST_COPIES = 20  # how many earlier copies of playlists.txt are kept for the undo that puts one back
 COPY_NAME = re.compile(r"(\d{4}-\d{2}-\d{2}_\d{6})(?:_(\d+))?\.txt")  # `HubApi._keep_copy`'s file names
-SYNC_RUNNING = "Not while a sync runs: Discjockey keeps its requests to Qobuz and YouTube paced."
+SYNC_RUNNING = "Discjockey keeps its requests to Qobuz and YouTube paced, so this waits for the sync to finish."
 AUTO_READ_DONE = "Your playlists were read by themselves once this session already. Use ↻ Read playlists to read them again."
 NO_FILE = "There is no file at {path}."
 NEEDS_FULL_PATH = "Give the full path of the file: it starts with /. {path} is not one."
 NO_PATH = "A bought file needs the path of the file."
 CLIENT_ID = re.compile(r"[0-9a-fA-F]{32}")
 NO_FOLDER = "That folder isn't one of the watched folders."
-FAVOURITE_OPS = ("add", "remove", "move")  # `CliApi.edit_favourites`
+FAVOURITE_OPS = ("add", "remove", "move")  # `HubApi.edit_favourites`
 FAVOURITE_KEYS = ("playlist:", "folder:")  # what a Favourite's key starts with (plan library stage 5, D3)
 ONE_READ_SERVICES = ("soundcloud", "youtube_music")  # a pasted link: their fetch also gives the page facts (want_info)
 BAD_FAVOURITES = "That list of favourites isn't one Discjockey can keep."
@@ -136,7 +136,7 @@ LIBRARY_METHODS = frozenset((
     "rekordbox_checked", "upgrade", "upgrade_all", "undo_upgrade", "batch_resume", "batch_undo", "aiff_plan", "convert",
     "rename", "make_aiff", "rescan_library", "show_in_finder", "reveal", "open_report",
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
-    "watched_folders", "import_status", "set_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
+    "watched_folders", "import_status", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
 ))
@@ -148,8 +148,7 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
-                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash",
-                                 "edit_favourites"))  # `settings_view` needs none
+                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash"))  # `settings_view` needs none
 TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
@@ -239,7 +238,6 @@ def _open_in(browser: str, url: str, profile: str | None = None) -> None:
 
 
 LIKED_NEEDS_LOGIN = "Sign in to YouTube first: Discjockey reads your Liked music through that login."
-LIKED_LISTED = "Liked music is in your playlists already."
 
 
 # The bridge call being answered, `(method name, its arguments without self)`, for as long as `_answering` runs it. A job
@@ -247,13 +245,57 @@ LIKED_LISTED = "Liked music is in your playlists already."
 CALL: contextvars.ContextVar[tuple[str, dict] | None] = contextvars.ContextVar("bridge_call", default=None)
 
 
+def _moves_on(kind: str, error: BaseException | None, service: str | None) -> list[dict]:
+    """The command line's `next` of a problem whose raiser named none. Its message names no command, since the window
+    shows it too: what moves on follows from the kind and the playlist `service` with the problem."""
+    steps = []
+    if str(error).endswith(qobuz.UPDATE_TOOLS):
+        steps.append({"run": "tools update", "why": engine_words.TOOLS_UPDATE_WHY})
+        service = "qobuz"
+    if service == "qobuz" or isinstance(error, QobuzNotSetUp):
+        if kind not in ("offline", "playlist_unreadable"):  # a playlist or a network problem needs no new login
+            steps.append(HubApi._qobuz_login_next())
+    elif service == "spotify" and kind in ("not_set_up", "login_expired"):
+        if kind == "not_set_up":
+            steps.append({"run": "login spotify --client-id '<Client ID>'", "why": engine_words.SPOTIFY_APP_WHY})
+        steps.append(HubApi._spotify_sign_in_next())
+    elif kind == "not_set_up" and service is None and isinstance(error, (config.ConfigError, run.SetupProblem)):
+        steps.append({"run": "playlist add <link>", "why": engine_words.FIRST_PLAYLIST_WHY})  # playlists.txt's
+    return steps
+
+
+def _problem_fields(kind: str, error: BaseException | None, service: str | None) -> dict:
+    """`outcomes.problem_fields` with the `next` that `_moves_on` finds where the error carries none."""
+    fields = problem_fields(kind, error)
+    return {**fields, "next": fields["next"] or _moves_on(kind, error, service)}
+
+
+def _failed(kind: str, message: str, error: BaseException | None = None, *, service: str | None = None,
+            setting: str | None = None) -> dict:
+    """The one maker of a problem's failed answer: what the window reads (`kind`, `message`, `said`, the playlist
+    service and the Settings choice when one caused it) and the command line's fields (`outcomes.problem_fields`)."""
+    return {"ok": False, "kind": kind, "message": message, "said": engine_words.problem_words(kind, message, service),
+            **({"service": service} if service else {}), **({"setting": setting} if setting else {}),
+            **_problem_fields(kind, error, service)}
+
+
+def _bad_args(message: str, reason: str, next: Iterable[Mapping] = ()) -> dict:
+    """A typed id or word that names nothing: the command line's own answer, without `said`. The window sends one only
+    when a place went away between its read of the sidebar and a press (`edit_favourites`), and then shows `message`, so
+    a message names no command: `next` does."""
+    return {"ok": False, "kind": "bad_args", "message": message, "outcome": "bad_args", "reason": reason,
+            "next": list(next), "person_steps": [], "data": None}
+
+
 def _answering(fn):
     """The answer wrapper of `bridge` and `cli_first`: {"ok": true, **result} or {"ok": false, "kind", "message",
-    "outcome", "reason", "next", "person_steps", "data"}; never raises. The window reads `kind` and `message`; the
-    command line reads the rest (`outcomes.problem_fields`: the outcome row of the kind, the reason, the commands that
-    move on, the steps only a person can do). A problem with a playlist service (a SourceError) also carries
-    "service", a setting_off one "setting". A `BadId` (a typed id the command line cannot use) answers `bad_args`:
-    the command line's methods raise it, and `todo` for a filter that is no group (the window sends only group keys)."""
+    "said", "outcome", "reason", "next", "person_steps", "data"}; never raises. The window reads `kind`, `message` and
+    `said`; the command line reads the rest (`outcomes.problem_fields`: the outcome row of the kind, the reason, the
+    commands that move on, the steps only a person can do). A problem with a playlist service (a SourceError) also
+    carries "service", a setting_off one "setting". A `BadId` (a typed id the command line cannot use) answers
+    `bad_args`: the command line's methods raise it, `todo` for a filter that is no group (the window sends only
+    group keys) and `edit_favourites` for a place the sidebar does not list (the window's one `bad_args`, when a place
+    went away since it read the sidebar)."""
     signature = inspect.signature(fn)
 
     @functools.wraps(fn)
@@ -269,51 +311,33 @@ def _answering(fn):
                 self._need_library()  # NoLibrary -> no_library before anything starts
             answer = fn(self, *args, **kwargs) or {}
             shapes.note_answer(fn.__name__, answer)  # test mode only: the answer must fit its shape
-            return {"ok": True, **answer}
         except Busy as e:
-            out = {"ok": False, "kind": e.kind, "message": str(e), **problem_fields(e.kind, e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed(e.kind, str(e), e)
         except StateError as e:
-            out = {"ok": False, "kind": "config_invalid", "message": str(e), **problem_fields("config_invalid", e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed("config_invalid", str(e), e)
         except BadId as e:
-            out = {"ok": False, "kind": "bad_args", "message": e.message, "outcome": "bad_args", "reason": e.reason,
-                   "next": list(e.next), "person_steps": [], "data": None}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _bad_args(e.message, e.reason, e.next)
         except plan_store.UnknownPlan as e:  # `--plan` with an id no dry run made (or one pruned long ago)
-            out = {"ok": False, "kind": "bad_args", "message": str(e), "outcome": "bad_args", "reason": "unknown_id",
-                   "next": [], "person_steps": [], "data": None}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _bad_args(str(e), "unknown_id")
         except registry.NoSuchJob as e:  # a job id the registry has no folder for (`job_events`, `stop(job_id)`)
-            out = {"ok": False, "kind": "bad_args", "message": str(e), "outcome": "bad_args", "reason": e.reason,
-                   "next": [], "person_steps": [], "data": None}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _bad_args(str(e), e.reason)
         except plan_store.PlanExpired as e:  # older than 24 hours, or made for another music folder
-            out = {"ok": False, "kind": "refused", "message": str(e), **problem_fields("refused", e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
-        except TypeError as e:  # the page called with wrong arguments
+            out = _failed("refused", str(e), e)
+        except TypeError:  # the page called with wrong arguments
             traceback.print_exc()
-            out = {"ok": False, "kind": "crashed", "message": UNEXPECTED, **problem_fields("crashed")}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed("crashed", UNEXPECTED)
         except BaseException as e:  # noqa: BLE001 - nothing may reach the page as a traceback
             kind, message = problem_of(e)
             if kind == "crashed":  # for whoever looks at the terminal; the page gets the plain message
                 traceback.print_exc()
-            service = service_of(e)
             setting = getattr(e, "setting", None)  # setting_off: the choice in Settings that is off
-            out = {"ok": False, "kind": kind, "message": message, **({"service": service} if service else {}),
-                   **({"setting": setting} if setting else {}), **problem_fields(kind, e)}
-            shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
-            return out
+            out = _failed(kind, message, e, service=service_of(e), setting=setting)
+        else:
+            return {"ok": True, **answer}
         finally:
             CALL.reset(token)
+        shapes.note_fail(fn.__name__, out)  # test mode only: a failure must fit `Fail`
+        return out
 
     call.__signature__ = signature  # pywebview reads the parameter names from it
     return call
@@ -782,6 +806,15 @@ class HubApi:
                 continue
         return out
 
+    def _last_report(self) -> dict | None:
+        """The newest report that reads, None without one: the files are read from the newest back."""
+        for f in reversed(self._report_files()):
+            try:
+                return json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        return None
+
     def _today(self):
         return self._svc.now().date()
 
@@ -863,20 +896,25 @@ class HubApi:
         if error is not None:
             problem, message = (problem_of(error) if isinstance(error, SettingsError) else ("failed", str(error)))
             return views.ReadView(None, head.read_at, problem, None, message, label, self._store.auto_read, False)
+        lines = self._active_lines()
         return views.ReadView(prep, head.read_at, head.problem, head.problem_service, head.message, label,
-                              self._store.auto_read, self._lines_changed(head.lines))
+                              self._store.auto_read, self._lines_changed(head.lines, lines), lines == ())
 
-    def _lines_changed(self, stored: tuple[tuple[str, str], ...] | None) -> bool:
-        """playlists.txt's switched-on lines (folder, ref; `line_no` shifts with a comment) are not those the stored read
-        was made for, `stored` (a line added, removed, switched or retargeted since). With no line on at all (or no
-        file) they changed if the read had any; a file that can't be read otherwise: unchanged. No good read: False."""
-        if stored is None:
-            return False
+    def _active_lines(self) -> tuple[tuple[str, str], ...] | None:
+        """playlists.txt's switched-on lines as (folder, ref) (`line_no` shifts with a comment): () with none on or no
+        file, None when the file can't be read (not text, or a line to fix)."""
         try:
-            now = tuple((ln.folder, ln.ref) for ln in config.load_playlists(self._paths.playlists_file))
+            return tuple((ln.folder, ln.ref) for ln in config.load_playlists(self._paths.playlists_file))
         except config.ConfigError as e:
-            return e.kind == "not_set_up" and bool(stored)
-        return now != stored
+            return () if e.kind == "not_set_up" else None
+        except OSError:
+            return None
+
+    @staticmethod
+    def _lines_changed(stored: tuple[tuple[str, str], ...] | None, now: tuple[tuple[str, str], ...] | None) -> bool:
+        """The switched-on lines (`now`, `_active_lines`) are not those the stored read was made for, `stored` (a line
+        added, removed, switched or retargeted since). A file that can't be read: unchanged. No good read: False."""
+        return stored is not None and now is not None and now != stored
 
     def _logins(self) -> list[tuple[str, bool]]:
         """(service, logged in) for each playlist service the switched-on playlists.txt lines use, in line order.
@@ -1001,8 +1039,7 @@ class HubApi:
         return path
 
     def _others(self, prep: run.Prepared | None) -> dict[str, str]:
-        reports = self._reports()
-        return views.todo_others(prep, reports[-1][1] if reports else None)
+        return views.todo_others(prep, self._last_report())
 
     def _todo(self, state: dict, filt: Collection[str] | None, show_hidden: bool, count_only: bool = False) -> dict:
         """views.todo (`filt`: the groups to list, None for every one) with the import's questions (the last plan's) and duplicates (the plan's same-song groups and the
@@ -1039,7 +1076,10 @@ class HubApi:
         rows = [] if count_only else self._aiff_batches()
         checked = {} if count_only else self._checked_batches(state)
         # Convert all's counts: what the CDJ plan can run now and what waits (only a page that shows the group asks)
-        cdj_plan = self._cdj_plan(state, away, decided, running) if members and (filt is None or "cdj" in filt) else None
+        cdj_plan = None
+        if members and (filt is None or "cdj" in filt):
+            gone = {k: present[k] for k in members if present[k] != "here"}
+            cdj_plan = self._cdj_plan(state, away, decided, gone, running)
         # where a missing file was (the Missing files group's words); the sidebar's count needs none
         where = None
         if not count_only and any(file_missing(e) for e in state["tracks"].values()):
@@ -1058,18 +1098,20 @@ class HubApi:
         return views.sites(state, pf.load(self._paths.playlists_file).rows, self._records_and_folders()[1]).place
 
     def _cdj_plan(self, state: dict, away: Mapping[str, str], decided: frozenset[str] | set[str],
-                  running: bool | None = None) -> plans.AiffPlan:
+                  gone: Mapping[str, str], running: bool | None = None) -> plans.AiffPlan:
         """The `cdj` scope's plan for To-do, remembered on the records' generation (every write of songs, files or
-        decisions bumps it), rekordbox's cache key (`_rekordbox_status`: master.db's change, whether it runs) and the
-        folders away now: a To-do read that changed none of them opens no library of rekordbox's again. A state that
-        carries no generation is planned every time. `decided`: `views.decided_songs`, which the plan leaves out.
+        decisions bumps it), rekordbox's cache key (`_rekordbox_status`: master.db's change, whether it runs), the
+        folders away now and the group's files that are not there now (`gone`: song key -> `batches.present`'s answer;
+        a file can go or come back before any scan notices, and the head's `n` must count what the rows say): a To-do
+        read that changed none of them opens no library of rekordbox's again. A state that carries no generation is
+        planned every time. `decided`: `views.decided_songs`, which the plan leaves out.
         `running`: whether rekordbox runs, when the caller (`_todo`) has asked already: the plan reuses it."""
         self._rekordbox_status(running)  # first: it refreshes the key below
         with self._lock:
             rb_key = self._rb_cache[0] if self._rb_cache else None
             last = self._cdj_cache
         generation = state.get("generation")
-        key = ((generation, rb_key, tuple(sorted(away.items())), tuple(sorted(decided)))
+        key = ((generation, rb_key, tuple(sorted(away.items())), tuple(sorted(decided)), tuple(sorted(gone.items())))
                if generation is not None else None)
         if key is not None and last is not None and last[0] == key:
             return last[1]
@@ -1261,9 +1303,8 @@ class HubApi:
                 "size": stat[1] if stat else None,
                 **({"writing": True, "as_of": as_of} if writing else {})}
 
-    def _sidebar_view(self, also: Sequence[str] = ()) -> dict:
-        """The sidebar's numbers; `also`: Favourites keys to resolve besides the stored ones (set_favourites asks
-        which of the keys it is given exist right now)."""
+    def _sidebar_view(self) -> dict:
+        """The sidebar's numbers."""
         state = self._shown_state()
         count = self._todo(state, None, False, count_only=True)["chips"]["all"]
         # the dot on "Download limits": a warning sign the user hasn't marked as seen, or a service paused today
@@ -1272,9 +1313,11 @@ class HubApi:
             records, favs, overrides, folders = ((db.playlist_records(conn), db.favourites(conn),
                                                   db.crate_overrides(conn), db.watched_folders(conn))
                                                  if conn is not None else ({}, [], {}, []))
-        return views.sidebar(state, pf.load(self._paths.playlists_file).rows, count, warnings, records=records,
-                             favourites=[*favs, *also], overrides=overrides, watched=folders,
-                             away=self._away_folders(folders))
+        lines = pf.load(self._paths.playlists_file).rows
+        return views.sidebar(state, lines, count, warnings, records=records,
+                             favourites=favs, overrides=overrides, watched=folders,
+                             away=self._away_folders(folders),
+                             unmade={r.folder for r in lines if not (self._paths.library / r.folder).is_dir()})
 
     @bridge
     def sync_preview(self, search: str = "") -> dict:
@@ -1501,13 +1544,20 @@ class HubApi:
             raise ValueError(f"filter must be one of {', '.join(views.LIBRARY_FILTERS)}")
         records, folders = self._records_and_folders()
         prep = self._plan()
-        return views.library(state, view, key, query, filter, sort, self._cover(self._images(prep)),
-                             self._away_by_root(folders), lines=pf.load(self._paths.playlists_file).rows,
-                             records=records, watched=folders, fetched=prep.fetched if prep else [],
+        lib = views.library(state, view, key, query, filter, sort, self._cover(self._images(prep)),
+                             self._away_by_root(folders), today=self._today(),
+                             lines=pf.load(self._paths.playlists_file).rows, records=records, watched=folders, fetched=prep.fetched if prep else [],
                              planned={k: t["aliases"] for k, t in (prep.state["tracks"] if prep else {}).items()
                                       if t.get("aliases")},
                              aiff_stopped=views.stopped_batch(self._aiff_batches(), scope="library:"),
-                             in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset())
+                             in_plan=frozenset(a.track_id for a in prep.plan.actions) if prep else frozenset(),
+                             held=self._held(state, prep))
+        return {**lib, "actions": actions.library_actions(lib)}
+
+    @staticmethod
+    def _held(state: dict, prep) -> set[str]:
+        """The songs an open "same song" question of the last read waits on; none before a read."""
+        return views.held_songs(state, prep.plan.questions) if prep else set()
 
     @bridge
     def track(self, track_id: str) -> dict:
@@ -1521,16 +1571,39 @@ class HubApi:
         exists = not e.get("path") or (self._paths.root / e["path"]).exists()
         with self._move_log() as conn:
             folders = db.watched_folders(conn) if conn is not None else []
+            records = db.playlist_records(conn) if conn is not None else {}
+            groups, files = self._duplicates_of(conn, prep, track_id, e.get("path"))
         lines = pf.load(self._paths.playlists_file).rows
         place_of = views.sites(state, lines, folders).place
         where = place_of(e["path"]) if e.get("path") else None
         rb = self._rekordbox_status()
-        detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(),
-                                    self._cover(self._images(prep)), self._audio, self._away_by_root(folders), exists, where,
-                                    rb, self._auto_upgrade_on(), state, place_of)
+        cover, away = self._cover(self._images(prep)), self._away_by_root(folders)
+        held = self._held(state, prep)
+        detail = views.track_detail(track_id, e, prep.fetched if prep else [], self._today(), cover, self._audio, away,
+                                    exists, where, rb, self._auto_upgrade_on(), state, place_of, held,
+                                    views.song_playlists(track_id, state, lines, records),
+                                    views.switched_off_names(lines))
+        detail["decision"] = views.track_decision(
+            track_id, e, views.open_check_item(state, track_id, cover, away, self._paths.root),
+            views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"])
         # what Convert and Rename would do for this file (null: no file, a download, a better version waiting)
         detail["aiff"] = plans.file_answer(self._paths, state, track_id, rb=rb, tags=self._tags) if exists else None
+        # the CDJ group waits for a question or a duplicate group exactly as in `todo`: one set decides both
+        decided = views.decided_songs(state, prep.plan.questions if prep else [], groups, files, (), away, {})
+        group = views.own_group(track_id, e, held, decided, state.get("never") or {}, self._others(prep))
+        detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running)
         return {"track": detail}
+
+    def _duplicates_of(self, conn, prep: run.Prepared | None, track_id: str, path: str | None
+                       ) -> tuple[list, dict[str, list]]:
+        """To-do's duplicate groups (the plan's and the records') that hold the song or a file at its path, with their
+        files: only the files of those groups are read. ([], {}) before there is a library.db (`conn` None)."""
+        wanted = db.files_of_song(conn, track_id, path) if conn is not None else set()
+        if not wanted:
+            return [], {}
+        groups = (list(prep.plan.duplicates) if prep else []) + db.duplicate_groups(conn)
+        groups = [g for g in groups if wanted.intersection(g.file_ids)]
+        return groups, {g.id: db.group_files(conn, g.id) for g in groups}
 
     @bridge
     def aiff_plan(self, scope: dict, only: str | None = None) -> dict:
@@ -1680,23 +1753,92 @@ class HubApi:
             raise OpProblem(BRIEF_WRITE_FAILED, "busy") from None
 
     @bridge
-    def set_favourites(self, keys: list[str]) -> dict:
-        """Replaces the Favourites with `keys` (`playlist:<ref>` / `folder:<path>`, D3) in their order: a brief save,
-        not a job. A stored key that isn't in `keys` and whose playlist or folder isn't there right now stays, in its
-        place (the UI never saw it, so it can't have meant to remove it). Answers the stored list."""
+    def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
+        """Edits the Favourites list (`playlist:<ref>` / `folder:<path>`, D3) by the engine's list operations (D26):
+        `library favourites add|remove|move` and every Favourites change of the window. A brief save, not a job: the list
+        is read and written in one save. `add` appends the keys not stored yet (one that is stored already, even one
+        whose place is gone right now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args`
+        and nothing is saved), and with `to` puts one key at that place instead, stored already or not; `remove` takes the
+        stored ones out (a gone one too); `move` puts one stored key at place `to`. A place counts among the favourites
+        the Library lists (stored and there right now), from 1, past the end being the last; the keys that are gone keep
+        their places. A list that comes out as it was is not written. Answers `FavouritesEdited`."""
+        if op not in FAVOURITE_OPS or (to is not None and op == "remove"):
+            raise BadId("usage", engine_words.FAVOURITE_OP)
         if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
             raise ValueError(BAD_FAVOURITES)
+        if op == "move" or to is not None:
+            if len(keys) != 1:
+                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE if op == "move" else engine_words.FAVOURITE_ONE_PLACE)
+            if isinstance(to, bool) or not isinstance(to, int) or to < 1:
+                raise BadId("usage", engine_words.FAVOURITE_TO)
         if not self._paths.db_file.exists():
             raise OpProblem(NO_RECORDS, "refused")
-        resolving, _ = self._sidebar_targets()
-        stored: list[str] = []
+        resolving = self._sidebar_targets()[0]
+        name = self._scope_namer()
+        rows = [r for r in self._listed_rows() if r.ref]
 
-        def save(conn):
-            db.set_favourites(conn, keys, resolving)
-            stored.extend(db.favourites(conn))
+        def playlist_of(key: str) -> str | None:
+            """The playlist whose folder `key` is (a favourite is that playlist, never its folder)."""
+            return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
+        answer: dict = {}
 
-        self._brief_write(save)
-        return {"favourites": stored}
+        def change(stored: list[str]) -> list[str]:
+            new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
+                                                                    resolving, name, playlist_of)
+            answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
+                           "total": sum(1 for k in new if k in resolving)})
+            return new
+
+        self._brief_write(lambda conn: db.change_favourites(conn, change))
+        return answer
+
+    @staticmethod
+    def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
+                           name: Callable[[str], str], playlist_of: Callable[[str], str | None],
+                           ) -> tuple[list[str], list[str], list[str], int | None]:
+        """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
+        changed, the keys that were so already, the place `to` gave the one key among the listed favourites)`; raises the
+        refusals of `edit_favourites`, before anything is written."""
+        if op == "remove":
+            taken = [k for k in keys if k in stored]
+            return [k for k in stored if k not in taken], taken, [k for k in keys if k not in stored], None
+        if op == "add":
+            fresh = [k for k in keys if k not in stored]
+            for key in fresh:
+                if key not in resolving:
+                    redo = []
+                    if (playlist := playlist_of(key)) is not None:  # the playlist that uses the folder is the favourite
+                        place = [] if to is None else ["--to", str(to)]
+                        redo = [{"run": shlex.join(["library", "favourites", "add", f"playlist:{playlist}", *place]),
+                                 "why": engine_words.FAVOURITE_PLAYLIST_WHY}]
+                    raise BadId("unknown_id", engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key)), redo)
+            if to is None:
+                return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
+        key = keys[0]
+        if op == "move" and key not in stored:
+            raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
+        if key not in resolving:
+            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused",
+                            next=[{"run": shlex.join(["library", "favourites", "remove", key]),
+                                   "why": engine_words.FAVOURITE_REMOVE_WHY}])
+        new, place = HubApi._favourite_placed(stored, key, to, resolving)
+        return new, [key] if new != stored else [], [] if new != stored else [key], place
+
+    @staticmethod
+    def _favourite_placed(stored: list[str], key: str, to: int, resolving: Collection[str]) -> tuple[list[str], int]:
+        """`stored` with `key` (in it or not) at place `to`, counted among the favourites the Library lists, past the end
+        being the last; and that place. The keys that are gone keep their places; the list comes back as it was when the
+        key stands there already."""
+        others = [k for k in stored if k != key]
+        listed = [k for k in others if k in resolving]  # the favourites the Library lists, without this one
+        place = min(to, len(listed) + 1)
+        if key in stored and [k for k in stored if k in resolving].index(key) + 1 == place:
+            return stored, place
+        if place <= len(listed):
+            at = others.index(listed[place - 1])
+        else:
+            at = others.index(listed[-1]) + 1 if listed else len(others)
+        return [*others[:at], key, *others[at:]], place
 
     def _sidebar_targets(self) -> tuple[set[str], set[str]]:
         """(the Favourites keys that exist right now, the crates' paths): `views.sidebar_targets` for the library as it
@@ -2177,7 +2319,8 @@ class HubApi:
         if lines is not None and pf.listed(rows_from(lines), link) is not None:
             raise OpProblem(playlist_words.PLAYLIST_LISTED, "exists")
         if not source.login_state(self._support).connected:
-            raise sources.SourceError(NOT_CONNECTED.format(name=PLAYLIST_SERVICES[service]), "not_set_up", service)
+            message = engine_words.NOT_CONNECTED.format(name=PLAYLIST_SERVICES[service])
+            raise sources.SourceError(message, "not_set_up", service)
         liked = ref == pf.LIKED_MUSIC_REF
         if liked:  # signs in, so it is a choice in Settings (D9); the reader keeps off a paused account (D6)
             self._need_liked_music()
@@ -2377,7 +2520,7 @@ class HubApi:
         if loaded_version is None or current == loaded_version:
             return
         if not is_change:
-            raise pf.PlaylistsChanged(pf.CHANGED_ELSEWHERE)
+            raise pf.PlaylistsChanged(playlist_words.CHANGED_ELSEWHERE)
         raise OpProblem(playlist_words.PLAYLISTS_VERSION_CHANGED, "changed", reason="version_changed",
                         next=redo or [{"run": "playlist list", "why": playlist_words.PLAYLISTS_LIST_WHY}])
 
@@ -4062,12 +4205,12 @@ class HubApi:
 
     def _listed_rows(self) -> list[pf.Row]:
         """The lines of playlists.txt, none when no library is bound or the file can't be read (not readable, or not
-        text: UnicodeDecodeError)."""
+        text)."""
         if self._bound is None:
             return []
         try:
             return pf.load(self._bound.playlists_file).rows
-        except (OSError, ValueError):
+        except (OSError, ValueError, config.ConfigError):
             return []
 
     def _scope_namer(self) -> Callable[[str], str]:
@@ -4143,7 +4286,7 @@ class HubApi:
         self._need_liked_music()
         loaded = pf.load(self._paths.playlists_file)
         if pf.lists_liked_music(loaded.rows):
-            raise OpProblem(LIKED_LISTED, "exists")
+            raise OpProblem(playlist_words.LIKED_LISTED, "exists")
         return loaded
 
     @bridge
@@ -4578,8 +4721,10 @@ class HubApi:
                                      message=done.get("message") or words.get("message") or None,
                                      data={**result, **(words.get("data") or {})}, next=words.get("next") or (),
                                      person_steps=words.get("person_steps") or (), job=job_id)
-        fields = outcomes.problem_fields(done.get("problem") or "crashed", job.error)
-        data = {**result, **(words.get("data") or {}), **(fields["data"] or {})} or None
+        service = service_of(job.error)  # whoever watches the job from another process heads it by the service too
+        fields = _problem_fields(done.get("problem") or "crashed", job.error, service)
+        data = {**result, **(words.get("data") or {}), **(fields["data"] or {}),
+                **({"service": service} if service else {})} or None
         return outcomes.envelope(command, fields["outcome"], reason=fields["reason"], message=done.get("message"),
                                  data=data, next=[*fields["next"], *(words.get("next") or ())],
                                  person_steps=[*fields["person_steps"], *(words.get("person_steps") or ())], job=job_id)
@@ -4611,7 +4756,7 @@ class HubApi:
         stop a second one from downloading too)."""
         holder = self._library_job_elsewhere()
         if holder is not None:
-            raise Busy("Another Discjockey job is working on your music folder. Wait until it has finished.", "busy",
+            raise Busy(OUTCOME_REASONS["library_lock"].text, "busy",
                        reason="library_lock", data={"holder": holder})
         holder = self._tools_job_elsewhere()
         if holder is not None:
@@ -4675,7 +4820,7 @@ class HubApi:
         name = self._scope_namer()
         changed, unchanged = ([", ".join(name(k) for k in result[part]) for part in ("changed", "unchanged")])
         sentences = []
-        if result["op"] == "move":
+        if result["place"] is not None:  # `move`, and `add --to`
             if result["changed"]:
                 sentences.append(engine_words.FAVOURITE_MOVED.format(name=changed, place=result["place"], total=result["total"]))
             if result["unchanged"]:
@@ -4730,10 +4875,15 @@ class HubApi:
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
+        if method == "never_download" and isinstance(result.get("words"), str):
+            said = {"message": result["words"]}
+            if result.get("switch") == "never" and (done := result.get("done")):
+                said["next"] = [{"run": shlex.join(["track", "download", *done]), "why": engine_words.NEVER_BACK_WHY}]
+            return said
         if method == "move_to_trash" and isinstance(result.get("words"), str):
             steps = self._finder_steps(result)
             return {"message": result["words"], **({"person_steps": steps} if steps else {})}
-        if method in ("missing_files", "missing_files_preview", "move_to_trash_preview", "keep_preview", "hide", "never_download",
+        if method in ("missing_files", "missing_files_preview", "move_to_trash_preview", "keep_preview", "hide",
                   "add_file_preview", "reject_preview", "use_preview") \
                 and isinstance(result.get("words"), str):
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
@@ -4758,10 +4908,6 @@ class HubApi:
             return {"message": engine_words.AUTO_UPGRADE_SET[result["auto_upgrade"]]}
         if method == "edit_favourites" and "op" in result:
             return {"message": self._favourites_words(result)}
-        if method == "set_favourites" and isinstance(result.get("favourites"), list):
-            name = self._scope_namer()
-            names = ", ".join(name(k) for k in result["favourites"])
-            return {"message": engine_words.FAVOURITES_SAVED.format(names=names) if names else engine_words.FAVOURITES_NONE}
         if method in ("set_crate_shown", "set_crates_shown") and "shown" in result:
             paths = result["paths"] if method == "set_crates_shown" else [result["path"]]
             return {"message": self._crates_words(paths, result["shown"], self._crate_defaults())}
@@ -4908,6 +5054,8 @@ class HubApi:
             steps = self._phase_steps(data["auto_upgrade"])
             out["data"].update(steps.get("data") or {})
             out.update({key: steps[key] for key in ("next", "person_steps") if steps.get(key)})
+        if "upgrade_ready" in counts:  # the report's heading names no command (the window opens the report)
+            out["next"] = [*out.get("next", ()), {"run": "upgrade list", "why": engine_words.UPGRADES_WAIT_WHY}]
         return out
 
     def _phase_steps(self, block: dict) -> dict:
@@ -5018,15 +5166,21 @@ class HubApi:
         return out
 
     def _undo_words(self, result: dict) -> dict:
-        """`track undo`: how many tracks went back; each track that now has its better version waiting again is
-        `upgrade list`'s."""
+        """`track undo` and `batch undo`: how many tracks went back. What to run next: `upgrade list` when a track has
+        its better version waiting again, and `batch undo` of each later batch that did a track since (`NEWER_BATCH`)."""
         undone = [r["track"] for r in result["results"] if r.get("state") == "undone"]
         total = len(result["results"])
         out: dict = {"message": f"{len(undone)} of {total} {'track' if total == 1 else 'tracks'} undone."}
         tracks = library.load_state(self._paths)["tracks"] if self._paths and undone else {}
+        next_ = []
         if any((tracks.get(t) or {}).get("upgrade") for t in undone):
-            out["next"] = [{"run": "upgrade list", "why": "the better versions wait there again"}]
-        return out
+            next_.append({"run": "upgrade list", "why": "the better versions wait there again"})
+        newer = [r["track"] for r in result["results"] if r.get("reason") == "newer_batch"]
+        if newer and self._paths:
+            with db.connect(self._paths.db_file, read_only=True) as conn:
+                later = dict.fromkeys(found[0] for t in newer if (found := db.aiff_item_of(conn, t)) is not None)
+            next_ += [{"run": f"batch undo aiff:{b}", "why": engine_words.UNDO_LATER_WHY} for b in later]
+        return {**out, **({"next": next_} if next_ else {})}
 
     def _checked_words(self, result: dict) -> dict:
         """`check done`: a row per track (`done`, or `skipped` when it had nothing to check), what the answer says:
@@ -5086,7 +5240,7 @@ class HubApi:
         """Closes the hub (after update_tools or rollback_tools with restart: the page then asks to open Discjockey
         again). Refused while a change runs."""
         if self._jobs.running() is not None:
-            raise Busy("Discjockey is still busy with a change. Wait until it has finished, then quit.", "busy")
+            raise Busy(f"{engine_words.STILL_BUSY} Wait until it has finished, then quit.", "busy")
         if self._quit is not None:
             self._quit()
         return {}
@@ -5862,79 +6016,6 @@ class CliApi(HubApi):
             if stale:
                 return [{"run": "library scan", "why": SCAN_OLDER if planned else SCAN_OLDER_ANSWER}]
         return []
-
-    @cli_first
-    def edit_favourites(self, op: str, keys: list[str], to: int | None = None) -> dict:
-        """`library favourites add|remove|move`: edits the Favourites list itself (the engine's list operations, D26;
-        the window's `set_favourites` replaces the whole list). A brief save, not a job: the list is read and written in
-        one save. `add` appends the keys not stored yet (one that is stored already, even one whose place is gone right
-        now, is `unchanged`; any other must be a place the sidebar can list, else `bad_args` and nothing is saved),
-        `remove` takes the stored ones out (a gone one too), `move` puts one stored key at place `to`, counted among the
-        favourites the Library lists (stored and there right now), past the end being the last place; the keys that are
-        gone keep their places. A list that comes out as it was is not written. Answers `FavouritesEdited`."""
-        if op not in FAVOURITE_OPS or (to is not None and op != "move"):
-            raise BadId("usage", engine_words.FAVOURITE_OP)
-        if not isinstance(keys, list) or not all(isinstance(k, str) and k.startswith(FAVOURITE_KEYS) for k in keys):
-            raise ValueError(BAD_FAVOURITES)
-        if op == "move":
-            if len(keys) != 1:
-                raise BadId("usage", engine_words.FAVOURITE_MOVE_ONE)
-            if isinstance(to, bool) or not isinstance(to, int) or to < 1:
-                raise BadId("usage", engine_words.FAVOURITE_TO)
-        if not self._paths.db_file.exists():
-            raise OpProblem(NO_RECORDS, "refused")
-        resolving = self._sidebar_targets()[0]
-        name = self._scope_namer()
-        rows = [r for r in self._listed_rows() if r.ref]
-
-        def playlist_of(key: str) -> str | None:
-            """The playlist whose folder `key` is (a favourite is that playlist, never its folder)."""
-            return next((r.folder for r in rows if fold(key) == fold(f"folder:Library/{r.folder}")), None)
-        answer: dict = {}
-
-        def save(conn):
-            stored = db.favourites(conn)
-            new, changed, unchanged, place = self._favourites_edited(op, stored, list(dict.fromkeys(keys)), to,
-                                                                    resolving, name, playlist_of)
-            if new != stored:
-                db.set_favourites(conn, new)
-            answer.update({"op": op, "favourites": new, "changed": changed, "unchanged": unchanged, "place": place,
-                           "total": sum(1 for k in new if k in resolving)})
-
-        self._brief_write(save)
-        return answer
-
-    @staticmethod
-    def _favourites_edited(op: str, stored: list[str], keys: list[str], to: int | None, resolving: Collection[str],
-                           name: Callable[[str], str], playlist_of: Callable[[str], str | None],
-                           ) -> tuple[list[str], list[str], list[str], int | None]:
-        """`edit_favourites`' list operations on the `stored` list (`keys` without repeats): `(the new list, the keys
-        changed, the keys that were so already, the moved key's place among the listed favourites)`; raises the
-        refusals of `edit_favourites`, before anything is written."""
-        if op == "add":
-            fresh = [k for k in keys if k not in stored]
-            for key in fresh:
-                if key not in resolving:
-                    words = engine_words.FAVOURITE_NOT_A_PLACE.format(name=name(key))
-                    if (playlist := playlist_of(key)) is not None:
-                        words += engine_words.FAVOURITE_SAY_PLAYLIST.format(playlist=playlist)
-                    raise BadId("unknown_id", words)
-            return [*stored, *fresh], fresh, [k for k in keys if k in stored], None
-        if op == "remove":
-            taken = [k for k in keys if k in stored]
-            return [k for k in stored if k not in taken], taken, [k for k in keys if k not in stored], None
-        key = keys[0]
-        if key not in stored:
-            raise BadId("unknown_id", engine_words.FAVOURITE_NOT_STORED.format(name=name(key)))
-        if key not in resolving:
-            raise OpProblem(engine_words.FAVOURITE_AWAY.format(name=name(key)), "refused")
-        others = [k for k in stored if k != key]
-        listed = [k for k in others if k in resolving]  # the favourites the Library lists, without this one
-        place = min(to, len(listed) + 1)
-        if [k for k in stored if k in resolving].index(key) + 1 == place:
-            return stored, [], [key], place
-        at = others.index(listed[place - 1]) if place <= len(listed) else others.index(listed[-1]) + 1
-        return [*others[:at], key, *others[at:]], [key], [], place
 
     @cli_first
     def resolve(self, kind: str, values: list[str], song: str | None = None) -> dict:

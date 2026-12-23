@@ -18,15 +18,22 @@ HIDDEN_COLUMN = ("hidden", "Hidden")
 CHECK_COLUMN = ("what_to_do", "What to do")
 WILL_COLUMN, OR_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("or", "Or don't want it"), ("held_back", "Held back")  # a missing file's `missing.will`, `missing.also.will` and `missing.words`
 GROUP_KEYS = ("key", "label", "hint", "items")  # a group's own fields besides what its items carry
+# of a group's `all`, the window's link text ("Select all · 5") and the songs that link selects (the table's own ids)
+WINDOW_ALL_KEYS = ("label", "ids")
+
+
+def second_button(missing: Mapping) -> str | None:
+    """What a missing song's second button, Don't want it, does, or why it can't run; None for a song without one."""
+    also = missing.get("also") or {}
+    return also.get("words") if also.get("why_not") else also.get("will")
 
 
 def _item(item: Mapping) -> dict:
     """An item's placed fields: the payload's own words, and for a check what to do in rekordbox. A batch of checks is
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
-    also = (item.get("missing") or {}).get("also") or {}
     placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"),
               "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
-              "or": also.get("words") if also.get("why_not") else also.get("will"),  # a second button that can't run says why
+              "or": second_button(item.get("missing") or {}),
               "held_back": (item.get("missing") or {}).get("words")}
     batch = item.get("batch")
     if batch and batch.get("aiff_id"):
@@ -56,10 +63,10 @@ def _group(group: Mapping, *, verbose: bool, show_hidden: bool, limit: int, offs
             sections.append(Section(batch["aiff_id"], table=generic.table([_item(t) for t in batch.get("tracks") or []],
                                                                          columns=columns)))
     # the group's own facts (Upgrade all's counts, the stopped batch that waits for Resume), under the group's name;
-    # `all.label` is the window's link text ("Select all · 5"), not a fact: `--verbose` and `--json` keep it
+    # the window's `all.label` and `all.ids` are no facts to read: `--verbose` and `--json` keep them
     own = {k: v for k, v in group.items() if k not in GROUP_KEYS and v is not None}
     if isinstance(own.get("all"), Mapping):
-        own["all"] = {k: v for k, v in own["all"].items() if k != "label"}
+        own["all"] = {k: v for k, v in own["all"].items() if k not in WINDOW_ALL_KEYS}
     sections += generic.rest(own, (), heading=group.get("label"), verbose=False, limit=limit, offset=offset)
     return sections
 

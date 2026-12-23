@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
 import { filesCount } from './importWords';
+import { fold } from './names';
 import { undoCounts, undoGoing } from './playlists';
 
 const SKIP_OFFLINE = 'Offline, skipped';
@@ -23,7 +24,7 @@ export const NOTHING_CHOSEN = 'No files were chosen to move.';
 const FOLDER_TAKEN = (name: string) => `A folder called ${name} is already in your Library.`;
 const EMPTY = 'Every file is where the playlist order puts it.';
 /** Undo's reason when no move of a batch can go back (`words.NOTHING_TO_UNDO`). */
-export const NOTHING_TO_UNDO = 'Nothing left to undo';
+const NOTHING_TO_UNDO = 'Nothing left to undo';
 export const REKORDBOX = ['rekordbox may show the moved tracks as missing.',
   'Its Relocate finds them again by file name: Discjockey never renames them.'];
 export const UNDO_NOTE = 'You can undo this afterwards.';
@@ -58,7 +59,7 @@ export const skipTone = (move: { reason: string }): 'problem' | 'warn' => (move.
 /** `null` when Undo may run, else why it is off (`views.undo_blocked`). */
 export const undoBlocked = (may: boolean): string | null => (may ? null : NOTHING_TO_UNDO);
 /** The confirm button of an undo that puts `n` files back (`words.undo_confirm`). */
-export const undoConfirm = (n: number) => plural(n, 'Move 1 file back', 'Move {n} files back');
+const undoConfirm = (n: number) => plural(n, 'Move 1 file back', 'Move {n} files back');
 /** The undo preview's words that follow its counts (`views.undo_texts`). */
 export const undoTexts = (going: number, moving: number) => ({ nothing_left_text: undoBlocked(going > 0), confirm_text: undoConfirm(moving) });
 /** The head of the files a save would put in another folder (`words.save_headline`). */
@@ -70,7 +71,7 @@ export function runWhenText(iso: string, today: string): string {
   return /^(Today|Yesterday) /.test(text) || at.getFullYear() === now.getFullYear() ? text : `${text} ${at.getFullYear()}`;
 }
 
-export type Pair = [from: string, to: string, files: number];
+type Pair = [from: string, to: string, files: number];
 /** The routes of `items` as `[from, to, files]`, one route once, in order of appearance (`views.tidy_pairs`). */
 export function tidyPairs(items: Iterable<{ from: string; to: string; n?: number }>): Pair[] {
   const routes = new Map<string, Pair>();
@@ -104,9 +105,6 @@ export function tidyFacts(every: TidyRow[], shown: TidyRow[], selected: boolean)
   return { tickable: shown.filter((r) => !r.skip).length, count_text: tidyCount(tidyPairs(moving)), empty: empty !== null,
     empty_text: empty };
 }
-
-/** A name as the engine compares them (`names.fold`: NFC and casefold; JS has no casefold, `toLowerCase` is the nearest). */
-export const fold = (name: string) => name.normalize('NFC').toLowerCase();
 
 /** The line over what a save moves, from the save question's offers (`items`) and the answer `files` to it (`api.save_count`):
  *  no answer is the default save, `leave` moves nothing, the window's own answer (both lists) is taken as sent, any other is
@@ -512,7 +510,7 @@ export function targetsUnder(s: FakeState, lines: { folder: string; enabled: boo
 export function retargets(s: FakeState, lines: { folder: string; link: string; enabled: boolean }[]) {
   const renames: [string, string][] = lines.flatMap((l) => {
     const was = s.playlists.find((o) => o.link === l.link);
-    return was && was.folder !== l.folder && was.folder.toLowerCase() !== l.folder.toLowerCase()
+    return was && fold(was.folder) !== fold(l.folder)
       ? [[was.folder, l.folder] as [string, string]] : [];
   });
   const byRename = new Map(renames);

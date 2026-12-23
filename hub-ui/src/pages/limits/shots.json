@@ -33,5 +33,14 @@
    "steps": [{ "eval": "location.hash = '#/limits/qobuz'" }, { "wait": "[data-test=limits-loading]" }, { "sleep": 300 }] },
  { "name": "limits-save-refused", "route": "#/limits/qobuz", "scenario": "limits:save-refused", "reads": ["app_update", "job_status", "limits", "limits_what_if", "setup_status", "sidebar"],
    "steps": [{ "wait": "[data-test=today-card]" }, { "click": "[data-test=extra-10]" },
-     { "click": "[data-test=save]" }, { "wait": "[data-test=save-error]" }, { "sleep": 400 }] }
+     { "click": "[data-test=save]" }, { "wait": "[data-test=save-error]" }, { "sleep": 400 }] },
+ { "name": "limits-read-fails", "route": "#/limits/qobuz", "scenario": "limits:read-fails", "reads": ["app_update", "job_status", "limits", "setup_status", "sidebar"],
+   "steps": [{ "wait": "[data-test=today-card]" }, { "click": "[data-test=service-card-youtube]" }, { "wait": "[data-kind=crashed]" },
+     { "eval": "const card = document.querySelector('[data-kind=crashed]'); const today = document.querySelector('[data-test=today-card]'); if (!today || !today.textContent.includes('Qobuz today')) throw new Error('the numbers read before stay under the card'); if (!(card.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING)) throw new Error('the card sits above them'); if (document.querySelector('[data-test=service-card-qobuz]').getAttribute('aria-selected') !== 'true') throw new Error('the selected card is the one whose numbers are shown')" },
+     { "sleep": 400 }] },
+ { "name": "limits-read-fails-save", "route": "#/limits/qobuz", "scenario": "limits:read-fails", "reads": ["app_update", "job_status", "limits", "limits_what_if", "setup_status", "sidebar"],
+   "steps": [{ "wait": "[data-test=today-card]" }, { "click": "[data-test=service-card-youtube]" }, { "wait": "[data-kind=crashed]" },
+     { "click": "[data-test=extra-10]" }, { "click": "[data-test=save]" }, { "wait": "[data-test=limits-page]:not(:has([data-kind=crashed]))" },
+     { "eval": "(async () => { const q = await window.pywebview.api.limits('qobuz'); if (q.usage.setting.extra_today !== 10 || location.hash !== '#/limits/qobuz') throw new Error('Save writes the service that was shown and the route follows it: ' + location.hash + ' ' + q.usage.setting.extra_today) })()" },
+     { "sleep": 900 }] }
 ]

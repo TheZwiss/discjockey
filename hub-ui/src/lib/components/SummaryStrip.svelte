@@ -17,9 +17,10 @@
   // The layout is ShareStrip's (issue 36: Sync's KindStrip is the same block); this file gives it Library's words,
   // the quality bar and the rows' marks.
   // `summary={null}`: waiting (dashes and the bar's shimmer), the same height.
-  // `songs` (a read playlist's `{listed, with_file}`, sources round D10): the caption adds "13 of 18 downloaded" and
-  // the bar ends in a dashed segment for the songs with no file yet, so it spans every song of the playlist; a view
-  // that is no read playlist passes none and the caption and the bar are as before.
+  // The line under the share and the bar's words are the engine's (`lossless_share_text`, `by_quality_text`).
+  // `songs` (a read playlist's `{listed, with_file}`, sources round D10): the bar ends in a dashed segment for the
+  // songs with no file yet, so it spans every song of the playlist (the engine's two sentences say them too); a view
+  // that is no read playlist passes none.
   import type { Library } from '../bridge/types';
   import QualityBar from './QualityBar.svelte';
   import ShareStrip, { type ShareRow } from './ShareStrip.svelte';
@@ -28,7 +29,7 @@
   let { summary, onupgrades, ontodo, songs = null }: {
     summary: Library['summary'] | null; onupgrades: () => void; ontodo: () => void; songs?: Library['songs'];
   } = $props();
-  const v = $derived(stripView(summary, songs));
+  const v = $derived(stripView(summary));
   const waiting = $derived(songs ? Math.max(0, songs.listed - songs.with_file) : 0);
   const rows = $derived<ShareRow[]>([
     { key: 'upgrades', mark: good, words: 'Upgrade ready', count: v.upgrades.count, test: 'strip-upgrades',
@@ -41,7 +42,8 @@
 {#snippet good()}<span class="dot good" aria-hidden="true"></span>{/snippet}
 {#snippet mix()}<span class="mix" aria-hidden="true" data-test="strip-mix">{#each v.mix as p (p.quality)}<i class={p.quality}
   style:flex-grow={p.n}></i>{/each}</span>{/snippet}
-{#snippet bar()}<QualityBar by_quality={summary?.by_quality ?? null} {waiting} />{/snippet}
+{#snippet bar()}<QualityBar by_quality={summary?.by_quality ?? null} {waiting}
+  words={summary?.by_quality_text} />{/snippet}
 
 <ShareStrip value={v.share} unit="% lossless" line={v.line} {bar} {rows} test="summary-strip" valueTest="strip-share"
   lineTest="strip-line" />

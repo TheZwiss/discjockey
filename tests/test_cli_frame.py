@@ -690,6 +690,88 @@ def test_the_generic_page_prints_words_for_facts_and_every_field_with_verbose():
     assert "16000" in verbose
 
 
+def _track_page(track: dict, **kwargs) -> dict[str, list[str]]:
+    """The track page's blocks, each by its first line (the song, "Id", a section's heading)."""
+    from discjockey.cli.render import layout
+    from discjockey.cli.render import track as track_render
+    blocks = [b.splitlines() for b in layout.render(track_render.page({"track": track}, **kwargs)).split("\n\n")]
+    return {("Head" if b[0].startswith("Id ") else b[0]): b[1:] for b in blocks}
+
+
+SONG = {"track_id": "t1", "artist": "Example Artist", "title": "Example Song", "folder": "Example_Folder",
+        "path": "Library/Example_Folder/a.aiff", "actions": [], "decision": None, "upgrade": None, "in_todo": False}
+UPGRADE = {"what": "lossless version", "quality_line": "Qobuz FLAC", "cue_text": "matches exactly, cues stay",
+           "swap_how": "in_place"}
+
+
+def test_the_track_page_of_a_check_says_its_steps_once_and_what_waits_behind_it():
+    from discjockey.cli.render import generic
+    check = {"reason": "swapped", "text": "Reload Tag, then look.", "person_steps": [
+        {"id": "step:reload_tag", "say": "Reload Tag, then look.", "then": "check done t1"}]}
+    item = {**{k: SONG[k] for k in ("track_id", "artist", "title", "folder")}, "group": "rekordbox_check",
+            "detail": "Reload Tag", "check": check}
+    song = {**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item}, "upgrade": UPGRADE}
+    page = _track_page(song)
+    assert list(page) == ["Example Artist - Example Song", "Head", "Current file", "Waiting for you",
+                          "Waiting after that"]
+    assert [line.split(None, 1)[0] for line in page["Waiting for you"]] == ["Check", "Do", "Then"]
+    text = "\n".join(line for block in page.values() for line in block)
+    assert text.count("Reload Tag, then look.") == 1 and text.count("Example_Folder/") == 1
+    for raw in ("rekordbox_check", "step:", "swapped", "in_place", "none"):
+        assert raw not in text
+    assert any(line.startswith("Better version  lossless version · Qobuz FLAC") for line in page["Waiting after that"])
+    assert "In To-do" not in text  # "no" beside what waits for the person would mislead
+    from discjockey.cli.render import layout, track
+    verbose = layout.render(track.page({"track": song}, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(song))
+
+
+def test_a_check_that_leaves_no_step_shows_its_own_instruction():
+    item = {"detail": "Reload Tag", "check": {"text": "Look at it.", "person_steps": []}}
+    page = _track_page({**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item}})
+    assert [line.split(None, 1) for line in page["Waiting for you"]][1] == ["Do", "Look at it."]
+
+
+def test_the_track_page_says_where_a_bought_file_goes_only_beside_its_button():
+    song = {**SONG, "bought_name": "/x/Song.wav", "bought_name_text": "Library/A/Artist – Song"}
+    action = {"id": "add_bought_file", "label": "Get a lossless file", "command": "discjockey version add-file t1 PATH"}
+    offered = _track_page({**song, "actions": [action]})["Current file"]
+    assert any(line.split("  ")[0] == "A bought file goes to" and line.endswith("Library/A/Artist – Song")
+               for line in offered)
+    assert not any("bought file goes" in line for line in _track_page(song)["Current file"])
+    from discjockey.cli.render import layout, track
+    assert "Library/A/Artist – Song" in layout.render(track.page({"track": song}, verbose=True))  # every fact
+
+
+def test_the_track_page_shows_what_convert_makes_only_beside_its_button_and_what_the_cdjs_refuse_always():
+    aiff = {"action": "convert", "why_not": None, "kind": "flac", "from": "FLAC", "to": "AIFF · 16-bit",
+            "name_now": "a.flac", "new_name": "b.aiff", "bytes": 1, "lossy": False,
+            "cdj": {"short": "FLAC", "words": "The CDJ-2000NXS2 can't play FLAC."}}
+    button = {"id": "convert", "label": "Convert to AIFF", "tip_text": None, "primary": True, "blocked": False,
+              "blocked_text": None, "command": "aiff convert t1"}
+    page = _track_page({**SONG, "aiff": aiff, "actions": [button]})
+    assert [line.split("  ")[0] for line in page["AIFF"]] == ["Becomes", "New name", "CDJs"]
+    assert [line.split("  ")[0] for line in _track_page({**SONG, "aiff": aiff})["AIFF"]] == ["CDJs"]
+    assert "AIFF" not in _track_page({**SONG, "aiff": {**aiff, "cdj": None}})
+
+
+def test_the_track_page_heads_a_song_that_waits_as_the_window_does():
+    from discjockey.cli.render import layout, track
+    song = {**SONG, "path": None, "quality_label": "NOT FOUND", "quality_text": "no file yet",
+            "wait_mark": {"tone": "quiet", "text": "Waiting", "tip_text": "Downloads at the next sync"}}
+    page = _track_page(song)
+    assert [line.split(None, 1) for line in page["Head"][:2]] == [["Rating", "Waiting · no file yet"],
+                                                                 ["Status", "Downloads at the next sync"]]
+    assert "NOT FOUND" not in "\n".join(line for block in page.values() for line in block)
+    assert "quiet" in layout.render(track.page({"track": song}, verbose=True))  # `--verbose` keeps every fact
+
+
+def test_the_track_page_leaves_empty_fields_to_verbose_and_prints_a_field_it_has_no_row_for():
+    page = _track_page({**SONG, "isrc": None, "free_downloads": [], "duration_s": 0.0, "brand_new": "a fact"})
+    assert page["More"] == ["Brand new  a fact"]
+    assert not [line for block in page.values() for line in block if line.startswith(("ISRC", "Length"))]
+
+
 def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     from discjockey.cli.render import generic, layout
     payload = {"rev": "0123456789", "artist": "A",
@@ -699,6 +781,84 @@ def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     verbose = layout.render(generic.page(payload, verbose=True))
     assert "0123456789" in verbose and "abcdef0123" in verbose and "Rev" in verbose
     assert [k for k, _ in generic._columns(payload["rows"], False)] == ["track_id", "title"]
+
+
+def test_the_windows_words_of_a_problem_print_only_with_verbose():
+    from discjockey.cli.render import generic, layout
+    from discjockey.hub import jobs
+    finished = jobs.event_dict(jobs.JobFinished("job:1", "sync", False, "not_set_up", "Connect Qobuz first.", None, "qobuz"))
+    done = jobs.event_dict(jobs.JobFinished("job:2", "sync", True, None, "", None))
+    payload = {"events": [finished, done], "finished": finished}  # as `job show` and `call job_events` carry them
+    plain = layout.render(generic.page(payload))
+    assert "Said" not in plain and "isn't connected" not in plain and "Connect Qobuz first." in plain
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+
+
+def test_a_read_status_says_why_reading_is_off_once():
+    from discjockey.cli.render import generic, layout
+    from discjockey.hub import views
+    off = [{"service": "qobuz", "name": "Qobuz", "connected": False}]
+    words = views.read_words("not_set_up", "qobuz", "Connect Qobuz first.", off, False)
+    stored = {"problem": "not_set_up", "message": "Connect Qobuz first.", **words}
+    plain = layout.render(generic.page(stored))
+    assert plain.count("Connect Qobuz first.") == 1 and "Login block" not in plain and "Said" not in plain
+    fresh = {"problem": None, "message": "", **views.read_words(None, None, "", off, False)}
+    assert "Blocked  Connect Qobuz first." in layout.render(generic.page(fresh))
+    free = {"problem": None, "message": "", **views.read_words(None, None, "", [], False)}
+    assert "Blocked  no" in layout.render(generic.page(free))
+    verbose = layout.render(generic.page(stored, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(stored))
+
+
+def test_a_collections_tooltip_prints_only_with_verbose_and_a_buttons_stays():
+    from discjockey.cli.render import generic, layout
+    button = {"id": "make_aiff", "label": "Make AIFF…", "tip_text": "Make all lossless files AIFF", "primary": False,
+              "blocked": False, "blocked_text": None, "command": "discjockey aiff plan"}
+    payload = {"playlists": [{"name": "A", "target": "playlist:x", "tip_text": "A\nQobuz playlist · 2 songs"}],
+               "favourites": [{"key": "playlist:x", "tip_text": "A\nQobuz playlist · 2 songs"}], "actions": [button]}
+    plain = layout.render(generic.page(payload))
+    assert "Qobuz playlist" not in plain and "Make all lossless files AIFF" in plain
+    assert "Action     What it does                  Command" in plain and "Make AIFF " in plain and "…" not in plain
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert "A · Qobuz playlist · 2 songs" in verbose  # a tooltip's lines stay one line of the table
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+
+
+def test_a_blocked_button_says_why_and_the_other_buttons_say_nothing():
+    from discjockey.cli.render import generic, layout
+    button = {"id": "convert", "label": "Convert to AIFF", "tip_text": None, "primary": True, "blocked": False,
+              "blocked_text": None, "command": "aiff convert t1"}
+    held = {**button, "id": "rename", "label": "Give it its clean name", "blocked": True,
+            "blocked_text": "Close rekordbox first."}
+    lines = layout.render(generic.page({"actions": [button, held]})).splitlines()
+    assert lines[1].split() == ["Action", "Blocked", "Command"]
+    assert lines[2].split() == ["Convert", "to", "AIFF", "aiff", "convert", "t1"]
+    assert "Close rekordbox first." in lines[3]
+
+
+def test_a_rows_state_prints_as_its_words_and_its_dimming_only_with_verbose():
+    from discjockey.cli.render import generic, layout
+    row = {"name": "Vinyl", "path": "/Volumes/Example Drive/Vinyl", "state": "offline",
+           "state_text": "Offline: connect the drive", "dim": True, "dim_text": "switched off"}
+    plain = layout.render(generic.page({"watched": [row], "todo": 2}))
+    assert "To-do  2" in plain and "State" in plain and "Offline: connect the drive" in plain
+    assert "State text" not in plain and "Dim" not in plain and "switched off" not in plain
+    verbose = layout.render(generic.page({"watched": [row]}, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(row))
+
+
+def test_what_a_collections_row_offers_the_window_prints_only_with_verbose():
+    from discjockey.cli.render import generic, layout
+    row = {"name": "Hard", "target": "folder:/m/Sets/Hard", "favourite": False, "reveal_path": "/m/Sets/Hard",
+           "around": [{"target": "folder:/m/Sets", "name": "Sets"}], "search_words": "Albums Aphex"}
+    plain = layout.render(generic.page({"crates": [row]}))
+    for words in ("Favourite", "Reveal path", "Around", "Search words", "Albums Aphex"):
+        assert words not in plain
+    # the key says the folder's path again where the row has it, and is the address where it does not
+    assert "Target" in plain and "Target" not in layout.render(generic.page({"crates": [{**row, "path": "/m/Sets/Hard"}]}))
+    verbose = layout.render(generic.page({"crates": [row]}, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(row))
 
 
 def test_the_generic_page_lists_page_by_limit_and_offset_and_a_text_twin_is_never_the_headline():

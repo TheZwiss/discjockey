@@ -55,4 +55,6 @@
      spacer once the list is at it; the margin cancels the body's gap */
   .spare { flex: 0 0.001 auto; min-height: 0; margin-top: calc(-1 * var(--s-3)); }
   .foot { flex: none; padding: var(--s-3) 0 var(--s-5); display: flex; flex-direction: column; gap: var(--s-2); }
+  /* a foot with no element in it takes no room: whether a button is drawn is the engine's answer, not the caller's */
+  .foot:not(:has(*)) { display: none; }
 </style>

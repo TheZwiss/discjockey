@@ -7,7 +7,7 @@ import time
 import pytest
 
 from discjockey import models, report, words
-from discjockey.hub import views
+from discjockey.hub import actions, views
 from discjockey.rekordbox.master import Status
 from discjockey.models import (Action, BatchResult, BatchRow, FetchedPlaylist, MoveRow, Plan, PlannedMove, PlaylistInfo,
                                PlaylistLine, PlaylistRecord, RecordedTrack, SourceTrack)
@@ -515,15 +515,37 @@ def test_track_detail():
     fetched = [FetchedPlaylist(PlaylistLine("A", "p1", 1), [t("t1")], []),
                FetchedPlaylist(PlaylistLine("B", "p2", 2), [t("t9")], []),
                FetchedPlaylist(PlaylistLine("C", "p3", 3), [t("other")], [])]
-    d = views.track_detail("t1", entry, fetched, TODAY, cover, media)
+    d = views.track_detail("t1", entry, fetched, TODAY, cover, media, playlists=["A", "B"])
     assert d["playlists"] == ["A", "B"] and d["in_playlist_count"] == 2
     assert d["quality_line"] == "YouTube OPUS · cutoff 16.0 kHz"
     assert d["source_url"] == "https://www.youtube.com/watch?v=abcdefghijk"
     assert d["next_qobuz_check"] == "2026-10-24" and d["audio_url"] == "media:Library/A/not_lossless/x.aiff"
-    assert d["bought_name"] == "Library/A/Artist - Song.wav"
+    assert d["bought_name"] == "Library/A/Artist - Song.wav" and d["bought_name_text"] == "Library/A/Artist – Song"
     assert d["buy_links"]["beatport"] == "https://www.beatport.com/search?q=Artist+Song"
     assert d["upgrade"] is None and "spotify_url" not in d
     assert d["track_link"] == {"url": "https://open.spotify.com/track/t1", "label": "Open in Spotify", "service": "spotify"}
+
+
+def test_track_detail_says_its_words_and_whether_to_do_lists_the_song():
+    path = "Library/A/not_lossless/x.aiff"
+    entry = e("not_lossless", cutoff=16000, source="youtube", source_id="abcdefghijk", source_format="opus",
+              source_how="fallback", path=path)
+    fetched = [FetchedPlaylist(PlaylistLine("A", "p1", 1), [t("t1")], [])]
+    d = views.track_detail("t1", entry, fetched, TODAY, place="Techno 2019", playlists=["A"])
+    assert {k: d[k] for k in ("in_todo", "place_text", "playlists_text", "file_name", "source_url_text",
+                              "source_how_text", "quality_text", "file_state_text")} == {
+        "in_todo": True, "place_text": "in Techno 2019", "playlists_text": "A", "file_name": "x.aiff",
+        "source_url_text": "youtube.com/watch?v=…", "source_how_text": "found by name",
+        "quality_text": "lossy, audible", "file_state_text": None}
+    gone = views.track_detail("t1", entry, fetched, TODAY, exists=False)
+    assert gone["file_state_text"] == "This file isn't there any more." and gone["place_text"] is None
+    # the same rule as the row's: an open "same song" question puts a lossless song on the list, a hidden one stays off it
+    fine = e("lossless", path=path)
+    assert not views.track_detail("t1", fine, [], TODAY)["in_todo"]
+    assert views.track_detail("t1", fine, [], TODAY, held={"t1"})["in_todo"]
+    assert not views.track_detail("t1", {**entry, "hidden": True}, [], TODAY)["in_todo"]
+    never = views.track_detail("t1", e("missing"), [], TODAY, stored=state(t1=e("missing")) | {"never": {"t1": {}}})
+    assert not never["in_todo"] and never["file_name"] is None and never["playlists_text"] is None
 
 
 def test_track_detail_says_why_the_file_is_not_there():
@@ -662,29 +684,32 @@ LIB = state(
 
 
 def test_library_folder_chips_and_sort():
-    lib = views.library(LIB, "folder", "Library/Hard_Bounce", "", "all", "title", lines=[])
+    lib = views.library(LIB, "folder", "Library/Hard_Bounce", "", "all", "title", today=TODAY, lines=[])
     assert [r["title"] for r in lib["rows"]] == ["Balling (LÄUFF Remix)", "Get Naughty", "Gimme Gimme", "Old Favourite"]
     assert lib["chips"] == {"all": 4, "lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "upgrade_ready": 1}
     assert lib["summary"] == {"tracks": 4, "lossless_share": 0.5, "upgrades_ready": 1, "to_do": 2, "not_lossless": 2,
+                              "lossless_share_text": "2 of 4 checked tracks",
+                              "by_quality_text": "2 lossless · 1 good lossy · 1 weak",
+                              "not_lossless_in_todo": 2, "to_do_text": "all in To-do", "to_do_tip_text": None,
                               "by_quality": {"lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "missing": 0}}
     assert lib["empty"] is None
-    assert [r["title"] for r in views.library(LIB, "folder", "Library/Hard_Bounce", "", "weak", "title", lines=[])["rows"]] == ["Get Naughty"]
-    assert [r["title"] for r in views.library(LIB, "folder", "Library/Hard_Bounce", "", "all", "-length", lines=[])["rows"]][0] == "Get Naughty"
+    assert [r["title"] for r in views.library(LIB, "folder", "Library/Hard_Bounce", "", "weak", "title", today=TODAY, lines=[])["rows"]] == ["Get Naughty"]
+    assert [r["title"] for r in views.library(LIB, "folder", "Library/Hard_Bounce", "", "all", "-length", today=TODAY, lines=[])["rows"]][0] == "Get Naughty"
 
 
 def test_library_summary_ignores_search_and_filter():
     """The panel's folder overview stays the folder's, whatever the table shows."""
-    whole = views.library(LIB, "folder", "Library/Hard_Bounce", "", "all", "artist", lines=[])["summary"]
-    assert views.library(LIB, "folder", "Library/Hard_Bounce", "gimme", "weak", "artist", lines=[])["summary"] == whole
+    whole = views.library(LIB, "folder", "Library/Hard_Bounce", "", "all", "artist", today=TODAY, lines=[])["summary"]
+    assert views.library(LIB, "folder", "Library/Hard_Bounce", "gimme", "weak", "artist", today=TODAY, lines=[])["summary"] == whole
 
 
 def test_library_summary_counts_the_checked_files_that_are_not_lossless():
     s = state(a=e(folder="A"), b=e("not_lossless", folder="A", cutoff=20000), c=e("not_lossless", folder="A", cutoff=16000),
               d=e("fake_lossless", folder="A", cutoff=16000), g=e("missing", folder="A"),
               **{"local:1": own(import_state="identified")})
-    summary = views.library(s, "all", None, "", "all", "artist", lines=[])["summary"]
+    summary = views.library(s, "all", None, "", "all", "artist", today=TODAY, lines=[])["summary"]
     assert summary["not_lossless"] == 3 and summary["by_quality"]["lossless"] == 1  # the unchecked own file is in neither
-    assert views.library(s, "folder", "Library/A", "", "weak", "artist", lines=[])["summary"]["not_lossless"] == 3  # not narrowed by the filter
+    assert views.library(s, "folder", "Library/A", "", "weak", "artist", today=TODAY, lines=[])["summary"]["not_lossless"] == 3  # not narrowed by the filter
 
 
 LINES = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
@@ -696,7 +721,7 @@ def test_library_subtitle_per_view():
     records = {LINES[0].ref: record("a", "b", "c", "f"), LINES[2].ref: record("a", service="qobuz")}
 
     def sub(view, key=None, st=LIB, lines=LINES, query=""):
-        return views.library(st, view, key, query, "all", "artist", lines=lines, records=records)["subtitle"]
+        return views.library(st, view, key, query, "all", "artist", today=TODAY, lines=lines, records=records)["subtitle"]
     assert sub("all") == ["5 tracks", "every folder"]
     assert sub("unlisted") == ["1 track", "in no playlist"]
     assert sub("playlist", "Hard_Bounce") == ["Spotify playlist", "4 tracks", "Library › Hard_Bounce"]
@@ -713,30 +738,312 @@ def test_library_subtitle_per_view():
 def test_library_to_do_counts_only_what_the_to_do_list_shows():
     s = state(**{**LIB["tracks"], "h": e("not_lossless", folder="Hard_Bounce", cutoff=16000, hidden=True)})
     # b (upgrade) and c (good lossy) are to-dos; a is lossless, f is in no playlist, h is hidden
-    assert views.library(s, "folder", "Library/Hard_Bounce", "", "all", "artist", lines=[])["summary"]["to_do"] == 2
+    assert views.library(s, "folder", "Library/Hard_Bounce", "", "all", "artist", today=TODAY, lines=[])["summary"]["to_do"] == 2
+
+
+def test_the_strips_to_do_words_count_only_the_files_that_are_not_lossless():
+    """A lossless file with a better version waiting is a to-do, and must not stand in for a lossy one that isn't."""
+    s = state(a=e(folder="Hard_Bounce", upgrade=UPGRADE), b=e("not_lossless", folder="Hard_Bounce", cutoff=16000, hidden=True))
+    summary = views.library(s, "folder", "Library/Hard_Bounce", "", "all", "artist", today=TODAY, lines=[])["summary"]
+    assert (summary["to_do"], summary["not_lossless"], summary["not_lossless_in_todo"]) == (1, 1, 0)
+    assert summary["to_do_text"] == "none in To-do"
+
+
+def test_library_to_do_counts_an_own_file_with_a_better_version_waiting():
+    s = state(**{"local:1": own("not_lossless", cutoff=16000, upgrade=UPGRADE)})
+    lib = views.library(s, "unlisted", None, "", "all", "artist", today=TODAY, lines=[])
+    assert lib["summary"]["to_do"] == 1 and lib["rows"][0]["in_todo"]
+    assert [i["track_id"] for g in views.todo(s, None, False, {}, TODAY)["groups"] for i in g["items"]] == ["local:1"]
+
+
+def test_a_library_rows_in_todo_is_the_to_do_lists_rule_for_every_kind_of_song():
+    missed = "2026-11-12T10:00:00"
+    weak = {"status": "not_lossless", "cutoff": 16000}
+    st = state(lossless=e(), weak=e(**weak), ready=e(**weak, upgrade=UPGRADE), unchecked=e(**weak, import_state="identified"),
+               hidden=e(**weak, hidden=True), left=e(**weak, in_playlists=False), gone=e(missing_since=missed),
+               again=e(**weak, missing_since=missed, file_gone=True), asked=e("missing"), found=e("missing"),
+               **{"local:1": own(**weak, upgrade=UPGRADE)})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    records = {lines[0].ref: record(*[k for k in st["tracks"] if k != "local:1"], "sp-fresh")}
+    held = {"asked", "sp-fresh"}  # waiting for "Is this the same song?", one with no record yet
+    rows = {r["track_id"]: r for view, key in (("all", None), ("playlist", "A"))
+            for r in views.library(st, view, key, "", "all", "artist", today=TODAY, lines=lines, records=records,
+                                   held=held)["rows"]}
+    assert {k: r["in_todo"] for k, r in rows.items()} == {
+        "lossless": False, "weak": True, "ready": True, "unchecked": False, "hidden": False, "left": False, "gone": True,
+        "again": False, "asked": True, "found": True, "sp-fresh": True, "local:1": True}
+    listed = views.todo(st, None, False, {}, TODAY, None, [question(song_key=k) for k in held])["groups"]
+    assert {i["track_id"] for g in listed for i in g["items"]} == {k for k, r in rows.items() if r["in_todo"]}
+    never = state(a=e("missing"))  # a song on Never download without a file: no playlist view lists it, To-do neither
+    never["never"] = {"a": {}}
+    assert not views.in_todo("a", never["tracks"]["a"], (), never["never"])
+
+
+def test_an_open_question_puts_a_file_on_to_do_but_counts_no_work_of_its_own():
+    s = state(a=e("not_lossless", folder="A", cutoff=16000))
+    lib = views.library(s, "all", None, "", "all", "artist", today=TODAY, lines=[], held={"a"})
+    assert lib["rows"][0]["in_todo"] and lib["summary"]["to_do"] == 0
+
+
+def test_a_library_view_says_its_state_and_its_empty_words():
+    """The facts and the words are the answer's own: the file count ignores search and filter, a playlist that isn't in
+    the list is gone and not "not in the last read", and beside the folder's other files the playlist gets one line."""
+    lines = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+
+    def lib(st, view="playlist", key="Hard_Bounce", query="", filt="all", records=None, lines=lines):
+        return views.library(st, view, key, query, filt, "artist", today=TODAY, lines=lines, records=records or {})
+
+    def facts(a):
+        return {k: a[k] for k in ("gone", "library_empty", "has_files", "never_read")}
+
+    def empty_of(a):
+        return a["empty"], a["empty_kind"], a["empty_text"], a["empty_body_text"], a["also_text"]
+
+    read = {lines[0].ref: record("a", "w")}
+    waiting = state(a=e("missing"), w=e("missing"), other=e(folder="Elsewhere"))
+    out = lib(waiting, records=read, query="gimme")  # nothing matches, but the view has no file either way
+    assert facts(out) == {"gone": False, "library_empty": False, "has_files": False, "never_read": False}
+    assert len(lib(waiting, records=read)["rows"]) == 2 and not lib(waiting, records=read)["has_files"]
+    have = state(a=e(), left=e(folder="Hard_Bounce"))
+    out = lib(have, records={lines[0].ref: record("a")}, query="nothing like it")
+    assert out["has_files"] and empty_of(out) == ("no_match", "search", "Nothing in Hard_Bounce matches “nothing like it”.",
+                                                   None, None)
+
+    gone = lib(have, key="Nowhere")
+    assert facts(gone) == {"gone": True, "library_empty": False, "has_files": False, "never_read": False}
+    assert empty_of(gone) == ("gone", "gone", "This playlist isn't in your list any more.", None, None)
+
+    unread = lib(state(a=e(folder="Elsewhere")))
+    assert facts(unread)["never_read"] and empty_of(unread)[1] == "never_read"
+    assert empty_of(unread)[3].startswith("It was added since")
+    beside = lib(have)  # never read: every file of its folder stands beside the empty part
+    assert beside["also"] and empty_of(beside) == (None, None, "This playlist wasn't in the last read.", None,
+                                                   "files in Hard_Bounce, until the playlist is read")
+    read_beside = lib(have, records={lines[0].ref: record()}, filt="weak")
+    assert empty_of(read_beside)[1:3] == ("filter", "No tracks with this quality here.")  # also is filtered away too
+    assert lib(have, records={lines[0].ref: record()})["also_text"] == "files in Hard_Bounce that aren't in this playlist"
+
+    first_run = lib(state(), view="all", key=None)
+    assert first_run["library_empty"] and first_run["empty_kind"] == "library"
+    waits = lib(state(w=e("missing")), records={lines[0].ref: record("w")})  # a first run whose playlist already has songs
+    assert waits["library_empty"] and waits["rows"] and waits["empty_kind"] is None and waits["empty_text"] is None
+
+
+def test_every_library_row_says_what_the_table_shows_of_it():
+    """The fields that follow from a row's own ones are on every row, `also` rows too; the place words are a playlist
+    view's, for a file outside the playlist's own folder."""
+    st = state(own_folder=e(folder="A", title="1"), elsewhere=e(folder="B", title="2"), left=e(folder="A", in_playlists=False),
+               waiting=e("missing", folder="A", title="4"))
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
+             Row("B", "https://open.qobuz.com/playlist/900000001")]
+    records = {lines[0].ref: record("own_folder", "elsewhere", "waiting"), lines[1].ref: record("elsewhere")}
+    lib = views.library(st, "playlist", "A", "", "all", None, today=TODAY, lines=lines, records=records)
+    rows = {r["track_id"]: r for r in lib["rows"] + lib["also"]}
+    fields = ("playable", "dim", "dim_text", "place_text", "playlists_text", "playlists_more")
+    assert {k: tuple(r[f] for f in fields) for k, r in rows.items()} == {
+        "own_folder": (True, False, None, None, "A", 0),
+        "elsewhere": (True, False, None, "in B", "A, B", 1),
+        "waiting": (False, True, None, None, "A", 0),
+        "left": (True, True, "Not in any playlist any more", None, None, 0)}
+    assert [r["track_id"] for r in lib["also"]] == ["left"]
+    assert all(r["place_text"] is None for r in views.library(st, "all", None, "", "all", None, today=TODAY, lines=lines,
+                                                                records=records)["rows"])
+
+
+def lib_of(st, view="playlist", key="A", *, lines=LINES, records=None, watched=(), filt="all", query=""):
+    return views.library(st, view, key, query, filt, None, today=TODAY, lines=lines, records=records or {},
+                         watched=watched)
+
+
+def test_library_says_the_order_its_rows_are_in():
+    """`sort` is the order applied: the one asked for, else the view's own default; only a playlist has `order`."""
+    st = state(a=e(folder="Old_Sets"), b=e(folder="Hard_Bounce"))
+
+    def said(view, key, sort):
+        return views.library(st, view, key, "", "all", sort, today=TODAY, lines=LINES, records={})["sort"]
+
+    assert [said(v, k, None) for v, k in (("all", None), ("unlisted", None), ("folder", "Library/Old_Sets"),
+                                          ("playlist", "Hard_Bounce"), ("playlist", "Nowhere"))] == [
+        "artist", "artist", "artist", "order", "order"]
+    assert said("all", None, "-added") == "-added"
+    assert said("all", None, "-order") == "-artist"
+    assert said("playlist", "Hard_Bounce", "-order") == "-order"
+
+
+def test_library_words_its_counts_with_thousands():
+    """A header of 1,500 tracks, and the count over a playlist's other files."""
+    st = state(**{f"t{i}": e(folder="Hard_Bounce", title=f"T{i}") for i in range(1500)})
+    assert views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])["subtitle"][0] == "1,500 tracks"
+    lib = views.library(st, "playlist", "Hard_Bounce", "", "all", None, today=TODAY, lines=LINES, records={})
+    assert (len(lib["also"]), lib["also_count_text"]) == (1500, "1,500")
+    none = views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])
+    assert (none["also"], none["also_count_text"]) == (None, None)
+
+
+def test_library_resolves_what_is_asked_to_what_is_answered():
+    """A name no playlist has but a Library folder does (an old link to a folder no playlist uses) is that folder; a
+    playlist line wins over a folder of the same name; a folder with no file left stays a gone playlist; a folder's key
+    is its stored path, so it equals the sidebar's."""
+    st = state(a=e(folder="Old_Sets"), b=e(folder="Hard_Bounce"))
+
+    def asked(view, key):
+        a = lib_of(st, view, key)
+        return a["view"], a["key"], a["gone"], [r["track_id"] for r in a["rows"]]
+
+    assert asked("playlist", "old_sets") == ("folder", "Library/Old_Sets", False, ["a"])
+    assert asked("playlist", "HARD_BOUNCE")[:3] == ("playlist", "Hard_Bounce", False)
+    assert asked("playlist", "Nowhere") == ("playlist", "Nowhere", True, [])
+    assert asked("folder", "Library/Old_Sets/") == ("folder", "Library/Old_Sets", False, ["a"])
+    assert asked("all", None)[:2] == ("all", None)
+    sidebar_paths = [f["path"] for f in views.sidebar(st, LINES, 0)["library_folders"]]
+    assert lib_of(st, "playlist", "old_sets")["key"] in sidebar_paths
+    nfd = unicodedata.normalize("NFD", "Läufer")  # the disk may hand a name back decomposed
+    assert lib_of(state(a=e(folder=nfd)), "playlist", "LÄUFER")["view"] == "folder"
+
+
+def test_a_library_song_without_a_file_says_what_it_waits_for():
+    """The Quality column, the next try and the details' note come with the row; a song nothing was found for stays NOT
+    FOUND in a switched-off playlist, only a waiting one says Switched off."""
+    def ago(days):
+        return (TODAY - timedelta(days=days)).isoformat()
+
+    st = state(looked=e("missing", last_attempt=ago(1)), old=e("missing", last_attempt=ago(30)), here=e(folder="A"))
+    # "waits" has no record yet: the playlist's read is all that knows it
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    records = {lines[0].ref: record("waits", "looked", "old", "here")}
+
+    def rows(lines):
+        return {r["track_id"]: r for r in lib_of(st, records=records, lines=lines)["rows"]}
+
+    on = rows(lines)
+    assert [on["here"][f] for f in ("wait_mark", "next_try_text", "no_file_text")] == [None, None, None]
+    assert (on["waits"]["wait"], on["waits"]["wait_mark"]["text"], on["waits"]["next_try_text"]) == ("waiting", "Waiting", None)
+    assert on["looked"]["wait_mark"] == {
+        "tone": "missing", "text": "NOT FOUND",
+        "tip_text": "Nothing usable found yet, next try in 6 days. To-do has other ways to get it."}
+    assert on["looked"]["next_try_text"] == "next try in 6 days"
+    assert on["looked"]["no_file_text"] == ("No source had a usable copy when the sync looked. Qobuz looks again on "
+                                            "26\u00a0Oct. To-do has links to buy it or get it another way.")
+    assert on["old"]["next_try"] < TODAY.isoformat() and on["old"]["next_try_text"] == "tried again at the next sync"
+    assert "Qobuz looks again at the next sync." in on["old"]["no_file_text"]
+    off = rows([replace(lines[0], enabled=False)])
+    assert off["waits"]["wait_mark"]["text"] == "Switched off" and "switched off" in off["waits"]["no_file_text"]
+    assert off["looked"]["wait_mark"]["text"] == "NOT FOUND"
+
+
+def test_the_details_of_a_song_without_a_file_say_the_wait_of_its_library_row():
+    """One rule (issue 55): the details head a song that waits as its row does, and only a song nothing usable was found
+    for reads NOT FOUND."""
+    on = Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")
+    off = Row("B", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQe", enabled=False)
+    st = state(looked=e("missing", last_attempt=TODAY.isoformat()), again=e("missing", file_gone=TODAY.isoformat()),
+               asked=e("missing"), only_off=e("missing", folder="B", file_gone=TODAY.isoformat()),
+               both=e("missing", file_gone=TODAY.isoformat()))
+    records = {on.ref: record("looked", "again", "asked", "both"), off.ref: record("only_off", "both")}
+    held = {"asked"}
+
+    def detail(k):
+        lines = [on, off]
+        return views.track_detail(k, st["tracks"][k], [], TODAY, stored=st, held=held,
+                                  playlists=views.song_playlists(k, st, lines, records),
+                                  switched_off=views.switched_off_names(lines))
+
+    def row(k, key):
+        rows = views.library(st, "playlist", key, "", "all", None, today=TODAY, lines=[on, off], records=records,
+                             watched=(), held=held)["rows"]
+        return next(r for r in rows if r["track_id"] == k)
+
+    for k, key in [("looked", "A"), ("again", "A"), ("asked", "A"), ("only_off", "B"), ("both", "A")]:
+        assert detail(k)["wait_mark"] == row(k, key)["wait_mark"], k
+    assert [detail(k)["wait_mark"]["text"] for k in ("looked", "again", "asked", "only_off", "both")] == [
+        "NOT FOUND", "Waiting", "Waiting", "Switched off", "Waiting"]
+    # a song that waits isn't looked for, so it has no next Qobuz check; a song nothing was found for keeps it
+    assert detail("looked")["next_qobuz_check_text"] == "next try in 7 days"
+    assert all(detail(k)["next_qobuz_check"] is None for k in ("again", "asked", "only_off"))
+    assert views.track_detail("t1", e(), [], TODAY)["wait_mark"] is None  # it has a file
+    # no row, no wait: Never download, and a song no playlist holds any more
+    assert views.track_detail("t1", e("missing"), [], TODAY, stored={"never": {"t1": {}}})["wait_mark"] is None
+    assert views.track_detail("t1", e("missing", in_playlists=False), [], TODAY)["wait_mark"] is None
+
+
+@pytest.mark.parametrize("days_ago", [None, 0, 1, 6, 7, 30])
+def test_a_rows_next_try_words_as_the_track_details_next_qobuz_check(days_ago):
+    """The note of a song without a file words the row's `next_try`; the details' `next_qobuz_check` differs from it
+    only for a day that has come (it says the next sync), which the note's words say too."""
+    last = None if days_ago is None else (TODAY - timedelta(days=days_ago)).isoformat()
+    entry = e("missing", last_attempt=last)
+    due = views.next_due(entry)
+    check = views.next_check(entry, TODAY)
+    assert check == due or (check == "next_sync" and due <= TODAY.isoformat())
+    today = TODAY.isoformat()
+    assert words.no_file_text("not_found", due, False, False, today) == words.no_file_text("not_found", check, False, False, today)
+
+
+def test_library_knows_the_folders_with_music_inside_a_folder_view():
+    """Hidden folders count too; a Library folder and the other views have none."""
+    watched = [WatchedFolder(1, Path("/m/Library"), "library"), WatchedFolder(2, Path(W), "import")]
+    flat = state(**{"local:1": own(path=f"{W}/Example Artist - A.aiff")})
+    deep = state(**{f"local:{i}": own(path=f"{W}/Crate {i:02d}/Sub/Example Artist - {i}.aiff") for i in range(30)})
+    nested = state(**{"local:1": own(path=f"{W}/Hard/Example Artist - A.aiff"),
+                      "local:2": own(path=f"{W}/Hard/2019/Example Artist - B.aiff")})
+
+    def facts(st, view, key):
+        a = lib_of(st, view, key, lines=[], watched=watched)
+        return a["has_subfolders"], a["too_many_text"]
+
+    assert facts(flat, "folder", W) == (False, None)
+    has, too_many = facts(deep, "folder", W)  # 30 is past the limit, so the sidebar hides them all
+    assert has and too_many == "30 folders with music, too many for the sidebar: switch on the ones you want there."
+    assert facts(deep, "folder", f"{W}/Crate 00/Sub") == (False, None)  # no folder below it
+    assert facts(nested, "folder", f"{W}/Hard") == (True, None)
+    # a watched folder inside this one is no crate of it, but its rows say it as their Subfolder
+    inner = [WatchedFolder(2, Path(W), "import"), WatchedFolder(3, Path(f"{W}/N"), "import")]
+    both = state(**{"local:1": own(path=f"{W}/Example Artist - B.aiff"),
+                    "local:2": own(path=f"{W}/N/Example Artist - A.aiff")})
+    a = lib_of(both, "folder", W, lines=[], watched=inner)
+    assert sorted(r["subfolder"] for r in a["rows"]) == ["", "N"] and a["has_subfolders"]
+    assert lib_of(both, "folder", W, lines=[], watched=inner, query="- B")["has_subfolders"]  # before the search
+    assert facts(LIB, "folder", "Library/Hard_Bounce") == (False, None) and facts(LIB, "all", None) == (False, None)
+
+
+def test_library_header_and_filter_strip():
+    records = {LINES[0].ref: record("a", "b", "g")}
+    lib = lib_of(LIB, "playlist", "Hard_Bounce", records=records)
+    assert lib["subtitle"][1] == "2 tracks"
+    assert lib["header_subtitle"] == ["Spotify playlist", "Library › Hard_Bounce"]  # the strip says the count
+    assert [f["key"] for f in lib["filters"]] == ["all", "lossless", "good_lossy", "weak", "upgrade_ready"]
+    assert [f["count"] for f in lib["filters"]] == [lib["chips"][f["key"]] for f in lib["filters"]]
+    assert "fake" in [f["key"] for f in lib_of(LIB, "all", None, filt="fake")["filters"]]
+    unread = lib_of(state(g=e("missing")), "playlist", "Hard_Bounce", records={LINES[0].ref: record("g")})
+    assert unread["header_subtitle"] == ["Spotify playlist", "0 of 1 downloaded", "Library › Hard_Bounce"]
+    assert lib_of(LIB, "playlist", "Nowhere")["header_subtitle"] == []
 
 
 def test_library_sorts_by_folder_with_unlisted_tracks_last():
-    rows = views.library(LIB, "all", None, "", "all", "folder", lines=[])["rows"]
+    rows = views.library(LIB, "all", None, "", "all", "folder", today=TODAY, lines=[])["rows"]
     assert [r["folder"] for r in rows] == ["Bouncy", "Hard_Bounce", "Hard_Bounce", "Hard_Bounce", "Hard_Bounce"]
     assert rows[-1]["track_id"] == "f"
 
 
 def test_library_search_all_tracks_and_not_in_a_playlist():
-    assert [r["track_id"] for r in views.library(LIB, "all", None, "läuff", "all", "artist", lines=[])["rows"]] == ["c"]
-    assert [r["track_id"] for r in views.library(LIB, "all", None, "lauff", "all", "artist", lines=[])["rows"]] == ["c"]  # accents ignored
-    assert views.library(LIB, "all", None, "", "all", "artist", lines=[])["summary"]["tracks"] == 5  # not found ones have no file
-    nip = views.library(LIB, "unlisted", None, "", "all", "artist", lines=[])
+    assert [r["track_id"] for r in views.library(LIB, "all", None, "läuff", "all", "artist", today=TODAY, lines=[])["rows"]] == ["c"]
+    assert [r["track_id"] for r in views.library(LIB, "all", None, "lauff", "all", "artist", today=TODAY, lines=[])["rows"]] == ["c"]  # accents ignored
+    assert views.library(LIB, "all", None, "", "all", "artist", today=TODAY, lines=[])["summary"]["tracks"] == 5  # not found ones have no file
+    nip = views.library(LIB, "unlisted", None, "", "all", "artist", today=TODAY, lines=[])
     assert nip["title"] == "Not in a playlist" and [r["track_id"] for r in nip["rows"]] == ["f"]
-    assert views.library(LIB, "all", None, "nothing like this", "all", "artist", lines=[])["empty"] == "no_match"
-    assert views.library(state(), "all", None, "", "all", "artist", lines=[])["empty"] == "empty_library"
+    assert views.library(LIB, "all", None, "nothing like this", "all", "artist", today=TODAY, lines=[])["empty"] == "no_match"
+    assert views.library(state(), "all", None, "", "all", "artist", today=TODAY, lines=[])["empty"] == "empty_library"
 
 
 def test_sidebar():
     lines = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
              Row("Powertrance", "https://open.qobuz.com/playlist/900000001", enabled=False)]
     sb = views.sidebar(LIB, lines, 3)
-    assert sb == {"todo": 3, "all_tracks": 5, "not_in_playlist": 1, "limits_warning": False, "favourites": [],
+    words_ = ("target", "tip_text", "dim", "dim_text", "favourite", "reveal_path")  # what each row says and offers: its own tests
+    sb["playlists"] = [{k: v for k, v in p.items() if k not in words_} for p in sb["playlists"]]
+    sb["library_folders"] = [{k: v for k, v in f.items() if k not in words_} for f in sb["library_folders"]]
+    assert sb == {"todo": 3, "todo_text": "3 to look at", "all_tracks": 5, "not_in_playlist": 1,
+                  "limits_warning": False, "limits_warning_text": None, "favourites": [],
                   "playlists": [{"name": "Hard_Bounce", "ref": "37i9dQZF1DX0XUsuxWHRQd", "service": "spotify",
                                  "enabled": True, "songs": None},
                                 {"name": "Powertrance", "ref": "qobuz:900000001", "service": "qobuz",
@@ -747,8 +1054,8 @@ def test_sidebar():
 def test_sidebar_matches_folders_by_folded_name_and_sorts_the_unused_ones():
     st = state(a=e(folder="Zeta"), b=e(folder="alpha"), c=e(folder="Hard_bounce"), d=e("missing", folder="Gone"))
     sb = views.sidebar(st, [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")], 0)
-    assert sb["library_folders"] == [{"path": "Library/alpha", "name": "alpha", "files": 1},
-                                     {"path": "Library/Zeta", "name": "Zeta", "files": 1}]  # the disk ignores case
+    assert [(f["path"], f["name"], f["files"]) for f in sb["library_folders"]] == [
+        ("Library/alpha", "alpha", 1), ("Library/Zeta", "Zeta", 1)]  # the disk ignores case
     assert [f["name"] for f in views.sidebar(st, [], 0)["library_folders"]] == ["alpha", "Hard_bounce", "Zeta"]
     assert views.sidebar(st, [], 0)["playlists"] == []
 
@@ -774,6 +1081,18 @@ def test_todo_groups_in_order_with_details():
     shown = views.todo(s, ("weak",), True, {}, TODAY)
     assert [g["key"] for g in shown["groups"]] == ["weak"] and shown["groups"][0]["items"][0]["track_id"] == "h"
     assert shown["groups"][0]["items"][0]["hidden"] is True
+
+
+def test_group_multi_says_which_groups_allow_a_selection_of_several_items():
+    """`groups[].multi`: ⇧ and ⌘ pick several items of these groups; every other group takes one pick at a time."""
+    s = state(**{**LIB["tracks"], "m": e("missing", artist="Z", title="Gone", missing_since="2026-10-01T10:00:00"),
+                 "n": e(artist="Z", title="Checked", rekordbox_check={"reason": "replaced", "since": "2026-10-01"})})
+    s["tracks"]["m"]["path"] = "Library/alpha/Z - Gone.aiff"
+    groups = views.todo(s, None, False, {"c": "blocked"}, TODAY)["groups"]
+    multi = {g["key"]: g["multi"] for g in groups}
+    assert {"rekordbox_check", "missing_file", "upgrade_ready", "not_found"} <= set(multi)
+    assert multi == {key: key in ("upgrade_ready", "rekordbox_check", "cdj", "missing_file") for key in multi}
+    assert set(views.MULTI_GROUPS) <= set(views.TODO_GROUP_KEYS)
 
 
 def test_todo_takes_a_collection_of_group_keys_never_a_bare_string():
@@ -1540,8 +1859,10 @@ def test_the_suggestion_names_the_most_frequent_pace_sign():
 
 
 def test_sidebar_warning_dot():
-    assert views.sidebar(state(), [], 0, warnings=True)["limits_warning"] is True
-    assert views.sidebar(state(), [], 0)["limits_warning"] is False
+    on, off = views.sidebar(state(), [], 0, warnings=True), views.sidebar(state(), [], 0)
+    assert (on["limits_warning"], off["limits_warning"]) == (True, False)
+    assert (on["limits_warning_text"], off["limits_warning_text"]) == (words.limits_signal(True), None)
+    assert off["todo_text"] is None
 
 
 def test_upgrade_block_of_a_256_kbps_version():
@@ -1978,7 +2299,11 @@ def test_track_detail_link_is_the_first_fetched_tracks_else_the_keys():
                FetchedPlaylist(PlaylistLine("B", "p2", 2), [t("t1")], [])]
     d = views.track_detail("t1", entry, fetched, TODAY)
     assert d["track_link"] == {"url": "https://open.qobuz.com/track/900000001", "label": "Open in Qobuz", "service": "qobuz"}
-    assert d["playlists"] == ["A", "B"]  # a Qobuz track is found by its token, not its bare id
+    lines = [Row("A", "https://open.qobuz.com/playlist/900000001"),
+             Row("B", "https://open.spotify.com/playlist/3DiscjockeyExampleList")]
+    records = {lines[0].ref: record("qobuz:900000001", service="qobuz"), lines[1].ref: record("t1")}
+    # a Qobuz track is found by its token, not its bare id
+    assert views.song_playlists("t1", state(t1=entry), lines, records) == ["A", "B"]
     d = views.track_detail("t1", entry, [], TODAY)  # nothing read yet: the link its key gives
     assert d["track_link"] == {"url": "https://open.spotify.com/track/t1", "label": "Open in Spotify", "service": "spotify"}
     d = views.track_detail("qobuz:900000001", e("lossless"), [], TODAY)
@@ -2012,7 +2337,7 @@ def test_library_rows_carry_the_track_link_from_data_already_held():
                                                              "qobuz:900000002": e(title="Four")})
     fetched = [FetchedPlaylist(PlaylistLine("A", "p1", 1, "qobuz"), [qobuz], [])]
     # t1 is tied to the Qobuz token only by the last read's linking: `planned`, as HubApi passes prep's aliases
-    out = views.library(st, "all", None, "", "all", "title", lines=[], fetched=fetched,
+    out = views.library(st, "all", None, "", "all", "title", today=TODAY, lines=[], fetched=fetched,
                         planned={"t1": ["qobuz:900000001"]})
     links = {r["track_id"]: r["track_link"] for r in out["rows"]}
     assert links["t1"] == {"url": "https://open.qobuz.com/track/900000001", "label": "Open in Qobuz", "service": "qobuz"}
@@ -2038,7 +2363,7 @@ def test_a_waiting_playlist_row_and_an_also_row_carry_a_track_link_too(monkeypat
     real = views.link_finder
     monkeypatch.setattr(views, "link_finder", lambda f: built.append(1) or real(f))
     fetched = [FetchedPlaylist(PlaylistLine("Mix", "p1", 1, "qobuz"), [qobuz], [])]
-    out = views.library(st, "playlist", "Mix", "", "all", None, lines=[line], records={line.ref: rec}, fetched=fetched)
+    out = views.library(st, "playlist", "Mix", "", "all", None, today=TODAY, lines=[line], records={line.ref: rec}, fetched=fetched)
     waiting = next(r for r in out["rows"] if r["file_state"] == "no_file")
     assert waiting["track_link"]["service"] == "qobuz" and waiting["rev"] is None  # no record to read a rev from
     assert all(r["rev"] == models.rev(st["tracks"][r["track_id"]]) for r in out["rows"] if r["file_state"] != "no_file")
@@ -2170,6 +2495,19 @@ def test_the_same_audio_pair_in_both_sources_shows_once_as_the_same_audio():
         assert out["chips"]["duplicate"] == 1
 
 
+def test_a_song_two_duplicate_groups_hold_waits_for_the_first_in_to_dos_order():
+    st = state(**{"local:1": own(file_id=4)})
+    zed, abe = DuplicateGroup("dup:1-4", "same_song", (1, 4)), DuplicateGroup("dup:2-4", "same_audio", (2, 4))
+    mine = dup_file(4, "local:1")
+    files = {zed.id: [dup_file(1, path="/Volumes/Example/Music/Zed - Song.aiff"), mine],
+             abe.id: [dup_file(2, path="/Volumes/Example/Music/Abe - Song.aiff"), mine]}
+    items = views.duplicate_items([zed, abe], files, st)
+    listed = next(g for g in views.todo(st, None, False, {}, TODAY, None, [], [zed, abe], files)["groups"])
+    assert [i["track_id"] for i in items] == [i["track_id"] for i in listed["items"]] == [abe.id, zed.id]
+    decision = views.track_decision("local:1", st["tracks"]["local:1"], None, items, None)
+    assert decision == {"kind": "duplicate", "item_id": abe.id, "item": items[0]}
+
+
 def test_a_duplicate_group_with_a_file_offline_held_or_gone_is_not_shown():
     st = state(**{"local:1": own(file_id=4), "local:2": own(file_id=5)})
     g = DuplicateGroup("dup:4-5", "same_audio", (4, 5))
@@ -2205,11 +2543,11 @@ def test_a_filter_keeps_only_its_group():
 
 def test_the_library_marks_files_whose_sound_is_not_checked_yet_and_copes_with_own_songs():
     st = state(a=e(), **{"local:1": own(import_state="identified"), "local:2": own(file_id=8)})
-    out = views.library(st, "all", None, "", "all", "folder", lines=[])
+    out = views.library(st, "all", None, "", "all", "folder", today=TODAY, lines=[])
     assert {r["track_id"]: r["sound_checked"] for r in out["rows"]} == {"a": True, "local:1": False, "local:2": True}
     assert [r["folder"] for r in out["rows"] if r["track_id"].startswith("local")] == ["", ""]
-    assert views.library(st, "folder", "Library/A", "", "all", "artist", lines=[])["summary"]["tracks"] == 1  # own songs are in no folder
-    assert views.library(st, "unlisted", None, "", "all", "artist", lines=[])["summary"]["tracks"] == 2
+    assert views.library(st, "folder", "Library/A", "", "all", "artist", today=TODAY, lines=[])["summary"]["tracks"] == 1  # own songs are in no folder
+    assert views.library(st, "unlisted", None, "", "all", "artist", today=TODAY, lines=[])["summary"]["tracks"] == 2
     sb = views.sidebar(st, [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")], 0)
     assert (sb["all_tracks"], sb["not_in_playlist"], [p["songs"] for p in sb["playlists"]],
             sb["library_folders"]) == (3, 2, [None], [])
@@ -2245,6 +2583,8 @@ def test_a_folder_is_named_apart_when_another_watched_folder_has_its_name_case_a
     # the Library's own name counts: an import folder called Library is told from it
     clash = WatchedFolder(5, Path("/Volumes/Drive/library"), "import")
     assert views.folder_named_apart([lib, clash], clash) and views.folder_named_apart([lib, clash], lib)
+    # "case aside" as the disk reads names (names.fold), not lower case alone
+    assert views.named_apart(["Straße", "STRASSE"], "Straße")
     # the same rule gives `label_text`
     out = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, HOME)
     assert [r["label_text"] for r in out["folders"]] == [
@@ -2340,6 +2680,15 @@ def test_the_library_row_counts_its_own_waiting_and_unreadable_files():
                                                                         (1, "/m/Library/worse.wav")]
 
 
+def test_only_a_folder_with_too_many_crates_says_so_over_its_switches():
+    lib = WatchedFolder(1, Path("/m/Library"), "library")
+    many, few = (WatchedFolder(i, Path(f"/Volumes/Example/{n}"), "import") for i, n in ((2, "Many"), (3, "Few")))
+    found = views.crates(under(str(many.path), *(f"Crate {i:02d}" for i in range(26))) + under(str(few.path), "One"),
+                         [str(many.path), str(few.path)], {})
+    out = views.watched_folders([lib, many, few], {}, (), {}, [], 0, False, None, HOME, found)
+    assert [r["too_many_text"] for r in out["folders"]] == [None, words.crates_too_many_note(26), None]
+
+
 # --- a file of the user's own is not a bought file ---
 
 def test_the_detail_of_an_own_file_says_so_and_shows_the_day_it_was_first_seen():
@@ -2372,14 +2721,14 @@ def test_files_whose_sound_is_not_checked_yet_are_left_out_of_every_quality_coun
     st = state(a=e(), b=e("not_lossless", cutoff=16000), **{"local:1": own(import_state="identified"),
                                                            "local:2": own(import_state="identified", file_id=8, path="/x/b.mp3"),
                                                            "local:3": own(file_id=9)})
-    out = views.library(st, "all", None, "", "all", "artist", lines=[])
+    out = views.library(st, "all", None, "", "all", "artist", today=TODAY, lines=[])
     assert out["summary"]["tracks"] == 5 and out["chips"]["all"] == 5
     assert out["summary"]["by_quality"] == {"lossless": 2, "good_lossy": 0, "weak": 1, "fake": 0, "missing": 0}
     assert out["summary"]["lossless_share"] == round(2 / 3, 4)
     assert (out["chips"]["lossless"], out["chips"]["good_lossy"], out["chips"]["weak"]) == (2, 0, 1)
-    assert {r["track_id"] for r in views.library(st, "all", None, "", "lossless", "artist", lines=[])["rows"]} == {"a", "local:3"}
+    assert {r["track_id"] for r in views.library(st, "all", None, "", "lossless", "artist", today=TODAY, lines=[])["rows"]} == {"a", "local:3"}
     # sorted by quality they come after every checked file, whatever the direction of the codec's guess
-    assert [r["track_id"] for r in views.library(st, "all", None, "", "all", "quality", lines=[])["rows"]][-2:] == ["local:1", "local:2"]
+    assert [r["track_id"] for r in views.library(st, "all", None, "", "all", "quality", today=TODAY, lines=[])["rows"]][-2:] == ["local:1", "local:2"]
 
 
 def test_a_playlist_file_whose_sound_is_not_checked_yet_is_not_counted_nor_a_to_do():
@@ -2422,7 +2771,7 @@ def test_library_rows_say_whether_their_file_is_here_offline_or_in_a_folder_not_
                      "t1": e("lossless")}}
 
     def states(away):
-        return {r["track_id"]: r["file_state"] for r in views.library(st, "all", None, "", "all", "title", away=away, lines=[])["rows"]}
+        return {r["track_id"]: r["file_state"] for r in views.library(st, "all", None, "", "all", "title", away=away, today=TODAY, lines=[])["rows"]}
 
     # no folder away: only the row a scan stored as offline is, read as the panel reads it (file_state)
     assert states(None) == {"local:1": "here", "local:2": "offline", "local:3": "here",
@@ -2484,6 +2833,12 @@ def test_crates_sharing_a_name_read_with_their_parent_folder_in_one_watched_fold
     # a crate inside another crate has a many-name label and is not compared with the single-name ones
     nested = under(W, "Bounce", "Bounce/Peak", "Peak")
     assert [c["label"] for c in crate_rows(nested)] == ["Bounce", "Bounce › Peak", "Peak"]
+
+
+@pytest.mark.parametrize("name", ["②", "2²", "٣"])
+def test_a_folder_named_with_a_digit_sign_that_is_no_number_is_listed(name):
+    rows = crate_rows(under(W, name, "b"))
+    assert sorted(c["label"] for c in rows) == sorted([name, "b"])
 
 
 def test_crates_come_in_natural_case_folded_label_order():
@@ -2563,7 +2918,11 @@ def test_the_watched_folders_come_by_name_with_place_files_state_and_crates():
     assert [(w["name"], w["place"], w["files"], w["state"], w["too_many"], w["crate_count"]) for w in out] == [
         ("Crates", "Example Drive › Crates", 2, "offline", False, 1), ("Sets", "~/Music/Sets", 1, "here", False, 1)]
     assert out[0]["crates"] == [{"path": f"{W}/Hard", "label": "Hard", "name": "Hard", "tip": "Crates › Hard",
-                                 "files": 1, "hidden": False, "has_crates": False}]
+                                 "files": 1, "hidden": False, "has_crates": False, "target": f"folder:{W}/Hard",
+                                 "tip_text": "Crates › Hard\n1 track\nOffline: connect the drive",
+                                 "state_text": "Offline: connect the drive", "search_words": "", "favourite": False,
+                                 "reveal_path": None, "around": [{"target": f"folder:{W}", "name": "Crates"}]}]
+    assert [w["state_text"] for w in out] == ["Offline: connect the drive", None]
     assert views.sidebar(st, [], 0, watched=[sets], away={3: "missing"})["watched"][0]["state"] == "folder_missing"
     assert views.sidebar(st, [], 0)["watched"] == []  # no library.db: nothing watched
 
@@ -2594,6 +2953,113 @@ def test_favourites_resolve_in_their_stored_order_and_a_gone_key_is_left_out():
         (f"folder:{W}", "folder", "Crates", 2, W, "offline")]  # a hidden crate and a folder in use stay as they are
     assert out[2]["service"] == "spotify" and out[2]["enabled"] is False
     assert views.sidebar(st, lines, 0, favourites=[f"playlist:{ref}"])["favourites"][0]["count"] is None  # never read
+
+
+def test_every_row_has_its_own_key_and_they_are_the_keys_a_save_checks():
+    outer, inner = WatchedFolder(2, Path(W), "import"), WatchedFolder(3, Path(f"{W}/Mix/Deep"), "import")
+    st = state(a=e(folder="A"), b=e(folder="Zeta"), **{
+        "local:1": own(path=f"{W}/Mix/Example Artist - A.aiff"), "local:2": own(path=f"{W}/Mix/Deep/Example Artist - B.aiff"),
+        "local:3": own(path=f"{W}/Mix/Deep/Sets/Example Artist - C.aiff")})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    sb = views.sidebar(st, lines, 0, watched=[outer, inner])
+    rows = [*sb["playlists"], *sb["library_folders"], *sb["watched"], *(c for w in sb["watched"] for c in w["crates"])]
+    targets = [r["target"] for r in rows]
+    assert len(targets) == len(set(targets))
+    assert set(targets) == views.sidebar_targets(st, lines, [outer, inner])[0]
+    # the inner watched folder is its own row, no crate of the outer one, whose counts still hold its files
+    assert [(w["name"], [(c["label"], c["files"]) for c in w["crates"]]) for w in sb["watched"]] == [
+        ("Crates", [("Mix", 3)]), ("Deep", [("Sets", 1)])]
+
+
+def test_a_switched_off_playlist_is_dimmed_and_an_away_folder_is_not():
+    folder = WatchedFolder(2, Path(W), "import")
+    st = state(**{"local:1": own(path=f"{W}/Hard/Example Artist - Song.aiff")})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd", enabled=False)]
+    keys = [f"playlist:{lines[0].ref}", f"folder:{W}"]
+    sb = views.sidebar(st, lines, 0, watched=[folder], away={2: "unmounted"}, favourites=keys)
+    assert (sb["playlists"][0]["dim"], sb["playlists"][0]["dim_text"]) == (True, "switched off")
+    assert [(f["dim"], f["dim_text"], f["state_text"]) for f in sb["favourites"]] == [
+        (True, "switched off", None), (False, None, "Offline: connect the drive")]
+
+
+def test_a_song_of_a_switched_off_playlist_reads_the_same_in_the_table_and_in_the_details():
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd", enabled=False)]
+    records = {lines[0].ref: record("t1")}
+    st = state(t1=e(in_playlists=False))  # as a sync with the line off leaves it
+    for view, key in (("all", None), ("playlist", "A"), ("unlisted", None)):
+        [row] = lib_of(st, view, key, lines=lines, records=records)["rows"]
+        assert (row["playlists"], row["dim"], row["dim_text"]) == (["A"], True, "Its playlist is switched off")
+    assert views.song_playlists("t1", st, lines, records) == ["A"]
+    assert views.song_playlists("t1", st, lines, {}) is None  # nothing read yet
+
+
+def test_a_song_held_by_its_question_waits_for_the_answer_not_for_a_sync():
+    st = state(g=e("missing", folder="Hard_Bounce", last_attempt="2026-10-17"))
+    records = {LINES[0].ref: record("g", "new")}
+    lib = views.library(st, "playlist", "Hard_Bounce", "", "all", None, today=TODAY, lines=LINES, records=records,
+                        held={"g", "new"})
+    for row in lib["rows"]:  # a song with a record that found nothing, and one with no record yet
+        assert (row["wait"], row["next_try"], row["next_try_text"], row["in_todo"]) == ("waiting", None, None, True)
+        assert row["wait_mark"] == {"tone": "quiet", "text": "Waiting", "tip_text": "Waits for your answer in To-do"}
+        assert row["no_file_text"] == ("To-do asks whether a file of yours is this song. It downloads only if you "
+                                       "answer no.")
+
+
+def test_every_row_says_whether_it_is_a_favourite():
+    folder = WatchedFolder(2, Path(W), "import")
+    st = state(a=e(folder="A"), b=e(folder="Zeta"), **{"local:1": own(path=f"{W}/Hard/Example Artist - Song.aiff"),
+                                                        "local:2": own(path=f"{W}/House/Example Artist - Song.aiff")})
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd")]
+    pinned = [f"playlist:{lines[0].ref}", f"folder:{W}/House", "folder:Library/Zeta", "folder:Library/Gone"]
+    sb = views.sidebar(st, lines, 0, watched=[folder], favourites=pinned)
+    rows = [*sb["playlists"], *sb["library_folders"], *sb["watched"], *(c for w in sb["watched"] for c in w["crates"])]
+    assert {r["target"] for r in rows if r["favourite"]} == {f["key"] for f in sb["favourites"]} == set(pinned[:3])
+    assert [r["favourite"] for r in views.sidebar(st, lines, 0, watched=[folder])["playlists"]] == [False]
+
+
+def test_a_playlist_with_no_folder_yet_has_nothing_to_show_in_finder():
+    st = state(a=e(folder="Zeta"))
+    lines = [Row("A", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
+             Row("B", "https://open.spotify.com/playlist/3DiscjockeyExampleList")]
+    keys = [f"playlist:{r.ref}" for r in lines] + ["folder:Library/Zeta"]
+    sb = views.sidebar(st, lines, 0, favourites=keys, unmade={"B"})
+    assert [p["reveal_path"] for p in sb["playlists"]] == ["Library/A", None]
+    assert [f["reveal_path"] for f in sb["favourites"]] == ["Library/A", None, "Library/Zeta"]
+
+
+def test_a_crates_search_words_are_the_folders_between_it_and_its_watched_folder():
+    found = views.crates([f"{W}/Albums/Aphex/Night Tapes/x.mp3", f"{W}/Bounce/y.mp3"], [W], {})[W]["crates"]
+    assert [(c["label"], c["search_words"]) for c in found] == [("Bounce", ""), ("Night Tapes", "Albums Aphex")]
+
+
+def test_a_watched_folders_path_is_the_same_text_in_the_sidebar_and_in_settings(tmp_path):
+    """Added with a decomposed name (as some drives spell it): stored NFC, and both answers send what is stored."""
+    from discjockey import db
+    music = tmp_path / "Music" / "Discjockey"
+    (music / "Library").mkdir(parents=True)
+    folder = tmp_path / "Cafe\u0301 Sets"
+    folder.mkdir()
+    db_file = tmp_path / "library.db"
+    db.create(db_file, {"tracks": {}}, library=music / "Library", facts=lambda path: None, now=datetime(2026, 1, 1))
+    with db.connect(db_file) as conn:
+        db.add_watched_folder(conn, Path(f"{folder}/"), datetime(2026, 1, 1))
+        rows = db.watched_folders(conn)
+    [side] = views.sidebar(state(), [], 0, watched=rows)["watched"]
+    settings = views.watched_folders(rows, {}, {}, {}, [], 0, False, None, str(tmp_path))["folders"][1]
+    assert side["path"] == settings["path"] == str(rows[1].path)
+    assert side["path"].endswith("/Caf\u00e9 Sets")
+
+
+def test_a_favourite_says_its_rows_tooltip_but_a_hidden_crates_leaves_out_that_it_is_hidden():
+    folder = WatchedFolder(2, Path(W), "import")
+    st = state(**{"local:1": own(path=f"{W}/Hard/Example Artist - Song.aiff")})
+    sb = views.sidebar(st, [], 0, watched=[folder], favourites=[f"folder:{W}/Hard", f"folder:{W}"],
+                       overrides={f"{W}/Hard": False})
+    crate, watched = sb["watched"][0]["crates"][0], sb["watched"][0]
+    assert crate["tip_text"] == "Crates › Hard\n1 track\nHidden from the sidebar: Settings brings it back"
+    assert [f["tip_text"] for f in sb["favourites"]] == ["Crates › Hard\n1 track", watched["tip_text"]]
+    assert [f["hidden"] for f in sb["favourites"]] == [True, False]  # a hidden crate has no switch of its own
+    assert watched["tip_text"] == f"{views.place(W)}\n1 track · 0 of 1 folders shown"
 
 
 # --- the playlist and folder views (plan library stage 5, B3: D6, D9-D12, I4) ---
@@ -2629,7 +3095,7 @@ def techno_records():
 
 
 def playlist_view(st=None, key="Techno", query="", filt="all", sort=None, **kw):
-    return views.library(st or playlist_state(), "playlist", key, query, filt, sort, lines=[TECHNO, HOUSE],
+    return views.library(st or playlist_state(), "playlist", key, query, filt, sort, today=TODAY, lines=[TECHNO, HOUSE],
                          records=kw.pop("records", techno_records()), **kw)
 
 
@@ -2640,7 +3106,7 @@ def test_a_playlist_lists_its_songs_in_order_each_once_with_a_row_for_a_song_wit
     assert (out["view"], out["key"], out["folder"], out["title"], out["folder_kind"]) == (
         "playlist", "Techno", "Techno", "Techno", None)
     assert (out["read_at"], out["enabled"], out["service"], out["empty"]) == ("2026-10-30T10:00:00", True, "spotify", None)
-    assert views.library(playlist_state(), "playlist", "house", "", "all", None, lines=[TECHNO, HOUSE],
+    assert views.library(playlist_state(), "playlist", "house", "", "all", None, today=TODAY, lines=[TECHNO, HOUSE],
                          records=techno_records())["enabled"] is False
 
 
@@ -2664,7 +3130,7 @@ def test_a_not_found_row_says_when_it_is_looked_for_again_and_no_other_row_does(
     assert {r["track_id"]: r for r in playlist_view(st)["rows"]}["g"]["next_try"] == "next_sync"
     assert views.next_check(st["tracks"]["g"] | {"last_attempt": "2026-11-01"}, date.fromisoformat(due)) == "next_sync"
     assert views.next_check(st["tracks"]["g"] | {"last_attempt": "2026-11-01"}, date(2026, 11, 2)) == due
-    out = views.library(st, "all", None, "", "all", None, lines=[TECHNO, HOUSE])
+    out = views.library(st, "all", None, "", "all", None, today=TODAY, lines=[TECHNO, HOUSE])
     assert all(r["next_try"] is None for r in out["rows"])
 
 
@@ -2676,8 +3142,24 @@ def test_a_file_outside_the_playlists_folder_says_where_it_sits_and_the_rest_say
 def test_the_files_of_the_playlists_folder_it_does_not_hold_come_below_as_also():
     out = playlist_view()
     assert [(r["track_id"], r["position"], r["place"]) for r in out["also"]] == [("d", None, None)]  # "techno" is "Techno"
-    assert views.library(playlist_state(), "all", None, "", "all", None, lines=[])["also"] is None
+    assert views.library(playlist_state(), "all", None, "", "all", None, today=TODAY, lines=[])["also"] is None
     assert [r["track_id"] for r in playlist_view(sort="-title")["also"]] == ["d"]
+
+
+def test_a_view_offers_its_button_exactly_when_all_would_act_on_a_file_whatever_the_search_or_filter():
+    """`has_files` is the view's own rows; the header's button goes by `library_files`, `also` files included."""
+    lines = [TECHNO, HOUSE]
+    cases = [("all", None, {}), ("unlisted", None, {}), ("playlist", "Techno", {}),
+             ("playlist", "Techno", {"records": {}}),  # never read: only the files under "Also in this folder"
+             ("playlist", "Nowhere", {}), ("folder", "Library/Nothing", {})]
+    for view, key, more in cases:
+        records = more.get("records", techno_records())
+        out = views.library(playlist_state(), view, key, "zzz", "weak", None, today=TODAY, lines=lines, records=records)
+        files = views.library_files(playlist_state(), view, key, lines=lines, records=records).keys
+        assert bool(actions.library_actions(out)) == out["has_any_file"] == bool(files), (view, key, more)
+    only_also = playlist_view(records={})
+    assert (only_also["has_files"], only_also["has_any_file"]) == (False, True)
+    assert [a["command"] for a in actions.library_actions(only_also)] == ["aiff convert --all --in playlist:Techno"]
 
 
 def test_a_playlists_summary_and_quality_chips_count_its_rows_with_a_file_and_the_search_narrows_rows_and_also():
@@ -2696,12 +3178,12 @@ def test_a_playlists_summary_and_quality_chips_count_its_rows_with_a_file_and_th
 
 def test_a_playlist_sorts_by_its_own_order_and_other_views_fall_back_to_artist():
     assert [r["track_id"] for r in playlist_view(sort="-order")["rows"]] == ["unheard", "g", "c", "b", "a"]
-    out = views.library(playlist_state(), "all", None, "", "all", "order", lines=[TECHNO, HOUSE])
+    out = views.library(playlist_state(), "all", None, "", "all", "order", today=TODAY, lines=[TECHNO, HOUSE])
     assert [r["title"] for r in out["rows"]] == sorted(r["title"] for r in out["rows"])  # artist, then title
 
 
 def test_every_row_names_the_playlists_that_hold_the_song_in_playlists_txt_order():
-    out = views.library(playlist_state(), "all", None, "", "all", "title", lines=[TECHNO, HOUSE], records=techno_records())
+    out = views.library(playlist_state(), "all", None, "", "all", "title", today=TODAY, lines=[TECHNO, HOUSE], records=techno_records())
     assert {r["track_id"]: r["playlists"] for r in out["rows"]} == {
         "a": ["Techno", "House"], "b": ["Techno"], "c": ["Techno"], "d": [], "h": ["House"]}
 
@@ -2727,11 +3209,11 @@ def test_all_tracks_and_not_in_a_playlist_say_where_each_file_sits():
                   "local:4": mine(f"{W}/Old Sets/Bounce/Example Artist - D.aiff"),
                   "local:5": mine(f"{W}/Wrap/Deep/Example Artist - E.aiff")})
     imports = [WatchedFolder(2, Path(W), "import"), WatchedFolder(3, Path(OTHER), "import")]
-    out = views.library(st, "all", None, "", "all", "title", lines=[TECHNO], watched=imports)
+    out = views.library(st, "all", None, "", "all", "title", today=TODAY, lines=[TECHNO], watched=imports)
     assert {r["track_id"]: r["place"] for r in out["rows"]} == {
         "a": "Techno", "b": "Techno", "local:1": "Crates › Hard › 2019", "local:2": "Crates", "local:6": "Crates › Hard", "local:3": "Sets › Bounce · Sets",
         "local:4": "Crates › Bounce · Old Sets", "local:5": "Crates › Deep"}
-    unlisted = views.library(st, "unlisted", None, "", "all", "title", lines=[TECHNO], watched=imports)
+    unlisted = views.library(st, "unlisted", None, "", "all", "title", today=TODAY, lines=[TECHNO], watched=imports)
     assert {r["track_id"] for r in unlisted["rows"]} == {f"local:{i}" for i in range(1, 7)}
     assert unlisted["rows"][0]["place"] is not None
 
@@ -2752,7 +3234,7 @@ def folder_state():
 
 
 def folder_view(key, st=None, **kw):
-    return views.library(st or folder_state(), "folder", key, "", "all", "title", lines=[TECHNO], watched=WATCHED, **kw)
+    return views.library(st or folder_state(), "folder", key, "", "all", "title", today=TODAY, lines=[TECHNO], watched=WATCHED, **kw)
 
 
 def test_a_watched_folder_lists_what_lies_at_or_below_it_with_each_files_crate():
@@ -2789,7 +3271,7 @@ def test_not_lossless_under_a_library_folder_is_never_a_subfolder():
     out = folder_view("Library/Techno")
     assert (out["folder_kind"], out["subtitle"]) == ("library", ["2 tracks", "Library › Techno"])
     assert {r["track_id"]: (r["subfolder"], r["place"]) for r in out["rows"]} == {"t": (None, "Techno"), "n": (None, "Techno")}
-    assert views.library(folder_state(), "folder", "Library/Techno", "", "all", "title", lines=[],
+    assert views.library(folder_state(), "folder", "Library/Techno", "", "all", "title", today=TODAY, lines=[],
                          watched=WATCHED)["subtitle"] == ["2 tracks", "no playlist uses it", "Library › Techno"]
     assert folder_view("Library/Techno/not_lossless")["folder_kind"] == "library"  # still a view, never a crate
 
@@ -2817,14 +3299,14 @@ def test_a_folder_of_own_files_in_no_playlist_counts_its_lossy_files_and_has_not
     st = state(**{"local:1": mine(f"{OTHER}/Rips/Example Artist - A.mp3", "not_lossless", cutoff=20000),
                   "local:2": mine(f"{OTHER}/Rips/Example Artist - B.mp3", "not_lossless", cutoff=16000),
                   "local:3": mine(f"{OTHER}/Rips/Example Artist - C.aiff")})
-    out = views.library(st, "folder", f"{OTHER}/Rips", "", "all", "title", lines=[],
+    out = views.library(st, "folder", f"{OTHER}/Rips", "", "all", "title", today=TODAY, lines=[],
                         watched=[WatchedFolder(3, Path(OTHER), "import")])
     assert out["summary"]["not_lossless"] == 2 and out["summary"]["to_do"] == 0 and out["summary"]["tracks"] == 3
     assert {r["own"] for r in out["rows"]} == {True} and out["folder_kind"] == "crate"
 
 
 def test_a_folder_view_searches_filters_and_counts_like_the_others():
-    out = views.library(folder_state(), "folder", W, "ann", "lossless", "-title", lines=[], watched=WATCHED)
+    out = views.library(folder_state(), "folder", W, "ann", "lossless", "-title", today=TODAY, lines=[], watched=WATCHED)
     assert [r["title"] for r in out["rows"]] == ["E", "C", "B", "A"]
     assert out["summary"]["tracks"] == 4 and out["chips"]["all"] == 4
 
@@ -2851,7 +3333,7 @@ def test_every_count_in_the_browser_is_the_length_of_the_rows_of_the_view_it_ope
     side = views.sidebar(st, [TECHNO, HOUSE], 0, records=records, watched=WATCHED)
 
     def rows(view, key=None):
-        return views.library(st, view, key, "", "all", None, **kw)["rows"]
+        return views.library(st, view, key, "", "all", None, today=TODAY, **kw)["rows"]
 
     assert side["all_tracks"] == len(rows("all")) and side["not_in_playlist"] == len(rows("unlisted"))
     assert [p["songs"] for p in side["playlists"]] == [len(rows("playlist", p["name"])) for p in side["playlists"]]
@@ -2866,9 +3348,9 @@ def test_a_folder_that_holds_only_own_files_has_a_sidebar_row_and_a_file_outside
                far=song("Techno", "Far", "Library/Loose/Example Artist - Far.aiff"),
                **{"local:1": mine("Library/Extra/not_lossless/Example Artist - Own.mp3", "not_lossless", cutoff=20000)})
     side = views.sidebar(st, [TECHNO], 0)
-    assert side["library_folders"] == [{"path": "Library/Extra", "name": "Extra", "files": 1},
-                                       {"path": "Library/Loose", "name": "Loose", "files": 1}]
-    assert [r["track_id"] for r in views.library(st, "folder", "Library/Extra", "", "all", None, lines=[TECHNO])["rows"]] == [
+    assert [(f["path"], f["name"], f["files"]) for f in side["library_folders"]] == [
+        ("Library/Extra", "Extra", 1), ("Library/Loose", "Loose", 1)]
+    assert [r["track_id"] for r in views.library(st, "folder", "Library/Extra", "", "all", None, today=TODAY, lines=[TECHNO])["rows"]] == [
         "local:1"]
 
 
@@ -2877,8 +3359,8 @@ def test_a_playlist_view_says_how_many_of_its_songs_have_a_file_whatever_the_sea
     assert out["songs"] == {"listed": 5, "with_file": 3} and out["summary"]["tracks"] == 3  # a, b, c | g, unheard
     assert playlist_view(query="one", filt="lossless")["songs"] == out["songs"]
     assert playlist_view(records={})["songs"] is None  # never read
-    assert views.library(playlist_state(), "all", None, "", "all", None, lines=[TECHNO])["songs"] is None
-    assert views.library(playlist_state(), "playlist", "Nowhere", "", "all", None, lines=[TECHNO])["songs"] is None
+    assert views.library(playlist_state(), "all", None, "", "all", None, today=TODAY, lines=[TECHNO])["songs"] is None
+    assert views.library(playlist_state(), "playlist", "Nowhere", "", "all", None, today=TODAY, lines=[TECHNO])["songs"] is None
 
 
 def test_a_playlist_views_all_chip_counts_every_row_it_lists_and_the_quality_chips_only_files():
@@ -3054,6 +3536,30 @@ def test_the_cdj_group_lists_the_members_of_cdj_group_members_after_upgrade_read
     assert cdj_group(views.todo(st, ("cdj",), False, {}, TODAY))["key"] == "cdj"
 
 
+def test_a_songs_own_group_is_the_one_todo_lists_it_in():
+    """`own_group` (the buttons of `track().actions`) says of each song what `todo` does."""
+    mixed = cdj_state()
+    mixed["tracks"].update({"w": e("not_lossless", cutoff=12000.0), "n": e("missing"), "m": e("lossless"),
+                            "loose": e("not_lossless", cutoff=12000.0, in_playlists=False),
+                            "nv": e("missing"), "q": e("missing")})
+    mixed["never"] = {"nv": {}}
+    others = {"m": "MOVE BLOCKED · a file is in the way"}
+    questions = [question(song_key="q", own_key="local:1")]  # the question's own file is not its playlist song
+    held = views.held_songs(mixed, questions)
+    decided = views.decided_songs(mixed, questions, [], {}, (), None, {})
+    assert (held, decided) == ({"q"}, {"local:1"})
+    groups = views.todo(mixed, None, True, others, TODAY, None, questions, decided=decided)["groups"]
+    listed = {i["track_id"]: g["key"] for g in groups if g["key"] != "same_song" for i in g["items"]}
+    never = mixed["never"]
+    got = {k: views.own_group(k, entry, held, decided, never, others) for k, entry in mixed["tracks"].items()}
+    assert got == {k: listed.get(k) for k in mixed["tracks"]}
+    assert {got["local:2"], got["w"], got["n"], got["m"], got["local:6"]} == {
+        "cdj", "weak", "not_found", "other", "upgrade_ready"}
+    assert (got["local:1"], got["q"], got["nv"], got["loose"]) == (None, None, None, None)
+    # while a duplicate group holds an own file its CDJ group waits, and nothing else lists it
+    assert views.own_group("local:1", mixed["tracks"]["local:1"], set(), {"local:1"}, {}, {}) is None
+
+
 def test_a_hidden_cdj_item_is_left_out_unless_shown_and_a_filter_keeps_only_its_group():
     st = cdj_state()
     shown = cdj_group(views.todo(st, None, True, {}, TODAY))
@@ -3072,9 +3578,9 @@ def test_a_hidden_cdj_item_is_left_out_unless_shown_and_a_filter_keeps_only_its_
 def test_the_cdj_group_carries_the_plans_counts_and_the_stopped_todo_batch():
     st = cdj_state()
     bare = cdj_group(views.todo(st, None, False, {}, TODAY))
-    assert bare["all"] == {"n": 0, "k": 0} and bare["stopped"] is None
+    assert (bare["all"]["n"], bare["all"]["k"]) == (0, 0) and bare["stopped"] is None
     out = cdj_group(views.todo(st, None, False, {}, TODAY, cdj_all=(2, 3), cdj_stopped=(9, 4)))
-    assert out["all"] == {"n": 2, "k": 3} and out["stopped"] == {"batch_id": 9, "left": 4}
+    assert (out["all"]["n"], out["all"]["k"]) == (2, 3) and out["stopped"] == {"batch_id": 9, "left": 4}
     up = next(g for g in views.todo(st, None, False, {}, TODAY, stopped=(5, 2), cdj_stopped=(9, 4))["groups"]
               if g["key"] == "upgrade_ready")
     assert up["stopped"] == {"batch_id": 5, "left": 2}  # Upgrade ready keeps its own
@@ -3286,12 +3792,12 @@ def test_stopped_batch_is_the_newest_stopped_one_with_items_left_in_its_scope():
 
 def test_the_library_says_which_stopped_convert_batch_to_resume():
     st = state(a=e())
-    assert views.library(st, "all", None, "", "all", None, lines=[])["aiff_stopped"] is None
-    out = views.library(st, "all", None, "", "all", None, lines=[], aiff_stopped=(9, 4))
+    assert views.library(st, "all", None, "", "all", None, today=TODAY, lines=[])["aiff_stopped"] is None
+    out = views.library(st, "all", None, "", "all", None, today=TODAY, lines=[], aiff_stopped=(9, 4))
     assert out["aiff_stopped"] == {"batch_id": 9, "left": 4}
     assert [r["track_id"] for r in out["rows"]] == ["a"] and "aiff" not in out["rows"][0]  # rows unchanged
     for view, key in (("unlisted", None), ("folder", "Library/A")):
-        assert views.library(st, view, key, "", "all", None, lines=[], aiff_stopped=(2, 1))["aiff_stopped"] == {
+        assert views.library(st, view, key, "", "all", None, today=TODAY, lines=[], aiff_stopped=(2, 1))["aiff_stopped"] == {
             "batch_id": 2, "left": 1}
 
 

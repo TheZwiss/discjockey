@@ -8,19 +8,110 @@ import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloads
 import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsFixText, toolsChangeLines, toolsWaiting,
   updateWords } from './settingsWords';
-import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords } from './importWords';
+import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords, tooManyText } from './importWords';
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
-import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, UndoRow } from '../types';
+import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
+import { cutoffOf, cutoffText, type FakeTrack } from './data';
+import {
+  alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
+} from './library';
+import { aiffBlockedText, libraryActions, trackActions } from './actions';
+import { fold, searchFold } from './names';
+import { sourceHowWords } from '../../copy';
+import { problemDetail, problemWords, readWords, sentence } from './problemWords';
+
+/** What the cutoff card reads of a song's record, as the fake's track has it. */
+type CutoffRecord = { status: FakeTrack['status']; cutoff_hz: number | null; path?: string | null; import_state?: string };
+const cutoffTrack = (e: CutoffRecord) => ({ status: e.status, cutoff_hz: e.cutoff_hz, unchecked: e.import_state === 'identified', path: e.path });
+/** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
+type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
+  import_state?: string; missing_since?: string; file_gone?: boolean };
+const fakeTrackOf = (id: string, e: SongRecord) => ({ track_id: id, status: e.status, cutoff_hz: e.cutoff_hz, in_playlists: e.in_playlists,
+  hidden: !!e.hidden, upgrade: e.upgrade ?? null, other: null, own: id.startsWith('local:'), unchecked: e.import_state === 'identified',
+  missing: e.missing_since ? { since: e.missing_since } : undefined, fileGone: !!e.file_gone }) as unknown as FakeTrack;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
+  // the Library's row fields (V6.1, E1a1)
+  row_state: rowState,
+  row_place: rowPlace,
+  row_playlists: rowPlaylists,
+  in_todo: (k: string, e: SongRecord | null, held: string[], never: object) =>
+    inTodo(k, e && fakeTrackOf(k, e), new Set(held), Object.keys(never)),
+  // the Library's view state and empty words (V6.1, E1a2)
+  library_state: libraryState,
+  library_empty_words: libraryEmptyWords,
+  also_text: alsoHint,
+  // what a song without a file says, the header, the filter strip, a folder's folders inside, what is answered (V6.1, E1a3)
+  next_try_text: nextTryText,
+  wait_mark: waitMark,
+  no_file_text: noFileText,
+  header_subtitle: headerSubtitle,
+  applied_sort: appliedSort,
+  to_do_words: toDoWords,
+  strip_words: stripWords,
+  cutoff: (e: CutoffRecord) => cutoffOf(cutoffTrack(e)),
+  cutoff_text: (e: CutoffRecord) => cutoffText(cutoffOf(cutoffTrack(e))),
+  library_filters: libraryFilters,
+  folder_crates: folderCrates,
+  row_wait: rowWait,
+  bought_name: boughtName,
+  bought_name_text: boughtNameText,
+  crate_labels: (files: string[], watched: string) => cratesOf(files, [watched], {})[watched].crates.map((c) => c.label),
+  library_target: libraryTarget,
+  // what a song waits for (V6.1, E1b1a): views.track_decision's arguments, handed to the fake's function as the items
+  // `todo` lists
+  track_decision: (id: string, e: { path: string | null; missing_since?: string }, check: TodoItem | null,
+    duplicates: TodoItem[], upgrade: Upgrade | null) => trackDecision([...(check ? [check] : []), ...duplicates],
+    { track_id: id, path: e.path, upgrade, missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
+  // what a To-do group's "all" button selects (V6.2, E1b1b)
+  group_all_ids: groupAllIds,
+  // the buttons of a Library view (V6.1, E1b2a)
+  library_actions: libraryActions,
+  // the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
+  track_actions: trackActions,
+  aiff_blocked_text: aiffBlockedText,
+  // the words of one song's details (V6.1, E1a4)
+  track_words: trackWords,
+  source_how_text: sourceHowWords,
+  short_url: shortUrl,
+  // names compared (names.py)
+  fold,
+  search_fold: searchFold,
+  // the sidebar's rows (V6.1/V6.2, E1c1): the tooltips and what a Favourite says of its row
+  playlist_tip: playlistTip,
+  watched_tip: watchedTip,
+  crate_tip: crateTip,
+  library_folder_tip: libraryFolderTip,
+  favourite_row: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    folders: Parameters<typeof sidebarRows>[2]) => ({ key, ...sidebarRows(playlists, watched, folders).targets.get(key)! }),
+  // what a collection's row offers (V6.1/V6.2, E1c2a)
+  reveal_path: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    folders: Parameters<typeof sidebarRows>[2]) => sidebarRows(playlists, watched, folders).targets.get(key)!.reveal_path,
+  folders_around: (key: string, playlists: Parameters<typeof sidebarRows>[0], watched: Parameters<typeof sidebarRows>[1],
+    folders: Parameters<typeof sidebarRows>[2]) => sidebarRows(playlists, watched, folders).targets.get(key)!.around,
+  crate_search_words: (watched: string, path: string) =>
+    cratesOf([`${path}/x.mp3`], [watched], {})[watched].crates[0].search_words,
+  // the Favourites' list operations (V6.1, E1c3): api.HubApi._favourites_edited
+  favourites_edit: editedFavourites,
+  // the page signals and the note over a folder's crate switches (V6.2, E1c3)
+  todo_signal: todoSignal,
+  limits_signal: limitsSignal,
+  crates_too_many_note: tooManyText,
+  // a problem's words (V6.2): the headline, the message under it, the way on
+  problem_words: problemWords,
+  problem_detail: problemDetail,
+  // a holder's words as a sentence and the read status's words (E1a5b)
+  sentence,
+  read_words: readWords,
   zone_index: zoneIndex,
   assessment,
   zone_tone: zoneTone,

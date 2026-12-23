@@ -6,7 +6,7 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { api, runJob } from '$lib/bridge/client';
-  import type { CardTone, ProblemKind, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
+  import type { CardTone, Fail, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
   import {
     Button, CopyCode, ExternalLink, FolderField, Hint, KeyValue, NoteCard, ProblemCard, SecretField, Skeleton, Spinner, StatusMark, Surface, WriteButton,
     confirm, confirmOptions,
@@ -26,7 +26,7 @@
   let { row, status, cardTone = 'default', tools, toolsError = null, disabledWhy = null, onchanged, onrecheck }: {
     row: Exclude<SettingsRow, 'qobuz' | 'youtube' | 'soundcloud' | 'folders' | 'youtube_music' | 'upgrades'>; status: SetupStatus | null;
     cardTone?: CardTone;
-    tools: SetupTools | null; toolsError?: { kind: ProblemKind; message: string } | null;
+    tools: SetupTools | null; toolsError?: Fail | null;
     disabledWhy?: string | null; onchanged: () => void; onrecheck: () => Promise<void>;
   } = $props();
 
@@ -212,7 +212,7 @@
 {#snippet programsHead()}
   <div class="col" data-test="settings-programs">
     {#if !tools && toolsError}
-      <ProblemCard kind={toolsError.kind} message={toolsError.message} onretry={onrecheck} />
+      <ProblemCard kind={toolsError.kind} said={toolsError.said} onretry={onrecheck} />
     {:else}
     <!-- the versions below are the last ones read: the engine's words for why the new read failed, until Check again answers -->
     {#if toolsError}<NoteCard tone="warn" data-test="tools-stale">{toolsError.message}</NoteCard>{/if}

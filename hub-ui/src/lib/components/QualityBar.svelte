@@ -7,11 +7,13 @@
   // `waiting`: a playlist's songs with no file yet. They end the bar as a dashed segment, outline only (the dashed
   // empty cover's look: the house shape for "waiting to be filled"), sized by their share of everything the bar spans
   // (sources round I4, notes problem 8). The legend doesn't list them: the caption beside the bar says the count.
-  let { by_quality, height = 6, legend = false, waiting = 0 }: {
-    by_quality: ByQuality | null; height?: 4 | 6; legend?: boolean; waiting?: number;
+  // `words`: the bar in words as the engine sends them (the Library strip's `by_quality_text`; null: the bar is
+  // empty), for its tooltip and VoiceOver; without it the bar words its own segments (`barTitle`).
+  let { by_quality, height = 6, legend = false, waiting = 0, words }: {
+    by_quality: ByQuality | null; height?: 4 | 6; legend?: boolean; waiting?: number; words?: string | null;
   } = $props();
   const parts = $derived(by_quality ? barParts(by_quality, waiting) : []);
-  const title = $derived(barTitle(parts));
+  const title = $derived(words ?? barTitle(parts));
 </script>
 
 <div class="qbar" class:wait={!by_quality} style:height="{height}px" role="img"

@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from datetime import datetime
 
 import pytest
@@ -8,7 +7,7 @@ from discjockey.events import Result
 from discjockey.library import Paths
 from discjockey.report import (
     PLAN_LABELS, SECTIONS, RunLog, auto_upgrade_line, check_text, render_line, render_not_lossless, render_report,
-    summary, upgrades_waiting, write_not_lossless, write_run,
+    write_not_lossless, write_run,
 )
 
 STARTED = datetime(2026, 10, 20, 21, 5, 9)
@@ -81,7 +80,7 @@ def test_parked_upgrades_are_listed_near_the_top_of_the_report():
     assert keys.index("upgrade_ready") < keys.index("checked")
     log = RunLog(STARTED)
     log.add(Result("upgrade_ready", "A", "Artist", "Song", "t1", "matches exactly · waiting in Upgrades ready/A/x.aiff"))
-    assert "## Better version found, waiting for you (run discjockey upgrade list) (1)" in render_report(log, FINISHED)
+    assert "## Better version found, waiting for you (1)" in render_report(log, FINISHED)
 
 
 def test_not_lossless_md_says_when_a_lossless_version_is_ready():
@@ -89,16 +88,7 @@ def test_not_lossless_md_says_when_a_lossless_version_is_ready():
     text = render_not_lossless({"tracks": {"t1": entry("not_lossless", source="youtube_music", upgrade=up),
                                            "t2": entry("not_lossless", title="Other")}})
     assert text.count("Better version ready") == 1
-    assert "  - Better version ready: run `discjockey upgrade list` (matches exactly)" in text
-
-
-def test_summary_points_to_waiting_upgrades(tmp_path):
-    state = {"tracks": {"t1": entry("not_lossless", upgrade={"file": "x"}), "t2": entry("not_lossless"),
-                        "t3": entry("not_lossless", upgrade={"file": "y"})}}
-    assert upgrades_waiting(state) == 2
-    text = summary(RunLog(STARTED), tmp_path / "r.md", upgrades_waiting(state))
-    assert text.endswith("2 better versions are ready: run `discjockey upgrade list`.")
-    assert "ready" not in summary(RunLog(STARTED), tmp_path / "r.md")
+    assert "  - Better version ready, waiting for you (matches exactly)" in text
 
 
 def test_not_lossless_md_keeps_hidden_tracks_and_marks_them():
@@ -109,7 +99,7 @@ def test_not_lossless_md_keeps_hidden_tracks_and_marks_them():
     assert "**Artist - Gone** (not found" in text
 
 
-def test_report_and_summary_list_the_tracks_to_check_in_rekordbox(tmp_path):
+def test_report_lists_the_tracks_to_check_in_rekordbox(tmp_path):
     paths = Paths(tmp_path, support=tmp_path / ".support")
     state = {"tracks": {"t1": entry("lossless", rekordbox_check={"reason": "added_as_new", "since": "2026-10-16"}),
                         "t2": entry("lossless")}}
@@ -118,9 +108,6 @@ def test_report_and_summary_list_the_tracks_to_check_in_rekordbox(tmp_path):
     text = md.read_text()
     assert "## Check in rekordbox (1)" in text and "set the cues again" in text
     assert json.loads(md.with_suffix(".json").read_text())["results"][0]["section"] == "rekordbox_check"
-    out = summary(log, md)
-    assert "1 track to check in rekordbox (see the report)" in out and "Check in rekordbox:" not in out
-    assert "check in rekordbox" not in summary(RunLog(STARTED), md)
 
 
 ALIGNED = ("This is the same edit, lined up with your old file to the sample. In rekordbox: relocate your old track to "
@@ -326,11 +313,3 @@ def test_the_json_carries_the_block_only_when_the_phase_ran(tmp_path):
     assert data["auto_upgrade"] == block(done=1)
     assert [s for s, _ in SECTIONS].index("upgraded") == [s for s, _ in SECTIONS].index("added_new") + 1
     assert [s for s, _ in SECTIONS].index("upgrade_waits") == [s for s, _ in SECTIONS].index("upgraded") + 1
-
-
-def test_the_console_summary_counts_the_new_sections():
-    log = RunLog(STARTED)
-    log.add(Result("upgraded", "A", "Artist", "Song", "t2", "n"))
-    log.add(Result("upgrade_waits", "A", "Artist", "Song", "t3", "w"))
-    out = summary(log, Path("/r.md"))
-    assert "Upgraded (your cues stayed): 1" in out and "Upgrades still waiting: 1" in out

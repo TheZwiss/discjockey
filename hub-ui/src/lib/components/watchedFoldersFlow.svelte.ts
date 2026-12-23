@@ -13,7 +13,8 @@
 import { get } from 'svelte/store';
 import { api, runJob } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
-import type { ImportStatus, JobSnap, ProblemKind, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
+import { newerOnly } from '$lib/latest';
+import type { Fail, ImportStatus, JobSnap, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
 import { chooseFolder } from '$lib/musicFolderFlow';
 import { filesVersion, hub } from '$lib/stores/hub';
 import { confirm, confirmOptions } from './confirm';
@@ -33,7 +34,7 @@ export class WatchedFoldersFlow {
   data = $state<WatchedFolders | null>(null);
   /** the import card as the engine says it; read with the folders */
   status = $state<ImportStatus | null>(null);
-  error = $state<{ kind: ProblemKind; message: string } | null>(null);
+  error = $state<Fail | null>(null);
   note = $state<AddNote | null>(null);
   /** Add folder… is between the dialog and the add's answer */
   adding = $state(false);
@@ -42,14 +43,16 @@ export class WatchedFoldersFlow {
   /** the folder whose removal is asked or under way */
   removing = $state<number | null>(null);
 
-  private turn = 0;
+  private reads = newerOnly();
   private lastPath: string | null = null;
 
-  /** Reads the folders and the import's status together; only the newest answer counts. */
+  /** Reads the folders and the import's status together. An older answer never goes over a newer one; a later read that
+   *  is still out drops nothing, since a crate switch waits for this one to show what it stored (`crateSaves`). */
   load = async (): Promise<void> => {
-    const t = ++this.turn;
+    const t = this.reads.next();
     const [r, s] = await Promise.all([api.watched_folders(), api.import_status()]);
-    if (t !== this.turn) return;
+    if (!this.reads.isNewer(t)) return;
+    this.reads.applied(t);
     if (r.ok) {
       const { ok: _ok, ...rest } = r;
       this.data = rest;
@@ -61,7 +64,7 @@ export class WatchedFoldersFlow {
       this.status = null;    // an old card beside the error card would say what the import was doing before the read failed
     }
     const failed = r.ok ? (s.ok ? null : s) : r;
-    this.error = failed ? { kind: failed.kind, message: failed.message } : null;
+    this.error = failed;
   };
 
   /** Starts reading and following; returns the cleanup. */
@@ -87,7 +90,7 @@ export class WatchedFoldersFlow {
       if (changed) reread();
     });
     const follow = setInterval(() => { if (followsForeign(this.status, get(hub).job)) void this.load(); }, REREAD_MS);
-    return () => { offEvents(); offData(); offHub(); clearInterval(follow); if (timer) clearTimeout(timer); this.turn++; };
+    return () => { offEvents(); offData(); offHub(); clearInterval(follow); if (timer) clearTimeout(timer); this.reads.close(); };
   }
 
   /** Add folder…: pick, check, add (the add starts the import). */
@@ -139,6 +142,7 @@ export class WatchedFoldersFlow {
 
   /** Stop: the running import's job (this window's or another process's), then the card as the engine says it now. */
   stop = async (): Promise<void> => {
+    this.note = null;
     const r = await api.stop(this.status?.job_id ?? undefined);
     if (!r.ok) { this.note = { tone: 'problem', lines: [r.message] }; return; }
     await this.load();    // `stopping` from the engine, or the end it had already reached

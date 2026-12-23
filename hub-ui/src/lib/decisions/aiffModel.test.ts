@@ -3,9 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, RekordboxStatus, TrackAiff } from '$lib/bridge/types';
 import type { JobOutcome } from '$lib/bridge/client';
+import { failed } from '$lib/bridge/fake/problemWords';
 import {
   AIFF_LINE, CONVERT_LABEL, LOSSY_NOTE, REKORDBOX_OPEN_WORDS, RENAME_LABEL, aiffAction, aiffBlocked, aiffLabel, aiffNotes, aiffOutcomes,
-  aiffProblem, aiffRows, aiffShown, aiffVariant,
+  aiffProblem, aiffRows, aiffVariant,
 } from './aiffModel';
 import { formatWords } from '$lib/format';
 import { QUIT_FIRST } from './aiffBatchModel';
@@ -25,30 +26,6 @@ const blocked = (why_not: string, extra: Partial<TrackAiff> = {}): TrackAiff => 
 // no free name: a rename with no new name and no room needed
 const noName = (extra: Partial<TrackAiff> = {}): TrackAiff => ({ ...rename(), why_not: 'rename_blocked', new_name: null, ...extra });
 const rb = (state: RekordboxStatus['state'], running = false): RekordboxStatus => ({ state, running });
-
-describe('when the card shows', () => {
-  it('for a file with an action, and for the three reasons the card explains', () => {
-    expect(aiffShown(convert(), null, false)).toBe(true);
-    expect(aiffShown(rename(), null, false)).toBe(true);
-    for (const r of ['rekordbox_unreadable', 'cloud']) expect(aiffShown(blocked(r), null, false), r).toBe(true);
-    expect(aiffShown(noName(), null, false)).toBe(true);
-    // the same reasons without a step (an older answer) still show the card with its Hint
-    for (const r of ['rekordbox_unreadable', 'cloud', 'rename_blocked']) expect(aiffShown(none(r), null, false), r).toBe(true);
-  });
-  it('not for a download, a clean AIFF with its name, a file that is away or missing, or with nothing known', () => {
-    expect(aiffShown(null, null, false)).toBe(false);
-    expect(aiffShown(undefined, null, false)).toBe(false);
-    for (const r of ['named_already', 'away', 'file_missing', 'downloaded', 'no_name', 'upgrade_waits']) {
-      expect(aiffShown(none(r), null, false), r).toBe(false);
-    }
-    expect(aiffShown(convert(), null, true)).toBe(false);
-  });
-  it('never beside a decision: the upgrade, the check a step left and a duplicate group win', () => {
-    expect(aiffShown(convert(), { kind: 'upgrade' }, false)).toBe(false);
-    expect(aiffShown(convert(), { kind: 'check', item: {} as never }, false)).toBe(false);
-    expect(aiffShown(rename(), { kind: 'duplicate', item: {} as never }, false)).toBe(false);
-  });
-});
 
 describe('the button', () => {
   it('says Convert to AIFF or Give it its clean name', () => {
@@ -170,9 +147,9 @@ describe('a job that did not take the track', () => {
     results: results.map((r) => ({ track: 'own:1', action: 'convert', state: 'skipped', reason: null, message: null, path: null,
       rekordbox: null, ...r })) } });
   it('a refusal says its own words; rekordbox open has design §8\'s as a fallback', () => {
-    expect(aiffProblem({ ok: false, job_id: 'job:00000003', kind: 'refused', message: 'Nothing here can be changed.' })).toBe('Nothing here can be changed.');
-    expect(aiffProblem({ ok: false, job_id: 'job:00000003', kind: 'rekordbox_open', message: '' })).toBe(REKORDBOX_OPEN_WORDS);
-    expect(aiffProblem({ ok: false, job_id: null, kind: 'busy', message: '' })).toBe("That didn't work.");
+    expect(aiffProblem({ ...failed('refused', 'Nothing here can be changed.'), job_id: 'job:00000003' })).toBe('Nothing here can be changed.');
+    expect(aiffProblem({ ...failed('rekordbox_open', ''), job_id: 'job:00000003' })).toBe(REKORDBOX_OPEN_WORDS);
+    expect(aiffProblem({ ...failed('busy', ''), job_id: null })).toBe("That didn't work.");
   });
   it('a skipped or failed track says why; a track that went says nothing', () => {
     expect(aiffProblem(done([{ message: 'Analyse the track again in rekordbox.' }]))).toBe('Analyse the track again in rekordbox.');

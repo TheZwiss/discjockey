@@ -74,25 +74,29 @@
    "file": "src/lib/components/Badge.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: whether the \"+n\" part is drawn beside the name: not at a sent count of 0"
+  },
+  {
+   "file": "src/lib/components/Button.svelte",
+   "at": "click",
+   "count": 1,
+   "reason": "layout",
+   "why": "an app address is followed by the link itself, a website opens in the browser: how the click goes, from the passed href"
   },
   {
    "file": "src/lib/components/Button.svelte",
    "at": "off",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: a button is off while its caller says so or while its own click still runs"
   },
   {
    "file": "src/lib/components/Button.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: attributes of the fixed look the page picked (the variant)"
   },
   {
    "file": "src/lib/components/ChoiceGroup.svelte",
@@ -136,9 +140,8 @@
    "file": "src/lib/components/ConfirmHost.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "focus",
+   "why": "§8.2 focus: the open question's file list takes Tab and is named by the question's sent title"
   },
   {
    "file": "src/lib/components/ConfirmHost.svelte",
@@ -187,17 +190,8 @@
    "file": "src/lib/components/Cover.svelte",
    "at": "pair",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/Cover.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the colours of a placeholder picture, picked from the seed; they say nothing"
   },
   {
    "file": "src/lib/components/DeltaBar.svelte",
@@ -227,7 +221,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/components/FolderField.svelte",
@@ -262,9 +256,8 @@
    "file": "src/lib/components/ListSection.svelte",
    "at": "foldTip",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: Hide or Show of the section that is open or closed now"
   },
   {
    "file": "src/lib/components/ListSection.svelte",
@@ -272,14 +265,6 @@
    "count": 1,
    "reason": "open_panel",
    "why": "§9.1 which fold is open"
-  },
-  {
-   "file": "src/lib/components/ListSection.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/components/MiniPlayer.svelte",
@@ -334,33 +319,29 @@
    "file": "src/lib/components/NoteCard.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the icon and frame of the tone the page passed"
   },
   {
    "file": "src/lib/components/PageHeader.svelte",
    "at": "parts",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: a status line as one string or as parts; the parts are drawn as sent"
   },
   {
    "file": "src/lib/components/PageHeader.svelte",
    "at": "subText",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: typography of the sent line (lib/format keepDots)"
   },
   {
    "file": "src/lib/components/PageHeader.svelte",
    "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 6,
+   "reason": "width",
+   "why": "§8.2 width: the tooltip repeats the sent parts a narrow header drops; the first part never does"
   },
   {
    "file": "src/lib/components/PlayButton.svelte",
@@ -368,6 +349,13 @@
    "count": 1,
    "reason": "player",
    "why": "SA PlayButton: audio playback (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/lib/components/ProblemCard.svelte",
+   "at": "detail",
+   "count": 1,
+   "reason": "layout",
+   "why": "which button the card draws is its own layout: a sent detail line that only repeats its words is left out"
   },
   {
    "file": "src/lib/components/ProgressBar.svelte",
@@ -386,51 +374,17 @@
   },
   {
    "file": "src/lib/components/ReadStatus.svelte",
-   "at": "blocked",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
    "at": "minutes",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
-   "at": "reading",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
-   "at": "stopped",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "timer",
+   "why": "§8.2 timer: the age of read_at on this window's own 30 s clock, between two answers"
   },
   {
    "file": "src/lib/components/ReadStatus.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/ReadStatus.svelte",
-   "at": "when",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the header slot's button is off exactly while it is given a reason"
   },
   {
    "file": "src/lib/components/Ring.svelte",
@@ -508,33 +462,22 @@
    "file": "src/lib/components/Segmented.svelte",
    "at": "menuItems",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the segments that did not fit, as the items of the open More menu"
   },
   {
    "file": "src/lib/components/Segmented.svelte",
    "at": "sub",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: names the strip's parts for the tests; no fact"
   },
   {
    "file": "src/lib/components/Segmented.svelte",
    "at": "template",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/Segmented.svelte",
-   "at": "withCount",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: chosen segment and tab stop; the rest is the strip's drawing (More, no dot at a sent count of 0)"
   },
   {
    "file": "src/lib/components/ServiceMark.svelte",
@@ -597,9 +540,8 @@
    "file": "src/lib/components/Spectrum.svelte",
    "at": "cut",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the height of the cutoff line on the picture, a share of its frequency range"
   },
   {
    "file": "src/lib/components/Spectrum.svelte",
@@ -607,22 +549,6 @@
    "count": 5,
    "reason": "layout",
    "why": "§9.1 geometry: drawing the spectrum image"
-  },
-  {
-   "file": "src/lib/components/Spectrum.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/StatCard.svelte",
-   "at": "shown",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/components/StatusMark.svelte",
@@ -644,9 +570,8 @@
    "file": "src/lib/components/Surface.svelte",
    "at": "hasHead",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: whether a head row is drawn: any head slot filled"
   },
   {
    "file": "src/lib/components/Surface.svelte",
@@ -654,6 +579,13 @@
    "count": 1,
    "reason": "layout",
    "why": "§9.1 layout: a summary is a string or a snippet; it renders whichever it was given"
+  },
+  {
+   "file": "src/lib/components/Toast.svelte",
+   "at": "template",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the toast's button runs the callback the window gave it (Undo); a toast with an address is a link"
   },
   {
    "file": "src/lib/components/ToggleGroup.svelte",
@@ -687,18 +619,9 @@
   {
    "file": "src/lib/components/TrackHead.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/components/TrackRow.svelte",
-   "at": "line2",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "width",
+   "why": "§8.2 width: the badge's tooltip says the word only while the word is hidden for want of room"
   },
   {
    "file": "src/lib/components/UnreadableList.svelte",
@@ -897,6 +820,13 @@
    "group": "V6.3/V6.4"
   },
   {
+   "file": "src/lib/components/problemGoto.ts",
+   "at": "gotoLink",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the fixed table from the place the engine names (ProblemAction.goto) to this window's address: no fact is made"
+  },
+  {
    "file": "src/lib/components/qualityBarModel.ts",
    "at": "barParts",
    "count": 1,
@@ -929,57 +859,50 @@
    "file": "src/lib/components/selectionModel.ts",
    "at": "click",
    "count": 6,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: a click, ⌘-click or ⇧-click changes the live selection"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "drop",
    "count": 3,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: one key leaves the live selection"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "escape",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: Esc goes back to the anchor"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "isSelected",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: whether a row is in the live selection"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "keep",
    "count": 3,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the live selection after the list changed"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "move",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the arrow keys move the anchor"
   },
   {
    "file": "src/lib/components/selectionModel.ts",
    "at": "only",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the one selected key, if one"
   },
   {
    "file": "src/lib/components/spectrum-data.ts",
@@ -998,7 +921,7 @@
   {
    "file": "src/lib/components/summaryStripModel.ts",
    "at": "stripView",
-   "count": 10,
+   "count": 5,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"
@@ -1018,14 +941,6 @@
    "reason": "debt",
    "row": null,
    "group": "V6.7/V6.8"
-  },
-  {
-   "file": "src/lib/components/trackHeadModel.ts",
-   "at": "headLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/components/watchedFoldersFlow.svelte.ts",
@@ -1050,51 +965,11 @@
   },
   {
    "file": "src/lib/copy.ts",
-   "at": "consoleBanner",
-   "count": 1,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "detailLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "problemCopy",
-   "count": 5,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "sentence",
-   "count": 1,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
-   "at": "serviceProblem",
-   "count": 2,
-   "reason": "debt",
-   "row": 18,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/copy.ts",
    "at": "sourceHowWords",
    "count": 1,
    "reason": "debt",
    "row": 18,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/countLine.ts",
@@ -1364,14 +1239,6 @@
    "group": "V6.3/V6.4"
   },
   {
-   "file": "src/lib/decisions/UpgradeCards.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": 5,
-   "group": "V6.3/V6.4"
-  },
-  {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
    "at": "drop",
    "count": 2,
@@ -1571,14 +1438,6 @@
   },
   {
    "file": "src/lib/decisions/aiffModel.ts",
-   "at": "aiffShown",
-   "count": 1,
-   "reason": "debt",
-   "row": 4,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/decisions/aiffModel.ts",
    "at": "isRename",
    "count": 1,
    "reason": "debt",
@@ -1664,14 +1523,6 @@
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "decisionFor",
-   "count": 3,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -2264,6 +2115,20 @@
    "group": "V6.3/V6.4"
   },
   {
+   "file": "src/lib/decisions/picturesFlow.svelte.ts",
+   "at": "Box.load",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: which read of which file the box already holds or waits for, so it is asked once and stays"
+  },
+  {
+   "file": "src/lib/decisions/picturesFlow.svelte.ts",
+   "at": "PicturesFlow.show",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: the keys of a box's read (the sent audio_url and the page's file counter, never shown), and no read for a missing file"
+  },
+  {
    "file": "src/lib/musicFolder.ts",
    "at": "newFolderPath",
    "count": 1,
@@ -2281,9 +2146,8 @@
    "file": "src/lib/prefs.ts",
    "at": "setPref",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "view_pref",
+   "why": "§8.2 view pref: stores a view preference of this window (sort, filter, folded sections)"
   },
   {
    "file": "src/lib/previewRequests.ts",
@@ -2293,60 +2157,53 @@
    "why": "§9.1 timer: request ids drop the answer to an older request"
   },
   {
+   "file": "src/lib/readPlaylists.ts",
+   "at": "readPlaylists",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: a failure the read status already shows (the stored problem) is not said again in a toast"
+  },
+  {
    "file": "src/lib/router.ts",
    "at": "buildHash",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 2,
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: writes its address from the route, the ids and the query's values"
   },
   {
    "file": "src/lib/router.ts",
    "at": "go",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: opens one, with history and the unsaved-changes guard"
   },
   {
    "file": "src/lib/router.ts",
    "at": "href",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/router.ts",
-   "at": "keyTarget",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: a path as a page's address"
   },
   {
    "file": "src/lib/router.ts",
    "at": "onHashChange",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: follows the address when Back or Forward changes it"
   },
   {
    "file": "src/lib/router.ts",
-   "at": "resolveTarget",
-   "count": 2,
-   "reason": "debt",
-   "row": 1,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/router.ts",
-   "at": "same",
+   "at": "respellLibrary",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: the address takes the engine's spelling of the Library place it shows"
+  },
+  {
+   "file": "src/lib/router.ts",
+   "at": "targetKey",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§8.2 which page is open: the Library collection an address names, as one string to compare"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2359,17 +2216,15 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "favItems",
    "count": 6,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the favourites as drawn while one is in the air, with the gap where it lands"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "favKeys",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the order shown (saves not read back yet included), which a drag or a key starts from"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2382,16 +2237,8 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "filtering",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "finishSettle",
-   "count": 1,
-   "reason": "layout",
-   "why": "§9.1 layout, geometry and animation: dragging a favourite"
+   "reason": "draft",
+   "why": "§8.2 draft: whether the typed filter has a row Enter can open"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2399,7 +2246,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2407,31 +2254,14 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "leadState",
-   "count": 1,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "moveFav",
-   "count": 2,
-   "reason": "debt",
-   "row": 14,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "pick",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "focus",
+   "why": "§9.1 focus: back to the row ⌥↑ ⌥↓ moved"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2443,10 +2273,9 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "play",
-   "count": 2,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "player",
+   "why": "§8.2 player: starts the queue of a collection; why nothing plays is the sent state_text"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2459,9 +2288,8 @@
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "reveal",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "scroll",
+   "why": "§8.2 scroll: brings a row into the list's view"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2473,10 +2301,9 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "saveShown",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "draft",
+   "why": "§8.2 draft: the crate switches asked for, shown until the saves are read back"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2488,26 +2315,17 @@
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "sw",
-   "count": 4,
+   "count": 3,
    "reason": "debt",
    "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/BrowserColumn.svelte",
-   "at": "switches",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
    "at": "template",
-   "count": 19,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 16,
+   "reason": "selection",
+   "why": "§8.2 selection: highlight, current mark, menu row, hand-off, drag pointer; a row off is the sent dim (Sync’s exception: heldByPlan)"
   },
   {
    "file": "src/lib/shell/BrowserColumn.svelte",
@@ -2555,9 +2373,8 @@
    "file": "src/lib/shell/Foot.svelte",
    "at": "template",
    "count": 11,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the foot draws the player: position, buttons, tooltip"
   },
   {
    "file": "src/lib/shell/NowPlayingRow.svelte",
@@ -2570,25 +2387,15 @@
    "file": "src/lib/shell/Sidebar.svelte",
    "at": "favs",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/Sidebar.svelte",
-   "at": "sig",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent favourites drawn as the rows the browser column draws"
   },
   {
    "file": "src/lib/shell/Sidebar.svelte",
    "at": "template",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§9.1 selection: the current mark on the open collection's favourite; §8.2 loading: the sync count shows once there are actions to count"
   },
   {
    "file": "src/lib/shell/activity.ts",
@@ -2632,107 +2439,66 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "awayLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "browserList",
    "count": 13,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "crateTip",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "cratesByPath",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§9.1 draft: the typed filter, A–Z, folds, the just-switched crate and count width over the sent rows; an empty part (Not in a playlist) is left out"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "currentTarget",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the browser row of the open collection, by the name or path its address carries"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouriteOf",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 4,
+   "reason": "draft",
+   "why": "§8.2 draft: the dragged collection as a favourite, its sent fields, until its save is read back"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouriteRow",
-   "count": 7,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the favourite row's own key, so highlight and focus tell it from the collection's row below"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "favouritesIn",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "draft",
+   "why": "§8.2 draft: the favourites in the order just made, until the save is read back"
+  },
+  {
+   "file": "src/lib/shell/browserModel.ts",
+   "at": "focusAfterMenu",
+   "count": 1,
+   "reason": "focus",
+   "why": "§8.2 focus: the rows keyboard focus may go to after a menu pick (the acted-on row, else one still listed for its collection or around it, by the sent around)"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldChar",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: folds a letter for the typed filter over the sent names"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldMap",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: where the typed filter's match lies in the name, for the highlight"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "foldWatchedTip",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "folderTarget",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "foldersAround",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: Hide or Show of the folder that is open or closed now"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2743,19 +2509,10 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "libraryFolderTip",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
    "at": "menuFor",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the open menu's entries by the row's sent favourite, hidden and reveal_path; an order not read back yet decides Add or Remove"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2768,17 +2525,22 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "moveKey",
    "count": 2,
-   "reason": "debt",
-   "row": 14,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the order the user just made, shown until the save is read back"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "nameParts",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 layout: the name cut at its separators and the filter's match, to draw them lighter or marked"
+  },
+  {
+   "file": "src/lib/shell/browserModel.ts",
+   "at": "placed",
+   "count": 2,
+   "reason": "draft",
+   "why": "§8.2 draft: where the user put a favourite, as the place to send; nothing when it already lies there"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2789,51 +2551,31 @@
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "playlistTarget",
+   "at": "removeFavourite",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "playlistTip",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "revealPath",
-   "count": 2,
-   "reason": "debt",
-   "row": 12,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the order shown without the row the menu removed"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "rowByKey",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the highlighted row, to open it with Enter"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "rowId",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "focus",
+   "why": "§8.2 focus: the element id a screen reader's focus names"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
-   "at": "songsWord",
+   "at": "stepFavourite",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: where ⌥↑ ⌥↓ start from in the order shown"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
@@ -2846,73 +2588,36 @@
    "file": "src/lib/shell/browserModel.ts",
    "at": "topmostRow",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "tracksWord",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: which of a collection's two rows wears the current mark"
   },
   {
    "file": "src/lib/shell/browserModel.ts",
    "at": "watchedFoldKey",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/browserModel.ts",
-   "at": "watchedTip",
-   "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the key a folded folder is remembered by"
   },
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "footPlayer",
    "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the player's state as the foot shows it"
   },
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "footShape",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: whether the foot shows the player, a sync or neither"
   },
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "rowShown",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/sidebarModel.ts",
-   "at": "navCount",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/shell/sidebarModel.ts",
-   "at": "navTip",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: whether the hidden player's row shows"
   },
   {
    "file": "src/lib/shell/sidebarModel.ts",
@@ -2958,21 +2663,13 @@
    "at": "hubSyncRunning",
    "count": 1,
    "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/lib/stores/hub.ts",
-   "at": "readBlockIn",
-   "count": 2,
-   "reason": "debt",
    "row": 26,
    "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/stores/hub.ts",
-   "at": "readNeedsSetupIn",
-   "count": 1,
+   "at": "readBlockIn",
+   "count": 2,
    "reason": "debt",
    "row": 26,
    "group": "V6.7/V6.8"
@@ -3136,17 +2833,15 @@
    "file": "src/lib/stores/syncScope.ts",
    "at": "fromEngine",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: the saved switches as the keys of the scope the flips not sent yet are applied to"
   },
   {
    "file": "src/lib/stores/toasts.ts",
    "at": "show",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "timer",
+   "why": "§8.2 timer: how many notes stand at once and which hide by themselves"
   },
   {
    "file": "src/main.ts",
@@ -3269,74 +2964,66 @@
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
-   "at": "effect",
+   "at": "active",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the anchor's row the grid names for VoiceOver, while it is rendered"
+  },
+  {
+   "file": "src/pages/library/LibraryTable.svelte",
+   "at": "effect",
+   "count": 2,
+   "reason": "scroll",
+   "why": "§8.2 scroll: keeps the selected row in view, except the one a right-click just selected"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "key",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: ↑ ↓, ⌘A and Esc move the selection; Enter plays it"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
-   "at": "onpick",
+   "at": "menuItems",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "open_panel",
+   "why": "§8.2 open panel: the open row menu's items and what a pick does; their words are sent with the row or fixed"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "order",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the ids in the order on screen, what a range selection walks"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "playlist",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.3 L D16: whether the # column is drawn, a column set per view"
+  },
+  {
+   "file": "src/pages/library/LibraryTable.svelte",
+   "at": "rowId",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: a row's element id, what aria-activedescendant names"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "sorted",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "view_pref",
+   "why": "§9.3 L D2: the arrow of the saved sort on its column head"
   },
   {
    "file": "src/pages/library/LibraryTable.svelte",
    "at": "template",
-   "count": 10,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "artistColumn",
    "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "askLibrary",
-   "count": 1,
-   "reason": "debt",
-   "row": 1,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the row of the track the window is playing shows pause"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3348,47 +3035,16 @@
   {
    "file": "src/pages/library/Page.svelte",
    "at": "effect",
-   "count": 9,
+   "count": 8,
    "reason": "selection",
-   "why": "L D2/D3/D16: sort and filter prefs, held row, inspector follow the selection; plus the reload counter per batch file (loading)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "emptyLibrary",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "hasFiles",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "why": "L D2/D3/D16: sort and filter prefs, held row, inspector follow the selection; reload per batch file and whether a respelled address asks (loading)"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "keepHeld",
    "count": 2,
    "reason": "selection",
-   "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "loadTrack",
-   "count": 1,
-   "reason": "loading",
-   "why": "L D16: the inspector loads the selected track's details (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "neverRead",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays); an answer come too late moves no selection"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3399,50 +3055,31 @@
   },
   {
    "file": "src/pages/library/Page.svelte",
-   "at": "pending",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
    "at": "play",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§9.3 L D17: the queue of the table as shown and its label stay window"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "playOrPause",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "player",
+   "why": "§8.2 player: the cover toggles the track that plays, else starts it"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "playSource",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "playlistColumn",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
+   "reason": "player",
+   "why": "§8.2 player: where the foot links back to, this view and this track"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "running",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: the header button marks that the batch this window started still runs"
   },
   {
    "file": "src/pages/library/Page.svelte",
@@ -3455,127 +3092,22 @@
    "file": "src/pages/library/Page.svelte",
    "at": "skipTrack",
    "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
+   "reason": "loading",
+   "why": "§8.2 loading: whether the details are asked for at all; a song without a file has them on its row"
   },
   {
    "file": "src/pages/library/Page.svelte",
    "at": "sortOf",
    "count": 1,
    "reason": "view_pref",
-   "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "sub",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "subfolders",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "todoAt",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "view",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/Page.svelte",
-   "at": "viewGone",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "action",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "aiff",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "hasFile",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "template",
-   "count": 5,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/TrackDetails.svelte",
-   "at": "upgrading",
-   "count": 1,
-   "reason": "debt",
-   "row": 2,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "aiffHeader",
-   "count": 2,
-   "reason": "debt",
-   "row": 4,
-   "group": "V6.1/V6.2"
+   "why": "L D2: the sort the user chose for a view kind, here or saved; with none, the engine's (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
    "at": "allRows",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "alsoHint",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
+   "reason": "layout",
+   "why": "§9.1 view: the two sent lists (rows, then also) drawn as one table; no row is added or judged"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3586,18 +3118,17 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "fileName",
+   "at": "enterPlays",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: whether Enter plays the anchor or is the click of the focused button"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "hasSubfolders",
-   "count": 4,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
+   "at": "filterFallsBack",
+   "count": 1,
+   "reason": "view_pref",
+   "why": "L D2: the chosen quality filter goes back to All when its sent count is 0, without a search or a held row"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3605,14 +3136,6 @@
    "count": 1,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "inTodo",
-   "count": 1,
-   "reason": "debt",
-   "row": 3,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3637,27 +3160,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "libraryCalls",
-   "count": 1,
-   "reason": "debt",
-   "row": 1,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "menuKeys",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "missingTodoHref",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the songs the open menu acts on, the live selection in the order on screen"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3675,89 +3181,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "nextTryLine",
-   "count": 2,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "noFileNote",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "offTable",
-   "count": 1,
-   "reason": "selection",
-   "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "pageEmpty",
-   "count": 5,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "placeLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "playable",
-   "count": 1,
-   "reason": "debt",
-   "row": 17,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "playlistCell",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "playlistColumnFor",
    "count": 1,
    "reason": "layout",
    "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "playlistsLine",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "rowDim",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "rowInTodo",
-   "count": 1,
-   "reason": "debt",
-   "row": 3,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3768,38 +3195,6 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "rowOff",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "rowTitleTip",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "samePath",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "segOptions",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "selectedIndex",
    "count": 1,
    "reason": "selection",
@@ -3807,18 +3202,10 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "shortUrl",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "shownSort",
    "count": 1,
    "reason": "view_pref",
-   "why": "L D2: the saved sort per view kind; the default is the engine's (plan v2 §8.2, stays)"
+   "why": "L D18: with the Artist column gone, an Artist sort shows on Track (plan v2 §8.2, stays)"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -3836,50 +3223,17 @@
   },
   {
    "file": "src/pages/library/libraryModel.ts",
-   "at": "subtitleParts",
-   "count": 4,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
    "at": "tableLines",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
+   "count": 5,
+   "reason": "layout",
+   "why": "§9.1: the sent rows, empty line, section head (with its sent count) and also rows as the lines one scroller measures"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
    "at": "tableScope",
    "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "titleNote",
-   "count": 1,
-   "reason": "debt",
-   "row": 11,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "todoHref",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/library/libraryModel.ts",
-   "at": "tooManyFor",
-   "count": 1,
-   "reason": "layout",
-   "why": "L D18: which table columns are drawn (plan v2 §8.2, stays)"
+   "reason": "selection",
+   "why": "§8.2 selection: which rows one multi-selection may span, read from the bare wait_mark"
   },
   {
    "file": "src/pages/library/libraryModel.ts",
@@ -4452,41 +3806,15 @@
    "file": "src/pages/settings/cratesModel.ts",
    "at": "crateItems",
    "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/settings/cratesModel.ts",
-   "at": "hasCrates",
-   "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
+   "reason": "draft",
+   "why": "§8.2 draft: a switch shows the state asked for until its save is read back"
   },
   {
    "file": "src/pages/settings/cratesModel.ts",
    "at": "pickedFolder",
    "count": 2,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/settings/cratesModel.ts",
-   "at": "samePath",
-   "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/settings/cratesModel.ts",
-   "at": "tooManyText",
-   "count": 1,
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: the folder the address names, else the first one with switches"
   },
   {
    "file": "src/pages/settings/settingsModel.ts",
@@ -4763,7 +4091,7 @@
   {
    "file": "src/pages/sync/EndScreen.svelte",
    "at": "template",
-   "count": 11,
+   "count": 10,
    "reason": "debt",
    "row": 31,
    "group": "V6.7/V6.8"
@@ -5715,14 +5043,6 @@
   },
   {
    "file": "src/pages/todo/Details.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
    "at": "hasFile",
    "count": 1,
    "reason": "debt",
@@ -5732,14 +5052,6 @@
   {
    "file": "src/pages/todo/Details.svelte",
    "at": "hide",
-   "count": 1,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
-   "at": "loadSpectra",
    "count": 1,
    "reason": "debt",
    "row": 24,
@@ -5764,15 +5076,7 @@
   {
    "file": "src/pages/todo/Details.svelte",
    "at": "template",
-   "count": 8,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
-   "at": "way",
-   "count": 1,
+   "count": 5,
    "reason": "debt",
    "row": 24,
    "group": "V6.5/V6.6"
@@ -5879,14 +5183,6 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
-   "at": "loadTrack",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
    "at": "missingRun",
    "count": 1,
    "reason": "debt",
@@ -5907,6 +5203,13 @@
    "count": 1,
    "reason": "selection",
    "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
+   "at": "pickAll",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: the engine's `all.ids` as the list's row keys, picked by the group's all button"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5957,7 +5260,7 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "template",
-   "count": 17,
+   "count": 16,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -6092,27 +5395,11 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "actionsFor",
-   "count": 9,
-   "reason": "debt",
-   "row": 4,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "batchListStep",
    "count": 1,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "cdjAllKeys",
-   "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -6124,19 +5411,18 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "cdjReachable",
-   "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "compareLines",
    "count": 2,
    "reason": "debt",
    "row": 23,
    "group": "V6.3/V6.4"
+  },
+  {
+   "file": "src/pages/todo/todoModel.ts",
+   "at": "detailStep",
+   "count": 1,
+   "reason": "loading",
+   "why": "which of the read answers the selected song's panel shows while it is read again (design §8.4 loading)"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -6159,14 +5445,6 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "filedAs",
-   "count": 3,
-   "reason": "debt",
-   "row": 23,
    "group": "V6.3/V6.4"
   },
   {
@@ -6300,10 +5578,9 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "multiScope",
-   "count": 2,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: which section lists a row, so a pick of several stays inside one the engine marks `multi`"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -6401,14 +5678,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "upgradeAllKeys",
-   "count": 1,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "upgradeGroup",
    "count": 1,
    "reason": "debt",
@@ -6417,19 +5686,10 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "wholeCdjGroup",
+   "at": "wholeGroup",
    "count": 2,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "wholeUpgradeGroup",
-   "count": 2,
-   "reason": "debt",
-   "row": 10,
-   "group": "V6.1/V6.2"
+   "reason": "selection",
+   "why": "§8.2 selection: whether the picked rows are exactly the songs the engine names in `all.ids`"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -6440,14 +5700,6 @@
   }
  ],
  "flows": [
-  {
-   "file": "src/lib/stores/hub.ts",
-   "at": "saveCratesShown",
-   "writes": "many",
-   "reason": "debt",
-   "row": 13,
-   "group": "V6.1/V6.2"
-  },
   {
    "file": "src/lib/stores/syncScope.ts",
    "at": "flush",

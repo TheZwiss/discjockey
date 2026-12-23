@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import type { HubEvent } from '../events';
 import type { SaveItem } from '../types';
-import { counted, fold, outcomeOf, runWhenText, saveCount } from './tidy';
+import { fold } from './names';
+import { counted, outcomeOf, runWhenText, saveCount } from './tidy';
 
 describe('the job counts of a move job', () => {
   const run = (asked: number, ...batches: [id: number, total: number][]) => {

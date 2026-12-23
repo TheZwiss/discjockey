@@ -34,7 +34,8 @@ def _playlist_folder(path: str) -> str | None:
     """`<F>` for a file in a playlist-style folder (`Library/<F>/<name>` or `Library/<F>/not_lossless/<name>`, any
     direct child of `Library/`, in playlists.txt or not), else None."""
     parts = PurePosixPath(path).parts
-    if len(parts) == 3 or (len(parts) == 4 and fold(parts[2]) == "not_lossless"):
+    if len(parts) > 1 and parts[0] == "Library" and (
+            len(parts) == 3 or (len(parts) == 4 and fold(parts[2]) == "not_lossless")):
         return parts[1]
     return None
 

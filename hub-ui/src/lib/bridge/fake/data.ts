@@ -4,18 +4,18 @@ import type {
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
   DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
   PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
-  RekordboxCheckView,
+  RekordboxCheckView, Cutoff,
 } from '../types';
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
-import { cutoffStat } from '../../format';
+import { notConnected, readWords } from './problemWords';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
 /** the fake's newest yt-dlp on PyPI */
 export const FAKE_NEWEST_YT_DLP = '2026.10.28';
 
 /** The download tools as the fake keeps them: the facts (`value_text` is the engine's words, added when they are read). */
-export type FakeDownloadTools = Record<'yt-dlp' | 'streamrip', Omit<DownloadTool, 'name' | 'value_text'>>;
+type FakeDownloadTools = Record<'yt-dlp' | 'streamrip', Omit<DownloadTool, 'name' | 'value_text'>>;
 export function builtInTools(): FakeDownloadTools {
   return { 'yt-dlp': { version: '2026.10.21', source: 'built_in', waiting: null, previous: null },
     streamrip: { version: '2.1.0', source: 'built_in', waiting: null, previous: null } };
@@ -213,7 +213,8 @@ export type FakeState = {
   downloadTools: FakeDownloadTools;
   /** open_licenses is refused: the licences folder is missing from this copy */
   licensesMissing?: boolean;
-  read_status: ReadStatus;
+  /** the read as it is stored: the words the bridge answers beside it are made per answer (`readStatus`) */
+  read_status: StoredRead;
   console_running: boolean;
   /** what the Terminal's job is (`console_running` true): its kind and progress line; null means a sync at "4 of 60", '' a job that has not said how far it is */
   console_kind: string | null;
@@ -258,7 +259,7 @@ export type FakeState = {
   unread: string[];
   /** playlists that were read and held no song */
   emptyRead: string[];
-  /** hook: the brief saves (`set_favourites`, `set_crate_shown`) answer `busy`, as when a running job's write holds library.db */
+  /** hook: the brief saves (`edit_favourites`, `set_crate_shown`) answer `busy`, as when a running job's write holds library.db */
   briefBusy: boolean;
   /** settings.json's `sync_scope` (issue 39 V2.5b): the collection targets left out and the weekly kinds switched off */
   scope: { off: string[]; weekly_off: ('retry' | 'weekly')[] };
@@ -294,12 +295,22 @@ export function qualityLabel(t: FakeTrack): string {
   if (q === 'fake') return `FAKE · ${khz(t.cutoff_hz ?? 16000)}`;
   return t.cutoff_hz ? khz(t.cutoff_hz) : 'LOSSY';
 }
-/** views.cutoff_text: the cutoff in words, as the stat card says it (null for a lossless or missing file and for a sound
- *  not checked yet). */
-export function cutoffText(t: FakeTrack): string | null {
-  const c = cutoffStat({ status: t.status, cutoff_hz: t.cutoff_hz, sound_checked: !t.unchecked, path: pathOf(t) });
-  return c ? (c.value ? `${c.value} kHz · ${c.label}` : c.label) : null;
+/** views.CUTOFF_FORMATS: the lossless containers a fake lossless file's card names, by its path's extension. */
+const CUTOFF_FORMATS: Record<string, string> = { flac: 'FLAC', wav: 'WAV', wave: 'WAV', aif: 'AIFF', aiff: 'AIFF',
+  aifc: 'AIFF', alac: 'ALAC', caf: 'CAF', wv: 'WavPack', ape: 'APE' };
+/** views.cutoff: the current file's cutoff as its stat card shows it, the number of kHz over where the highs end and
+ *  what that means (null for a lossless or missing file and for a sound not checked yet). */
+export function cutoffOf(t: { status: Status; cutoff_hz: number | null; unchecked?: boolean; path?: string | null }): Cutoff | null {
+  if (t.status === 'lossless' || t.status === 'missing' || t.unchecked) return null;
+  const value = t.cutoff_hz ? (t.cutoff_hz / 1000).toFixed(1) : null;
+  if (t.status === 'fake_lossless') {
+    const format = CUTOFF_FORMATS[/\.([A-Za-z0-9]+)$/.exec(t.path ?? '')?.[1].toLowerCase() ?? ''];
+    return { value, label: `where the highs end · a lossy file inside ${format ? `the ${format}` : 'a lossless file'}` };
+  }
+  return { value, label: value ? 'where the highs end · lossless reaches about 22 kHz' : 'no clear edge in the highs' };
 }
+/** views.cutoff_text: `cutoffOf` as one phrase. */
+export const cutoffText = (c: Cutoff | null): string | null => (c ? (c.value ? `${c.value} kHz · ${c.label}` : c.label) : null);
 export function pathOf(t: FakeTrack): string | null {
   if (t.status === 'missing') return null;
   if (t.file) return t.file;
@@ -370,14 +381,21 @@ export function todoSub(chips: Record<string, number>, checkTracks: number): str
     .filter(([n]) => n).map(([n, [one, many]]) => (n === 1 ? one : many.replace('{n}', String(n))));
   return parts.length ? parts : [TODO_SUB_WORDS.nothing];
 }
-export function todoGroup(t: FakeTrack): TodoGroupKey | null {
-  // views._group: a file that waits as missing wins over every other group; once Download again is asked
+/** views.todo_listed: whether To-do lists the song at all: it is in a playlist (or is the user's own file with a better
+ *  version waiting, or waits as missing), has no open "same song" question (`asked`) and isn't a Never download song
+ *  without a file. */
+export const todoListed = (t: FakeTrack, asked: ReadonlySet<string>, never: readonly string[]): boolean => !asked.has(t.track_id)
+  && (t.in_playlists || (!!t.own && !!t.upgrade) || !!t.missing) && !(t.status === 'missing' && never.includes(t.track_id));
+/** views._listed_group past `todoListed`: the group of the song's own state, else "other" when something blocks it */
+export const todoGroup = (t: FakeTrack): TodoGroupKey | null => stateGroup(t) ?? (t.other ? 'other' : null);
+/** views._group: the group of the song's own state */
+export function stateGroup(t: FakeTrack): TodoGroupKey | null {
+  // a file that waits as missing wins over every other group; once Download again is asked
   // (`fileGone`) the song is in none (a song with no file and `fileGone` is no Not found either)
   // unless the sync's phase refused the placement and the refusal holds (the drive is full, Cloud Library Sync)
   if (t.missing) return inMissingGroup(t) ? 'missing_file' : null;
   if (t.status === 'missing' && t.fileGone) return null;
-  if (t.unchecked) return null;  // as views._group: its quality is only the codec's guess
-  if (t.other) return 'other';
+  if (t.unchecked) return null;  // its quality is only the codec's guess
   if (t.upgrade) return 'upgrade_ready';
   const q = qualityOf(t);
   return q === 'missing' ? 'not_found' : q === 'lossless' ? null : q === 'good_lossy' ? 'good_lossy' : q;
@@ -898,17 +916,22 @@ export function setupComplete(): FakeSetup {
 /** The read status's services: the playlist services the fake's playlists.txt uses, in line order. */
 export const readServices = (qobuzConnected = true): ReadStatus['services'] => [
   { service: 'spotify', name: 'Spotify', connected: true }, { service: 'qobuz', name: 'Qobuz', connected: qobuzConnected }];
+/** The read status without the words worked out from it */
+type StoredRead = Omit<ReadStatus, 'said' | 'login_block' | 'blocked' | 'blocked_text'>;
 /** The read status as the bridge answers it: `services` worked out now, like `api._logins` — the services the
  *  switched-on lines use, in line order, Spotify connected when its login is there, Qobuz unless the scenario took
- *  its login away. So a Spotify left out in Setup is no problem while no line uses it (plan stage 3, D1). */
+ *  its login away. So a Spotify left out in Setup is no problem while no line uses it (plan stage 3, D1). Then the
+ *  words from those facts (`views.read_words`). */
 export function readStatus(s: FakeState): ReadStatus {
   const used = [...new Set(s.playlists.filter((p) => p.enabled).map((p) => serviceOfLink(p.link)))];
   // SoundCloud and YouTube Music are read without a login: always connected (not_needed)
   const connected = (x: PlaylistService) => (x === 'spotify' ? s.setup.spotify_login
     : x === 'qobuz' ? !s.qobuzNotConnected : true);
-  return { ...s.read_status, services: used.map((x) => ({ service: x, name: SERVICE_NAME[x], connected: connected(x) })) };
+  const services = used.map((x) => ({ service: x, name: SERVICE_NAME[x], connected: connected(x) }));
+  const r = s.read_status;
+  return { ...r, services, ...readWords(r.problem, r.problem_service, r.message, services, !s.setup.playlists) };
 }
-export function readOk(minutes = 2, now = new Date()): ReadStatus {
+export function readOk(minutes = 2, now = new Date()): StoredRead {
   return { read_at: iso(new Date(now.getTime() - minutes * 60000)), minutes_ago: minutes, problem: null,
     problem_service: null, services: readServices(), message: '', lines_changed: false, reading: false, offline: false, auto_read: true };  // as after the hub's read when it opens
 }
@@ -988,7 +1011,7 @@ export function makeState(scenario: string, now = new Date()): FakeState {
     // playlists.txt has a Qobuz line, but Qobuz has no login: the read is blocked and says which service
     s.qobuzNotConnected = true;
     s.read_status = { ...readOk(2, now), problem: 'not_set_up', problem_service: 'qobuz',
-      services: readServices(false), message: 'Connect Qobuz first.' };
+      services: readServices(false), message: notConnected('qobuz') };
   }
   if (scenario === 'console') s.console_running = true;
   if (scenario === 'upgrade-multi' || scenario === 'upgrade-rekordbox-open') {

@@ -64,7 +64,8 @@ describe('fake Liked music', () => {
   it('add_playlist answers setting_off for a pasted Liked music link while it is off, and reads it while it is on', async () => {
     for (const scenario of ['settings:liked-off', 'settings:liked-no-login']) {
       expect(await make(scenario).f.add_playlist(LIKED_LINK)).toEqual({ ok: false, kind: 'setting_off',
-        setting: 'read_liked_music', service: 'youtube_music', message: OFF });
+        setting: 'read_liked_music', service: 'youtube_music', message: OFF,
+        said: { title_text: 'That needs a choice in Settings.', detail_text: OFF, action: null } });
     }
     const on = await make('settings:liked-on').f.add_playlist('https://www.youtube.com/watch?v=EXAMPLEid01&list=LM');
     expect(on).toMatchObject({ ok: true, playlist_id: 'youtube_music:LM', service: 'youtube_music', link: LIKED_LINK,

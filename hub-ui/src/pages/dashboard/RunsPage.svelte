@@ -36,7 +36,7 @@
 {#snippet main()}
   <PageHeader title="All runs" sub={runs?.length ? plural(runs.length, 'run') : undefined} />
   {#if error}
-    <ProblemCard kind={error.kind} message={error.message} onretry={load} compact={!!runs} />
+    <ProblemCard kind={error.kind} said={error.said} onretry={load} compact={!!runs} />
   {/if}
   {#if !runs}
     {#if !error}<Surface kind="card"><Skeleton lines={5} height={12} gap={14} /></Surface>{/if}

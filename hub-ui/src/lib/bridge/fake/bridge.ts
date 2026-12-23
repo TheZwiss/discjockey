@@ -3,22 +3,24 @@ import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
   BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
-  AccountCheck, Browser, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
+  AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
-  cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
-  readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
+  cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
+  readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack,
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, fakeLink, libraryOf, membersOf, mergedFavourites, playlistRows, sidebarOf, trackPlace } from './library';
+import { libraryActions, trackActions } from './actions';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
+import { fold } from './names';
 import { numberPlan } from './plan';
-import { LIKED_FOLDER, LIKED_LINK, LIKED_LISTED, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
+import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
 import { daysToLoad } from '../../days';
@@ -26,6 +28,8 @@ import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
+import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, TRACK_GONE, musicMissing, failed as fail, jobFinished,
+  notConnected } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
@@ -38,7 +42,7 @@ import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
 import { previewTrash, runTrash, trashScenarios } from './trash';
-import { CHANGED, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
@@ -79,7 +83,7 @@ function accountCheck(service: 'youtube' | 'soundcloud', browser: Browser): Engi
 
 /** `prepare` (tests): sets data on the state after the scenario did, before the bridge reads it */
 export type FakeOptions = { speed?: number; freeze?: number | null; holdImport?: number | null; emit?: (e: HubEvent) => void; prepare?: (s: FakeState) => void;
-  /** where a replay with a freeze stands (see `ReplayOpts.onFreeze`): the window's dev page marks it for the screenshots */
+  /** where a replay stands (see `ReplayOpts.onFreeze`): the window's dev page marks it for the screenshots */
   onFreeze?: (state: FreezeState | null) => void };
 export type FakeContext = {
   s: FakeState;
@@ -114,8 +118,12 @@ const MSG = {
   console: 'A Discjockey run in the terminal holds the library. Changes wait until it has finished.',
   sync_running: "Not while a sync runs. Try again when it's finished.",
   offline: "Spotify did not answer. Check your internet connection.",
-  quit_busy: 'Discjockey is still busy with a change. Wait until it has finished, then quit.',
+  quit_busy: `${STILL_BUSY} Wait until it has finished, then quit.`,
 };
+// api.AUTO_READ_DONE, words.SYNC_READING, api._file_of
+const AUTO_READ_DONE = 'Your playlists were read by themselves once this session already. Use ↻ Read playlists to read them again.';
+const SYNC_READING = 'A sync is running; it reads your playlists itself.';
+const FILE_NOT_THERE = 'That file is not there.';
 const ERROR_TURNS: [ProblemKind, string][] = [
   ['changed', 'This track changed in the meantime. Look at it again, then try once more.'],
   ['refused', 'Not possible: the file is open in another app.'],
@@ -188,7 +196,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       for (const e of lines) rec.record(e);
       afterSync(rid, rec);
     };
-    terminal = new TerminalJob({ s, speed, emit, mode, reportPath: reportPath(rid), onEnded, onFreeze: opts.onFreeze });
+    terminal = new TerminalJob({ s, speed, emit, mode, reportPath: reportPath(rid), onEnded, freeze: opts.freeze,
+      onFreeze: opts.onFreeze });
     // the newest sync of the folder is now the Terminal's, as the registry has it (any `via`): the plan it ran, every row ticked
     const p = preview();
     const plan = numberPlan(p, s.scope);
@@ -209,12 +218,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     }
     emitRaw(e);
   };
-  const fail = (kind: ProblemKind, message: string, service?: PlaylistService, setting?: SettingKey): Fail =>
-    ({ ok: false, kind, message, ...(service ? { service } : {}), ...(setting ? { setting } : {}) });
   /** The engine's answer for a word only the command line sends (api.py: `kind` and `outcome` `bad_args`, `reason` `usage`):
-   *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for. */
-  const badArgs = (message: string): Fail => {
-    const answer: CliFail = { ok: false, kind: 'bad_args', message, outcome: 'bad_args', reason: 'usage' };
+   *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for.
+   *  `reason` `unknown_id`: a word that names nothing. */
+  const badArgs = (message: string, reason: 'usage' | 'unknown_id' = 'usage'): Fail => {
+    const answer: CliFail = { ok: false, kind: 'bad_args', message, outcome: 'bad_args', reason };
     return answer as unknown as Fail;
   };
   /** `bad_args`, reason `unknown_id`: a job the registry has no folder for (a `CliFail`, as `badArgs`) */
@@ -290,8 +298,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const [k, m] = ERROR_TURNS[s.errorTurn++ % ERROR_TURNS.length];
         good = false; problem = k; message = m; res = null;
       }
-      emit({ type: 'JobFinished', job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
-        result: good ? (res ?? {}) : (problem === 'stopped' || problem === 'rekordbox_open' || problem === 'busy' || problem === 'refused' || problem === 'changed' ? (res ?? null) : null), service } as HubEvent);
+      emit(jobFinished({ job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
+        result: good ? (res ?? {}) : (problem === 'stopped' || problem === 'rekordbox_open' || problem === 'busy' || problem === 'refused' || problem === 'changed' ? (res ?? null) : null), service }));
       me.running = false;
     };
     setTimeout(() => {
@@ -335,7 +343,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     work(run).then((done) => {
       moveRun = null;
       const out = wrap(done.map((d) => d.result));
-      if (done.some((d) => d.stopped)) finish(false, out, 'stopped', 'Stopped. Nothing was left half-done.');
+      if (done.some((d) => d.stopped)) finish(false, out, 'stopped', STOPPED);
       else finish(true, out);
     }, () => { moveRun = null; finish(false, null, 'crashed', CRASHED_MESSAGE); });
   }
@@ -685,7 +693,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     if (s.syncNeedsQobuz) {
       // a Qobuz line, no Qobuz login: the sync is refused at its start and says which service (JobFinished.service)
       return startJob('sync', null, (finish) => setTimeout(() => finish(false, null, 'not_set_up',
-        'Connect Qobuz first.', 'qobuz'), 600 / speed));
+        notConnected('qobuz'), 'qobuz'), 600 / speed));
     }
     if (!selected.length) {
       return startJob('sync', null, (finish) => setTimeout(() => finish(true, { exit_code: 0, report: '',
@@ -777,7 +785,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const q = /open\.qobuz\.com\/playlist\/(\d+)/.exec(url ?? '');
     if (q) {
       if (s.qobuzNotConnected) {
-        return fail('not_set_up', 'Connect Qobuz first.', 'qobuz');
+        return fail('not_set_up', notConnected('qobuz'), 'qobuz');
       }
       if (s.qobuzUnreadable) return later(700, () => fail('playlist_unreadable', QOBUZ_UNREADABLE, 'qobuz'));
       const name = `Qobuz playlist ${q[1].slice(-4)}`;
@@ -843,7 +851,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return ok({
         greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
         read_status: readStatus(s),
-        tiles: { lossless: { share: inPl.length ? lossless / inPl.length : null, lossless, total: inPl.length,
+        tiles: { lossless: { share: inPl.length ? round4(lossless / inPl.length) : null, lossless, total: inPl.length,
           by_quality: byQuality(inPl) }, qobuz_today: budget(s), still_to_load: stillToLoad(),
           account_today: cards(s).find((c) => c.set_up) ?? null },
         ready: s.previewRead ? { counts: p.counts, actions: p.actions, ...dashboardEstimate(p.estimate) } : null,
@@ -854,7 +862,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         folders: s.playlists.map((pl) => {
           const ts = s.tracks.filter((t) => t.in_playlists && t.folder === pl.folder);
           return { folder: pl.folder, tracks: ts.length, by_quality: byQuality(ts),
-            lossless_share: ts.length ? ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length : null };
+            lossless_share: ts.length ? round4(ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length) : null };
         }),
         last_runs: s.runs.slice(0, 30).map(summary), has_more_runs: s.runs.length > 30,
         next_checks: p.counts.weekly_checks,
@@ -883,14 +891,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         empty: p.actions ? null : 'up_to_date' as const, read_id: readId(), search: null });
     },
     async refresh(auto = false) {
-      if (auto && s.read_status.auto_read) {
-        return fail('refused', 'Spotify was read by itself once this session already. Use ↻ Read Spotify to read it again.');
-      }
-      if (job?.running && job.kind === 'sync') return fail('busy', 'Not while a sync runs.');
-      if (refreshJob) return fail('busy', 'Spotify is being read already.');
+      if (auto && s.read_status.auto_read) return fail('refused', AUTO_READ_DONE);
+      // jobs.start_refresh: its own read first, then a sync of any process
+      if (refreshJob) return fail('busy', 'Your playlists are being read already.');
+      if (syncRunning()) return fail('busy', SYNC_READING);
       // only a service playlists.txt uses must be logged in (plan stage 3, D1)
       const off = readStatus(s).services.find((x) => !x.connected);
-      if (off) return fail('not_set_up', `Connect ${off.name} first.`, off.service);
+      if (off) return fail('not_set_up', notConnected(off.service), off.service);
       const id = newJobId();
       s.read_status = { ...s.read_status, reading: true, auto_read: s.read_status.auto_read || auto };
       const [, msg] = STREAMS.sync;
@@ -907,14 +914,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         refreshJob = null;
         if (s.offline) {
           s.read_status = { ...s.read_status, reading: false };
-          emit({ type: 'JobFinished', job_id: id, kind: 'refresh', ok: false, problem: 'offline', message: MSG.offline,
-            result: null, service: null });
+          emit(jobFinished({ job_id: id, kind: 'refresh', ok: false, problem: 'offline', message: MSG.offline,
+            result: null, service: null }));
           return;
         }
         s.read_status = { ...readOk(0), auto_read: s.read_status.auto_read }; s.previewRead = true;
         lastRead += 1;
-        emit({ type: 'JobFinished', job_id: id, kind: 'refresh', ok: true, problem: null, message: '',
-          result: { actions: preview().actions, read_id: `read:${lastRead}` }, service: null });
+        emit(jobFinished({ job_id: id, kind: 'refresh', ok: true, problem: null, message: '',
+          result: { actions: preview().actions, read_id: `read:${lastRead}` }, service: null }));
       }, 2500 / speed) };
       return ok({ job_id: id });
     },
@@ -924,8 +931,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const id = refreshJob.id;
       refreshJob = null;
       s.read_status = { ...s.read_status, reading: false };
-      emit({ type: 'JobFinished', job_id: id, kind: 'refresh', ok: false, problem: 'stopped',
-        message: 'Stopped. The last read stays.', result: null, service: null });
+      emit(jobFinished({ job_id: id, kind: 'refresh', ok: false, problem: 'stopped',
+        message: STOPPED, result: null, service: null }));
       return ok({ stopped: true });
     },
     async job_status() {
@@ -948,13 +955,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async library(view: LibraryView, key: string | null, query: string, filter: LibraryFilter, sort: LibrarySort | null) {
       const r = libraryOf(s, view, key, query, filter, sort);
-      return 'refused' in r ? fail('refused', r.refused) : ok({ ...r, aiff_stopped: stoppedBatch('library:') });
+      if ('refused' in r) return fail('refused', r.refused);
+      const lib = { ...r, aiff_stopped: stoppedBatch('library:') };
+      return ok({ ...lib, actions: libraryActions(lib) });
     },
     async track(track_id: string) {
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', TRACK_GONE);
       const q = qualityOf(t);
-      const plus = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return dateOnly(d); };
       const query = `${t.artist} ${t.title}`.replace(/ /g, '+');
       const link = fakeLink(t);
       // the engine drops the source's link when it is the song's own page (a YouTube Music playlist's own upload)
@@ -962,25 +970,34 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         : t.source === 'youtube_music' ? (t.how === 'upload' ? link.url : 'https://music.youtube.com/watch?v=abcdefghijk')
           : t.source === 'soundcloud' ? null   // as the engine: a SoundCloud id is a number, no page link
             : t.source === 'qobuz' ? 'https://open.qobuz.com/track/112233' : null;
-      return ok({ track: {
-        ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), place: trackPlace(s, t), isrc: t.isrc,
-        playlists: s.previewRead ? [...t.playlists] : null,
-        in_playlist_count: t.playlists.length, quality_line: qualityLine(t), format_line: fileFormatLine(t),
+      const playlists = songPlaylists(s, t.track_id);
+      const asked = new Set(s.imp.questions.map((x) => x.song_key));
+      const { wait, wait_mark } = detailWait(s, t, asked);
+      const next = wait === 'waiting' ? null : nextDue(t, q, s.now);   // a song that waits isn't looked for
+      const cutoff = cutoffOf({ status: t.status, cutoff_hz: t.cutoff_hz, unchecked: t.unchecked, path: pathOf(t) });
+      const detail = {
+        ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), wait_mark, place: trackPlace(s, t), isrc: t.isrc,
+        playlists, in_playlist_count: playlists?.length ?? null, quality_line: qualityLine(t), format_line: fileFormatLine(t),
         source_format_line: sourceFormatLine(t), source_how: sourceHowOf(t),
         source_full: q === 'missing' ? null : sourceFull(t),
         source_url: sourceUrl === link.url ? null : sourceUrl,
         track_link: link,
-        // views.next_due: Download again was asked, so the next sync downloads it (or puts its parked version in)
-        next_qobuz_check: t.in_playlists && t.fileGone ? (t.missing && t.upgrade?.auto_refused?.message ? null : 'next_sync') : q === 'lossless' ? null : q === 'missing'
-          ? (t.next_try_days === 1 ? 'next_sync' : plus(t.next_try_days ?? 5)) : plus(4),
+        next_qobuz_check: next, next_qobuz_check_text: nextTryText(next, dateOnly(s.now)),
         rejected_sources: [...t.rejected_sources],
         buy_links: { beatport: `https://www.beatport.com/search?q=${query}`, bandcamp: `https://bandcamp.com/search?q=${query}` },
         free_downloads: q === 'lossless' ? [] : [...(t.free_downloads ?? [])],
-        bought_name: `Library/${t.folder}/${t.artist} - ${t.title}.wav`,
+        bought_name: boughtName({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
+        bought_name_text: boughtNameText({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
         upgrade: t.upgrade ? { ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) } : null,
-        aiff: fileAnswer(s, t), cutoff_text: cutoffText(t), missing: missingDetail(s, t),
-      } });
+        aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
+      };
+      const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
+      const full = { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) };
+      // views.own_group: the CDJ group for an own file the CDJs play badly (cdjMembers leaves out what a question or a
+      // duplicate group holds, as To-do does), else its state's
+      const group = cdjMembers(s, true).has(t.track_id) ? 'cdj' : todoListed(t, asked, s.never) ? todoGroup(t) : null;
+      return ok({ track: { ...full, actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running) } });
     },
     // the engine answers bad_args for a filter that is no group; the window sends only TodoFilter keys
     async todo(filter: TodoFilter | TodoFilter[], show_hidden: boolean) { return ok(todoView(filter, show_hidden)); },
@@ -1019,7 +1036,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // like the hub: `report:<stamp>` is the stamp, `last` the newest report
       const stamp = run_id.startsWith('report:') ? run_id.slice('report:'.length) : run_id;
       const r = stamp === 'last' ? [...s.runs].sort((x, y) => (x.run_id < y.run_id ? 1 : -1))[0] : s.runs.find((x) => x.run_id === stamp);
-      if (!r) return fail('refused', stamp === 'last' ? 'There is no run report yet.' : 'This report is not there any more.');
+      if (!r) return fail('refused', stamp === 'last' ? 'There is no run report yet.' : 'That run report is not there any more.');
       // like the hub: each row shown one by one gets its cover; the playlist folders in their order
       const withCover = (x: Result) => x.track_id && x.section !== 'queued'
         ? { ...x, cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
@@ -1029,9 +1046,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async spectrum(track_id: string, which: Which) {
       const t = track(track_id);
-      if (!t || t.status === 'missing') return fail('refused', 'This track has no file yet.');
-      if (!fileThere(t)) return fail('refused', "This file isn't there.");
-      if (which === 'upgrade' && !t.upgrade) return fail('refused', 'There is no upgrade for this track.');
+      if (!t) return fail('changed', TRACK_GONE);
+      // api._file_of: the file asked for (the current one, or the parked upgrade's) is not on the disk
+      if (t.status === 'missing' || !fileThere(t) || (which === 'upgrade' && !t.upgrade)) return fail('refused', FILE_NOT_THERE);
       return later(350, () => ok({ spectrum: fakeSpectrum(which === 'upgrade' ? null : t.cutoff_hz,
         Math.abs(hash(t.track_id)), t.duration_s, which) }));
     },
@@ -1081,11 +1098,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const end = (good: boolean, result: unknown, problem: ProblemKind | null, message: string) => {
         if (!me.running) return;
         timers.forEach(clearTimeout);
-        send({ type: 'JobFinished', job_id: id, kind: 'account_sign_in', ok: good, problem, message,
-          result: good ? result : null, service: null } as HubEvent);
+        send(jobFinished({ job_id: id, kind: 'account_sign_in', ok: good, problem, message,
+          result: good ? result : null, service: null }));
         signInStop = null;
       };
-      signInStop = () => end(false, null, 'stopped', 'Stopped. Nothing was changed.');
+      signInStop = () => end(false, null, 'stopped', STOPPED);
       timers.push(setTimeout(() => {
         send({ type: 'JobStarted', job_id: id, kind: 'account_sign_in', track_id: null, batch_kind: null });
         if (b.problem === 'no_access') {
@@ -1134,7 +1151,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const block = networkBlock();
       if (block) return block;
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', TRACK_GONE);
       return later(900, () => ok({ track_id, track_duration_s: t.duration_s, current_quality_label: qualityLabel(t),
         candidates: sampleCandidates(t), notes: ['YouTube: 1 more result is a live version, left out.'] }));
     },
@@ -1209,7 +1226,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (pendingFinish && job?.running) {
         job.stopping = true;
         const f = pendingFinish; pendingFinish = null;
-        f(false, null, 'stopped', 'Stopped. Nothing was changed.');
+        f(false, null, 'stopped', STOPPED);
         return ok({ stopped: true });
       }
       return ok({ stopped: false });
@@ -1231,7 +1248,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         setTimeout(() => {
           if (savePending === wait) savePending = null;
           if (loaded_version !== null && loaded_version !== versionHash()) {
-            return finish(false, null, 'changed', 'playlists.txt was changed elsewhere. Load it again before saving.');
+            return finish(false, null, 'changed', CHANGED_ELSEWHERE);
           }
           // as the engine: a key of `files` left out is every one the question offers (asked on the list as it is now)
           const choice = asked && filledFiles(asked, () => changePreview(lines));
@@ -1259,7 +1276,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           }
           if (choice.choice === 'leave') return finish(true, saveResult(versionHash(), []));
           // as the real backend: a Stop before the moves start leaves the file saved and no batch run
-          if (wait.stopped) return finish(false, saveResult(versionHash(), []), 'stopped', 'Stopped. Nothing was left half-done.');
+          if (wait.stopped) return finish(false, saveResult(versionHash(), []), 'stopped', STOPPED);
           const job = counted(emit, choice.renames.length + choice.moves.length);  // the moves asked: the job's total from its first event
           moveJob(finish, async (run) => {
             const out: { result: BatchResult; stopped: boolean }[] = [];
@@ -1381,27 +1398,40 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return ok({});
     },
     // brief saves (D15): no job and no engine lock; they answer at once, or `busy` when library.db is held (a hook)
-    async set_favourites(keys: string[]) {
+    async edit_favourites(op: FavouritesEdited['op'], keys: string[], to: number | null = null) {
+      if (!['add', 'remove', 'move'].includes(op) || (to !== null && op === 'remove')) return badArgs(FAVOURITE_OP);
       if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string' && /^(playlist|folder):/.test(k))) {
         return fail('refused', BAD_FAVOURITES);
       }
+      if (op === 'move' || to !== null) {
+        if (keys.length !== 1) return badArgs(op === 'move' ? FAVOURITE_MOVE_ONE : FAVOURITE_ONE_PLACE);
+        if (to === null || !Number.isInteger(to) || to < 1) return badArgs(FAVOURITE_TO);
+      }
       if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
       const resolving = new Set(sidebarOf({ ...s, favourites: [...s.favourites, ...keys] }, 0, false).favourites.map((f) => f.key));
-      s.favourites = mergedFavourites(s.favourites, keys, resolving);
-      return ok({ favourites: [...s.favourites] });
+      const edited = editedFavourites(op, s.favourites, [...new Set(keys)], to, resolving,
+        (key) => favouriteName(s.playlists, key));
+      if ('refusal' in edited) return edited.refusal === 'refused' ? fail('refused', edited.message) : badArgs(edited.message, 'unknown_id');
+      const [next, changed, unchanged, place] = edited;
+      s.favourites = next;
+      return ok({ op, favourites: [...next], changed, unchanged, place, total: next.filter((k) => resolving.has(k)).length });
     },
     async set_crates_shown(paths: string[], shown: boolean | null) {
       if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === 'string' && p)
         || !(shown === null || typeof shown === 'boolean')) return fail('refused', BAD_CRATE);
-      if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
       const wanted = [...new Set(paths)];
-      for (const p of wanted) { if (shown === null) delete s.crateShown[p]; else s.crateShown[p] = shown; }
+      const write = crateWrite(s, wanted, shown);
+      if (!write) return fail('refused', BAD_CRATE);
+      if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
+      write();
       return ok({ paths: wanted, shown });
     },
     async set_crate_shown(path: string, shown: boolean | null) {
       if (typeof path !== 'string' || !path || !(shown === null || typeof shown === 'boolean')) return fail('refused', BAD_CRATE);
+      const write = crateWrite(s, [path], shown);
+      if (!write) return fail('refused', BAD_CRATE);
       if (s.briefBusy) return fail('busy', BRIEF_WRITE_FAILED);
-      if (shown === null) delete s.crateShown[path]; else s.crateShown[path] = shown;
+      write();
       return ok({ path, shown });
     },
     async save_limits(service: Service, limit: number, extra_today: number) {
@@ -1471,7 +1501,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async add_bought_file(track_id: string, path: string, _expect?: string | null) {
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       if (typeof path !== 'string' || !path.startsWith('/')) return fail('refused', `There is no file at ${path}.`);
       return startJob('add_bought_file', track_id, (finish) => setTimeout(() => {
         const name = path.slice(path.lastIndexOf('/') + 1);
@@ -1483,7 +1513,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async use_candidate(track_id: string, candidate: Candidate, _expect?: string | null) {
       if (syncRunning()) return fail('sync_running', MSG.sync_running);   // the engine's use is paced like a sync (no offline refusal)
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       if (!candidate || typeof candidate !== 'object' || !candidate.id) return fail('refused', 'That is not a version from the list.');
       if (candidate.current) return fail('refused', 'This is the version you have now.');
       return startJob('use_candidate', track_id, (finish) => syntheticDownload(t, String(candidate.source), candidate.title,
@@ -1492,7 +1522,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async use_link(track_id: string, url: string, _expect?: string | null) {
       if (syncRunning()) return fail('sync_running', MSG.sync_running);
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       const source = /qobuz\.com/.test(url) ? 'qobuz' : /music\.youtube/.test(url) ? 'youtube_music'
         : /soundcloud\.com/.test(url) ? 'soundcloud' : /youtu\.?be/.test(url) ? 'youtube' : null;
       if (!source) return fail('refused', 'Paste a Qobuz, YouTube, YouTube Music or SoundCloud link.');
@@ -1501,7 +1531,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async reject_current(track_id: string, _expect?: string | null) {
       const t = track(track_id);
-      if (!t) return fail('refused', 'This track is not in your library any more.');
+      if (!t) return fail('changed', CHANGED);
       return startJob('reject_current', track_id, (finish) => setTimeout(() => {
         if (t.source) t.rejected_sources.push(`${t.source}:${t.track_id}`);
         Object.assign(t, { status: 'missing', cutoff_hz: null, source: null, codec: null, next_try_days: null,
@@ -1625,7 +1655,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         return s.tracks.some((t) => t.in_playlists && qualityOf(t) === 'missing') ? opened(`${FAKE_MUSIC}/.discjockey/not_lossless.md`)
           : fail('refused', NO_BUY_LIST);
       }
-      return s.runs.some((r) => r.run_id === run_id) ? opened(reportPath(run_id)) : fail('refused', 'This report is not there any more.');
+      return s.runs.some((r) => r.run_id === run_id) ? opened(reportPath(run_id)) : fail('refused', 'That file or folder is not there.');
     },
     async open_licenses() {
       return s.licensesMissing ? fail('refused', 'The licences folder is missing from this copy of Discjockey.')
@@ -1751,7 +1781,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         if (!likedOn(s)) return finish(false, null, 'setting_off', LIKED_OFF);
         if (s.playlists.some((p) => isLikedLink(p.link))) return finish(false, null, 'exists', LIKED_LISTED);
         let folder = LIKED_FOLDER;
-        for (let n = 2; s.playlists.some((p) => p.folder.toLowerCase() === folder.toLowerCase()); n++) folder = `${LIKED_FOLDER}_${n}`;
+        for (let n = 2; s.playlists.some((p) => fold(p.folder) === fold(folder)); n++) folder = `${LIKED_FOLDER}_${n}`;
         s.playlists = [...s.playlists, { folder, link: LIKED_LINK, enabled: true,
           info: { name: 'Liked music', owner_name: 'You', yours: true, collaborative: false, readable: true,
             image_url: null, track_count: 312, hint: hintOf('youtube_music') } }];
@@ -1813,16 +1843,17 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   /** views.same_track_reason for a fake track: null when Same track can run now. */
   function sameTrackReason(t: FakeTrack): string | null { return sameTrackReasonOf(s, t); }
   /** the CDJ group's `all` (Convert all can do n now, k wait: the `cdj` plan's total and waiting) and its stopped batch */
-  function cdjAll() {
+  function cdjAll(rows: TodoItem[]) {
     const r = planOf(s, { kind: 'cdj' });
     const plan = 'plan' in r ? r.plan : null;
-    return { all: { n: plan?.total ?? 0, k: plan?.waiting.reduce((n, w) => n + w.n, 0) ?? 0 }, stopped: stoppedBatch('todo:') };
+    return { all: { n: plan?.total ?? 0, k: plan?.waiting.reduce((n, w) => n + w.n, 0) ?? 0, ids: groupAllIds('cdj', rows) },
+      stopped: stoppedBatch('todo:') };
   }
   function upgradeAll(rows: TodoItem[]) {
     const mine = rows.filter((r) => !r.hidden);
     const stopped = stoppedBatch(undefined, ['upgrade']);
     return { all: { n: mine.filter((r) => r.same_track === null).length, m: mine.filter((r) => r.same_track === 'needs_choice').length,
-      k: mine.filter((r) => r.same_track && r.same_track !== 'needs_choice').length },
+      k: mine.filter((r) => r.same_track && r.same_track !== 'needs_choice').length, ids: groupAllIds('upgrade_ready', rows) },
       stopped };
   }
 
@@ -1856,6 +1887,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const checkItem = (t: FakeTrack, size = 1): TodoItem => ({ ...trackRow(t), group: 'rekordbox_check',
       detail: checkStatus(t.rekordbox_check), check: checkView(t.rekordbox_check!, size), free: false,
       file_state: todoFileState(t), can_undo: !!t.rekordbox_check!.undo && !t.upgrade });
+    const asked = new Set(s.imp.questions.map((q) => q.song_key));
     for (const t of s.tracks) {
       if (t.rekordbox_check) {
         const id = t.rekordbox_check.batch;
@@ -1884,7 +1916,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           if (!t.hidden) counted.add(t.track_id);
         }
       }
-      const g = t.in_playlists || t.missing ? todoGroup(t) : null;
+      const g = todoListed(t, asked, s.never) ? todoGroup(t) : null;
       if (!g) continue;
       if (t.hidden) { hidden_count++; hiddenIn[g] = (hiddenIn[g] ?? 0) + 1; }
       else { chips[g]++; counted.add(t.track_id); }
@@ -1908,8 +1940,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     for (const d of duplicateItems(s)) { items.duplicate.push(d); chips.duplicate++; counted.add(d.track_id); }
     chips.all = counted.size;
     const groups = order.filter((k) => items[k].length && (everything || wanted.includes(k)))
-      .map((k) => ({ key: k, label: LABELS[k][0], hint: LABELS[k][1], items: items[k],
-        ...(k === 'upgrade_ready' ? upgradeAll(items[k]) : {}), ...(k === 'cdj' ? cdjAll() : {}),
+      .map((k) => ({ key: k, label: LABELS[k][0], hint: LABELS[k][1], multi: MULTI_GROUPS.includes(k), items: items[k],
+        ...(k === 'upgrade_ready' ? upgradeAll(items[k]) : {}), ...(k === 'cdj' ? cdjAll(items[k]) : {}),
         ...(k === 'missing_file' ? missingAll(items[k]) : {}) })) as Todo['groups'];
     const TODO_EMPTY: Record<string, string | undefined> = { all_lossless: 'Everything is lossless.',
       all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };  // words.TODO_EMPTY
@@ -1933,12 +1965,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!l.folder?.trim()) return 'Every playlist needs a folder name.';
       // the real rules (config._check_folder, after the name is trimmed)
       const name = l.folder.trim().normalize('NFC');
-      if (name.toLowerCase() === 'not_lossless') return `"${name}" is reserved, pick another folder name.`;
+      if (fold(name) === 'not_lossless') return `"${name}" is reserved, pick another folder name.`;
       if (/[/\\:]/.test(name)) return 'Folder names cannot contain / \\ or :';
       if (name.startsWith('.')) return 'Folder names cannot start with a dot.';
       if (name.length > 100) return 'The folder name is longer than 100 characters.';
-      if (names.has(name.toLowerCase())) return `Two playlists use the folder ${name}.`;
-      names.add(name.toLowerCase());
+      if (names.has(fold(name))) return `Two playlists use the folder ${name}.`;
+      names.add(fold(name));
     }
     return null;
   }
@@ -2045,9 +2077,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     (h as any)[k] = (...args: unknown[]) => {
       const music = s.setup.music;
       if (music.state === 'ok') return real(...args);
-      return Promise.resolve(fail('no_library', music.state === 'missing'
-        ? `Your music folder isn't there: ${music.path}. Connect the drive it is on, or choose another folder.`
-        : 'Choose your music folder first: it is the first step of Setup.'));
+      return Promise.resolve(fail('no_library', music.state === 'missing' ? musicMissing(music.path!) : NOT_CHOSEN));
     };
   }
 

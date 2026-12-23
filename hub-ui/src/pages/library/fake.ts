@@ -1,13 +1,20 @@
 // Library fake scenarios (scenario names get the prefix "library:").
-import type { PageFake } from '$lib/bridge/fake/bridge';
+import type { FakeContext, PageFake } from '$lib/bridge/fake/bridge';
 import type { FakePlaylist, FakeState, FakeTrack } from '$lib/bridge/fake/data';
 import { dropOwnSongs } from '$lib/bridge/fake/own';
+import { PLAYLISTS_NOT_TEXT } from '$lib/bridge/fake/problemWords';
 import { QOBUZ_PLAYLIST_LINK, SPOTIFY_HINT, playlistRef } from '$lib/bridge/fake/data';
 import { MUSIC_SCOPE, aiffClean, aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
 
 /** States whose next playable Hard_Bounce track after Get Naughty (THE WEEKEND; Gone Track has no file) has a file the player can't play. */
 const cantPlay = new WeakSet<FakeState>();
 const BROKEN = 'data:audio/wav;base64,AAAA';
+/** States whose playlists.txt is not text (scenario `unreadable_playlists`): what reads its lines refuses. */
+const notText = new WeakSet<FakeState>();
+/** `base`, refused as the engine refuses every read of playlists.txt's lines while the file is not text */
+function readsLines<A extends unknown[], R>(ctx: FakeContext, base: (...a: A) => Promise<R>) {
+  return async (...a: A) => (notText.has(ctx.s) ? ctx.fail('config_invalid', PLAYLISTS_NOT_TEXT) : base(...a));
+}
 /** States whose view plan (Make all) takes 6 s to arrive: the panel's loading state. */
 const slowPlan = new WeakSet<FakeState>();
 
@@ -378,8 +385,14 @@ const fake: PageFake = {
     'aiff-panel-ended': (s) => { aiffSet(s); s.batchStep = 250; s.batchSkip = { 'own:6': 'timing' }; },
     // now playing: ▶ on Get Naughty, then ⏭ reaches a file that can't be played (the bar says so and waits)
     cant_play: (s) => { cantPlay.add(s); },
+    // the first read of everything that needs playlists.txt fails: the browser column, Library and Sync say why
+    unreadable_playlists: (s) => { notText.add(s); },
   },
   overrides: {
+    sidebar: (ctx, base) => readsLines(ctx, base),
+    library: (ctx, base) => readsLines(ctx, base),
+    sync_preview: (ctx, base) => readsLines(ctx, base),
+    playlists: (ctx, base) => readsLines(ctx, base),
     aiff_plan: (ctx, base) => async (scope) => {
       if (slowPlan.has(ctx.s) && scope.kind === 'lossless') await ctx.later(6000, () => null);
       return base(scope);

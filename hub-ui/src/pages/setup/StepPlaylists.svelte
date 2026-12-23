@@ -7,7 +7,7 @@
   // service's logo and the engine's `setup_text` ("name" · owner · N tracks), from the same playlists() rows; never
   // the raw link.
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, PlaylistLine as Line, Playlists, ProblemKind } from '$lib/bridge/types';
+  import type { AddedPlaylist, Fail, PlaylistLine as Line, Playlists } from '$lib/bridge/types';
   import { AddRow, Cover, Hint, LinkGuide, ListRow, ProblemCard, Skeleton, Surface } from '$lib/components';
   import { lines } from '../playlists/changeModel';
   import PlaylistLine from '../playlists/PlaylistLine.svelte';
@@ -15,12 +15,12 @@
   let { onchanged }: { onchanged: () => void } = $props();
 
   let pl = $state<Playlists | null>(null);
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
-  let saveError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
+  let saveError = $state<Fail | null>(null);
 
   async function load(): Promise<void> {
     const r = await api.playlists();
-    if (r.ok) { pl = r; loadError = null; } else loadError = { kind: r.kind, message: r.message };
+    if (r.ok) { pl = r; loadError = null; } else loadError = r;
   }
   void load();
 
@@ -32,7 +32,7 @@
   async function save(a: AddedPlaylist, line: Line): Promise<boolean> {
     const r = await runJob(api.save_playlists(null, null, null, { op: 'add', url: a.link, folder: line.folder }),
       { quiet: true, success: false });
-    if (!r.ok) { saveError = { kind: r.kind, message: r.message }; return false; }
+    if (!r.ok) { saveError = r; return false; }
     await load();
     onchanged();
     return true;
@@ -48,15 +48,17 @@
   <AddRow lines={lines(pl?.rows ?? [])} empty={pl?.empty} onadd={added} />
   {#if saveError}
     <div class="problem" data-test="playlist-error">
-      <ProblemCard alert compact kind={saveError.kind} message={saveError.message} />
+      <ProblemCard alert compact kind={saveError.kind} said={saveError.said} />
     </div>
   {/if}
 </Surface>
 
-{#if loadError && !pl}
-  <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => void load()} />
-{:else if !pl}
-  <Skeleton shape="card" height={80} />
+<!-- a failed read is said above the last list read: a playlist just added would be missing from it -->
+{#if loadError}
+  <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => void load()} />
+{/if}
+{#if !pl}
+  {#if !loadError}<Skeleton shape="card" height={80} />{/if}
 {:else if !pl.empty}
   <Surface kind="list" label="Your playlists" summary={pl.rows_text}
     style="--row-cols: 28px minmax(0, 1fr)" data-test="playlist-list">

@@ -106,7 +106,7 @@ export const renameOp = (folder: string, to: string): PlaylistOp => ({ op: 'rena
 /** Whether the shell's banner already says the login problem this answer is about (the same service, shown now): then
  *  the answer is only the bridge's sentence ("Connect Qobuz first."), without a second headline and Connect button
  *  (a state is said once, spec §11). The banner is on unless the page's body took it over (`saidInBody`). */
-export function bannerSaysIt(error: { kind: ProblemKind; service: PlaylistService | null },
+export function bannerSaysIt(error: { kind: ProblemKind; service?: PlaylistService | null },
   block: { service: PlaylistService } | null, saidInBody: { readStatus?: boolean }): boolean {
   return (error.kind === 'not_set_up' || error.kind === 'login_expired') && !!error.service && !!block
     && block.service === error.service && !saidInBody.readStatus;

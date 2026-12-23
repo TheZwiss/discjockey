@@ -5,6 +5,7 @@
 import { api } from './bridge/client';
 import type { FolderCheck, Res } from './bridge/types';
 import { confirm, confirmOptions } from './components/confirm';
+import { saidByWindow } from './copy';
 import { bumpData } from './stores/hub';
 
 /** The Mac's folder dialog: the chosen path and how the engine says it (`path_text`), both null when the user
@@ -28,7 +29,7 @@ export async function useFolder(path: string): Promise<UseResult> {
   const check = await checkFolder(path);
   if (!check.ok) return check;
   // a refusal says why in `line_text` (the check's one line: the engine's `message` for a folder it can't use)
-  if (!check.usable) return { ok: false, kind: 'refused', message: check.line_text };
+  if (!check.usable) return { ok: false, kind: 'refused', message: check.line_text, said: saidByWindow(check.line_text) };
   if (check.confirm && !(await confirm(confirmOptions(check.confirm)))) return { ok: true, result: 'cancelled' };
   const r = await api.set_music_folder(check.path);
   if (!r.ok) return r;

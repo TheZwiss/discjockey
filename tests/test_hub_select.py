@@ -11,7 +11,8 @@ import json
 import pytest
 from batch_helpers import make_lib, needs_ffmpeg
 from convert_helpers import EXACT
-from hub_helpers import LOSSLESS, LOSSY, _MADE, Recorder, choose_music, make_root, services
+from hub_helpers import (ID1, LOSSLESS, LOSSY, TRACKS, _MADE, Recorder, choose_music, make_root, services,
+                         store_sync_read, write, write_state)
 
 from discjockey import align
 from discjockey.cli import bind, call, parser
@@ -20,6 +21,8 @@ from discjockey.hub import catalog, ids, select
 from discjockey.hub.api import CliApi, cli_first
 from discjockey.hub.catalog import Entry
 from discjockey.hub.ids import BadId
+from discjockey.library import load_state
+from discjockey.models import FetchedPlaylist, PlaylistLine
 
 SEEN: list[list[str]] = []
 
@@ -127,6 +130,44 @@ def test_rows_follow_the_search_and_the_quality_filter(lib):
     for quality in ("lossless", "weak", "all"):
         assert api.select_listing({"quality": quality})["ids"] == rows_of(api.library("all", None, "", quality))
     assert api.select_listing({"in": "unlisted"})["ids"] == rows_of(api.library("unlisted"))
+
+
+def test_select_all_on_screen_is_the_rows_a_listing_selects(lib):
+    """⌘A takes the rows on screen (no call): the `rows` and `also` of the `library` answer that are no waiting song
+    (`wait_mark` null), the very songs `select_listing` answers for the same view, search and quality."""
+    store_sync_read(lib, [FetchedPlaylist(PlaylistLine("Hard_Bounce", ID1, 2), TRACKS[ID1], [])])
+    api = cli_api(lib)
+    waiting = set()
+    for typed, view, key in (("all", "all", None), ("unlisted", "unlisted", None),
+                             ("playlist:Hard_Bounce", "playlist", "Hard_Bounce"),
+                             ("playlist:Powertrance", "playlist", "Powertrance"),
+                             ("folder:Library/Hard_Bounce", "folder", "Library/Hard_Bounce")):
+        for search, quality in (("", "all"), ("naughty", "all"), ("gone", "all"), ("", "weak"), ("", "lossless")):
+            shown = api.library(view, key, search, quality)
+            every = [*shown["rows"], *(shown["also"] or ())]
+            waiting |= {r["track_id"] for r in every if r["wait_mark"] is not None}
+            on_screen = [r["track_id"] for r in every if r["wait_mark"] is None]
+            answer = api.select_listing({"in": typed, "search": search, "quality": quality})
+            assert answer["ids"] == on_screen, (typed, search, quality)
+    assert "t3" in waiting  # the case is there: a row on screen that no selection takes
+
+
+def test_upgrade_alls_songs_are_the_upgrade_ready_listing(tmp_path, monkeypatch):
+    """`upgrade_ready` `all.ids` is the group as the command's listing selects it: a song that needs a choice too, never
+    a hidden one, also with Show hidden on."""
+    paths = make_root(tmp_path, upgrade=True)
+    choose_music(tmp_path, monkeypatch)
+    state = load_state(paths)
+    parked = state["tracks"]["t2"]["upgrade"]
+    state["tracks"]["t1"]["upgrade"] = {**parked, "alignment": {"result": "different", "text": "another edit"}}
+    state["tracks"]["t4"] = {**state["tracks"]["t2"], "title": "Another", "hidden": True,
+                             "path": "Library/Hard_Bounce/Armin Hermann - Another.aiff"}
+    write(paths, state["tracks"]["t4"]["path"], b"lossy audio")
+    write_state(paths, state)
+    api = cli_api(paths)
+    group = next(g for g in api.todo("all", True)["groups"] if g["key"] == "upgrade_ready")
+    assert [i["track_id"] for i in group["items"]] == ["t4", "t2", "t1"]
+    assert group["all"]["ids"] == api.select_listing({"group": "upgrade_ready"})["ids"] == ["t2", "t1"]
 
 
 def test_rows_of_a_playlist_hold_the_also_rows(lib):

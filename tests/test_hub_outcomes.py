@@ -4,13 +4,14 @@ import itertools
 
 import pytest
 
-from discjockey import library
+from discjockey import config, library, qobuz, run
 from discjockey.hub import outcomes, shapes
-from discjockey.hub.api import bridge
+from discjockey.hub.api import _problem_fields, bridge
 from discjockey.hub.jobs import Busy
 from discjockey.ops import OpProblem
 from discjockey.rekordbox import eligible
 from discjockey.rekordbox import lock as rb_lock
+from discjockey.sources import spotify
 
 
 def problem_kinds_of_the_window() -> list[str]:
@@ -164,6 +165,7 @@ class Fake:
 def test_a_refused_problem_answers_with_its_outcome_reason_and_next():
     assert Fake().refused() == {
         "ok": False, "kind": "refused", "message": "No.", "outcome": "refused", "reason": "needs_yes",
+        "said": {"title_text": "That isn't possible.", "detail_text": "No.", "action": None},
         "next": [{"run": "x --yes", "why": "to go on"}], "person_steps": [], "data": {"total": 2}}
 
 
@@ -235,3 +237,27 @@ def test_a_run_that_did_nothing_and_failed_is_failed_and_a_run_that_did_some_is_
 ])
 def test_finished_problem_is_the_problem_kind_the_window_would_have_said(outcome, reason, problem):
     assert outcomes.finished_problem({"outcome": outcome, "reason": reason}) == problem
+
+
+QOBUZ = "login qobuz --email '<e-mail>' --password-stdin"
+SIGN_IN = "login sign-in spotify"
+
+
+@pytest.mark.parametrize("error, service, runs", [
+    (spotify.SpotifyError(spotify.NOT_SET_UP, "not_set_up"), "spotify",
+     ["login spotify --client-id '<Client ID>'", SIGN_IN]),
+    (spotify.SpotifyError(spotify.LOGIN_EXPIRED, "login_expired"), "spotify", [SIGN_IN]),
+    (spotify.SpotifyError("No connection.", "offline"), "spotify", []),
+    (run.SetupProblem(qobuz.NOT_SET_UP, "not_set_up", "qobuz"), "qobuz", [QOBUZ]),
+    (qobuz.QobuzNotSetUp(qobuz.NOT_SET_UP), None, [QOBUZ]),
+    (qobuz.QobuzError(f"Could not log in to Qobuz. {qobuz.UPDATE_TOOLS}"), None, ["tools update", QOBUZ]),
+    (config.ConfigError("playlists.txt does not exist yet.", "not_set_up"), None, ["playlist add <link>"]),
+    (run.SetupProblem("playlists.txt does not exist yet.", "not_set_up"), None, ["playlist add <link>"]),
+    (OpProblem("Paste the Client ID first.", "not_set_up"), None, []),
+    (OpProblem("x", "not_set_up", next=[{"run": "setup status", "why": "w"}]), "spotify", ["setup status"]),
+])
+def test_a_message_that_names_no_command_has_it_in_next(error, service, runs):
+    """The window shows the message too, so what moves on is the command line's `next` (`api._moves_on`)."""
+    kind = getattr(error, "kind", "failed")
+    assert "`" not in str(error) and "discjockey " not in str(error)
+    assert [n["run"] for n in _problem_fields(kind, error, service)["next"]] == runs

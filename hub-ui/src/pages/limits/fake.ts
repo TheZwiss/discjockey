@@ -2,8 +2,9 @@
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import type { Browser } from '$lib/bridge/types';
 import { isoLocal, notAfter, type FakeAccount, type FakeState } from '$lib/bridge/fake/data';
+import { UNEXPECTED } from '$lib/bridge/fake/problemWords';
 
-type Mode = 'loading' | 'save-refused';
+type Mode = 'loading' | 'save-refused' | 'read-fails';
 const mode = new WeakMap<FakeState, Mode>();
 
 function at(s: FakeState, daysAgo: number, h: number, m: number): string {
@@ -63,9 +64,16 @@ const fake: PageFake = {
     loading(s) { mode.set(s, 'loading'); },
     // saving is refused
     'save-refused'(s) { mode.set(s, 'save-refused'); },
+    // Qobuz's numbers read; another service's can't
+    'read-fails'(s) { s.accounts.youtube = account(s, 30, 4); mode.set(s, 'read-fails'); },
   },
   overrides: {
-    limits: (ctx, base) => (service) => (mode.get(ctx.s) === 'loading' ? new Promise(() => {}) : base(service)),
+    limits: (ctx, base) => async (service) => {
+      if (mode.get(ctx.s) === 'loading') return new Promise(() => {});
+      return mode.get(ctx.s) === 'read-fails' && service !== 'qobuz'
+        ? ctx.fail('crashed', UNEXPECTED)
+        : base(service);
+    },
     save_limits: (ctx, base) => async (service, limit, extra_today) => (mode.get(ctx.s) === 'save-refused'
       ? ctx.fail('refused', 'Not saved: settings.json is open in another app. Close it, then try again.')
       : base(service, limit, extra_today)),

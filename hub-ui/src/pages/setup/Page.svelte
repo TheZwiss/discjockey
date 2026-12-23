@@ -7,11 +7,11 @@
   // at a step then opens its place in Settings (or Playlists) instead; finishing the guide keeps going to its end.
   import { untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
-  import type { ProblemKind, SetupStatus, SetupTools } from '$lib/bridge/types';
+  import type { Fail, SetupStatus, SetupTools } from '$lib/bridge/types';
   import { Banner, Button, PageHeader, ProblemCard, Skeleton, StepStrip, WatchedFoldersFlow } from '$lib/components';
   import { ColumnFrame } from '$lib/frames';
   import { dataVersion, hub } from '$lib/stores/hub';
-  import { BANNER, consoleBanner } from '$lib/copy';
+  import { BANNER } from '$lib/copy';
   import { go } from '$lib/router';
   import { markReady } from '$lib/ready';
   import StepDownloads from './StepDownloads.svelte';
@@ -26,7 +26,7 @@
   let { params }: { params: Record<string, string>; query: URLSearchParams } = $props();
 
   let status = $state<SetupStatus | null>(null);
-  let loadError = $state<{ kind: ProblemKind; message: string } | null>(null);
+  let loadError = $state<Fail | null>(null);
   let tools = $state<SetupTools | null>(null);
   let toolsError = $state<string | null>(null);
   let checking = $state(false);
@@ -49,7 +49,7 @@
     const t = ++turn;
     void api.setup_status().then((r) => {
       if (t !== turn) return;
-      if (!r.ok) { loadError = { kind: r.kind, message: r.message }; markReady('setup'); return; }
+      if (!r.ok) { loadError = r; markReady('setup'); return; }
       const { ok: _ok, ...s } = r;
       status = s;
       loadError = null;
@@ -118,12 +118,12 @@
     <StepStrip steps={strip} onpick={pickStep} label="Setup steps" test="setup-steps" />
   {/if}
   {#if $hub.console}
-    <Banner tone="warn" text={consoleBanner($hub.console.text, BANNER.console_tail_setup)} />
+    <Banner tone="warn" text="{$hub.console.sentence_text} {BANNER.console_tail_setup}" />
   {/if}
   <div class="step" data-test="setup-step" data-step={step}>
     <!-- a failed read says so (Retry) beside the last good status, whose rows would otherwise go stale unnoticed -->
     {#if loadError}
-      <ProblemCard kind={loadError.kind} message={loadError.message} onretry={() => retry++} />
+      <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
     {/if}
     {#if !status || !step}
       {#if !loadError}<div data-test="setup-loading"><Skeleton shape="card" height={160} /></div>{/if}

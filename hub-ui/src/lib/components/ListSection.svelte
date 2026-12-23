@@ -43,7 +43,7 @@
   data-test={test} use:stuckEdge>
   {#if fold}
     <span class="hd" role="heading" aria-level="3">
-      <button type="button" class="hit" aria-expanded={open} aria-label={summary ? `${label}, ${summary}` : label}
+      <button type="button" class="hit" aria-expanded={open} aria-label="{label}{summary ? ', ' : ''}{summary ?? ''}"
         disabled={fold.disabled} use:tip={foldTip} onclick={fold.toggle} data-row-hit
         data-test={test ? `${test}-fold` : undefined}></button>
     </span>

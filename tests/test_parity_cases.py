@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import accounts, words
+from discjockey import accounts, names, words
 from discjockey import playlists_file as pf
-from discjockey.hub import views
-from discjockey.hub.api import rows_from, save_count as api_save_count
+from discjockey.hub import actions, views
+from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
@@ -134,6 +134,74 @@ REGISTRY = {
     "unreadable_files": lambda answer, home: [{k: u[k] for k in ("name", "where_text")}
                                                for u in views.folder_texts(answer, home)["unreadable"]],
     "removal_confirm": views.removal_confirm,
+    # the Library's row fields (V6.1, E1a1): playable and dimmed, the place and playlist words, whether To-do shows the song
+    "row_state": views.row_state,
+    "row_place": views.row_place,
+    "row_playlists": views.row_playlists,
+    "in_todo": views.in_todo,
+    # the Library's view state and empty words (V6.1, E1a2): the four facts of a view, the empty state's words, the Also hint
+    "library_state": views.library_state,
+    "library_empty_words": views.library_empty_words,
+    "also_text": words.also_text,
+    # what a song without a file says (V6.1, E1a3): the next try, the Quality column and the details' note
+    "next_try_text": words.next_try_text,
+    "wait_mark": views.wait_mark,
+    "no_file_text": words.no_file_text,
+    # the header's second line, the filter strip, a folder's folders inside and what a request is answered as
+    "header_subtitle": views.header_subtitle,
+    "library_filters": views.library_filters,
+    # the order the rows are in, the strip's To-do words and the cutoff card (V6.1, FX1-E1b)
+    "applied_sort": views.applied_sort,
+    "to_do_words": views.to_do_words,
+    "strip_words": views.strip_words,
+    "cutoff": views.cutoff,
+    "cutoff_text": lambda e: views.cutoff_text(views.cutoff(e)),
+    "folder_crates": views.folder_crates,
+    "row_wait": views.row_wait,
+    "bought_name": views.bought_name,
+    "bought_name_text": views.bought_name_text,
+    "crate_labels": lambda files, watched: [c["label"] for c in views.crates(files, [watched], {})[watched]["crates"]],
+    "library_target": views.library_target,
+    # the words of one song's details (E1a4): the panel's eight from the answer's facts, how a source was found, a short link
+    "track_words": views.track_words,
+    "source_how_text": words.source_how_text,
+    "short_url": words.short_url,
+    "fold": names.fold,
+    "search_fold": names.search_fold,
+    # what a song waits for (E1b1a): its check, a duplicate group or a parked upgrade
+    "track_decision": views.track_decision,
+    "group_all_ids": views.group_all_ids,
+    "library_actions": actions.library_actions,
+    # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
+    "track_actions": actions.track_actions,
+    "aiff_blocked_text": words.aiff_blocked_text,
+    # the sidebar's rows (V6.1/V6.2, E1c1): the tooltips and what a Favourite says of its row
+    "playlist_tip": words.playlist_tip,
+    "watched_tip": words.watched_tip,
+    "crate_tip": words.crate_tip,
+    "library_folder_tip": words.library_folder_tip,
+    "favourite_row": lambda key, playlists, watched, folders: {
+        "key": key, **views.sidebar_rows(playlists, watched, folders)[3][key]},
+    # what a collection's row offers (E1c2a): Show in Finder, the folders around a crate, what the crate search adds
+    "reveal_path": lambda key, playlists, watched, folders:
+        views.sidebar_rows(playlists, watched, folders)[3][key]["reveal_path"],
+    "folders_around": lambda key, playlists, watched, folders:
+        views.sidebar_rows(playlists, watched, folders)[3][key]["around"],
+    "crate_search_words": lambda watched, path:
+        views.crates([f"{path}/x.mp3"], [watched], {})[watched]["crates"][0]["search_words"],
+    # the Favourites' list operations (V6.1, E1c3): `add`, `add --to`, `remove` and `move` on a stored list
+    "favourites_edit": lambda op, stored, keys, to, resolving:
+        HubApi._favourites_edited(op, stored, keys, to, set(resolving), lambda k: k, lambda k: None),
+    # the page signals and the note over a folder's crate switches (V6.2, E1c3)
+    "todo_signal": words.todo_signal,
+    "limits_signal": words.limits_signal,
+    "crates_too_many_note": words.crates_too_many_note,
+    # a problem's words (V6.2, E1a5a): the headline, the message under it, the way on
+    "problem_words": words.problem_words,
+    "problem_detail": words.problem_detail,
+    # a holder's words as a sentence, and the read status's words (E1a5b)
+    "sentence": words.sentence,
+    "read_words": views.read_words,
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},

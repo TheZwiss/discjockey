@@ -37,7 +37,8 @@ from .problem import Problem
 CURRENT_VERSION = "This is the version you have now."
 NOT_THERE = ("Your current file is not where Discjockey expects it. Run a sync first, so it can find the file "
              "again.")
-CHANGED = "This track changed in the meantime, so nothing was done. The page shows it as it is now."
+TRACK_CHANGED = "This track changed in the meantime."  # heads the refusal below (`words.OWN_HEADLINES`)
+CHANGED = f"{TRACK_CHANGED} Nothing was done. The page shows it as it is now."
 NOT_LOSSLESS_YET = ("missing", "not_lossless", "fake_lossless")
 BOUGHT_FORMATS = (".wav", ".aiff", ".aif", ".flac", ".mp3")  # an MP3: the artist's free download (often 320 kbps)
 TO_AIFF = (".flac", ".mp3")

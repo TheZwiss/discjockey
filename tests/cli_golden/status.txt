@@ -20,6 +20,7 @@ Lines changed    no
 Reading          no
 Offline          no
 Auto read        no
+Blocked          Connect Spotify first.
 
 Dashboard › Read status › Services
 Service  Name     Connected
@@ -78,7 +79,7 @@ Powertrance  0       none            0                    0                     
 2 of 2 shown
 
 Nav
-Todo             2
+To-do            2
 All tracks       2
 Not in playlist  0
 Limits warning   no

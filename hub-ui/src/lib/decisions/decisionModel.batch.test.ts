@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, TodoItem, Upgrade } from '$lib/bridge/types';
 import {
-  QUIT_REKORDBOX, batchEnd, beforeLine, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, waysTitle, NO_REKORDBOX, defaultWay, discardConfirm, discardLabel, endGroups, endNote, endRows, endWords,
+  QUIT_REKORDBOX, batchEnd, beforeLine, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, waysTitle, NO_REKORDBOX, discardConfirm, discardLabel, endGroups, endNote, endRows, endWords,
   focusAfterDrop, focusAfterRowGone, goes, panelFocus, progressRows, replaceManyLabel, resumeLabel, runRow, sameTrackWhy, selectedTitle, selectionWays, upgradeAllLabel,
   upgradeWays, type RunRow,
 } from './decisionModel';
@@ -179,12 +179,10 @@ describe('the single panel: Same track for any format (§6.3)', () => {
     const w = upgradeWays(up, true);
     expect([w.choice, w.way, w.reason]).toEqual([false, 'swap', 'No rekordbox on this Mac: the new file is a new track']);
     expect(w.fixed.map((o) => o.text)).toEqual(['Becomes an AIFF file']);
-    expect(defaultWay(up, true)).toBe('swap');
   });
   it('another reason says itself; New track needs no tip', () => {
     const w = upgradeWays(upgrade({ swap_possible: false, why_not: 'not_analysed' }), false);
     expect([w.reason, w.tip]).toEqual(['Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.', null]);
-    expect(defaultWay(null, false)).toBe('add_new');
   });
 });
 

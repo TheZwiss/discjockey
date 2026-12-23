@@ -270,8 +270,8 @@ class NoLibrary(Exception):
     answers it as no_library; the console prints it and exits 2."""
 
 
-MUSIC_GONE = ("Your music folder isn't there any more. Connect the drive it is on, then try again. "
-              "Nothing was changed.")
+MUSIC_GONE_TITLE = "Your music folder isn't there any more."  # heads its own problem (words.OWN_HEADLINES)
+MUSIC_GONE = f"{MUSIC_GONE_TITLE} Connect the drive it is on, or choose the folder again. Nothing was changed."
 
 
 @contextmanager

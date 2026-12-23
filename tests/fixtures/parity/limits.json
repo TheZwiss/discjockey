@@ -95,7 +95,7 @@
   {"id": "signal_title_preview_only_quiet", "fn": "signal_title", "args": ["preview_only", true], "expect": "No preview-only files"},
   {"id": "signal_title_preview_only_happened", "fn": "signal_title", "args": ["preview_only", false], "expect": "Preview-only file"},
   {"id": "signal_title_duration_mismatch_quiet", "fn": "signal_title", "args": ["duration_mismatch", true], "expect": "Lengths always matched"},
-  {"id": "signal_title_duration_mismatch_happened", "fn": "signal_title", "args": ["duration_mismatch", false], "expect": "Length didn’t match"},
+  {"id": "signal_title_duration_mismatch_happened", "fn": "signal_title", "args": ["duration_mismatch", false], "expect": "Length didn't match"},
   {"id": "signal_title_auto_stop_quiet", "fn": "signal_title", "args": ["auto_stop", true], "expect": "Never paused"},
   {"id": "signal_title_auto_stop_happened", "fn": "signal_title", "args": ["auto_stop", false], "expect": "Paused"},
   {"id": "signal_title_cookies_unreadable_quiet", "fn": "signal_title", "args": ["cookies_unreadable", true], "expect": "Browser login always readable"},

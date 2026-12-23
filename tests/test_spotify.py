@@ -141,8 +141,7 @@ def test_second_401_asks_to_connect_again(tmp_path, monkeypatch):
     with pytest.raises(spotify.SpotifyError) as excinfo:
         spotify.fetch_playlist(s, LINE)
     assert excinfo.value.kind == "login_expired"
-    assert str(excinfo.value) == ("Spotify did not accept the login. Connect Spotify again in Settings, or with "
-                                  "`discjockey login sign-in spotify`.")
+    assert str(excinfo.value) == "Spotify did not accept the login. Connect Spotify again in Settings."
 
 
 def test_server_errors_back_off_then_give_up(tmp_path, monkeypatch):
@@ -159,8 +158,7 @@ def test_expired_refresh_token_means_login_expired(tmp_path, monkeypatch):
     with pytest.raises(spotify.SpotifyError, match="expired") as excinfo:
         spotify.fetch_playlist(s, LINE)
     assert excinfo.value.kind == "login_expired"
-    assert str(excinfo.value) == ("Your Spotify login has expired. Connect Spotify again in Settings, or with "
-                                  "`discjockey login sign-in spotify`.")
+    assert str(excinfo.value) == "Your Spotify login has expired. Connect Spotify again in Settings."
 
 
 def test_every_request_checks_for_stop(tmp_path, monkeypatch):
@@ -191,8 +189,7 @@ def test_load_session_without_setup(tmp_path):
     with pytest.raises(spotify.SpotifyError) as excinfo:
         spotify.load_session(Paths(tmp_path, support=tmp_path / ".support"))
     assert excinfo.value.kind == "not_set_up"
-    assert str(excinfo.value) == ("Spotify is not set up yet. Connect it in Settings, or with `discjockey login spotify "
-                                  "--client-id <ID>`, then `discjockey login sign-in spotify`.")
+    assert str(excinfo.value) == "Spotify is not set up yet. Connect it in Settings."
 
 
 # --- a cut-off or garbled answer is a network problem ("try again later"), never a traceback ---

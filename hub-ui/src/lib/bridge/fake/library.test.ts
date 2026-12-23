@@ -1,7 +1,8 @@
 // The fake's records, crates, Favourites and views must follow the engine's rules (discjockey/hub/views.py,
 // api.py; plan library stage 5, I4, D8–D12, D15). The pure rules first, then the scenarios the browser is built on.
 import { describe, expect, it } from 'vitest';
-import { createFakeBridge } from './bridge';
+import { createFakeBridge, pageScenarios, SCENARIOS } from './bridge';
+import { qualityOf } from './data';
 import { cratesOf, placeWords } from './library';
 
 const fake = (scenario: string) => createFakeBridge(scenario, { speed: 200 });
@@ -47,6 +48,11 @@ describe('crates (views.crates, D8)', () => {
     expect(r[W].crate_count).toBe(0);
     expect(r[`${W}/Deep`].crates.map((c) => c.label)).toEqual(['Crate']);
   });
+  it('a file lying directly in the deeper one makes it no crate of the outer one, which still counts it', () => {
+    const r = cratesOf([`${W}/Mix/a.wav`, `${W}/Mix/Deep/b.wav`], [W, `${W}/Mix/Deep`], {});
+    expect(r[W].crates.map((c) => [c.label, c.files])).toEqual([['Mix', 2]]);
+    expect(r[`${W}/Mix/Deep`].crate_count).toBe(0);
+  });
 });
 
 describe('placeWords (views.place)', () => {
@@ -86,8 +92,25 @@ describe('library:crates', () => {
       ['Library', 'online', 0, false], ['Rekordbox Library', 'online', 6, false], ['Albums', 'online', 312, true],
       ['Vinyl Rips', 'offline', 2, false]]);
   });
+  it('each row says what it offers: the favourite mark, Show in Finder, the folders around a crate', async () => {
+    const side = must(await f.sidebar());
+    const rows = [...side.playlists, ...side.library_folders, ...side.watched, ...side.watched.flatMap((w) => w.crates)];
+    expect(rows.filter((r) => r.favourite).map((r) => r.target).sort()).toEqual(side.favourites.map((x) => x.key).sort());
+    const [albums, rb, vinyl] = side.watched;
+    const deep = rb.crates.find((c) => c.name === '2019')!;
+    expect(deep.around).toEqual([{ target: `folder:${rb.path}`, name: 'Rekordbox Library' },
+      { target: `folder:${rb.path}/Hardtechno`, name: 'Hardtechno' }]);
+    expect([rb.reveal_path, deep.reveal_path]).toEqual([rb.path, deep.path]);
+    expect([vinyl.reveal_path, ...vinyl.crates.map((c) => c.reveal_path)]).toEqual([null, null, null]);
+    expect([deep.search_words, albums.crates[0].search_words]).toEqual(['Hardtechno', '']);
+  });
+  it('a playlist with no file in Library/ has no folder to show yet', async () => {
+    // Hard_Techno was never read, Qobuz_Picks' one song sits in another folder
+    expect(must(await f.sidebar()).playlists.filter((p) => p.reveal_path === null).map((p) => p.name))
+      .toEqual(['Hard_Techno', 'Qobuz_Picks']);
+  });
   it('the Library folder no playlist uses is listed beside Old_Sets', async () => {
-    expect(must(await f.sidebar()).library_folders).toEqual([
+    expect(must(await f.sidebar()).library_folders).toMatchObject([
       { path: 'Library/Elsewhere', name: 'Elsewhere', files: 3 },   // files moved there by hand: counted where they sit
       { path: 'Library/Old_Hardstyle', name: 'Old_Hardstyle', files: 4 }, { path: 'Library/Old_Sets', name: 'Old_Sets', files: 2 }]);
   });
@@ -102,7 +125,7 @@ describe('library:crates', () => {
       expect(w.files).toBe(await len('folder', w.path));
       for (const c of w.crates) expect(c.files).toBe(await len('folder', c.path));
     }
-  });
+  }, 20_000);  // one read per view of the browser: 2.5 s alone, past the default 5 s beside the whole suite
   it('has four Favourites in the stored order, resolved', async () => {
     const side = must(await f.sidebar());
     expect(side.favourites.map((x) => [x.kind, x.name, x.state])).toEqual([
@@ -170,36 +193,48 @@ describe('library:crates', () => {
 });
 
 describe('Favourites and crate switches are brief saves (D15)', () => {
-  it('set_favourites answers the stored list, once per key, in order; the sidebar follows', async () => {
+  it('edit_favourites answers the stored list, a key named twice once; the sidebar follows', async () => {
     const f = fake('library:crates');
-    const keys = must(await f.sidebar()).favourites.map((x) => x.key);
-    const r = must(await f.set_favourites([keys[2], keys[0], keys[2]]));
-    expect(r.favourites).toEqual([keys[2], keys[0]]);
-    expect(must(await f.sidebar()).favourites.map((x) => x.key)).toEqual([keys[2], keys[0]]);
-    expect(must(await f.set_favourites([])).favourites).toEqual([]);
+    const shown = () => f.sidebar().then((r) => must(r).favourites.map((x) => x.key));
+    const keys = await shown();
+    must(await f.edit_favourites('remove', keys));
+    expect(await shown()).toEqual([]);
+    expect(must(await f.edit_favourites('add', [keys[2], keys[0], keys[2]])).favourites).toEqual([keys[2], keys[0]]);
+    expect(await shown()).toEqual([keys[2], keys[0]]);
   });
-  it('a key whose target is gone is left out of the sidebar, but stays stored', async () => {
+  it('a key whose target is gone is left out of the sidebar, but stays stored in its place', async () => {
     const f = fake('library:crates');
-    const ghost = 'folder:/Volumes/Gone/Nothing';
-    const keys = must(await f.sidebar()).favourites.map((x) => x.key);
-    await f.set_favourites([ghost, ...keys]);
-    expect(must(await f.sidebar()).favourites.map((x) => x.key)).toEqual(keys);
-    expect(must(await f.set_favourites([ghost])).favourites).toEqual([ghost]);
-  });
-  it('a save keeps a stored key that is absent and gone right now, in its place (as db.set_favourites)', async () => {
-    const f = fake('library:crates');
-    const [a, b, c] = must(await f.sidebar()).favourites.map((x) => x.key);
+    const [a, b, c, ...rest] = must(await f.sidebar()).favourites.map((x) => x.key);
     const g0 = 'folder:/Volumes/Gone/Zero';
     const g1 = 'playlist:gone-one';
-    await f.set_favourites([g0, a, g1, b, c]);
-    expect(must(await f.set_favourites([c, b])).favourites).toEqual([g0, g1, c, b]);  // a resolves: the user took it out
-    expect(must(await f.set_favourites([])).favourites).toEqual([g0, g1]);  // an empty sidebar wipes none of them
-    expect(must(await f.set_favourites([g1])).favourites).toEqual([g0, g1]);
+    f._ctx.s.favourites = [g0, a, g1, b, c, ...rest];
+    expect(must(await f.sidebar()).favourites.map((x) => x.key)).toEqual([a, b, c, ...rest]);
+    expect(must(await f.edit_favourites('move', [c], 1)).favourites).toEqual([g0, c, a, g1, b, ...rest]);
+    expect(must(await f.edit_favourites('remove', [a, b, c, ...rest])).favourites).toEqual([g0, g1]);
+  });
+  it('edit_favourites adds at a place, moves and removes, and a refusal stores nothing', async () => {
+    const f = fake('library:crates');
+    const keys = () => f.sidebar().then((r) => must(r).favourites.map((x) => x.key));
+    const [a, b, c, ...rest] = await keys();
+    expect(must(await f.edit_favourites('add', [c], 1))).toMatchObject({ changed: [c], place: 1 });
+    expect(await keys()).toEqual([c, a, b, ...rest]);
+    expect(must(await f.edit_favourites('add', [c], 1))).toMatchObject({ changed: [], unchanged: [c] });
+    must(await f.edit_favourites('move', [c], 99));
+    expect(await keys()).toEqual([a, b, ...rest, c]);
+    must(await f.edit_favourites('remove', [b]));
+    expect(await keys()).toEqual([a, ...rest, c]);
+    expect(await f.edit_favourites('add', [a, c], 1)).toMatchObject({ ok: false, kind: 'bad_args', reason: 'usage' });
+    expect(await f.edit_favourites('move', [a], 0)).toMatchObject({ ok: false, kind: 'bad_args', reason: 'usage' });
+    expect(await f.edit_favourites('move', [b], 1)).toMatchObject({ ok: false, kind: 'bad_args', reason: 'unknown_id' });
+    expect(await f.edit_favourites('add', ['folder:Library/Nope'])).toMatchObject({ ok: false, reason: 'unknown_id' });
+    expect(await keys()).toEqual([a, ...rest, c]);
+    f._ctx.s.briefBusy = true;
+    expect(await f.edit_favourites('remove', [a])).toMatchObject({ ok: false, kind: 'busy' });
   });
   it('refuses what is no list of keys', async () => {
     const f = fake('normal');
-    expect(await f.set_favourites(['nonsense'])).toMatchObject({ ok: false, kind: 'refused' });
-    expect(await f.set_favourites('playlist:x' as never)).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await f.edit_favourites('add', ['nonsense'])).toMatchObject({ ok: false, kind: 'refused' });
+    expect(await f.edit_favourites('add', 'playlist:x' as never)).toMatchObject({ ok: false, kind: 'refused' });
     expect(await f.set_crate_shown('', true)).toMatchObject({ ok: false, kind: 'refused' });
     expect(await f.set_crate_shown(`${REKORDBOX}/Edits`, 'yes' as never)).toMatchObject({ ok: false, kind: 'refused' });
   });
@@ -207,7 +242,7 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
     const f = fake('library:crates');
     const before = must(await f.sidebar()).favourites.map((x) => x.key);
     f._ctx.s.briefBusy = true;
-    expect(await f.set_favourites([])).toMatchObject({ ok: false, kind: 'busy' });
+    expect(await f.edit_favourites('remove', before)).toMatchObject({ ok: false, kind: 'busy' });
     expect(await f.set_crate_shown(`${REKORDBOX}/Peak Time`, false)).toMatchObject({ ok: false, kind: 'busy' });
     f._ctx.s.briefBusy = false;
     const side = must(await f.sidebar());
@@ -216,8 +251,9 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
   });
   it('the scenario library:crates_busy starts with the file held, for the page that shoots the busy state', async () => {
     const f = fake('library:crates_busy');
-    expect(must(await f.sidebar()).favourites).toHaveLength(4);
-    expect(await f.set_favourites([])).toMatchObject({ ok: false, kind: 'busy' });
+    const [first, ...others] = must(await f.sidebar()).favourites;
+    expect(others).toHaveLength(3);
+    expect(await f.edit_favourites('remove', [first.key])).toMatchObject({ ok: false, kind: 'busy' });
   });
   it('set_crates_shown switches several crates in one save', async () => {
     const f = fake('library:crates');
@@ -257,9 +293,39 @@ describe('Favourites and crate switches are brief saves (D15)', () => {
     const row = must(await f.watched_folders()).folders.find((r) => r.name === 'Albums')!;
     expect(row.crates.filter((c) => !c.hidden).map((c) => c.name)).toEqual(['Neon Nights']);
   });
+  it('stores a crate switch only where it differs from the folder default (api._crate_switch)', async () => {
+    const f = fake('library:crates');
+    const peak = `${REKORDBOX}/Peak Time`;       // a folder with few crates: shown by default
+    const neon = `${ALBUMS}/Neon Nights`;        // a folder with too many: hidden by default
+    const stored = (path: string) => f._ctx.s.crateShown[path];
+    must(await f.set_crate_shown(peak, true));
+    expect(stored(peak)).toBeUndefined();
+    must(await f.set_crate_shown(peak, false));
+    expect(stored(peak)).toBe(false);
+    must(await f.set_crate_shown(peak, true));
+    expect(stored(peak)).toBeUndefined();
+    must(await f.set_crate_shown(neon, false));
+    expect(stored(neon)).toBeUndefined();
+    must(await f.set_crates_shown([peak, neon], true));
+    expect([stored(peak), stored(neon)]).toEqual([undefined, true]);
+    must(await f.set_crate_shown(neon, false));
+    expect(stored(neon)).toBeUndefined();
+  });
+  it('refuses a path that is no crate of a watched folder, and then stores nothing', async () => {
+    const f = fake('library:crates');
+    const peak = `${REKORDBOX}/Peak Time`, nope = `${REKORDBOX}/Nope`;
+    const before = { ...f._ctx.s.crateShown };
+    for (const path of [nope, REKORDBOX]) {
+      expect(await f.set_crate_shown(path, false)).toMatchObject({ ok: false, kind: 'refused' });
+    }
+    expect(await f.set_crates_shown([peak, nope], false)).toMatchObject({ ok: false, kind: 'refused' });
+    expect(f._ctx.s.crateShown).toEqual(before);
+    f._ctx.s.briefBusy = true;   // the engine checks the path before it writes
+    expect(await f.set_crate_shown(nope, false)).toMatchObject({ ok: false, kind: 'refused' });
+  });
   it('the brief saves answer no_library while no music folder is bound, like every library method', async () => {
     const f = fake('no_music');
-    expect(await f.set_favourites([])).toMatchObject({ ok: false, kind: 'no_library' });
+    expect(await f.edit_favourites('remove', [])).toMatchObject({ ok: false, kind: 'no_library' });
     expect(await f.set_crate_shown(REKORDBOX, true)).toMatchObject({ ok: false, kind: 'no_library' });
   });
 });
@@ -288,6 +354,15 @@ describe('library:first_look and library:never_read', () => {
 });
 
 describe('library views of a playlist (D9)', () => {
+  it('says the order its rows are in and, over the files it does not hold, how many they are', async () => {
+    const f = fake('library:never_read');
+    const list = must(await f.library('playlist', 'Hard_Bounce', '', 'all', null));
+    expect([list.sort, list.also_count_text]).toEqual(['order', String(list.also!.length)]);
+    const all = must(await f.library('all', null, '', 'all', null));
+    expect([all.sort, all.also_count_text]).toEqual(['artist', null]);
+    expect(must(await f.library('all', null, '', 'all', '-order')).sort).toBe('-artist');
+    expect(must(await f.library('all', null, '', 'all', '-added')).sort).toBe('-added');
+  });
   it('lists the read record in its order, the waiting songs among it, and the folder files it does not hold as also', async () => {
     const f = fake('normal');
     const v = must(await f.library('playlist', 'hard_bounce', '', 'all', null));   // any case
@@ -378,6 +453,26 @@ describe('library views of a playlist (D9)', () => {
   });
 });
 
+describe('when Qobuz is asked again (views.next_due)', () => {
+  it('a song never looked for is due at the next sync, in its row and its details; a parked version or no playlist: never', async () => {
+    let parked = '';
+    let unlisted = '';
+    const f = createFakeBridge('normal', { speed: 200, prepare: (s) => {
+      s.tracks.find((t) => t.track_id === 't3')!.next_try_days = null;
+      parked = s.tracks.find((t) => t.upgrade && t.status !== 'lossless' && !t.fileGone)!.track_id;
+      const lossy = s.tracks.find((t) => !t.upgrade && t.status === 'not_lossless' && t.in_playlists && t.track_id !== parked)!;
+      lossy.in_playlists = false;
+      unlisted = lossy.track_id;
+    } });
+    const next = async (id: string) => must(await f.track(id)).track.next_qobuz_check;
+    const row = must(await f.library('playlist', 'Hard_Bounce', '', 'all', null)).rows.find((r) => r.track_id === 't3');
+    expect(row!.next_try).toBe('next_sync');
+    expect(await next('t3')).toBe('next_sync');
+    expect(await next(parked)).toBeNull();
+    expect(await next(unlisted)).toBeNull();
+  });
+});
+
 describe('the Library search (views.library, names.search_fold)', () => {
   it('ignores case and accents: "cafe" finds "Café Noir"', async () => {
     let id = '';
@@ -389,4 +484,106 @@ describe('the Library search (views.library, names.search_fold)', () => {
     expect(must(await e.library('all', null, 'cafe', 'all', null)).rows.map((r) => r.track_id)).toContain(id);
     expect(must(await e.library('all', null, 'CAFÉ', 'all', null)).rows.map((r) => r.track_id)).toContain(id);
   });
+});
+
+describe('the songs without a file of a playlist (views._playlist_songs, wait_of, removal_of; issues 51, 55)', () => {
+  type Prepare = (s: import('./data').FakeState) => void;
+  const at = (prepare: Prepare = () => {}) => createFakeBridge('normal', { speed: 200, prepare });
+  const view = async (f: ReturnType<typeof at>, key = 'Hard_Bounce') => must(await f.library('playlist', key, '', 'all', null));
+  const rowOf = async (f: ReturnType<typeof at>, id: string) => (await view(f)).rows.find((r) => r.track_id === id)!;
+  const waits = async (f: ReturnType<typeof at>) => (await view(f)).rows.filter((r) => r.file_state === 'no_file');
+  const question = createFakeBridge('todo_same_song')._ctx.s.imp.questions[0];
+  const ask = (s: import('./data').FakeState, song_key: string) => { s.imp.questions.push({ ...question, song_key }); };
+  const offLine: Prepare = (s) => { s.playlists.find((p) => p.folder === 'Hard_Bounce')!.enabled = false; };
+
+  it('leaves a Never download song out of the view and the sidebar, keeping the others places', async () => {
+    const before = at(), after = at((s) => { s.never = ['t4']; });
+    const [was, is] = [await view(before), await view(after)];
+    expect(is.rows.map((r) => r.track_id)).toEqual(was.rows.map((r) => r.track_id).filter((id) => id !== 't4'));
+    expect(is.songs!.listed).toBe(was.songs!.listed - 1);
+    expect(is.chips.all).toBe(was.chips.all - 1);
+    for (const r of is.rows) expect(r.position).toBe(was.rows.find((w) => w.track_id === r.track_id)!.position);
+    const songs = async (f: ReturnType<typeof at>) => must(await f.sidebar()).playlists.find((p) => p.name === 'Hard_Bounce')!.songs;
+    expect(await songs(after)).toBe((await songs(before))! - 1);
+    // the Playlists page counts the read's songs, Never download ones too
+    const tracks = async (f: ReturnType<typeof at>) => must(await f.playlists()).rows.map((p) => p.tracks);
+    expect(await tracks(after)).toEqual(await tracks(before));
+  });
+
+  it('offers Never download only for a song the plan holds: a switched-on playlist, no open question', async () => {
+    expect((await waits(at())).some((r) => r.removal?.action === 'never')).toBe(true);
+    const off = await waits(at(offLine));
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.map((r) => r.removal)).toEqual(off.map(() => null));
+    const held = at((s) => ask(s, 't4'));
+    expect((await rowOf(held, 't4')).removal).toBeNull();
+    // another switched-on playlist holding it keeps it in the plan (any on wins)
+    const both = at((s) => { offLine(s); s.newTracks.find((n) => n.track_id === 't4')!.folder = 'Bouncy'; });
+    expect((await view(both, 'Bouncy')).rows.find((r) => r.track_id === 't4')!.removal?.action).toBe('never');
+  });
+
+  it('a song nothing was found for is Not found also with another reason that blocks it', async () => {
+    const f = at((s) => { s.tracks.find((t) => t.track_id === 't3')!.other = 'A different file is in the way.'; });
+    expect((await rowOf(f, 't3')).wait).toBe('not_found');
+  });
+
+  it('heads the details of a song without a file with the wait of its row (issue 55)', async () => {
+    const detail = async (f: ReturnType<typeof at>, id: string) => must(await f.track(id)).track;
+    for (const [prepare, id, text] of [
+      [() => {}, 't3', 'NOT FOUND'],
+      [(s) => { s.tracks.find((t) => t.track_id === 't3')!.fileGone = true; }, 't3', 'Waiting'],
+      [(s) => { s.tracks.find((t) => t.track_id === 't3')!.fileGone = true; offLine(s); }, 't3', 'Switched off'],
+      [(s) => ask(s, 't3'), 't3', 'Waiting'],
+    ] as [Prepare, string, string][]) {
+      const f = at(prepare);
+      const d = await detail(f, id);
+      expect(d.wait_mark, text).toEqual((await rowOf(f, id)).wait_mark);
+      expect(d.wait_mark!.text).toBe(text);
+      if (text === 'NOT FOUND') expect(d.next_qobuz_check).not.toBeNull();
+      else expect(d.next_qobuz_check).toBeNull();
+    }
+    expect((await detail(at(), 't1')).wait_mark).toBeNull();
+    expect((await detail(at((s) => { s.never = ['t3']; }), 't3')).wait_mark).toBeNull();
+  });
+
+  it('refuses a song that is gone as the engine does, and a file that is not there', async () => {
+    const f = at();
+    expect(await f.track('nope')).toMatchObject({ ok: false, kind: 'changed', message: 'This track is not in your library any more.' });
+    expect(await f.spectrum('t3', 'current')).toMatchObject({ ok: false, kind: 'refused', message: 'That file is not there.' });
+    expect(await f.spectrum('t1', 'upgrade')).toMatchObject({ ok: false, kind: 'refused', message: 'That file is not there.' });
+  });
+});
+
+describe('the order, the search and the share (views.sort_rows, names.search_fold, round(x, 4))', () => {
+  const rows = async (query: string, sort: string | null, prepare: (s: import('./data').FakeState) => void) =>
+    must(await createFakeBridge('normal', { speed: 200, prepare }).library('playlist', 'Hard_Bounce', query, 'all', sort as never)).rows;
+
+  it('sorts a row with no length last, either way', async () => {
+    const none = (s: import('./data').FakeState) => { s.tracks.find((t) => t.track_id === 't1')!.duration_s = 0; };
+    for (const sort of ['length', '-length']) {
+      const lengths = (await rows('', sort, none)).map((r) => r.duration_s);
+      expect(lengths.length, sort).toBeGreaterThan(2);
+      expect(lengths.at(-1), sort).toBe(0);
+      const known = lengths.slice(0, -1);
+      expect(known, sort).toEqual([...known].sort((a, b) => (sort === 'length' ? a - b : b - a)));
+    }
+  });
+
+  it('finds a title as casefold reads it', async () => {
+    const found = await rows('STRASSE', null, (s) => { s.tracks.find((t) => t.track_id === 't1')!.title = 'Straße'; });
+    expect(found.map((r) => r.track_id)).toEqual(['t1']);
+  });
+
+  it('rounds an exact tie in the lossless share to the even place, as Python does (21 of 32)', async () => {
+    const v = must(await createFakeBridge('big', { speed: 200 }).library('playlist', 'Set_06', '', 'all', null));
+    expect(v.summary.lossless_share).toBe(0.6562);
+  });
+});
+
+it('no scene parks a better version on a lossless file or a song without one: the engine checks lossy files only', () => {
+  for (const name of [...SCENARIOS, ...Object.keys(pageScenarios())]) {
+    const bad = createFakeBridge(name)._ctx.s.tracks
+      .filter((t) => t.upgrade && ['lossless', 'missing'].includes(qualityOf(t))).map((t) => t.track_id);
+    expect(bad, name).toEqual([]);
+  }
 });

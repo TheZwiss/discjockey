@@ -30,12 +30,16 @@
   //
   // The right-click menu (I7): Open · Play · Add to favourites / Remove from favourites · Hide from sidebar (a crate
   // under its watched folder; "Settings brings it back"; a hidden one the filter found offers Show in sidebar) · Show in
-  // Finder (where the folder is inside the music folder). The row it acts on wears the orange ring while it is open.
-  // Shift-F10 or the menu key opens it from the keyboard.
+  // Finder (where the engine sends a folder to show). The row it acts on wears the orange ring while it is open.
+  // Shift-F10 or the menu key opens it from the keyboard; after a pick there the focus goes back to that row, or, when
+  // the pick removed it, to the next row of the same collection or a folder around it (`focusAfterMenu`).
   //
   // For a screen reader the filter is a combobox over the rows: while filtering the list is a listbox, each row an
   // option with its own id (`bc-…`), and the field's `aria-activedescendant` names the highlighted one, so ↑ ↓ are
   // read out as they move. A switched-off playlist and an away folder say so in words, not only by their look.
+  //
+  // Before the first answer the column has no rows; a first read that failed says so in their place, and its Try again
+  // reads the page's data with it.
   //
   // On Sync (issues 36, 37) the column stands too, the same rows in the same places, with one change: every
   // playlist's and folder's count gives its place to a switch that puts the collection in or out of the sync
@@ -45,32 +49,34 @@
   // has no hand-off. A collection left out dims its lead and name (dim means switched off); a playlist switched off on
   // the Playlists page keeps its half-strength row and a switch that can't turn on. A folder switched off takes the
   // crates in it along (their switches show off and can't turn on, each keeping its own setting); a crate hidden from
-  // the sidebar (listed only by the filter) has no switch of its own and goes with its folder. While a sync runs the
-  // switches hold (its plan is set). The right-click menu and Favourites' drag are Library's.
+  // the sidebar (listed by the filter, or as a favourite) has no switch of its own and goes with its folder. While a
+  // sync runs the switches hold (its plan is set). The right-click menu and Favourites' drag work as in Library, but the
+  // menu has no Open (it leads to Library), and a menu closes when the page changes.
   import { tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import { get } from 'svelte/store';
   import { api } from '../bridge/client';
-  import type { FolderState } from '../bridge/types';
-  import { hub, saveCrateShown, saveFavourites } from '../stores/hub';
+  import { bumpData, hub, saveCrateShown, saveFavourites } from '../stores/hub';
+  import { saveQueue } from '../stores/saveQueue';
   import { go, libraryTarget, link, route } from '../router';
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
   import { toasts } from '../stores/toasts';
-  import { problemCopy } from '../copy';
   import { listen } from '../listen';
   import { count as thousands } from '../format';
   import { getPref } from '../prefs';
+  import { COULDNT_SAVE } from '../copy';
   import { LEGACY_SORT_KEY, playQueue, sortKey, viewSort } from '../../pages/library/libraryModel';
-  import { Button, ContextMenu, ListSection, SearchField, Switch, tip } from '../components';
+  import { Button, ContextMenu, Hint, ListSection, SearchField, Switch, tip } from '../components';
   import { syncRunning } from '../stores/hub';
   import { planCounts, syncScope, toggleCollection } from '../stores/syncScope';
   import { folderSwitch, switchTip as collectionTip } from '../../pages/sync/planModel';
   import type { MenuItem } from '../components/ContextMenu.svelte';
   import {
-    HANDOFF, LANDING_TEXT, browserList, crateShownValue, currentTarget, dropIndex, dropSpring, favouritesIn, foldersAround, inDropZone,
-    foldWatchedTip, highlightOf, menuFor, moveHighlight, moveKey, nameParts, playCall, revealPath, rowByKey, rowId,
-    sortTip, toggleClosed, type BrowserRow, type CollectionRow, type MenuAction, type Match, type ViewRow,
+    HANDOFF, LANDING_TEXT, addFavourite, browserList, currentTarget, dropFavourite, dropIndex, dropSpring, favouritesIn,
+    focusAfterMenu, inDropZone, foldWatchedTip, highlightOf, menuFor, moveHighlight, nameParts, playCall,
+    removeFavourite, rowByKey, rowId, sortTip, stepFavourite, toggleClosed, type BrowserRow, type CollectionRow,
+    type FavouriteEdit, type MenuAction, type Match, type ViewRow,
   } from './browserModel';
   import RowLead from './RowLead.svelte';
 
@@ -79,7 +85,7 @@
   let moved = $state<string | null>(null);
   let input: HTMLInputElement | undefined = $state();
   let scroller: HTMLDivElement | undefined = $state();
-  /** a Favourites order saved a moment ago and not read back yet (shown at once), and crate switches likewise */
+  /** the Favourites order of saves not read back yet (shown at once), and crate switches likewise */
   let pendingFavs = $state<string[] | null>(null);
   let pendingShown = $state<Record<string, boolean>>({});
 
@@ -88,18 +94,17 @@
   const current = $derived(currentTarget(side, $route.name === 'library' ? libraryTarget($route.params) : undefined));
   // Sync: every playlist and folder row is its switch for the sync, while filtering too (issue 37)
   const onSync = $derived($route.name === 'sync');
-  const list = $derived(browserList({ side: shownSide, query, az: $playlistsAz, closed: $browserClosed, current,
-    shown: pendingShown, switching: onSync }));
+  const list = $derived(browserList({ side: shownSide, query, az: $playlistsAz, closed: $browserClosed,
+    shown: pendingShown, switching: onSync }, current));
   const filtering = $derived(list.targets.length > 0);
-  const switches = (r: CollectionRow) => onSync && (r.kind === 'playlist' || r.kind === 'folder');
   /** the filter is a combobox over a listbox of links (Library); on Sync its matches are switches */
   const listbox = $derived(!onSync);
   type Sw = { on: boolean; can: boolean; tip: string };
   /** A playlist switched off on the Playlists page whose plan holds rows of it anyway (a read from before it was
    *  switched off) is a switch like any other on Sync (`sw`): it is not dimmed as a switched-off row, nor read out as one */
   const heldByPlan = (r: CollectionRow) => onSync && !!$planCounts?.[r.target];
-  /** the playlist is switched off, as its row says: dimmed, "switched off", a switch that can't turn on */
-  const isOff = (r: CollectionRow) => r.kind === 'playlist' && !r.enabled && !heldByPlan(r);
+  /** the row says it is switched off (dimmed, "switched off", a switch that can't turn on), unless the plan holds it */
+  const isOff = (r: CollectionRow) => r.dim && !heldByPlan(r);
   /** A row's switch on Sync: on, whether it can switch (`can`; never while a sync runs) and its tooltip. A playlist
    *  switched off on the Playlists page is never planned, so its switch stays off and can't turn on; should the plan
    *  still hold rows of it (a read from before it was switched off), it switches like any other. A folder goes by
@@ -108,11 +113,11 @@
     const n = $planCounts ? ($planCounts[r.target] ?? 0) : null;
     const running = $syncRunning;
     if (r.kind === 'playlist') {
-      const enabled = r.enabled || heldByPlan(r);
+      const enabled = !isOff(r);
       const on = enabled && !$syncScope.off.includes(r.target);
       return { on, can: enabled && !running, tip: collectionTip(r.name, { enabled, on, n, running }) };
     }
-    const f = folderSwitch(r.target, side ? foldersAround(side, r.path) : [], !!r.crate?.hidden, $syncScope);
+    const f = folderSwitch(r.target, r.around, !!r.crate?.hidden, $syncScope);
     return { on: f.on, can: f.can && !running,
       tip: collectionTip(r.name, { enabled: true, on: f.on, n, running, under: f.under, follows: f.follows }) };
   }
@@ -122,7 +127,6 @@
   const hi = $derived(highlightOf(list.targets, moved));
   const at = $derived(list.on);
   const favKeys = $derived(shownSide?.favourites.map((f) => f.key) ?? []);
-  const favSet = $derived(new Set(favKeys));
 
   // a new text starts the highlight over at the first match, and brings it into view
   let lastQuery = '';
@@ -148,11 +152,15 @@
     clear();
     if (r.kind !== 'handoff') input?.blur();
   }
-  function enter(r: BrowserRow) {
-    // Sync: Enter flips the highlighted switch; the filter stays, so the next one is a few keys away
-    if (r.kind !== 'handoff' && r.kind !== 'view' && switches(r)) return flipSync(r);
+  function open(r: BrowserRow) {
     opened(r);
     void go(r.href);
+  }
+  /** Enter in the filter. */
+  function enter(r: BrowserRow) {
+    // Sync: it flips the highlighted switch; the filter stays, so the next one is a few keys away
+    if (onSync && r.kind !== 'handoff' && r.kind !== 'view') return flipSync(r);
+    open(r);
   }
 
   function keydown(e: KeyboardEvent) {
@@ -234,29 +242,30 @@
   }
 
   // ---------- saving: Favourites and crate switches (brief saves, D15), shown at once, put back on a refusal ----------
-  let favSeq = 0;
-  async function saveFavs(keys: string[]) {
-    const mine = ++favSeq;
-    pendingFavs = keys;
-    const r = await saveFavourites(keys);
-    if (mine !== favSeq) return;   // a later save is under way: it decides
-    pendingFavs = null;            // the sidebar was read again: what is stored shows
-    if (!r.ok) toasts.show({ tone: 'problem', title: 'Couldn’t save your favourites. Try again.' });
-  }
-  async function saveShown(path: string, tooMany: boolean, show: boolean) {
-    pendingShown = { ...pendingShown, [path]: show };
-    const r = await saveCrateShown(path, crateShownValue(tooMany, show));
-    const { [path]: _, ...rest } = pendingShown;
-    pendingShown = rest;
-    if (!r.ok) toasts.show({ tone: 'problem', title: 'Couldn’t save that. Try again.' });
-  }
+  const favQueue = saveQueue<string[]>({
+    pending: (keys) => { pendingFavs = keys; },
+    failed: (r) => toasts.show({ tone: 'problem', title: "Couldn't save your favourites.", body: r.message }),
+  });
+  const saveFavs = (e: FavouriteEdit) => favQueue(e.shown, () => saveFavourites(e.op, e.key, e.to));
+  const crateQueue = saveQueue<Record<string, boolean>>({
+    pending: (p) => { pendingShown = p ?? {}; },
+    failed: (r) => toasts.show({ tone: 'problem', title: COULDNT_SAVE, body: r.message }),
+  });
+  const saveShown = (path: string, show: boolean) =>
+    crateQueue({ ...pendingShown, [path]: show }, () => saveCrateShown(path, show));
 
   // ---------- the right-click menu ----------
-  let menu = $state<{ row: ViewRow | CollectionRow; x: number; y: number; keys: boolean } | null>(null);
+  /** `pending`: the Favourites order not read back yet when the menu opened. With `row` it says what the menu offers,
+   *  so the entries don't change under the pointer. */
+  type Menu = { row: ViewRow | CollectionRow; pending: string[] | null; x: number; y: number; keys: boolean };
+  let menu = $state<Menu | null>(null);
+  function showMenu(row: ViewRow | CollectionRow, x: number, y: number, keys: boolean) {
+    menu = { row, pending: pendingFavs, x, y, keys };
+  }
   function openMenu(e: MouseEvent, row: ViewRow | CollectionRow) {
     e.preventDefault();
     cancelDrag();
-    menu = { row, x: e.clientX, y: e.clientY, keys: false };
+    showMenu(row, e.clientX, e.clientY, false);
   }
   /** ⌥↑ / ⌥↓ on a favourite: one place up or down, saved like a drag. The rows are moved in the DOM (focus is lost
    *  there), so focus goes back to the row; keyboard actions never animate (spec §6). */
@@ -264,11 +273,10 @@
     if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || filtering || row.place !== 'favourites') return false;
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return false;
     e.preventDefault();
-    const i = favKeys.indexOf(row.target);
-    const to = i + (e.key === 'ArrowUp' ? -1 : 1);
-    if (i < 0 || to < 0 || to >= favKeys.length || drag?.started) return true;
+    const edit = stepFavourite(favKeys, row.target, e.key === 'ArrowUp' ? -1 : 1);
+    if (!edit || drag?.started) return true;
     flipMs = 0;
-    void saveFavs(moveKey(favKeys, row.target, to));
+    void saveFavs(edit);
     void tick().then(() => {
       scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(row.key)}"]`)?.focus();
       reveal(row.key);
@@ -281,18 +289,29 @@
     if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
     e.preventDefault();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menu = { row, x: r.left + 24, y: r.bottom, keys: true };
+    showMenu(row, r.left + 24, r.bottom, true);
   }
-  const menuItems = $derived<MenuItem[]>(menu ? menuFor(menu.row, favSet).map((m) => ({
+  // a menu belongs to the page it opened on (Sync's offers no Open), and the column stands across them: a page change by
+  // key (⌘2, ⌘6) closes it
+  const page = $derived($route.name);
+  $effect(() => {
+    void page;
+    menu = null;
+  });
+  const menuItems = $derived<MenuItem[]>(menu ? menuFor(menu.row, menu.pending, onSync).map((m) => ({
     label: m.label, note: m.note ?? null, test: `browser-menu-${m.action}`, onpick: () => pick(m.action) })) : []);
-  /** Focus goes back to the row a keyboard-opened menu acted on (Esc, a pick), so the next key starts there. A click
-   *  elsewhere (focus already on something else) is left alone. */
+  /** Focus goes back to the row a keyboard-opened menu acted on (Esc, a pick), so the next key starts there; when the
+   *  pick removed that row, to the nearest one still listed (`focusAfterMenu`), else the filter field. A click elsewhere
+   *  (focus already on something else) is left alone. */
   async function returnFocus(m: NonNullable<typeof menu>) {
     if (!m.keys) return;
     const a = document.activeElement;
     if (a && a !== document.body && !a.closest('[role=menu]')) return;
     await tick();
-    scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(m.row.key)}"]`)?.focus();
+    const next = focusAfterMenu(m.row)
+      .map((key) => scroller?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`))
+      .find((el) => !!el);
+    (next ?? input)?.focus();
   }
   function closeMenu() {
     const m = menu;
@@ -305,16 +324,15 @@
     menu = null;
     if (!m || !row) return;
     void returnFocus(m);
-    if (action === 'open') enter(row);
+    if (action === 'open') open(row);
     else if (action === 'play') void play(row);
     else if (row.kind === 'view') return;
-    else if (action === 'fav-add') { showFavourites(); void saveFavs(moveKey(favKeys, row.target, favKeys.length)); }
-    else if (action === 'fav-remove') void saveFavs(favKeys.filter((k) => k !== row.target));
+    else if (action === 'fav-add') { showFavourites(); void saveFavs(addFavourite(favKeys, row.target)); }
+    else if (action === 'fav-remove') void saveFavs(removeFavourite(favKeys, row.target));
     else if ((action === 'hide' || action === 'show') && row.kind === 'folder' && row.crate) {
-      void saveShown(row.path, row.crate.tooMany, action === 'show');
+      void saveShown(row.path, action === 'show');
     } else if (action === 'finder') void finder(row);
   }
-  const AWAY: Record<Exclude<FolderState, 'here'>, string> = { offline: 'Offline: connect the drive', folder_missing: 'Folder not found' };
   /** Play: what ▶ on the collection's page queues (`playQueue`: the page's list in the page's sort, a playlist's songs
    *  then the other files of its folder, only files that are there), from the first. */
   async function play(row: ViewRow | CollectionRow) {
@@ -323,20 +341,19 @@
     const sort = viewSort(c.view, getPref<string | null>(sortKey(c.view), null), getPref<string | null>(LEGACY_SORT_KEY, null));
     const r = await api.library(c.view, c.key, '', 'all', sort);
     if (!r.ok) {
-      toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+      toasts.problem(r);
       return;
     }
     const rows = playQueue(r);
-    const away = row.kind === 'folder' && row.state !== 'here' ? AWAY[row.state] : undefined;
+    const away = row.kind === 'view' ? undefined : row.state_text ?? undefined;
     if (!rows.length || !listen(rows, rows[0].track_id, { label: row.name, href: row.href })) {
       toasts.show({ tone: 'info', title: 'Nothing here can play right now.', body: away });
     }
   }
   async function finder(row: CollectionRow) {
-    const path = revealPath(row);
-    if (!path) return;
-    const r = await api.reveal(path);
-    if (!r.ok) toasts.show({ tone: 'problem', title: problemCopy(r.kind).title, body: r.message || undefined });
+    if (row.reveal_path === null) return;
+    const r = await api.reveal(row.reveal_path);
+    if (!r.ok) toasts.problem(r);
   }
 
   // ---------- Favourites by drag ----------
@@ -369,7 +386,8 @@
   function favGeometry(d: Drag): { top: number; n: number; zone: [number, number] } | null {
     if (!favBox) return null;
     const box = favBox.getBoundingClientRect();
-    const n = favKeys.filter((k) => !(d.fromFav && k === d.row.target)).length;
+    // the dragged row's own place is not one to land among, whether it came from Favourites or is one of them already
+    const n = favKeys.filter((k) => k !== d.row.target).length;
     const head = favBox.previousElementSibling?.getBoundingClientRect();
     return { top: box.top, n, zone: [(head?.top ?? box.top) - ROW_H / 2, box.top + Math.max(n, 1) * ROW_PITCH + ROW_H / 2] };
   }
@@ -467,9 +485,9 @@
     document.documentElement.classList.remove('fav-drag');
     drag = null;
     if (d?.started && d.over) {
-      const next = moveKey(favKeys, d.row.target, d.at);
+      const edit = dropFavourite(favKeys, d.row.target, d.at, d.fromFav);
       showFavourites();
-      if (next.join('\n') !== favKeys.join('\n')) void saveFavs(next);
+      if (edit) void saveFavs(edit);
     }
   }
   /** Favourites open (they were folded): a row added by a drop or the menu lands where it shows. */
@@ -519,7 +537,6 @@
   });
   // a drag from Playlists or Folders opens a folded Favourites for as long as it lasts: it is where the row goes
   const favOpen = (open: boolean) => open || (!!live && !live.fromFav);
-  const leadState = (r: CollectionRow) => (r.kind === 'folder' && r.state !== 'here' ? AWAY[r.state] : null);
 </script>
 
 <svelte:window onpointermove={winMove} onpointerup={winUp} onpointercancel={(e) => { if (drag && e.pointerId === drag.id) cancelDrag(); }}
@@ -534,14 +551,14 @@
 {#snippet inner(r: CollectionRow, count: boolean)}
   {#if !r.indent}<RowLead row={r} />{/if}
   {@render name(r.name, r.match)}
-  {#if isOff(r)}<span class="sr-only">, switched off</span>{/if}
-  {#if leadState(r)}<span class="sr-only">, {leadState(r)}</span>{/if}
+  {#if isOff(r)}<span class="sr-only">, {r.dim_text}</span>{/if}
+  {#if r.state_text}<span class="sr-only">, {r.state_text}</span>{/if}
   {#if r.kind === 'folder' && r.fold}<span class="chev-room" aria-hidden="true"></span>{/if}
-  {#if count}<span class="n num" class:cw={r.kind === 'folder' && r.folder === 'watched'}>{r.count === null ? '' : thousands(r.count)}</span>{/if}
+  {#if count}<span class="n num" class:cw={r.kind === 'folder' && r.fold}>{r.count === null ? '' : thousands(r.count)}</span>{/if}
 {/snippet}
 
 {#snippet row(r: CollectionRow)}
-  {#if switches(r)}
+  {#if onSync}
     {@const s = sw(r)}
     <button type="button" class="row sw-row" class:out={!s.on} class:off={isOff(r)}
       class:indent={r.indent} class:kb={hi === r.key} class:menu-on={menu?.row.key === r.key} role="switch"
@@ -553,9 +570,9 @@
         disabled={!s.can && !isOff(r)} />
     </button>
   {:else}
-  <a class="row" class:on={at === r.key} class:kb={hi === r.key} class:off={r.kind === 'playlist' && !r.enabled}
+  <a class="row" class:on={at === r.key} class:kb={hi === r.key} class:off={r.dim}
     class:indent={r.indent} class:menu-on={menu?.row.key === r.key}
-    href={r.href} use:link use:tip={r.tip} draggable="false" onclick={() => opened(r)} data-key={r.key} id={rowId(r.key)}
+    href={r.href} use:link use:tip={r.tip_text} draggable="false" onclick={() => opened(r)} data-key={r.key} id={rowId(r.key)}
     role={filtering ? 'option' : undefined} aria-selected={filtering ? hi === r.key : undefined}
     aria-current={at === r.key ? 'page' : undefined} onpointerdown={(e) => rowDown(e, r)}
     oncontextmenu={(e) => openMenu(e, r)} onkeydown={(e) => menuKey(e, r)}
@@ -565,7 +582,7 @@
   {/if}
   {#if r.kind === 'folder' && r.fold}
     {@const f = r.fold}
-    <button type="button" class="chev" class:open={f.open} class:by-switch={switches(r)} aria-expanded={f.open}
+    <button type="button" class="chev" class:open={f.open} class:by-switch={onSync} aria-expanded={f.open}
       aria-label={foldWatchedTip(f.open, r.name)} use:tip={foldWatchedTip(f.open, r.name)}
       onclick={() => fold(f.key)} data-test="browser-fold-watched"><svg viewBox="0 0 8 8" aria-hidden="true"><path
         d="M2.6 1.2 5.6 4l-3 2.8" /></svg></button>
@@ -585,11 +602,19 @@
   <div class="list" id="bc-list" bind:this={scroller} role={listbox && filtering ? 'listbox' : undefined}
     aria-label={listbox && filtering ? 'Matches' : undefined} onclickcapture={clickCapture} data-test="browser-list"
     style:--count-w="{list.countCh}ch">
+    <!-- never read: the column says why it has no rows (a later failed read keeps the rows). The engine's headline only:
+         a ProblemCard beside its button doesn't fit the column, and the page next to it says the rest in one -->
+    {#if !side && $hub.sidebar_error}
+      <div class="unread" data-kind={$hub.sidebar_error.kind} data-test="browser-unread">
+        <Hint tone="problem" wrap text={$hub.sidebar_error.said.title_text} />
+        <Button variant="link" size="sm" onclick={bumpData}>Try again</Button>
+      </div>
+    {/if}
     {#each list.views as v (v.key)}
       <a class="row" class:on={at === v.key} class:menu-on={menu?.row.key === v.key} href={v.href} use:link
         draggable="false" onclick={() => opened(v)} oncontextmenu={(e) => openMenu(e, v)} onkeydown={(e) => menuKey(e, v)}
         data-key={v.key} id={rowId(v.key)} aria-current={at === v.key ? 'page' : undefined}
-        data-test={v.key === 'view:all' ? 'browser-all' : 'browser-unlisted'}>
+        data-test={v.test}>
         <span class="t">{v.name}</span><span class="n num">{thousands(v.count)}</span>
       </a>
     {/each}
@@ -597,7 +622,7 @@
     {#each list.sections as s (s.key)}
       {@const open = s.key === 'favourites' ? favOpen(s.open) : s.open}
       <ListSection label={s.label} summary={s.count === null ? undefined : thousands(s.count)} on="chrome" stick="both"
-        fold={{ open, toggle: () => fold(s.key), disabled: !s.foldable }} test="browser-section-{s.key}">
+        fold={{ open, toggle: () => fold(s.key), disabled: s.locked }} test="browser-section-{s.key}">
         {#if s.key === 'playlists'}
           <span class="sort" use:tip={sortTip($playlistsAz)}>
             <Button variant="icon" size="xs" pressed={$playlistsAz} aria-label="Order A to Z"
@@ -649,8 +674,8 @@
     style:left="{live.left}px" style:top="{live.top}px" style:width="{live.width}px" aria-hidden="true"
     data-test="browser-lifted">
     {#if live.row.indent}<RowLead row={live.row} lead="folder" />{/if}
-    {@render inner(live.row, !switches(live.row))}
-    {#if switches(live.row)}<Switch on={sw(live.row).on} label={live.row.name} />{/if}
+    {@render inner(live.row, !onSync)}
+    {#if onSync}<Switch on={sw(live.row).on} label={live.row.name} />{/if}
   </div>
 {/if}
 
@@ -668,6 +693,8 @@
   .list { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px;
     overflow-y: auto; padding: 0 var(--s-2); scrollbar-width: none; }
   .list::-webkit-scrollbar { display: none; }
+  /* in the rows' place while they could not be read; on the rows' text edge */
+  .unread { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-1) var(--s-2); }
   /* a section's head stands a little apart from the rows above it */
   .list > :global([data-list-section]) { margin-top: var(--s-3); }
   /* a row's box in a section (with its chevron, if any); Favourites' rows in their own column, so they part as one */

@@ -3,7 +3,8 @@
 // used to work out; tests/fixtures/parity/settings.json holds the cases both sides run.
 import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, RemovalPreview, SettingsRowLine, UnreadableFile, WatchedFolderRow,
   WatchedFolders } from '../types';
-import { OFFLINE_WORDS } from '../../format';
+import { FILE_STATE_WORDS } from '../../format';
+import { fold } from './names';
 import { shortPath } from './settingsWords';
 
 /** A watched folder's row when the folder isn't found (moved, renamed or deleted; the row keeps its ×). */
@@ -79,6 +80,10 @@ export function phaseShare(phase: ImportPhase, done: number, total: number): num
   if (phase === 'scan' || phase === 'link' || total <= 0) return null;
   return Math.max(0, Math.min(1, done / total));
 }
+/** Under a watched folder's own list of crates (Library, Settings' switches), when the sidebar lists none of the
+ *  (too many) crates (words.crates_too_many_note). */
+export const tooManyText = (crates: number): string =>
+  `${count(crates)} folders with music, too many for the sidebar: switch on the ones you want there.`;
 export const stoppedLine = (left: number): string => `Import stopped with ${filesCount(left)} to go. It carries on where it stopped.`;
 export const doneLine = (files: number): string => `Imported ${filesCount(files)}.`;
 /** Continue import is offered: files wait and no import runs. */
@@ -117,7 +122,7 @@ function folderLine(kind: WatchedFolderRow['kind'], state: WatchedFolderRow['sta
   if (kind === 'library') return 'Always watched';
   switch (state) {
     case 'online': return 'Online';
-    case 'offline': return OFFLINE_WORDS;
+    case 'offline': return FILE_STATE_WORDS.offline;
     case 'missing': return FOLDER_NOT_FOUND_LINE;
     case 'scanning': return 'Checking for new files';
     case 'importing':
@@ -132,7 +137,7 @@ function folderMark(state: WatchedFolderRow['state']): WatchedFolderRow['tone'] 
 }
 /** Two watched folders may share a name (case apart); then the short path tells them apart. */
 const sharesName = (f: Pick<WatchedFolderRow, 'id' | 'name'>, all: Pick<WatchedFolderRow, 'id' | 'name'>[]): boolean =>
-  all.some((o) => o.id !== f.id && o.name.toLowerCase() === f.name.toLowerCase());
+  all.some((o) => o.id !== f.id && fold(o.name) === fold(f.name));
 /** The folder as a sentence names it (words.folder_label). */
 const folderLabel = (name: string, path: string, shared: boolean, home: string): string =>
   (shared ? `${name} (${shortPath(path, home)})` : name);
@@ -167,7 +172,7 @@ export function removeWords(p: Pick<RemovalPreview, 'name' | 'files' | 'redownlo
   return { title: `Remove ${p.name}?`, body: lead + forget + again, confirm_label: 'Remove folder', tone: 'danger' };
 }
 
-export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'remove_text' | 'path_text' | 'crate_switches'>;
+export type FolderFacts = Omit<WatchedFolderRow, 'state_text' | 'tone' | 'files_text' | 'label_text' | 'remove_text' | 'path_text' | 'too_many_text' | 'crate_switches'>;
 export type UnreadableFacts = Omit<UnreadableFile, 'name' | 'where_text'>;
 /** `WatchedFolders` from the facts of its folders and files (views.folder_texts): every row's and file's words, and the list's. */
 export function folderTexts(answer: { folders: FolderFacts[]; unreadable: UnreadableFacts[]; waiting: number; stopped: boolean },
@@ -177,7 +182,8 @@ export function folderTexts(answer: { folders: FolderFacts[]; unreadable: Unread
     const label = folderLabel(r.name, r.path, sharesName(r, rows), home);
     return { ...r, state_text: folderLine(r.kind, r.state, r.waiting), tone: folderMark(r.state),
       files_text: filesCount(r.files), label_text: label, remove_text: r.kind === 'import' ? removeRowText(label) : null,
-      path_text: shortPath(r.path, home), crate_switches: r.kind === 'import' && r.crates.length > 0 };
+      path_text: shortPath(r.path, home), too_many_text: r.too_many ? tooManyText(r.crates.length) : null,
+      crate_switches: r.kind === 'import' && r.crates.length > 0 };
   });
   const imports = rows.filter((r) => r.kind === 'import');
   const first = imports.find((r) => r.state === 'offline' || r.state === 'missing');

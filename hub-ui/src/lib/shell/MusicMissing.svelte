@@ -1,5 +1,5 @@
 <script lang="ts">
-  // "Your music folder isn't there" (spec public-release §4): shown by the shell in place of every page while the
+  // "Your music folder isn't there any more" (spec public-release §4): shown by the shell in place of every page while the
   // chosen folder can't be found (an unplugged drive, a renamed folder). No chrome: nothing else works without it.
   // Never a dead end: Try again (the screen's one filled button) and Choose another… are always there; both lead
   // into the app as soon as a folder is bound (bumpData → the gate clears).
@@ -43,7 +43,7 @@
 </script>
 
 {#snippet content()}
-  <PageHeader title="Your music folder isn't there" />
+  <PageHeader title="Your music folder isn't there any more." />
   <Surface tone="problem" label="Music folder" data-test="music-missing-card">
     <div class="body">
       <FolderField path={music.path} pathText={music.path_text} test="music-missing-folder" />

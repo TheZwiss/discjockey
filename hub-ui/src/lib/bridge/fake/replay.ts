@@ -3,6 +3,7 @@ import syncRaw from '$fixtures/hub_events_sync.jsonl?raw';
 import stoppedRaw from '$fixtures/hub_events_stopped.jsonl?raw';
 import type { HubEvent } from '../events';
 import type { JobSnap } from '../types';
+import { jobFinished } from './problemWords';
 
 /** Fixture Spotify ids → the fake library's ids (same tracks, see data.ts). */
 export const ID_MAP: Record<string, string> = {
@@ -14,7 +15,11 @@ function mapIds(raw: string): string {
   for (const [a, b] of Object.entries(ID_MAP)) out = out.split(a).join(b);
   return out;
 }
-const parse = (raw: string): HubEvent[] => mapIds(raw).split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+/** A recorded stream as events; its `JobFinished` lines predate `said`, so the fake words them as the engine does now */
+const parse = (raw: string): HubEvent[] => mapIds(raw).split('\n').filter((l) => l.trim()).map((l) => {
+  const e = JSON.parse(l) as HubEvent;
+  return e.type === 'JobFinished' ? jobFinished(e) : e;
+});
 export const STREAMS = { sync: parse(syncRaw), stopped: parse(stoppedRaw) };
 
 /** The 1-based line of the `nth` (0-based) event that `pred` matches. Finds moments by what happens, not by a fixed
@@ -29,6 +34,10 @@ const sync = STREAMS.sync;
 export const SYNC_START_LINE = lineOf(sync, (e) => e.type === 'JobStarted' && e.kind === 'sync');
 /** Moments of the recorded sync the fake scenarios start or stop at (1-based lines). */
 export const SYNC_LINES = {
+  /** the job has said nothing but that it started: the window reads "Reading playlists" */
+  started: SYNC_START_LINE,
+  /** the first action's search ("1 of 5 · Searching") */
+  searching: lineOf(sync, (e) => e.type === 'StepChanged' && e.step === 'search'),
   /** mid-download of "non stop" (t5): its second download Progress */
   downloading: lineOf(sync, (e) => e.type === 'Progress' && e.track_id === 't5' && e.step === 'download', 1),
   /** "non stop" (t5) is in its conversion: the sync:converting scenario freezes here */
@@ -79,7 +88,9 @@ export function delayOf(e: HubEvent, speed: number): number {
   return ((e.type === 'Waiting' || e.type === 'Progress') ? 1000 : e.type === 'BatchProgress' ? 700 : 150) / Math.max(0.01, speed);
 }
 
-export type FreezeState = 'heading' | 'frozen';
+/** Where a replay stands for a screenshot: 'heading' to its freeze line, 'frozen' there, 'live' on its own timers with
+ *  no freeze line (what it shows depends on when it is looked at). */
+export type FreezeState = 'heading' | 'frozen' | 'live';
 
 export type ReplayOpts = {
   events: HubEvent[];          // the whole stream
@@ -87,9 +98,8 @@ export type ReplayOpts = {
   jobId: string;
   speed: number;
   freeze?: number | null;      // stop after this 1-based line and wait (screenshots)
-  /** Where a replay with a `freeze` stands, so a screenshot can wait for its picture: 'heading' from its start until the
-   *  freeze line is out, 'frozen' once it is, null when it ends (a Stop, its end) before it got there. Never called for
-   *  a replay without a freeze. */
+  /** Where the replay stands (`FreezeState`), so a screenshot can wait for its picture or refuse to be taken; null when
+   *  it has ended (a Stop, its end, or cancelled). */
   onFreeze?: (state: FreezeState | null) => void;
   reportPath: string;
   emit: (e: HubEvent) => void;
@@ -125,13 +135,13 @@ export class Replay {
   /** The run got as far as its last phase (a Stop before it means no phase; a Stop in it ends the batch). */
   get phaseReached(): boolean { return this.o.phaseFrom != null && this.i > this.o.phaseFrom; }
 
-  start(): void { this.mark(this.o.freeze ? 'heading' : null); this.schedule(); }
+  start(): void { this.mark(this.o.freeze ? 'heading' : 'live'); this.schedule(); }
   cancel(): void { if (this.timer) clearTimeout(this.timer); this.timer = null; this.done = true; this.mark(null); }
 
-  /** Tells `onFreeze` where the replay stands, once per change (a replay without a freeze says nothing) */
+  /** Tells `onFreeze` where the replay stands, once per change */
   private marked: FreezeState | null = null;
   private mark(state: FreezeState | null): void {
-    if (!this.o.freeze || state === this.marked) return;
+    if (state === this.marked) return;
     this.marked = state;
     this.o.onFreeze?.(state);
   }
@@ -176,9 +186,9 @@ export class Replay {
   private crash(): void {
     const report = this.o.reportPath;
     this.o.emit({ type: 'RunFinished', exit_code: 1, report_path: report });
-    this.o.emit({ type: 'JobFinished', job_id: this.o.jobId, kind: 'sync', ok: false, problem: 'crashed',
+    this.o.emit(jobFinished({ job_id: this.o.jobId, kind: 'sync', ok: false, problem: 'crashed',
       message: "The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.",
-      result: { exit_code: 1, report, actions: this.actions(), new_since_plan: [] }, service: null });
+      result: { exit_code: 1, report, actions: this.actions(), new_since_plan: [] }, service: null }));
     this.finish();
   }
 

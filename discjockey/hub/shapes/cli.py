@@ -654,9 +654,9 @@ class FavouritesEdited(TypedDict):
     changed: Annotated[list[str], F("The keys this call added, removed or moved; none when the list was as asked "
                                     "already.", shown=False)]
     unchanged: Annotated[list[str], F("The keys it named that were so already: already favourites (add), no favourites "
-                                      "(remove), or already in the asked place (move).", shown=False)]
-    place: Annotated[int | None, F("`move`: the key's place among the favourites `library collections` lists, after the "
-                                   "call; null for add and remove.")]
+                                      "(remove), or already in the asked place (move, add with `to`).", shown=False)]
+    place: Annotated[int | None, F("`move`, and `add` with `to`: the key's place among the favourites `library "
+                                   "collections` lists, after the call; null for remove and for add without `to`.")]
     total: Annotated[int, F("How many favourites `library collections` lists after the call.")]
 
 

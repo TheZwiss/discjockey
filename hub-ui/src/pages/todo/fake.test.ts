@@ -23,7 +23,8 @@ describe('the To-do fake scenarios', () => {
     for (const n of ['cdj', 'cdj-item', 'cdj-multi', 'cdj-all']) {
       const g = (await group(n, 'cdj', 'cdj'))!;
       expect(g.items.map((i) => i.track_id), n).toEqual(CDJ_IDS);
-      expect(g.all, n).toEqual({ n: 5, k: 1 });
+      expect(g.all, n).toEqual({ n: 5, k: 1, ids: CDJ_IDS.filter((id) => g.items.some((i) => i.track_id === id && i.aiff === null)) });
+      expect(g.all, n).toHaveProperty('ids.length', 5);
       expect(g.stopped, n).toBeNull();
     }
     const g = (await group('cdj', 'cdj', 'cdj'))!;

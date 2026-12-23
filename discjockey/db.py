@@ -12,7 +12,7 @@ import os
 import sqlite3
 import unicodedata
 import uuid
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, fields
 from datetime import date, datetime, timezone
@@ -1963,6 +1963,14 @@ def file_songs(conn: sqlite3.Connection, ids: Collection[int]) -> dict[int, str]
     return out
 
 
+def files_of_song(conn: sqlite3.Connection, key: str, path: str | None) -> set[int]:
+    """The ids of the files that are the song `key`'s or sit at `path` (a snapshot path; None: the song has no file)."""
+    ids = {i for (i,) in conn.execute("SELECT f.id FROM files f JOIN songs s ON s.id = f.song WHERE s.key = ?", (key,))}
+    if path and (at := _Folders(conn).find(path)) is not None:
+        ids.update(i for (i,) in conn.execute("SELECT id FROM files WHERE folder = ? AND path = ?", at))
+    return ids
+
+
 def group_files(conn: sqlite3.Connection, gid: str) -> list[DupFile]:
     """The files of a duplicate group as the question shows them, by id; ids whose row is gone are left out. A
     malformed id is ValueError."""
@@ -2541,24 +2549,26 @@ def favourites(conn: sqlite3.Connection) -> list[str]:
     return [key for (key,) in conn.execute("SELECT key FROM favourites ORDER BY position")]
 
 
-def set_favourites(conn: sqlite3.Connection, keys: Iterable[str], resolving: Collection[str] | None = None) -> None:
-    """Replaces the Favourites with `keys` in their order, in one transaction; a key given twice keeps its first
-    place. `resolving`: the keys whose playlist or folder exists right now. When given, a stored key that is absent
-    from `keys` and not in `resolving` stays: the UI never saw it, so its absence is no wish to remove it (a playlist
-    taken out of playlists.txt for a while, a folder on an unplugged drive). It keeps its place relative to the
-    rest, right after the nearest stored key before it that is in the new list (or first)."""
-    ordered = list(dict.fromkeys(keys))
+def change_favourites(conn: sqlite3.Connection, change: Callable[[list[str]], Sequence[str]]) -> list[str]:
+    """Hands the stored Favourites list to `change` and stores what it answers (no key twice) in its place, the read and
+    the write in one transaction: a second writer waits, and reads what this one wrote. A list that comes out as it was
+    is not written; a raise from `change` stores nothing. Answers the list."""
     with transaction(conn):
-        if resolving is not None:
-            wanted, previous = set(ordered), None
-            for key in favourites(conn):
-                if key in wanted:
-                    previous = key
-                elif key not in resolving:
-                    ordered.insert(ordered.index(previous) + 1 if previous is not None else 0, key)
-                    previous = key
-        conn.execute("DELETE FROM favourites")
-        conn.executemany("INSERT INTO favourites (position, key) VALUES (?, ?)", list(enumerate(ordered)))
+        stored = favourites(conn)
+        new = list(change(stored))
+        if new != stored:
+            _write_favourites(conn, new)
+    return new
+
+
+def store_favourites(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
+    """Stores the Favourites list `keys` (no key twice) in its order, in place of the one stored."""
+    change_favourites(conn, lambda _: keys)
+
+
+def _write_favourites(conn: sqlite3.Connection, keys: Sequence[str]) -> None:
+    conn.execute("DELETE FROM favourites")
+    conn.executemany("INSERT INTO favourites (position, key) VALUES (?, ?)", list(enumerate(keys)))
 
 
 def crate_overrides(conn: sqlite3.Connection) -> dict[str, bool]:
