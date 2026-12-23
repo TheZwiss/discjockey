@@ -20,12 +20,20 @@ export function fileNames(path: string): Pick<FileSide, 'name' | 'folder_text' |
 type Side = Pick<FileSide, 'file_id' | 'format_text' | 'quality' | 'quality_label' | 'folder_text'>;
 const FOLDER_IN_KEEP = 16;
 
+/** `words._keep_quality` */
+function keepQuality(f: Side): string {
+  if (f.quality === 'lossless') return 'lossless';
+  if (f.quality === 'fake') return 'fake lossless';
+  return f.quality_label === 'LOSSY' ? 'lossy' : f.quality_label;
+}
+
 /** `words.keep_file_text` */
 export function keepFileText(file: Side, files: Side[]): string {
   const others = files.filter((x) => x.file_id !== file.file_id);
   const alone = (key: keyof Side) => others.every((x) => x[key] !== file[key]);
   if (file.format_text && alone('format_text')) return `Keep the ${file.format_text}`;
-  if (alone('quality_label')) return `Keep the ${file.quality === 'lossless' ? 'lossless' : file.quality_label} file`;
+  const quality = keepQuality(file);
+  if (others.every((x) => keepQuality(x) !== quality)) return `Keep the ${quality} file`;
   if (file.folder_text && file.folder_text.length <= FOLDER_IN_KEEP && alone('folder_text')) {
     return `Keep the one in ${file.folder_text}`;
   }

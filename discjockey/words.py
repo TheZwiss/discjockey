@@ -433,6 +433,13 @@ def file_format(path: str) -> str:
     return CONTAINER_NAMES.get(ext, ext[1:].upper())
 
 
+def _keep_quality(file: Mapping) -> str:
+    """A file's quality as a keep button says it: "lossless", "fake lossless", "lossy", else its badge's cutoff."""
+    if file["quality"] in ("lossless", "fake"):
+        return "lossless" if file["quality"] == "lossless" else "fake lossless"
+    return "lossy" if file["quality_label"] == "LOSSY" else file["quality_label"]
+
+
 def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     """The button that keeps `file` of a duplicate group, naming the first thing that tells it from every other file:
     its format, then its quality, then its folder (a short one). "Keep this file" when none does. `file` and `files`:
@@ -442,10 +449,11 @@ def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     def alone(key: str) -> bool:
         return all(f[key] != file[key] for f in others)
 
+    quality = _keep_quality(file)
     if file["format_text"] and alone("format_text"):
         return f"Keep the {file['format_text']}"
-    if alone("quality_label"):
-        return f"Keep the {'lossless' if file['quality'] == 'lossless' else file['quality_label']} file"
+    if all(_keep_quality(f) != quality for f in others):
+        return f"Keep the {quality} file"
     if file["folder_text"] and len(file["folder_text"]) <= _FOLDER_IN_KEEP and alone("folder_text"):
         return f"Keep the one in {file['folder_text']}"
     return "Keep this file"

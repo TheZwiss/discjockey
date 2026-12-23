@@ -105,7 +105,10 @@ const ENGINE_ONLY_FNS = new Set([
 const ENGINE_ONLY_IDS = new Set([
   'selection_no_rekordbox_all_convert', 'selection_no_rekordbox_one_convert', 'selection_no_rekordbox_some_aiff',
   'selection_no_rekordbox_all_aiff', 'selection_no_rekordbox_needs_choice', 'selection_no_rekordbox_none_can_go',
-  'before_no_rekordbox_new_files', 'before_no_rekordbox_all_aiff']);
+  'before_no_rekordbox_new_files', 'before_no_rekordbox_all_aiff',
+  // the window's own keep words put a badge ("FAKE · 16.0 kHz", "LOSSY") into the button, and tell two fake files
+  // apart by their badges, where the engine says the plain words for both and so goes on to the folder
+  'keep_fake', 'keep_lossy', 'keep_two_fakes']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
