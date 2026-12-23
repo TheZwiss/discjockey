@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade } from '../types';
+import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade,
+  MissingAction, MissingPreview } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
@@ -16,6 +17,8 @@ import {
   selectionWays, upgradeAllLabel, upgradeAllShown, upgradeWays, waysTitle, discardConfirm, undoAsk,
 } from '../../decisions/decisionModel';
 import { UpgradeFlow } from '../../decisions/flows.svelte';
+import { missingButtons } from '../../decisions/missingModel';
+import { summary } from './missingFiles';
 import { answerConfirm, confirmRequest } from '../../components/confirm';
 import { get } from 'svelte/store';
 import type { UndoFacts } from './questions';
@@ -196,6 +199,14 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   keep_all: (n: number) => ({ keep_all_text: keepLabel(n) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
+  // which of the two lines a selection with nothing to do says (V6.3/V6.4, E3b3): the window picks one of the two
+  // previews' `words` by the songs' main actions
+  missing_none_line: (songs: { main: MissingAction | null; runs: boolean }[]) => {
+    const preview = (action: MissingAction, runs: boolean) => ({ button: runs ? 'x' : null, items: [], confirm: null,
+      words: summary(action, { skipped: songs.length }) }) as unknown as MissingPreview;
+    return missingButtons({ download_again: preview('download_again', false),
+      dont_want: preview('dont_want', songs.some((x) => x.runs)) }, songs.flatMap((x) => (x.main ? [x.main] : []))).none;
+  },
 };
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not

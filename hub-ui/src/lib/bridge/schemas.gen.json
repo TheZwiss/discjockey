@@ -10409,39 +10409,6 @@
       ],
       "type": "object"
     },
-    "MissingConfirm": {
-      "additionalProperties": false,
-      "description": "Don't want it's question as the engine words it (`missing.confirm_for`): the plural for several songs.",
-      "properties": {
-        "body": {
-          "description": "What forgetting does, and for a playlist song the way back.",
-          "type": "string",
-          "x-shown": true
-        },
-        "confirm_label": {
-          "description": "The button's words, \"Don't want it\".",
-          "type": "string",
-          "x-shown": true
-        },
-        "title": {
-          "description": "The question (\"Don't want this song?\").",
-          "type": "string",
-          "x-shown": true
-        },
-        "tone": {
-          "const": "danger",
-          "description": "The button's tone.",
-          "x-shown": true
-        }
-      },
-      "required": [
-        "title",
-        "body",
-        "confirm_label",
-        "tone"
-      ],
-      "type": "object"
-    },
     "MissingDetail": {
       "additionalProperties": false,
       "description": "`track().missing`: the song's `MissingView` plus the words of the details panel. Null on the song when its file isn't marked missing (a file gone since the last scan shows `file_state` `file_missing` without it).",
@@ -10653,6 +10620,11 @@
           "description": "The action asked.",
           "x-shown": true
         },
+        "name": {
+          "description": "\"Artist – Title\", so a list of what was skipped needs no other answer; not in a result stored before it was added.",
+          "type": "string",
+          "x-shown": true
+        },
         "reason": {
           "anyOf": [
             {
@@ -10724,14 +10696,22 @@
         "confirm": {
           "anyOf": [
             {
-              "$ref": "#/$defs/MissingConfirm"
+              "$ref": "#/$defs/Confirm"
             },
             {
               "type": "null"
             }
           ],
-          "description": "Don't want it's question for them; null for Download again and for none.",
+          "description": "Don't want it's question for them (the plural for several); null for Download again and for none.",
           "x-shown": true
+        },
+        "ids": {
+          "description": "The keys of the songs that run, in the order asked.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
         },
         "items": {
           "description": "One item per song.",
@@ -10746,9 +10726,33 @@
           "type": "integer",
           "x-shown": true
         },
+        "none_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The selection panel's line when neither action runs for any of these songs, the same in both actions' answers; null when one runs.",
+          "x-shown": true
+        },
         "skipped": {
           "description": "How many will not.",
           "type": "integer",
+          "x-shown": true
+        },
+        "why_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When this action runs for none of the songs, the one reason they all share; else null.",
           "x-shown": true
         },
         "words": {
@@ -10761,9 +10765,12 @@
         "action",
         "items",
         "n",
+        "ids",
         "skipped",
         "words",
         "button",
+        "none_text",
+        "why_text",
         "confirm"
       ],
       "type": "object"
@@ -10879,6 +10886,11 @@
           },
           "type": "array",
           "x-shown": false
+        },
+        "n_skipped": {
+          "description": "How many were skipped; not in a result stored before it was added.",
+          "type": "integer",
+          "x-shown": true
         },
         "recovered": {
           "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
@@ -21405,15 +21417,15 @@
     },
     "TrashConfirm": {
       "additionalProperties": false,
-      "description": "The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files.",
+      "description": "The Move to Trash question as the engine words it (`trash.confirm_for`), with the files that go: the plural for several.",
       "properties": {
         "body": {
-          "description": "What is forgotten, what happens to a playlist song, and Put Back.",
+          "description": "What it means, in words.",
           "type": "string",
           "x-shown": true
         },
         "confirm_label": {
-          "description": "The button's words, \"Move to Trash\".",
+          "description": "The words of the button that goes ahead.",
           "type": "string",
           "x-shown": true
         },
@@ -21438,13 +21450,13 @@
           "x-shown": true
         },
         "title": {
-          "description": "The question (\"Move this file to the Trash?\").",
+          "description": "The question.",
           "type": "string",
           "x-shown": true
         },
         "tone": {
-          "const": "danger",
-          "description": "The button's tone.",
+          "$ref": "#/$defs/Tone",
+          "description": "How the confirm button looks (`danger` for something that destroys, else `primary`).",
           "x-shown": true
         }
       },
@@ -21602,6 +21614,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "why_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When no file can go, the one reason all the songs share; else null.",
+          "x-shown": true
+        },
         "words": {
           "description": "The one line (\"Moves 2 files to the Trash; 1 is skipped.\").",
           "type": "string",
@@ -21613,6 +21637,7 @@
         "n",
         "skipped",
         "words",
+        "why_text",
         "confirm",
         "rekordbox"
       ],

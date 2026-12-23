@@ -1381,17 +1381,6 @@ export type MissingPreviewItem = {
    */
   never: boolean;
 };
-/** Don't want it's question as the engine words it (`missing.confirm_for`): the plural for several songs. */
-export type MissingConfirm = {
-  /** The question ("Don't want this song?"). */
-  title: string;
-  /** What forgetting does, and for a playlist song the way back. */
-  body: string;
-  /** The button's words, "Don't want it". */
-  confirm_label: string;
-  /** The button's tone. */
-  tone: 'danger';
-};
 /**
  * `missing_files_preview`: what Download again or Don't want it would do for these songs, one item per song in
  * the order asked (a key that is no song is an item with `reason` `not_missing`).
@@ -1403,6 +1392,8 @@ export type MissingPreview = {
   items: MissingPreviewItem[];
   /** How many will run. */
   n: number;
+  /** The keys of the songs that run, in the order asked. */
+  ids: string[];
   /** How many will not. */
   skipped: number;
   /** The one line ("2 songs download again at your next sync; 1 is skipped."). */
@@ -1412,13 +1403,25 @@ export type MissingPreview = {
    * runs.
    */
   button: string | null;
-  /** Don't want it's question for them; null for Download again and for none. */
-  confirm: MissingConfirm | null;
+  /**
+   * The selection panel's line when neither action runs for any of these songs, the same in both actions'
+   * answers; null when one runs.
+   */
+  none_text: string | null;
+  /** When this action runs for none of the songs, the one reason they all share; else null. */
+  why_text: string | null;
+  /** Don't want it's question for them (the plural for several); null for Download again and for none. */
+  confirm: Confirm | null;
 };
 /** One song of a finished `missing_files` job. */
 export type MissingItemResult = {
   /** The song's key. */
   track_id: string;
+  /**
+   * "Artist – Title", so a list of what was skipped needs no other answer; not in a result stored before it
+   * was added.
+   */
+  name?: string;
   /** The action asked. */
   action: MissingAction;
   /** What became of it. */
@@ -1438,6 +1441,8 @@ export type MissingResult = {
   done: string[];
   /** The keys of the songs skipped. */
   skipped: string[];
+  /** How many were skipped; not in a result stored before it was added. */
+  n_skipped?: number;
   /** The one line in the past ("Forgot 2 songs; 1 of them is never downloaded again; 1 is skipped."). */
   words: string;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
@@ -3023,16 +3028,11 @@ export type TrashNote = {
   /** What rekordbox will show, or why it could not be looked at. */
   text: string;
 };
-/** The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files. */
-export type TrashConfirm = {
-  /** The question ("Move this file to the Trash?"). */
-  title: string;
-  /** What is forgotten, what happens to a playlist song, and Put Back. */
-  body: string;
-  /** The button's words, "Move to Trash". */
-  confirm_label: string;
-  /** The button's tone. */
-  tone: 'danger';
+/**
+ * The Move to Trash question as the engine words it (`trash.confirm_for`), with the files that go: the plural
+ * for several.
+ */
+export type TrashConfirm = Confirm & {
   /** The files that will go, in order. */
   files: TrashFile[];
   /**
@@ -3089,6 +3089,8 @@ export type TrashPreview = {
   skipped: number;
   /** The one line ("Moves 2 files to the Trash; 1 is skipped."). */
   words: string;
+  /** When no file can go, the one reason all the songs share; else null. */
+  why_text: string | null;
   /** The question for the songs that run; null when none runs. */
   confirm: TrashConfirm | null;
   /** What rekordbox's collection holds of the files that will go. */

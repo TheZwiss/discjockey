@@ -39,6 +39,8 @@ ACTION_WORDS = {DOWNLOAD_AGAIN: "Download again", DONT_WANT: "Don't want it"}  #
 
 HINT_TWICE = "Delete or move away the copies you don't want; the one left links again."
 
+NO_SONG = "Discjockey has no record of this song."  # also Move to Trash's `no_song` (`trash.REASONS`)
+
 # `why_not`'s reasons, in the order they are tried, with their words (plan §5.4). `wrong_action` names the action the
 # song gets instead (`reason_words`).
 REASONS = {
@@ -153,7 +155,9 @@ def why_not(key: str, e: Mapping, state: Mapping, action: str) -> str | None:
 def reason_words(reason: str, action: str, e: Mapping | None = None) -> str:
     """The words of a `why_not` reason for `action` (`wrong_action` names the action the song gets instead).
     `place_refused` says the refusal record's own message when the song's entry `e` is given (`REASONS`' sentence
-    otherwise)."""
+    otherwise), and `not_missing` for a key no song has (`e` empty) says there is no record: nothing came back."""
+    if reason == "not_missing" and e is not None and not e:
+        return NO_SONG
     if reason == "place_refused" and e is not None and place_refused(e):
         return place_refused(e)
     return REASONS[reason].format(other=ACTION_WORDS[other_action(action)])
@@ -373,16 +377,39 @@ def _checked(key: str, state: Mapping, action: str) -> tuple[Mapping, str | None
     return e, why_not(key, e, state, action)
 
 
+def none_line(songs: Sequence[Mapping]) -> str | None:
+    """The panel's line for a selection with nothing to do, from each song's `main` action (None: its file is not
+    missing, so it has none) and whether any action `runs` for it; None when one does, or for no song."""
+    if not songs or any(s["runs"] for s in songs):
+        return None
+    mains = [s["main"] for s in songs if s["main"]]
+    from .words import missing_none_text  # at call time: words imports this module
+    return missing_none_text(bool(mains) and all(m == DONT_WANT for m in mains), len(songs))
+
+
+def none_text(state: Mapping, keys: Sequence[str]) -> str | None:
+    """`none_line` for the songs `keys`: the same whichever action was asked."""
+    songs = []
+    for key in keys:
+        e = (state.get("tracks") or {}).get(key) or {}
+        songs.append({"main": action_for(key, e, state) if file_missing(e) else None,
+                      "runs": any(why_not(key, e, state, a) is None for a in ACTIONS)})
+    return none_line(songs)
+
+
 def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[str], str] | None,
             today: date) -> dict:
-    """What `action` would do for `keys`, answered before it runs (plan §4.4): `{action, items, n, skipped, words, button,
-    confirm}`. One item per song, `{track_id, artist, title, place, since, will, reason, words, upgrade_waiting, never}`:
+    """What `action` would do for `keys`, answered before it runs (plan §4.4): `{action, items, n, ids, skipped, words,
+    button, none_text, why_text, confirm}`. One item per song, `{track_id, artist, title, place, since, will, reason,
+    words, upgrade_waiting, never}`:
     `will` says whether the action runs for it now, `reason` (a `REASONS` key) and `words` why not otherwise, and `words`
     is `will_words` when it does; `upgrade_waiting` marks a song whose parked version Download again puts in instead of
     a download (D9) or Don't want it deletes (D10); `never` says Don't want it puts the song on Never download
-    (`forget.goes_on_never`; false for Download again and for a song that will not run). `n` counts what will run, `skipped` the rest, `words` is the one
-    line, `button` the selection panel's button over the `n` (None when none runs) and `confirm` Don't want it's
-    question for them (None for Download again and for none). Reads only. An unknown `action` is ValueError (the hub
+    (`forget.goes_on_never`; false for Download again and for a song that will not run). `n` counts what will run and
+    `ids` names them in the order asked, `skipped` the rest, `words` is the one line, `button` the selection panel's button over the
+    `n` (None when none runs), `none_text` the panel's line when neither action runs for any song (`none_line`),
+    `why_text` the one reason all the songs share when this action runs for none (else None) and `confirm` Don't want
+    it's question for them (None for Download again and for none). Reads only. An unknown `action` is ValueError (the hub
     checks it first)."""
     if action not in ACTIONS:
         raise ValueError(f"action must be one of {', '.join(ACTIONS)}")
@@ -397,8 +424,11 @@ def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[s
                       "words": will_words(action, waiting, never) if reason is None else reason_words(reason, action, e),
                       "upgrade_waiting": waiting, "never": never})
     going = [i for i in items if i["will"]]
-    return {"action": action, "items": items, "n": len(going), "skipped": len(items) - len(going),
-            "words": summary(action, **_counts(action, items)), "button": button_label(action, len(going)),
+    from .words import skipped_why  # at call time: words imports this module
+    return {"action": action, "items": items, "n": len(going), "ids": [i["track_id"] for i in going],
+            "skipped": len(items) - len(going), "words": summary(action, **_counts(action, items)),
+            "button": button_label(action, len(going)), "none_text": none_text(state, keys),
+            "why_text": None if going else skipped_why(i["words"] for i in items),
             "confirm": confirm_for(action, going)}
 
 
@@ -407,10 +437,11 @@ def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[s
 @dataclass(frozen=True)
 class ItemResult:
     """One song of a run: `state` `done` | `skipped`; `reason` (a skip's `REASONS` key) and `words` (what was done, or
-    the reason's sentence). `never`: the song went on Never download (Don't want it for a playlist song); it is the
+    the reason's sentence). `name`: the song's "Artist – Title" as it was when asked. `never`: the song went on Never download (Don't want it for a playlist song); it is the
     run's own count for `run_words` and is not part of the answer (`to_dict`: the `words` already say it).
     `batches.ItemResult` carries rekordbox and file fields these actions never have."""
     track_id: str
+    name: str
     action: str
     state: str
     reason: str | None
@@ -431,15 +462,20 @@ def run_words(action: str, results: Sequence[ItemResult], state: Mapping | None 
     return summary(action, **_counts(action, rows), done=True)
 
 
-def _skip(key: str, action: str, reason: str, e: Mapping | None = None) -> ItemResult:
-    return ItemResult(key, action, "skipped", reason, reason_words(reason, action, e))
+def _name(e: Mapping) -> str:
+    from .words import song_name  # at call time: words imports this module
+    return song_name(dict(e))
+
+
+def _skip(key: str, action: str, reason: str, e: Mapping) -> ItemResult:
+    return ItemResult(key, _name(e), action, "skipped", reason, reason_words(reason, action, e))
 
 
 def skipped_results(p: Mapping) -> list[ItemResult]:
     """The results of a run in which every song is skipped, read off the dry run `p` (`preview` with `n` 0): one skipped
     `ItemResult` per item, with the reason and words the dry run gave. What the command line answers at once, with no
     job, when nothing would run."""
-    return [ItemResult(i["track_id"], p["action"], "skipped", i["reason"], i["words"]) for i in p["items"]]
+    return [ItemResult(i["track_id"], _name(i), p["action"], "skipped", i["reason"], i["words"]) for i in p["items"]]
 
 
 def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], datetime],
@@ -458,7 +494,8 @@ def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[
         if reason:
             results.append(_skip(key, DOWNLOAD_AGAIN, reason, e))
             continue
-        results.append(ItemResult(key, DOWNLOAD_AGAIN, "done", None, will_words(DOWNLOAD_AGAIN, bool(e.get("upgrade")))))
+        results.append(ItemResult(key, _name(e), DOWNLOAD_AGAIN, "done", None,
+                                  will_words(DOWNLOAD_AGAIN, bool(e.get("upgrade")))))
         asked.append((dict(e), results[-1]))
         e["file_gone"] = when.date().isoformat()
     if asked:
@@ -488,7 +525,8 @@ def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], da
             results.append(_skip(key, DONT_WANT, reason, e))
             continue
         never = forget.goes_on_never(key, e)
-        results.append(ItemResult(key, DONT_WANT, "done", None, will_words(DONT_WANT, bool(e.get("upgrade")), never), never))
+        results.append(ItemResult(key, _name(e), DONT_WANT, "done", None,
+                                  will_words(DONT_WANT, bool(e.get("upgrade")), never), never))
         going.append(key)
     notes = {r.track_id: r.words or "" for r in results if r.state == "done"}
     forget.apply(paths, state, forget.forget(state, going, when.date()), when=when, what="don't want", notes=notes)

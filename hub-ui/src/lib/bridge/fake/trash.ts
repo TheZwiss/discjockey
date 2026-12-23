@@ -5,13 +5,14 @@
 import type { FakeState, FakeTrack } from './data';
 import { pathOf } from './data';
 import { trackPlace } from './library';
-import { NEVER_ALL, NEVER_ONE, goesOnNever, missingScenario, neverSome } from './missingFiles';
+import { skippedWhy } from './questions';
+import { NEVER_ALL, NEVER_ONE, NO_SONG, goesOnNever, missingScenario, neverSome } from './missingFiles';
 import type { RowRemoval, TrashConfirm, TrashItemResult, TrashNote, TrashPreview, TrashPreviewItem, TrashReason, TrashRekordbox,
   TrashResult } from '../types';
 
 /** trash.REASONS (`finder_refused`, `trash_failed` and `stopped` belong to a run the fake never fails) */
 export const REASON_WORDS: Partial<Record<TrashReason, string>> = {
-  no_song: 'Discjockey has no record of this song.',
+  no_song: NO_SONG,
   no_file: 'This song has no file.',
   not_here: "Its file isn't there now: choose Don't want it for it.",
   away: "Its drive isn't connected; plug it in first.",
@@ -106,6 +107,7 @@ export function previewTrash(s: FakeState, ids: string[]): TrashPreview {
   });
   const rows = items.filter((i) => i.will);
   return { items, n: rows.length, skipped: items.length - rows.length, words: summary(rows.length, items.length - rows.length),
+    why_text: rows.length ? null : skippedWhy(items.map((i) => i.words)),
     confirm: confirmFor(rows, asked ? note(rows.length, rb.holding, rb.state) : null), rekordbox: rb };
 }
 

@@ -349,7 +349,7 @@ def test_the_shapes_name_the_filters_actions_and_reasons_the_views_send():
     assert list(detail) == [*view, "line", "hint", "hint_library"]       # the details add the three lines
     assert shapes.validate(detail, "MissingDetail") == []
     confirm = missing.confirm_for(missing.DONT_WANT, [{"never": True}])
-    assert shapes.validate(confirm, "MissingConfirm") == []
+    assert shapes.validate(confirm, "Confirm") == []
     assert view["also"] is not None and shapes.validate(view["also"], "MissingAlso") == []
     out = views.todo(state(t=gone()), None, False, {}, TODAY, place=place)
     lib = views.library(state(t=gone()), "all", None, "", "all", None, today=TODAY, lines=[])

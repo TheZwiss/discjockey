@@ -2742,10 +2742,17 @@ def undo_many_question(reasons: Sequence[str | None]) -> tuple[str, str]:
 
 
 def skipped_why(reasons: Iterable[str | None]) -> str | None:
-    """The one reason every song that will not run shares (its words), else None: what a selection with nothing to do
-    says once."""
+    """The one reason every song that will not run shares (its words, as a sentence), else None: what a selection with
+    nothing to do says once, and what a job in which every song is skipped says as its message."""
     shared = set(reasons)
-    return shared.pop() if len(shared) == 1 else None
+    why = shared.pop() if len(shared) == 1 else None
+    return sentence(why) if why else None
+
+
+def missing_none_text(dont_want_only: bool, n: int) -> str:
+    """The Missing files panel's line when neither action runs for any of `n` songs: Don't want it's line when that is
+    every song's main action, else Download again's (`missing.none_line` decides which)."""
+    return missing.summary(missing.DONT_WANT if dont_want_only else missing.DOWNLOAD_AGAIN, skipped=n)
 
 
 # the Edit line of a parked better version: what the two files measured as, beside its tone

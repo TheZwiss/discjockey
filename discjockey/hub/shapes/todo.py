@@ -690,32 +690,31 @@ class MissingPreviewItem(TypedDict):
 
 
 @shape
-class MissingConfirm(TypedDict):
-    """Don't want it's question as the engine words it (`missing.confirm_for`): the plural for several songs."""
-    title: Annotated[str, F("The question (\"Don't want this song?\").")]
-    body: Annotated[str, F("What forgetting does, and for a playlist song the way back.")]
-    confirm_label: Annotated[str, F("The button's words, \"Don't want it\".")]
-    tone: Annotated[Literal["danger"], F("The button's tone.")]
-
-
-@shape
 class MissingPreview(TypedDict):
     """`missing_files_preview`: what Download again or Don't want it would do for these songs, one item per song in the order
     asked (a key that is no song is an item with `reason` `not_missing`)."""
     action: Annotated[MissingAction, F("The action asked.")]
     items: Annotated[list[MissingPreviewItem], F("One item per song.")]
     n: Annotated[int, F("How many will run.")]
+    ids: Annotated[list[str], F("The keys of the songs that run, in the order asked.", shown=False)]
     skipped: Annotated[int, F("How many will not.")]
     words: Annotated[str, F("The one line (\"2 songs download again at your next sync; 1 is skipped.\").")]
     button: Annotated[str | None, F("The selection panel's button over the `n` (\"Download again · 2\", \"Don't want it · "
                                     "2…\"); null when none runs.")]
-    confirm: Annotated[MissingConfirm | None, F("Don't want it's question for them; null for Download again and for none.")]
+    none_text: Annotated[str | None, F("The selection panel's line when neither action runs for any of these songs, "
+                                       "the same in both actions' answers; null when one runs.")]
+    why_text: Annotated[str | None, F("When this action runs for none of the songs, the one reason they all share; "
+                                      "else null.")]
+    confirm: Annotated[Confirm | None, F("Don't want it's question for them (the plural for several); null for Download "
+                                         "again and for none.")]
 
 
 @shape
 class MissingItemResult(TypedDict):
     """One song of a finished `missing_files` job."""
     track_id: Annotated[str, F("The song's key.", shown=False)]
+    name: NotRequired[Annotated[str, F("\"Artist – Title\", so a list of what was skipped needs no other answer; not "
+                                       "in a result stored before it was added.")]]
     action: Annotated[MissingAction, F("The action asked.")]
     state: Annotated[Literal["done", "skipped"], F("What became of it.")]
     reason: Annotated[MissingReason | None, F("Why it was skipped, null when done.")]
@@ -729,6 +728,7 @@ class MissingResult(TypedDict):
     results: Annotated[list[MissingItemResult], F("One row per song.")]
     done: Annotated[list[str], F("The keys of the songs done.", shown=False)]
     skipped: Annotated[list[str], F("The keys of the songs skipped.", shown=False)]
+    n_skipped: NotRequired[Annotated[int, F("How many were skipped; not in a result stored before it was added.")]]
     words: Annotated[str, F("The one line in the past (\"Forgot 2 songs; 1 of them is never downloaded again; 1 is "
                             "skipped.\").")]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "

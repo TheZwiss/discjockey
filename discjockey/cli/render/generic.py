@@ -38,7 +38,10 @@ TEXT = "_text"
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
                           "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
                           "by_quality_text", "also_count_text", "dim", "dim_text", "head_action", "keep_text",
-                          "keep_all_text", "keep_all_hint_text"})
+                          "keep_all_text", "keep_all_hint_text",
+                          # a dry run's and a result's own words, again: the ids are the items that will run, `why_text`
+                          # their rows' words and `none_text` the line, `n_skipped` counts `skipped`
+                          "ids", "none_text", "why_text", "n_skipped"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere

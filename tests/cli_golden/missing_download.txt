@@ -7,7 +7,7 @@ Words      1 song downloads again and 1 gets the better version already waiting 
 Recovered  none
 
 Results
-Track id  Action          State  Reason  Words
-t1        download_again  done   none    Downloads again at your next sync
-t2        download_again  done   none    Gets the better version already waiting for it at your next sync; nothing is downloaded
+Track id  Name                         Action          State  Reason  Words
+t1        Vatoz Locoz – Gimme Gimme    download_again  done   none    Downloads again at your next sync
+t2        Armin Hermann – Get Naughty  download_again  done   none    Gets the better version already waiting for it at your next sync; nothing is downloaded
 2 of 2 shown

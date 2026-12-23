@@ -196,11 +196,14 @@ def test_every_song_skipped_is_ok_at_once_with_no_job_and_keeps_the_rows(lib, ca
     have been, with the dry run's words, and no job record."""
     code, env = run_json(["missing", "download", "t7"], capsys)
     assert (code, env["outcome"], env["job"]) == (OK, "ok", None), env
-    assert env["message"] == "Nothing to do: 1 song is skipped."
+    assert env["message"] == "Its file is back."  # the reason all the songs share, not the count line
     assert env["data"]["done"] == [] and env["data"]["skipped"] == ["t7"] and env["data"]["recovered"] == []
-    assert env["data"]["action"] == "download_again" and env["data"]["words"] == env["message"]
-    assert env["data"]["results"] == [{"track_id": "t7", "action": "download_again", "state": "skipped",
-                                       "reason": "not_missing", "words": "Its file is back."}]
+    assert env["data"]["action"] == "download_again" and env["data"]["words"] == "Nothing to do: 1 song is skipped."
+    assert env["data"]["n_skipped"] == 1
+    [row] = env["data"]["results"]
+    assert row["name"] == f"{tracks(lib)['t7']['artist']} – {tracks(lib)['t7']['title']}"
+    assert (row["track_id"], row["state"], row["reason"], row["words"]) == ("t7", "skipped", "not_missing",
+                                                                          "Its file is back.")
     code, out, err = run(["missing", "download", "t7"], capsys)
     assert code == OK and "Its file is back." in out + err
     assert not jobs_folder(lib).exists() and not tracks(lib)["t7"].get("file_gone")

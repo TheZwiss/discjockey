@@ -218,6 +218,16 @@ def test_every_song_skipped_ends_the_job_changed_with_the_result_kept(lib):
     assert trashed() == []
 
 
+def test_songs_skipped_for_one_reason_say_it_as_the_jobs_message_and_in_the_preview(lib):
+    api, rec, paths = lib
+    why = "Discjockey has no record of this song."
+    assert api.move_to_trash_preview(["nope", "nope2"])["why_text"] == why
+    assert api.move_to_trash_preview(["nope", "m1"])["why_text"] is None  # two different reasons
+    assert api.move_to_trash_preview(["t1", "nope"])["why_text"] is None  # t1 goes
+    f = wait_job(api, rec, api.move_to_trash(["nope", "nope2"]))
+    assert not f.ok and f.message == why and f.result["words"] == "Nothing to move: 2 files are skipped."
+
+
 def test_a_stop_ends_the_job_stopped_with_what_went_kept(lib, monkeypatch):
     api, rec, paths = lib
     real = macos_trash.send

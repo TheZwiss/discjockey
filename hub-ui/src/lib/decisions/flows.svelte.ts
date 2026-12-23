@@ -6,7 +6,7 @@ import { api, CRASHED, rekordboxStatus, runJob, type JobOutcome } from '$lib/bri
 import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
-  AiffBatchResult, AiffPlan, AiffScope, DuplicatePair, JobSnap, JobStart, MissingAction, MissingConfirm, MissingPreview, MissingResult, RekordboxCheckView,
+  AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult, RekordboxCheckView,
   RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult,
 } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
@@ -286,7 +286,7 @@ export class MissingFlow {
   }
   /** Asks first, with the engine's words: `opts.confirm` is the question the panel read (null: the engine has none to
    *  ask, so nothing runs); without it the engine is asked for these songs now. */
-  async dontWant(ids: string[], opts: { panel?: boolean; confirm?: MissingConfirm | null } = {}): Promise<void> {
+  async dontWant(ids: string[], opts: { panel?: boolean; confirm?: Confirm | null } = {}): Promise<void> {
     if (!ids.length || this.busy) return;
     const q = opts.confirm !== undefined ? opts.confirm : await this.#question(ids);
     if (!q) return;
@@ -295,7 +295,7 @@ export class MissingFlow {
   }
   /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
    *  engine's words come as a toast). */
-  async #question(ids: string[]): Promise<MissingConfirm | null> {
+  async #question(ids: string[]): Promise<Confirm | null> {
     let r: Awaited<ReturnType<typeof api.missing_files_preview>>;
     try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ...CRASHED, message: '' }; }
     if (!r.ok) { toasts.problem(r); return null; }

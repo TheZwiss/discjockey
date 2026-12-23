@@ -798,12 +798,9 @@ class TrashNote(TypedDict):
 
 
 @shape
-class TrashConfirm(TypedDict):
-    """The Move to Trash question as the engine words it (`trash.confirm_for`): the plural for several files."""
-    title: Annotated[str, F("The question (\"Move this file to the Trash?\").")]
-    body: Annotated[str, F("What is forgotten, what happens to a playlist song, and Put Back.")]
-    confirm_label: Annotated[str, F("The button's words, \"Move to Trash\".")]
-    tone: Annotated[Literal["danger"], F("The button's tone.")]
+class TrashConfirm(Confirm):
+    """The Move to Trash question as the engine words it (`trash.confirm_for`), with the files that go: the plural for
+    several."""
     files: Annotated[list[TrashFile], F("The files that will go, in order.")]
     note: Annotated[TrashNote | None, F("The rekordbox warning; null when rekordbox holds none of the files or this Mac "
                                         "has no rekordbox library.")]
@@ -843,6 +840,7 @@ class TrashPreview(TypedDict):
     n: Annotated[int, F("How many will run.")]
     skipped: Annotated[int, F("How many will not.")]
     words: Annotated[str, F("The one line (\"Moves 2 files to the Trash; 1 is skipped.\").")]
+    why_text: Annotated[str | None, F("When no file can go, the one reason all the songs share; else null.")]
     confirm: Annotated[TrashConfirm | None, F("The question for the songs that run; null when none runs.")]
     rekordbox: Annotated[TrashRekordbox, F("What rekordbox's collection holds of the files that will go.")]
 

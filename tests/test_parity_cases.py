@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import accounts, names, words
+from discjockey import accounts, missing, names, words
 from discjockey import playlists_file as pf
 from discjockey.hub import actions, views
 from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
@@ -212,6 +212,7 @@ REGISTRY = {
     "discard_confirm": views.discard_confirm,
     "upgrade_undo_confirm": views.upgrade_undo_confirm,
     "skipped_why": words.skipped_why,
+    "missing_none_line": missing.none_line,
     "same_track_short": words.same_track_short,
     # the Edit line and a group's head button (V6.3/V6.4, E3a3)
     "edit_words": views.edit_words,

@@ -3760,8 +3760,9 @@ class HubApi:
         """Download again (`download_again`) or Don't want it (`dont_want`) for songs whose file is missing: a write
         job (kind "missing_files"; the plan is made again, so the Sync page shows the planned download, or the placement in
         its Auto-upgrade line, at once). Each song is asked again when the job runs: one that changed since the click
-        is `skipped` with its reason. The result is `{action, results, done, skipped, words}`; every song skipped ends the
-        job `changed` with the same result kept. Don't want it (issue 51) forgets the song and deletes no music file:
+        is `skipped` with its reason. The result is `{action, results, done, skipped, n_skipped, words}`; every song skipped
+        ends the job `changed` with the same result kept, and its message is the reason they all share, else `words`.
+        Don't want it (issue 51) forgets the song and deletes no music file:
         its records and its parked download in Upgrades ready/; a playlist song goes on Never download with all its
         tokens (`forget.py`; the way back is the Sync page's Never download list). It is final, and it scans the
         watched folders first (inside the job), so a file put back since the last scan links again and its song is
@@ -3778,10 +3779,11 @@ class HubApi:
             done = [r.track_id for r in results if r.state == "done"]
             body = {"action": action, "results": [r.to_dict() for r in results], "done": done,
                     "skipped": [r.track_id for r in results if r.state == "skipped"],
+                    "n_skipped": len(results) - len(done),
                     "words": missing.run_words(action, results, state), "recovered": recovered}
             if not done:
                 ctx.failed_result = body
-                raise OpProblem(body["words"], "changed")
+                raise OpProblem(engine_words.skipped_why(r.words for r in results) or body["words"], "changed")
             return body
 
         return {"job_id": self._jobs.start("missing_files", work,
@@ -3826,7 +3828,8 @@ class HubApi:
         Don't want it forgets it (`trash.run`; a playlist song goes on Never download). Each song is asked again when the
         job runs: one that changed since the click is `skipped` with its reason. The result is `{results, done, skipped,
         words, recovered}`; Stop ends the job `stopped` and every song skipped ends it `changed`, each with the result
-        kept. A `finder_refused` song carries the person's step (allow Discjockey to control Finder: `_result_words`' `person_steps`,
+        kept. When every song is skipped, the message is the reason they all share, else `words`. A `finder_refused`
+        song carries the person's step (allow Discjockey to control Finder: `_result_words`' `person_steps`,
         the command line's envelope) and, when no file went, its sentence is the job's message. A file is never
         deleted: it only goes to the Trash, and only for the songs named here."""
         ids = self._track_list(track_ids)
@@ -3846,7 +3849,8 @@ class HubApi:
                 ctx.failed_result = body
                 # Finder's refusal is what the person has to put right: the toast says it, not "2 files are skipped"
                 refused = next((r for r in results if r.reason == macos_trash.FINDER_REFUSED), None)
-                raise OpProblem(refused.words if refused else body["words"], "changed")
+                why = engine_words.skipped_why(r.words for r in results) or body["words"]
+                raise OpProblem(refused.words if refused else why, "changed")
             return body
 
         return {"job_id": self._jobs.start("trash", work, track_id=ids[0] if len(ids) == 1 else None).id}
@@ -5782,8 +5786,9 @@ class CliApi(HubApi):
     @_answering
     def prejob_missing_files(self, track_ids: list[str], action: str) -> dict:
         """`missing_files` when every named song is skipped (the dry run's `n` is 0), answered before any job: a write
-        that would change nothing makes no job (the `nothing` of `call._prejob`: `ok` with the dry run's words, and the
-        result the job would have kept, every song `skipped` with its reason). A run in which some song runs is asked
+        that would change nothing makes no job (the `nothing` of `call._prejob`: `ok` with the reason they share, else
+        the dry run's words, and the result the job would have kept, every song `skipped` with its reason). A run in
+        which some song runs is asked
         again by the job under the lock (Don't want it scans the folders first, so a file put back since the last scan
         may still skip its song there). The window never calls `missing_files` when its preview's `confirm` is null, so
         only the command line comes here."""
@@ -5794,15 +5799,15 @@ class CliApi(HubApi):
         if p["n"]:
             return {}
         results = missing.skipped_results(p)
-        return {"asks": False, "nothing": {"message": p["words"], "data": {
+        return {"asks": False, "nothing": {"message": p["why_text"] or p["words"], "data": {
             "action": action, "results": [r.to_dict() for r in results], "done": [], "skipped": [r.track_id for r in results],
-            "words": p["words"], "recovered": []}}}
+            "n_skipped": len(results), "words": p["words"], "recovered": []}}}
 
     @_answering
     def prejob_move_to_trash(self, track_ids: list[str]) -> dict:
         """`move_to_trash` when no named song can go (`trash.check` leaves a reason for each), answered before any job as
-        `prejob_missing_files` answers: `ok` with the dry run's words and the result the job would have kept. Nothing
-        is read from rekordbox then (the dry run reads it only for files that will go)."""
+        `prejob_missing_files` answers: `ok` with the reason they share (else the dry run's words) and the result the
+        job would have kept. Nothing is read from rekordbox then (the dry run reads it only for files that will go)."""
         ids = self._track_list(track_ids)
         state = self._state()
         away = self._away_roots()
@@ -5810,7 +5815,7 @@ class CliApi(HubApi):
             return {}
         p = trash.preview(state, ids, self._paths.root, self._place(state), away, self._read_rekordbox)
         results = trash.skipped_results(p)
-        return {"asks": False, "nothing": {"message": p["words"], "data": {
+        return {"asks": False, "nothing": {"message": p["why_text"] or p["words"], "data": {
             "results": [r.to_dict() for r in results], "done": [], "skipped": [r.track_id for r in results],
             "words": p["words"], "recovered": []}}}
 

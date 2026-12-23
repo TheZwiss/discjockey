@@ -125,7 +125,7 @@ def test_a_song_the_action_does_not_fit_is_skipped_with_its_reason_not_switched(
     f = wait_job(api, rec, api.missing_files([key, "t1"], action))
     skipped = next(r for r in f.result["results"] if r["track_id"] == key)
     assert (skipped["state"], skipped["reason"]) == ("skipped", reason)
-    assert skipped["words"] == missing.reason_words(reason, action)
+    assert skipped["words"] == (missing.NO_SONG if key == "nope" else missing.reason_words(reason, action))
     assert f.result["skipped"] == [key] and len(f.result["done"]) == 1
     assert entries(paths).get(key) == before.get(key)                           # not switched to the other action either
 
@@ -173,7 +173,7 @@ def test_dont_want_it_forgets_the_song_its_row_and_its_parked_download_and_no_ot
     f = wait_job(api, rec, api.missing_files(["t4", "t5"], "dont_want"))
     assert f.ok and f.result["done"] == ["t4", "t5"] and f.result["words"] == "Forgot 2 songs."
     assert {r["words"] for r in f.result["results"]} == {"Forgotten from your library"}
-    assert set(f.result["results"][0]) == {"track_id", "action", "state", "reason", "words"}        # the shape's fields
+    assert set(f.result["results"][0]) == {"track_id", "name", "action", "state", "reason", "words"}  # the shape's fields
     after = entries(paths)
     assert "t4" not in after and "t5" not in after and {"t1", "t2", "t3", "t6", "t7"} <= set(after)
     assert load_state(paths)["never"] == {}                                    # in no playlist: nothing to leave out
@@ -301,7 +301,8 @@ def test_a_song_changed_since_the_press_is_skipped_with_its_reason_and_all_skipp
     assert (f.ok, f.problem) == (False, "changed")
     assert f.result["done"] == [] and f.result["skipped"] == ["t7", "t3"]
     assert [r["reason"] for r in f.result["results"]] == ["not_missing", "not_missing"]
-    assert f.message == "Nothing to forget: 2 songs are skipped."
+    assert f.message == "Its file is back."  # both songs share it
+    assert f.result["words"] == "Nothing to forget: 2 songs are skipped." and f.result["n_skipped"] == 2
     assert {"t7", "t3"} <= set(entries(paths)) and load_state(paths)["never"] == {}
 
 
@@ -414,6 +415,54 @@ def test_the_preview_sends_the_button_and_the_confirm_for_the_songs_that_run_onl
     assert (none["n"], none["button"], none["confirm"]) == (0, None, None)
     assert none["words"] == "Nothing to forget: 1 song is skipped."
     assert api.missing_files_preview(["t4"], "download_again")["button"] is None
+
+
+def test_the_previews_ids_are_the_songs_that_will_run_and_a_job_over_them_skips_none(lib):
+    api, rec, paths = lib
+    out = api.missing_files_preview(["t5", "t7", "t4"], "dont_want")
+    assert out["ids"] == ["t5", "t4"] and len(out["ids"]) == out["n"]
+    f = wait_job(api, rec, api.missing_files(out["ids"], "dont_want"))
+    assert f.ok and f.result["done"] == out["ids"] and f.result["n_skipped"] == 0
+
+
+def test_a_skipped_song_is_named_and_counted(lib):
+    api, rec, paths = lib
+    songs = entries(paths)
+    names = {k: f"{songs[k]['artist']} – {songs[k]['title']}" for k in ("t4", "t7")}
+    f = wait_job(api, rec, api.missing_files(["t4", "t7"], "dont_want"))  # t4 is forgotten, so named before it goes
+    assert [(r["name"], r["state"]) for r in f.result["results"]] == [(names["t4"], "done"), (names["t7"], "skipped")]
+    assert f.result["n_skipped"] == 1
+
+
+def test_the_line_for_nothing_to_do_is_the_same_in_both_actions_answers(lib):
+    api, rec, paths = lib
+    for keys, line in ((["t7"], "Nothing to do: 1 song is skipped."), (["t7", "t3"], "Nothing to do: 2 songs are skipped."),
+                       (["t4", "t7"], None)):
+        out = [api.missing_files_preview(keys, a)["none_text"] for a in ("download_again", "dont_want")]
+        assert out == [line, line], keys
+    st = load_state(paths)
+    st["tracks"]["t5"]["rekordbox_check"] = {"batch": 1, "reason": "swap"}  # t5 gets Don't want it, which its check holds
+    write_state(paths, st)
+    assert api.missing_files_preview(["t5"], "download_again")["none_text"] == "Nothing to forget: 1 song is skipped."
+
+
+def test_why_text_is_the_one_reason_all_songs_share_and_only_when_nothing_runs(lib):
+    api, rec, paths = lib
+    none = api.missing_files_preview(["t7", "t3"], "download_again")
+    assert none["n"] == 0 and none["why_text"] == "Its file is back."
+    assert api.missing_files_preview(["t7", "t4"], "download_again")["why_text"] is None  # two different reasons
+    assert api.missing_files_preview(["t4", "t7"], "dont_want")["why_text"] is None       # t4 runs
+
+
+def test_a_key_no_song_has_is_not_said_to_have_its_file_back(lib):
+    api, rec, paths = lib
+    for action in ("download_again", "dont_want"):
+        out = api.missing_files_preview(["nope"], action)
+        assert [(i["reason"], i["words"]) for i in out["items"]] == [("not_missing", missing.NO_SONG)]
+        assert out["why_text"] == missing.NO_SONG
+    assert wait_job(api, rec, api.missing_files(["t4"], "dont_want")).ok
+    again = wait_job(api, rec, api.missing_files(["t4"], "dont_want"))  # forgotten by now
+    assert (again.ok, again.message) == (False, missing.NO_SONG)
 
 
 def test_the_preview_refuses_an_unknown_action_and_an_empty_list(lib):

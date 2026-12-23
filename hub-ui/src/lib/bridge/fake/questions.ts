@@ -1,6 +1,7 @@
 // Fake mode only: the questions Discard and Undo ask with their dry runs, as discjockey/hub/views.discard_confirm,
 // .upgrade_undo_confirm, .undo_facts and words.py say them: the window's own decision functions, moved here.
 import { count } from '../../format';
+import { sentence } from './problemWords';
 import type { Confirm } from '../types';
 
 /** What Undo's question reads of one song's check (`views.undo_facts`). */
@@ -53,8 +54,9 @@ export function upgradeUndoConfirm(checks: UndoFacts[]): Confirm {
   return { title: `${label} ${what}?`, body, confirm_label: label, tone: 'primary' };
 }
 
-/** `words.skipped_why`: the one reason all share, else null */
+/** `words.skipped_why`: the one reason all share, as a sentence, else null */
 export function skippedWhy(reasons: (string | null)[]): string | null {
   const shared = new Set(reasons);
-  return shared.size === 1 ? [...shared][0] : null;
+  const why = shared.size === 1 ? [...shared][0] : null;
+  return why ? sentence(why) : null;
 }

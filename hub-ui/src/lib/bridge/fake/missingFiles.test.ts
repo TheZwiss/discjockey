@@ -7,7 +7,7 @@ import { createFakeBridge } from './bridge';
 import {
   ACTION_WORDS, COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_DOWNLOAD_LIBRARY_HIDDEN, HINT_PLACE_LIBRARY_HIDDEN, HINT_PLACE,
   HINT_PLACE_LIBRARY, HINT_DONT_WANT, HINT_DONT_WANT_LIBRARY, HINT_DONT_WANT_PARKED, HINT_TWICE, REASON_WORDS, WILL, neverSome,
-  missingSet, missingView, reasonWords, shortDay, summary, whyNot,
+  missingSet, missingView, reasonWords, shortDay, summary, whyNot, NO_SONG,
 } from './missingFiles';
 import { AUTO_REFUSED_WORDS, markRefused } from './auto';
 import { TODO_SUB_WORDS, todoGroup, todoSub } from './data';
@@ -63,7 +63,7 @@ describe('the fake speaks the engine\'s words (missing.py)', () => {
     expect(py).toContain('f"{ACTION_WORDS[action]} · {n}" + ("…" if action == DONT_WANT else "")');
     expect(py).toContain('"title": "Don\'t want this song?" if n == 1 else f"Don\'t want these {n} songs?"');
     expect(py).toContain('f"Select all · {k}" if k >= 2 else None');
-    expect(keysOf('preview').slice(-2)).toEqual(['button', 'confirm']);
+    expect(keysOf('preview').slice(-4)).toEqual(['button', 'none_text', 'why_text', 'confirm']);
     expect(py).toContain('"confirm_label": "Don\'t want it", "tone": "danger"');
   });
   it('the hints', () => {
@@ -377,7 +377,7 @@ describe('missing_files_preview', () => {
     expect(p.items.map((i) => [i.will, i.reason, i.never])).toEqual([[true, null, false], [false, 'not_missing', false], [true, null, false],
       [false, 'wrong_action', false]]);
     expect(p.items[0]).toMatchObject({ upgrade_waiting: true, words: WILL.place });
-    expect(p.items[1]).toMatchObject({ artist: '', title: '', place: '', since: null, words: REASON_WORDS.not_missing });
+    expect(p.items[1]).toMatchObject({ artist: '', title: '', place: '', since: null, words: NO_SONG });
     expect(p.items[2]).toMatchObject({ words: WILL.download, since: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) });
     expect(p.items[3].words).toBe('This song gets Don\'t want it instead.');
     expect([p.n, p.skipped]).toEqual([2, 2]);
@@ -451,7 +451,7 @@ describe('missing_files', () => {
   it('every song skipped ends the job changed with the result kept', async () => {
     const { run, set } = await acting();
     const e = await run([set.own], 'download_again');
-    expect(e).toMatchObject({ ok: false, problem: 'changed', message: 'Nothing to do: 1 song is skipped.' });
+    expect(e).toMatchObject({ ok: false, problem: 'changed', message: "This song gets Don't want it instead." });
     expect(e.result).toMatchObject({ action: 'download_again', done: [], skipped: [set.own] });
   });
 
@@ -478,7 +478,7 @@ describe('missing_files', () => {
     const { run, set } = await acting();
     await run([set.own], 'dont_want');
     const e = await run([set.own], 'dont_want');
-    expect(e).toMatchObject({ ok: false, problem: 'changed', message: 'Nothing to forget: 1 song is skipped.' });
+    expect(e).toMatchObject({ ok: false, problem: 'changed', message: NO_SONG });
   });
 
   it('refuses an unknown action and no songs, and answers busy while a job runs', async () => {

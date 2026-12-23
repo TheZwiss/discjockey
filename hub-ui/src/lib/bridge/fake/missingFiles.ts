@@ -8,7 +8,8 @@ import { dateOnly, inMissingGroup, makeUpgrade } from './data';
 import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
 import { NEVER_BACK } from './switches';
-import type { MissingAction, MissingAll, MissingAlso, MissingConfirm, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
+import { skippedWhy } from './questions';
+import type { Confirm, MissingAction, MissingAll, MissingAlso, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
   MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
 export const DOWNLOAD_AGAIN: MissingAction = 'download_again';
@@ -82,8 +83,10 @@ export function whyNot(s: FakeState, t: FakeTrack, action: MissingAction): Missi
   } else if (t.rekordbox_check) return 'check_open';
   return null;
 }
-/** missing.reason_words */
+export const NO_SONG = 'Discjockey has no record of this song.';
+/** missing.reason_words; a skipped song with no record (`t` undefined) has none to say its file is back */
 export function reasonWords(reason: MissingReason, action: MissingAction, t?: FakeTrack): string {
+  if (reason === 'not_missing' && !t) return NO_SONG;
   if (reason === 'place_refused' && t && placeRefused(t)) return placeRefused(t)!;
   const other = action === DOWNLOAD_AGAIN ? DONT_WANT : DOWNLOAD_AGAIN;
   return REASON_WORDS[reason].replace('{other}', ACTION_WORDS[other]);
@@ -218,7 +221,7 @@ export const OWN_MANY = 'If a file comes back later, it is added as a new song.'
 export const buttonLabel = (action: MissingAction, n: number): string | null =>
   (n ? `${ACTION_WORDS[action]} · ${n}${action === DONT_WANT ? '…' : ''}` : null);
 /** missing.confirm_for: Don't want it's question for the songs that run (the plural for several; each sentence only when it applies) */
-export function confirmFor(action: MissingAction, going: { never: boolean }[]): MissingConfirm | null {
+export function confirmFor(action: MissingAction, going: { never: boolean }[]): Confirm | null {
   const n = going.length;
   if (action !== DONT_WANT || !n) return null;
   const k = going.filter((r) => r.never).length;
@@ -228,6 +231,22 @@ export function confirmFor(action: MissingAction, going: { never: boolean }[]): 
   return { title: n === 1 ? "Don't want this song?" : `Don't want these ${n} songs?`, body: body.join(' '),
     confirm_label: "Don't want it", tone: 'danger' };
 }
+
+/** missing.none_line (words.missing_none_text): the panel's line when no action runs for any of these songs */
+export function noneLine(songs: { main: MissingAction | null; runs: boolean }[]): string | null {
+  if (!songs.length || songs.some((x) => x.runs)) return null;
+  const mains = songs.flatMap((x) => (x.main ? [x.main] : []));
+  const dontWantOnly = mains.length > 0 && mains.every((m) => m === DONT_WANT);
+  return summary(dontWantOnly ? DONT_WANT : DOWNLOAD_AGAIN, { skipped: songs.length });
+}
+
+/** missing.none_text: `noneLine` over the songs `ids` */
+const noneText = (s: FakeState, ids: string[]): string | null => noneLine(ids.map((id) => {
+  const t = s.tracks.find((x) => x.track_id === id);
+  return { main: t?.missing ? missingAction(s, t) : null, runs: !!t && MISSING_ACTIONS.some((a) => whyNot(s, t, a) === null) };
+}));
+
+const songName = (t: { artist?: string; title?: string } | undefined): string => `${t?.artist || '?'} – ${t?.title || '?'}`;
 
 /** missing.preview: what `action` would do for `ids`, one item per song in the order asked (a key that is no song is
  *  `not_missing`). Reads only. */
@@ -242,8 +261,9 @@ export function previewMissing(s: FakeState, ids: string[], action: MissingActio
       words: reason === null ? willWords(action, waiting, never) : reasonWords(reason, action, t), upgrade_waiting: waiting, never };
   });
   const going = items.filter((i) => i.will);
-  return { action, items, n: going.length, skipped: items.length - going.length, words: summary(action, counts(action, items)),
-    button: buttonLabel(action, going.length), confirm: confirmFor(action, going) };
+  return { action, items, n: going.length, ids: going.map((i) => i.track_id), skipped: items.length - going.length,
+    words: summary(action, counts(action, items)), button: buttonLabel(action, going.length), none_text: noneText(s, ids),
+    why_text: going.length ? null : skippedWhy(items.map((i) => i.words)), confirm: confirmFor(action, going) };
 }
 
 /**
@@ -261,12 +281,12 @@ export function runMissing(s: FakeState, ids: string[], action: MissingAction): 
     const t = s.tracks.find((x) => x.track_id === id);
     const reason = t ? whyNot(s, t, action) : 'not_missing';
     if (!t || reason) {
-      results.push({ track_id: id, action, state: 'skipped', reason, words: reasonWords(reason!, action, t) });
+      results.push({ track_id: id, name: songName(t), action, state: 'skipped', reason, words: reasonWords(reason!, action, t) });
       rows.push({ will: false, upgrade_waiting: false, never: false });
       continue;
     }
     const never = action === DONT_WANT && goesOnNever(t);
-    results.push({ track_id: id, action, state: 'done', reason: null, words: willWords(action, !!t.upgrade, never) });
+    results.push({ track_id: id, name: songName(t), action, state: 'done', reason: null, words: willWords(action, !!t.upgrade, never) });
     rows.push({ will: true, upgrade_waiting: !!t.upgrade, never });
     if (action === DOWNLOAD_AGAIN) t.fileGone = true;
     else {
@@ -276,6 +296,7 @@ export function runMissing(s: FakeState, ids: string[], action: MissingAction): 
   }
   return { action, results, done: results.filter((r) => r.state === 'done').map((r) => r.track_id),
     skipped: results.filter((r) => r.state === 'skipped').map((r) => r.track_id),
+    n_skipped: results.filter((r) => r.state === 'skipped').length,
     words: summary(action, counts(action, rows), true), recovered: [] };
 }
 

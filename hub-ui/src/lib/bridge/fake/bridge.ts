@@ -1348,7 +1348,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return startJob('missing_files', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
         const result = runMissing(s, ids, action);
         // every song skipped ends the job `changed` with the same result kept
-        if (!result.done.length) finish(false, result, 'changed', result.words);
+        if (!result.done.length) finish(false, result, 'changed', skippedWhy(result.results.map((r) => r.words)) ?? result.words);
         else finish(true, result);
       }, 300 / speed));
     },
@@ -1364,7 +1364,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return startJob('trash', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
         const result = runTrash(s, ids);
         // every song skipped ends the job `changed` with the same result kept
-        if (!result.done.length) finish(false, result, 'changed', result.words);
+        if (!result.done.length) finish(false, result, 'changed', skippedWhy(result.results.map((r) => r.words)) ?? result.words);
         else finish(true, result);
       }, 300 / speed));
     },

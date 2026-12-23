@@ -5,7 +5,7 @@
 // `missing.action`, and whether it can run now is `missing.why_not`. The selection panel's button words, counts and the
 // Don't want it question come from the engine's `missing_files_preview` (`button`, `confirm`, items' `will`), the head link's
 // words from the group's `all.label`.
-import type { MissingAction, MissingConfirm, MissingItemResult, MissingPreview, MissingResult, TodoItem, TrackDetail } from '$lib/bridge/types';
+import type { Confirm, MissingAction, MissingItemResult, MissingPreview, MissingResult, TodoItem, TrackDetail } from '$lib/bridge/types';
 import type { MissingPreviews } from './flows.svelte';
 import { plural } from '$lib/format';
 
@@ -27,7 +27,7 @@ export function missingRowWords(i: Pick<TodoItem, 'missing'>): MissingRowWords {
  *  for, shown when both buttons are null: the line of the action the selected songs have (`actions`, their
  *  `missing.action`): Don't want it's ("Nothing to forget: 2 songs are skipped.") when every one has it, else Download
  *  again's ("Nothing to do: 3 songs are skipped."). */
-export type MissingButton = { label: string; ids: string[]; confirm: MissingConfirm | null };
+export type MissingButton = { label: string; ids: string[]; confirm: Confirm | null };
 export type MissingButtons = { download: MissingButton | null; dontWant: MissingButton | null; none: string | null };
 export function missingButtons(previews: { download_again: MissingPreview | null; dont_want: MissingPreview | null } | null,
   actions: MissingAction[] = []): MissingButtons {

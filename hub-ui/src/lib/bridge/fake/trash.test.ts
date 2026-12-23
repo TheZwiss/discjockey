@@ -52,10 +52,14 @@ describe('the fake speaks the engine\'s words (trash.py)', () => {
   it('the reasons, the will words and the menu labels', () => {
     const engine = table('REASONS');
     const missingPy = read('missing.py');
-    // `check_open` says what Don't want it says: trash.py names missing.py's sentence, not a second literal
+    // `check_open` and `no_song` say what Don't want it says: trash.py names missing.py's sentences, no second literal
     expect(py).toContain('"check_open": missing.REASONS["check_open"],');
     expect(missingPy).toContain(`"check_open": "${REASON_WORDS.check_open}"`);
-    for (const [reason, text] of Object.entries(REASON_WORDS)) if (reason !== 'check_open') expect(engine[reason], reason).toBe(text);
+    expect(py).toContain('"no_song": missing.NO_SONG,');
+    expect(missingPy).toContain(`NO_SONG = "${REASON_WORDS.no_song}"`);
+    for (const [reason, text] of Object.entries(REASON_WORDS)) {
+      if (reason !== 'check_open' && reason !== 'no_song') expect(engine[reason], reason).toBe(text);
+    }
     expect(strings(/^WILL = \{(.*)\}/m.exec(py)![1])).toEqual([WILL.never, WILL.plain].flatMap((w, i) => [['never', 'plain'][i], w]));
     expect(py).toContain(`MENU_LABEL = "${REMOVAL_LABELS.trash}"`);
     expect(views).toContain(`"never": "${REMOVAL_LABELS.never}"`);
