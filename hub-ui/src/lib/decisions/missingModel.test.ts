@@ -5,7 +5,7 @@ import type { MissingPreview, MissingResult, Todo, TodoItem, TrackDetail } from 
 import { createFakeBridge } from '../bridge/fake/bridge';
 import { missingSet, REASON_WORDS } from '../bridge/fake/missingFiles';
 import {
-  currentPreviews, missingButtons, missingEnd, missingFoot, missingNote, missingRowWords, missingSelectedTitle,
+  missingButtons, missingEnd, missingFoot, missingNote, missingRowWords, missingSelectedTitle,
 } from './missingModel';
 
 async function scene() {
@@ -136,14 +136,6 @@ describe('several songs: the rows, the counts and the buttons', () => {
     expect(missingButtons(two, acts(ids.twice)).none).toBe(p.download_again.words);
     expect(missingButtons(two, acts(ids.twice, ids.ownCheck)).none).toBe(p.download_again.words);
     expect(missingButtons(two, []).none).toBe(p.download_again.words);
-  });
-  it('the answer is current only for the songs selected now; a stale one is dropped so no button acts on other songs', async () => {
-    const { f, ids } = await scene();
-    const p = { ids: [ids.plain, ids.parked], ...(await previews(f, [ids.plain, ids.parked])), phase: 'ready' as const, message: '' };
-    expect(currentPreviews(p, [ids.plain, ids.parked])).toBe(p);
-    expect(currentPreviews(p, [ids.plain])).toBeNull();
-    expect(currentPreviews(p, [ids.parked, ids.plain])).toBeNull();
-    expect(currentPreviews(null, [ids.plain])).toBeNull();
   });
 });
 

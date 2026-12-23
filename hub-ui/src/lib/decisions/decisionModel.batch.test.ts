@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, TodoItem } from '$lib/bridge/types';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
-  QUIT_REKORDBOX, batchEnd, beforeLine, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, waysTitle, NO_REKORDBOX, discardConfirm, discardLabel, endGroups, endNote, endRows, endWords,
-  focusAfterDrop, focusAfterRowGone, goes, panelFocus, progressRows, replaceManyLabel, resumeLabel, runRow, sameTrackWhy, selectedTitle, selectionWays, upgradeAllLabel,
+  batchEnd, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, endGroups, endNote, endRows, endWords,
+  focusAfterDrop, focusAfterRowGone, panelFocus, progressRows, resumeLabel, runRow, sameTrackWhy, selectedTitle, upgradeAllLabel,
+  upgradeRowWords,
   type RunRow,
 } from './decisionModel';
 
@@ -14,50 +15,8 @@ const item = (id: string, same_track: string | null, extra: Partial<TodoItem> = 
   quality_label: '16.0 kHz', cutoff_hz: 16000, source: 'youtube', source_name: 'YouTube', in_playlists: true, own: false,
   hidden: false, upgrade_ready: true, path: `Library/Hard_Bounce/A - ${id}.aiff`, added: null, cover_url: null, rev: null,
   group: 'upgrade_ready', detail: 'Lossless ready · cues can stay', free: false, file_state: 'here', same_track, ...extra });
-const mp3 = (id: string, same: string | null = null) => item(id, same, { path: `Library/Hard_Bounce/A - ${id}.mp3` });
 
 describe('several upgrades selected', () => {
-  it('counts Same track, a choice and something else; the stays are the head\'s before-line, not outcome rows', () => {
-    const w = selectionWays([item('a', null), mp3('b'), item('c', 'needs_choice'), item('d', 'away')]);
-    expect([w.n, w.m, w.k, w.choice, w.way]).toEqual([2, 1, 1, true, 'same_track']);
-    expect(w.options.map((o) => o.name)).toEqual(['Same track · 2', 'New track · 3']);
-    expect(w.options[0].outcomes!.map((o) => [o.tone, o.text])).toEqual([
-      ['kept', '2 keep their cues, playlists and history'], ['file', "Files that aren't AIFF become AIFF files"],
-      ['step', QUIT_REKORDBOX]]);
-    expect(beforeLine(w)).toBe('2 upgrades keep their cues. 1 needs your choice and stays. 1 waits for something else.');
-    expect(w.count).toEqual({ same_track: 2, new_track: 3 });
-  });
-  it('leaves out the AIFF line when every file going is an AIFF, and the stay lines at zero', () => {
-    const w = selectionWays([item('a', null), item('b', null)]);
-    expect(w.options[0].outcomes!.map((o) => o.text)).toEqual(['2 keep their cues, playlists and history', QUIT_REKORDBOX]);
-    expect(w.options[1].outcomes!.map((o) => o.text)).toEqual(['rekordbox lists them as new tracks',
-      'Cues set at the same times land on the same beats']);
-  });
-  it('one going says it in the singular', () => {
-    const w = selectionWays([item('a', null), item('b', 'needs_choice'), item('c', 'needs_choice')]);
-    expect(w.options[0].outcomes![0].text).toBe('1 keeps its cues, playlists and history');
-    expect(beforeLine(w)).toBe('1 upgrade keeps its cues. 2 need your choice and stay.');
-    expect(w.options[1].outcomes![1].text).toBe('2 may be another edit: listen first');
-  });
-  it('the before-line is only for a selection where something stays and something goes', () => {
-    expect(beforeLine(selectionWays([item('a', null), item('b', null)]))).toBeNull();
-    expect(beforeLine(selectionWays([item('a', 'needs_choice'), item('b', 'away')]))).toBeNull();
-    expect(beforeLine(selectionWays([item('a', null), item('b', null), item('c', 'away')])))
-      .toBe('2 upgrades keep their cues. 1 waits for something else.');
-  });
-  it('with none for Same track there is no choice: new tracks, and why', () => {
-    const all = selectionWays([item('a', 'needs_choice'), item('b', 'needs_choice')]);
-    expect([all.choice, all.way, all.reason]).toEqual([false, 'new_track', 'Same track needs the same edit']);
-    const mixed = selectionWays([item('a', 'needs_choice'), item('b', 'not_analysed')]);
-    expect(mixed.reason).toBe('None of these can stay the same track: each row says why');
-  });
-  it('a row goes by the way picked; nothing to replace or no file keeps it out of both', () => {
-    expect(goes(item('a', null), 'same_track')).toBe(true);
-    expect(goes(item('a', 'needs_choice'), 'same_track')).toBe(false);
-    expect(goes(item('a', 'needs_choice'), 'new_track')).toBe(true);
-    expect(goes(item('a', 'not_analysed'), 'new_track')).toBe(true);
-    for (const r of ['no_upgrade', 'file_missing', 'away']) expect(goes(item('a', r), 'new_track')).toBe(false);
-  });
   it('says how each row goes, or why not, in a few words', () => {
     expect(sameTrackWhy(null)).toBe('Same track');
     expect(sameTrackWhy('needs_choice')).toBe('needs your choice');
@@ -65,14 +24,13 @@ describe('several upgrades selected', () => {
     expect(sameTrackWhy('file_missing')).toBe('its file is missing');   // "missing" is what the state is called everywhere else
     expect(sameTrackWhy('something_new')).toBe("can't be upgraded right now");
   });
-  it('names the buttons by the result and the count', () => {
-    expect(replaceManyLabel(3, [item('a', null)])).toBe('Replace 3 with lossless');
-    expect(replaceManyLabel(2, [item('a', null), item('b', null, { detail: '320 kbps ready · cues can stay' })]))
-      .toBe('Replace 2 with the better versions');
-    expect(discardLabel(3)).toBe('Discard 3 new versions');
-    expect(discardLabel(1)).toBe('Discard 1 new version');
-    expect(discardConfirm(4)).toMatchObject({ title: 'Throw away 4 new versions?',
-      body: 'Your current files stay. These versions are not offered again.' });
+  it('a row says the dry run\'s few words and dims only where the song stays; nothing before the first answer', () => {
+    const said = { key: 'a', action: 'same_track', reason: null, what_text: 'Same track', file: null, new_file: null, superseded: null };
+    expect(upgradeRowWords({ ...said, state: 'planned' })).toEqual({ text: 'Same track', dim: false });
+    expect(upgradeRowWords({ ...said, state: 'skipped', what_text: 'needs your choice' })).toEqual({ text: 'needs your choice', dim: true });
+    expect(upgradeRowWords(undefined)).toEqual({ text: '', dim: false });
+  });
+  it('names the list and the buttons of an end by their counts', () => {
     expect([selectedTitle(3), resumeLabel(2), upgradeAllLabel(12)]).toEqual(['3 upgrades selected', 'Resume · 2 left',
       'Upgrade all · 12']);
   });
@@ -179,11 +137,6 @@ describe('where focus goes when a panel changes under it', () => {
 describe('the panels\' look and words (F3)', () => {
   it('Upgrade all is offered from two', () => {
     expect([0, 1, 2, 5].map(upgradeAllShown)).toEqual([false, false, true, true]);
-  });
-  it('the card without rekordbox is the new file\'s, every other one is "In rekordbox"', () => {
-    expect(waysTitle({ reason: NO_REKORDBOX })).toBe('The new file');
-    expect(waysTitle({ reason: 'Same track needs an AIFF file' })).toBe('In rekordbox');
-    expect(waysTitle({ reason: null })).toBe('In rekordbox');
   });
   it('the running number and its label say done and what is going on', () => {
     expect(runUnit(4)).toBe('of 4 done');

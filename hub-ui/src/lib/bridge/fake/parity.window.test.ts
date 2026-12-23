@@ -14,17 +14,12 @@ import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, 
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  beforeLine, fileFormat, keepLabel, keepWords, convertAllLabel, goes, replaceManyLabel, resumeLabel, sameTrackWhy,
-  selectionWays, upgradeAllLabel, upgradeAllShown, waysTitle, discardConfirm, undoAsk,
+  fileFormat, keepLabel, keepWords, convertAllLabel, resumeLabel, sameTrackWhy, upgradeAllLabel, upgradeAllShown, undoAsk,
 } from '../../decisions/decisionModel';
-import { UpgradeFlow } from '../../decisions/flows.svelte';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
 import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
-import { answerConfirm, confirmRequest } from '../../components/confirm';
-import { get } from 'svelte/store';
 import type { UndoFacts } from './questions';
-import type { SelectionRow } from './upgradeWays';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -109,14 +104,13 @@ const ENGINE_ONLY_FNS = new Set([
   // a batch row's tooltip (V6.3/V6.4, E3c1): the window joins the names inline in the page's template
   'batch_tip_text',
   // the header's second line: the window shows the engine's `sub`
-  'todo_sub']);
+  'todo_sub',
+  // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
+  // dry run's `ways`, `before_text` and `confirm`
+  'selection_ways', 'selection_before', 'discard_confirm']);
 
-// Cases of a function the window has that its copy does not know the rule of: the window's `selectionWays` and
-// `beforeLine` have no Mac without rekordbox (V6.3, E3b1b): the engine and the fake have these.
+// Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
-  'selection_no_rekordbox_all_convert', 'selection_no_rekordbox_one_convert', 'selection_no_rekordbox_some_aiff',
-  'selection_no_rekordbox_all_aiff', 'selection_no_rekordbox_needs_choice', 'selection_no_rekordbox_none_can_go',
-  'before_no_rekordbox_new_files', 'before_no_rekordbox_all_aiff',
   // the window's own keep words put a badge ("FAKE · 16.0 kHz", "LOSSY") into the button, and tell two fake files
   // apart by their badges, where the engine says the plain words for both and so goes on to the folder
   'keep_fake', 'keep_lossy', 'keep_two_fakes',
@@ -140,10 +134,6 @@ const asConfirm = (q: { title: string; body?: string; confirmLabel?: string; ton
 
 /** A file that is away, as the window's `AwayTag` says it. */
 const windowMark = (a: ReturnType<typeof rowAway>) => (a ? { text: FILE_STATE_TAG[a], tip_text: FILE_STATE_WORDS[a] } : null);
-
-/** A case's row as the window's `TodoItem` says it. */
-const windowItem = (r: SelectionRow) => ({ same_track: r.same_track, path: r.aiff ? '/x.aiff' : '/x.mp3',
-  detail: r.lossless ? 'Lossless ready' : '320 kbps ready' });
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -176,21 +166,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // the filter strip (V6.3/V6.4, E3c3): the window knows one chosen filter, the engine takes several
   todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
   free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
-  // several upgrades selected (V6.3, E3a2): the window takes `same_track`, a path for "is it an AIFF" and the row's line
-  // for "lossless" (the engine asks the parked version, so a waiting or refused lossless row's line is no case here); its
-  // card has `fixed` where there is no choice
-  selection_ways: (rows: SelectionRow[]) => {
-    const items = rows.map(windowItem);
-    const w = selectionWays(items);
-    return { choice: w.choice, way: w.way, title_text: waysTitle(w), reason_text: w.reason, tip_text: w.tip,
-      options: w.options.map((o) => {
-        const going = items.filter((i) => goes(i, o.key));
-        return { way: o.key, label: o.name, summary_text: o.summary, outcomes: w.choice ? o.outcomes : w.fixed,
-          button: { label: replaceManyLabel(w.count[o.key], going), blocked: !w.count[o.key],
-            blocked_text: w.count[o.key] ? null : 'None of these can be replaced this way' } };
-      }) };
-  },
-  selection_before: (rows: SelectionRow[]) => beforeLine(selectionWays(rows.map(windowItem))),
   // a group's head button (V6.4, E3a3): the label only, the page picks the function by the group
   group_action: (key: string, n: number, stopped: { left: number } | null) => {
     if (key !== 'upgrade_ready' && key !== 'cdj') return null;
@@ -198,15 +173,7 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return upgradeAllShown(n) ? { label: (key === 'cdj' ? convertAllLabel : upgradeAllLabel)(n) } : null;
   },
   same_track_short: sameTrackWhy,
-  // Discard's and Undo's questions (V6.3, E3b1a): the window names the button `confirmLabel`; one song's Discard is the
-  // words `UpgradeFlow.upgrade` asks itself, several are `discardConfirm`; Undo takes the check, not its facts
-  discard_confirm: (n: number) => {
-    if (n > 1) return asConfirm(discardConfirm(n));
-    void new UpgradeFlow().upgrade('t', 'discard');
-    const asked = get(confirmRequest)!;
-    answerConfirm(false);
-    return asConfirm(asked);
-  },
+  // Undo's question (V6.3, E3b1a): the window names the button `confirmLabel`; Undo takes the check, not its facts
   upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>
     ({ reason: c.reason!, rekordbox: { entries: c.in_rekordbox ? 1 : 0, kept: [] } })))),
   // a To-do row's words (V6.3/V6.4, E3c1): the window joins the name in the page's template, and takes a batch's from

@@ -7,7 +7,7 @@ import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
   AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult, RekordboxCheckView,
-  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UpgradeWays,
+  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UpgradePreviewAnswer, UpgradeWays,
 } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
 import { aiffProblem } from './aiffModel';
@@ -16,11 +16,28 @@ import { confirm, confirmOptions } from '$lib/components/confirm';
 import { toasts } from '$lib/stores/toasts';
 import { successCopy } from '$lib/copy';
 import {
-  batchEnd, canTryAgain, discardConfirm, endRows, isOwnCheck, progressRows, runRow, undoAsk, undoManyConfirm, undoProblem, undoneToast,
+  batchEnd, canTryAgain, endRows, isOwnCheck, progressRows, runRow, undoAsk, undoManyConfirm, undoProblem, undoneToast,
   type BatchEnd,
   type BatchMode, type DuplicatePick, type RunRow, type UndoProblem, type Way,
 } from './decisionModel';
 import { missingEnd, type MissingEnd } from './missingModel';
+import { PreviewRead } from './previews.svelte';
+
+/** The way a card's button runs: the pick where both ways are offered, else the engine's one way (a pick made before
+ *  the card lost its choice is not offered any more). One song's card and a selection's read it. */
+export const pickedWay = (picked: Way | null, ways: Pick<UpgradeWays, 'choice' | 'way'>): Way =>
+  (ways.choice ? (picked ?? ways.way) : ways.way);
+
+/** Discard deletes new versions, so it asks first, with the engine's question over `ids`
+ *  (`upgrade_preview(ids, 'discard').confirm`): the answer to run after a yes. Null on a no, when the question can't be
+ *  read (a toast says why), and when the engine has none because nothing would be deleted (`none`). */
+async function askDiscard(ids: string[], none?: () => void): Promise<UpgradePreviewAnswer | null> {
+  let p: Awaited<ReturnType<typeof api.upgrade_preview>>;
+  try { p = await api.upgrade_preview(ids, 'discard'); } catch { p = { ...CRASHED, message: '' }; }
+  if (!p.ok) { toasts.problem(p); return null; }
+  if (!p.confirm) { none?.(); return null; }
+  return (await confirm(confirmOptions(p.confirm))) ? p : null;
+}
 
 /** The upgrade and the rekordbox check it leaves: Replace (the "In rekordbox" pick), Discard, Done, Undo. `busy`
  *  names the running action; a page may set it for one of its own (To-do's Hide), so the buttons wait for that too. */
@@ -45,18 +62,16 @@ export class UpgradeFlow {
     this.picked = null;
     this.undoProblem = null;
   }
-  /** The way the button runs: the pick where both are offered, else the engine's one way (a pick made before the
-   *  song's card lost its choice is not offered any more). */
+  /** The way the button runs (`pickedWay` with this song's pick). */
   way(ways: Pick<UpgradeWays, 'choice' | 'way'>): Way {
-    return ways.choice ? (this.picked ?? ways.way) : ways.way;
+    return pickedWay(this.picked, ways);
   }
   /** Replace (one way or the other) or Discard (spec §6.6). A replace needs no confirm: it can be undone until
    *  Done (the hint under it says so); Discard deletes the new version, so it asks. "changed": runJob shows "This
    *  track changed in the meantime."; the finished job re-fetches the page. `rev`: the one the card was read with: the
    *  write is refused `changed` when the song's record is not at that rev any more. */
   async upgrade(track_id: string, mode: Way | 'discard', rev: string | null = null): Promise<void> {
-    if (mode === 'discard' && !(await confirm({ title: 'Throw away the new version?',
-      body: 'Your current file stays. This version is not offered again.', confirmLabel: 'Discard', tone: 'danger' }))) return;
+    if (mode === 'discard' && !(await askDiscard([track_id]))) return;
     this.busy = mode;
     this.#onact?.();
     await runJob(api.upgrade([track_id], mode, null, rev));
@@ -226,12 +241,6 @@ export class ChecksFlow {
     if (n) toasts.show({ tone: 'success', title: out.result?.words || undoneToast(n) });
   }
 }
-/** What the selection panel reads of the engine before a press: `missing_files_preview` once per action over the
- *  selection (`ids` are the songs asked; null: not read yet). `loading` with an answer is a read again (the selection
- *  changed): the words stay on screen meanwhile, the buttons wait. */
-export type MissingPreviews = { ids: string[]; download_again: MissingPreview | null; dont_want: MissingPreview | null;
-  phase: 'loading' | 'ready' | 'error'; message: string };
-
 /** Download again and Don't want it for songs whose file waits as missing (issue 43, plan §7.4): one job per
  *  press (`missing_files(ids, action)`), shared by To-do's details (one song) and the selection panel (several). The
  *  panel reads the engine's previews first (`read`: the button words, the songs that run and Don't want it's question);
@@ -245,10 +254,11 @@ export type MissingPreviews = { ids: string[]; download_again: MissingPreview | 
 export class MissingFlow {
   busy = $state<MissingAction | null>(null);
   ended = $state<MissingEnd | null>(null);
-  previews = $state<MissingPreviews | null>(null);
+  /** what the selection panel reads before a press: `missing_files_preview` once per action over the selection */
+  readonly previews = new PreviewRead<MissingAction, MissingPreview>(['download_again', 'dont_want'],
+    (ids, action) => api.missing_files_preview(ids, action));
   #onact: (() => void) | undefined;
   #name: (track_id: string) => string;
-  #reads = latestOnly();
 
   /** `name`: "Artist – Title" of a track id, for the skipped songs of an end */
   constructor(opts: { onact?: () => void; name?: (track_id: string) => string } = {}) {
@@ -259,22 +269,6 @@ export class MissingFlow {
   /** The panel's Done, or the next pick: the end is put away. */
   clear(): void {
     this.ended = null;
-  }
-  /** Reads what both actions would do for `ids`; only the newest read's answer is kept. */
-  async read(ids: string[]): Promise<void> {
-    const ticket = this.#reads.next();
-    const keep = this.previews;
-    this.previews = { ids, download_again: keep?.download_again ?? null, dont_want: keep?.dont_want ?? null, phase: 'loading', message: '' };
-    const ask = async (action: MissingAction) => {
-      try { return await api.missing_files_preview(ids, action); } catch { return { ...CRASHED, message: '' }; }
-    };
-    const [d, r] = await Promise.all([ask('download_again'), ask('dont_want')]);
-    if (!this.#reads.isLatest(ticket)) return;
-    if (d.ok && r.ok) { this.previews = { ids, download_again: d, dont_want: r, phase: 'ready', message: '' }; return; }
-    const bad = d.ok ? r : d;
-    // no stale buttons: the engine's message shows in the Hint instead
-    this.previews = { ids, download_again: null, dont_want: null, phase: 'error',
-      message: bad.ok ? '' : bad.message || bad.said.title_text };
   }
   /** `panel`: pressed in the selection panel (the end stays there), else the words are a toast. */
   async downloadAgain(ids: string[], opts: { panel?: boolean } = {}): Promise<void> {
@@ -414,6 +408,9 @@ export type BatchView = { phase: 'running' | 'ended'; mode: BatchMode; tracks: s
  *  batch runs finds it (`adopt`, from the hub's job). The one-track decision stays UpgradeFlow's. */
 export class UpgradeBatchFlow {
   view = $state<BatchView | null>(null);
+  /** what the selection panel reads before a press: the dry run of each way (the card, the rows' words, the buttons) */
+  readonly previews = new PreviewRead<Way, UpgradePreviewAnswer>(['same_track', 'new_track'],
+    (ids, way) => api.upgrade_preview(ids, way));
   #off: (() => void) | null = null;
   /** track_id → "Artist – Title" of the tracks the page or the progress has named, so the end can name a track that
    *  never had a progress row (a Resume, a batch found running, a track skipped before it was in work) */
@@ -424,17 +421,32 @@ export class UpgradeBatchFlow {
     for (const [id, name] of names) this.#known.set(id, name);
   }
 
-  /** Replace (`same_track` / `new_track`) or Discard (confirmed first) for the selected items; `all`: the selection is the
-   *  whole group, so Same track goes as Upgrade all. Only the items the way replaces are run. */
-  async start(mode: BatchMode, items: TodoItem[], all: boolean, name: (i: TodoItem) => string): Promise<void> {
-    if (this.view?.phase === 'running') return; // a second press while one runs (the first call's listener must stay)
-    if (mode === 'discard' && !(await confirm(discardConfirm(items.length)))) return;
+  /** Replace: runs the songs the dry run of the picked way named (`preview`), with that one song's rev where it sent
+   *  one. `all`: the selection is the whole group, so Same track goes as Upgrade all, whose songs the engine picks by
+   *  the same rule (`select.upgrade_all_ids`). `items`: the list's rows of the selection. */
+  async start(way: Way, preview: Pick<UpgradePreviewAnswer, 'ids' | 'rev'>, items: TodoItem[],
+    name: (i: TodoItem) => string, all = false): Promise<void> {
+    if (way === 'same_track' && all) await this.#begin(way, preview.ids, items, name, () => api.upgrade_all());
+    else await this.#begin(way, preview.ids, items, name, this.#upgrade(way, preview));
+  }
+  /** Discard: asks the engine's question over the selection first, then runs the songs its answer named. */
+  async discard(items: TodoItem[], name: (i: TodoItem) => string): Promise<void> {
+    if (this.view?.phase === 'running') return;
     const ids = items.map((i) => i.track_id);
+    // nothing to delete any more: the panel reads again, and its button says why
+    const preview = await askDiscard(ids, () => void this.previews.read(ids));
+    if (preview) await this.#begin('discard', preview.ids, items, name, this.#upgrade('discard', preview));
+  }
+  /** The call for the songs a dry run named: a rev is the check of one song's record, sent where the answer has one. */
+  #upgrade(mode: BatchMode, { ids, rev }: Pick<UpgradePreviewAnswer, 'ids' | 'rev'>): () => Promise<JobStart> {
+    return () => (rev ? api.upgrade([...ids], mode, null, rev) : api.upgrade([...ids], mode, null));
+  }
+  /** A second press while one runs does nothing (the first call's listener must stay). */
+  async #begin(mode: BatchMode, ids: string[], items: TodoItem[], name: (i: TodoItem) => string,
+    call: () => Promise<JobStart>): Promise<void> {
+    if (this.view?.phase === 'running') return;
     this.know(items.map((i) => [i.track_id, name(i)]));
-    // a rev is the check of one song's record: only a one-song list sends it
-    const call = () => mode === 'same_track' && all ? api.upgrade_all()
-      : ids.length === 1 ? api.upgrade(ids, mode, null, items[0].rev) : api.upgrade(ids, mode, null);
-    await this.#run(mode, ids, items.map((i) => runRow(i, name(i))), call);
+    await this.#run(mode, ids, items.filter((i) => ids.includes(i.track_id)).map((i) => runRow(i, name(i))), call);
   }
   /** Resume · k left: the stopped batch's planned tracks (their rows come with its progress). */
   async resume(batch_id: number): Promise<void> {

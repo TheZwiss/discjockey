@@ -33,6 +33,17 @@ function setup(scenario = 'upgrade-multi', speed = 400) {
   return { f, s, group, ready };
 }
 const name = (i: TodoItem) => artistTitle(i.artist, i.title);
+/** What a dry run that would run all of `items` names (the flow needs no more of it to run them). */
+const answer = (items: TodoItem[]) => ({ ids: items.map((i) => i.track_id), rev: items.length === 1 ? items[0].rev : null });
+const press = (yes: boolean) => {
+  const asked: { title: string; body?: string; confirmLabel?: string; tone?: string }[] = [];
+  const stop = confirmRequest.subscribe((p) => {
+    if (!p) return;
+    asked.push({ title: p.title, body: p.body, confirmLabel: p.confirmLabel, tone: p.tone });
+    queueMicrotask(() => { stop(); answerConfirm(yes); });
+  });
+  return asked;
+};
 const until = async (cond: () => boolean) => {
   for (let i = 0; i < 600 && !cond(); i++) await new Promise((r) => setTimeout(r, 3));
   if (!cond()) throw new Error('the condition never held');
@@ -50,8 +61,8 @@ describe('UpgradeBatchFlow', () => {
     const flow = new UpgradeBatchFlow();
     const upgrade = vi.spyOn(api, 'upgrade');
     const resume = vi.spyOn(api, 'batch_resume');
-    const first = flow.start('same_track', items, false, name);
-    await flow.start('same_track', items, false, name);
+    const first = flow.start('same_track', answer(items), items, name);
+    await flow.start('same_track', answer(items), items, name);
     await flow.resume(1);
     expect(upgrade).toHaveBeenCalledTimes(1);
     expect(resume).not.toHaveBeenCalled();
@@ -119,7 +130,7 @@ describe('UpgradeBatchFlow', () => {
     const items = await ready();
     const flow = new UpgradeBatchFlow();
     const { job_id } = (await f.upgrade_all()) as { job_id: string }; // another write holds the engine
-    await flow.start('same_track', items, false, name);
+    await flow.start('same_track', answer(items), items, name);
     expect(flow.view).toBeNull();
     expect(get(toasts)).toMatchObject([{ tone: 'problem' }]);
     await waitForJob(job_id); // no job outlives its test
@@ -131,7 +142,7 @@ describe('UpgradeBatchFlow', () => {
     const first = items.find((i) => s.tracks.find((t: any) => t.track_id === i.track_id).upgrade.swap_how === 'new_aiff')!;
     const flow = new UpgradeBatchFlow();
     // one track, rekordbox open before anything ran: the batch is closed, so nothing to resume, but a second try is worth it
-    await flow.start('same_track', [first], false, name);
+    await flow.start('same_track', answer([first]), [first], name);
     expect(flow.view).toMatchObject({ phase: 'ended', end: { kind: 'rekordbox_open', resume: null } });
     expect(flow.view!.again).toBeTypeOf('function');
     s.rekordbox_running = false;
@@ -142,7 +153,7 @@ describe('UpgradeBatchFlow', () => {
     // several tracks stopped by rekordbox have a batch to resume: no Again
     s.rekordbox_running = true;
     const rest = items.filter((i) => i !== first);
-    await flow.start('same_track', rest, false, name);
+    await flow.start('same_track', answer(rest), rest, name);
     expect(flow.view!.end).toMatchObject({ kind: 'rekordbox_open', resume: { left: rest.length } });
     expect(flow.view!.again).toBeNull();
   });
@@ -152,7 +163,7 @@ describe('UpgradeBatchFlow', () => {
     const items = (await ready()).slice(0, 3);
     const flow = new UpgradeBatchFlow();
     flow.know(items.map((i) => [i.track_id, name(i)]));
-    const run = flow.start('same_track', items, false, name);
+    const run = flow.start('same_track', answer(items), items, name);
     await until(() => flow.view!.done >= 1 || flow.view!.now !== null);
     await flow.stop();
     expect(flow.view!.stopping).toBe(true);
@@ -171,7 +182,7 @@ describe('UpgradeBatchFlow', () => {
     const { ready, group } = setup('upgrade-multi', 60);
     const items = await ready();
     const flow = new UpgradeBatchFlow();
-    const run = flow.start('same_track', items, false, name);
+    const run = flow.start('same_track', answer(items), items, name);
     await until(() => flow.view!.done >= 1);
     const mid = (await ready()).length;
     expect(flow.view!.phase).toBe('running');
@@ -184,7 +195,7 @@ describe('UpgradeBatchFlow', () => {
     const { ready } = setup('upgrade-multi', 25);
     const items = await ready();
     const flow = new UpgradeBatchFlow();
-    const run = flow.start('new_track', items, false, name);
+    const run = flow.start('new_track', answer(items), items, name);
     await until(() => flow.view!.now !== null);
     await flow.stop();
     await run;
@@ -193,16 +204,106 @@ describe('UpgradeBatchFlow', () => {
     expect(flow.view!.rows.some((r) => r.state === 'done')).toBe(true);
   });
 
-  it('Discard asks first; a no starts nothing', async () => {
-    const { ready } = setup();
+  it('Discard asks the engine\'s question first; a no starts nothing', async () => {
+    const { f, ready } = setup();
     const items = await ready();
     const flow = new UpgradeBatchFlow();
-    const asked = new Promise<void>((resolve) => {
-      const stop = confirmRequest.subscribe((p) => { if (p) { queueMicrotask(() => { stop(); resolve(); answerConfirm(false); }); } });
-    });
-    await flow.start('discard', items, false, name);
-    await asked;
+    const run = vi.spyOn(api, 'upgrade');
+    const real = await f.upgrade_preview(items.map((i) => i.track_id), 'discard') as { ok: true; confirm: any };
+    const asked = press(false);
+    await flow.discard(items, name);
+    expect(asked).toEqual([{ title: real.confirm.title, body: real.confirm.body, confirmLabel: 'Discard', tone: 'danger' }]);
+    expect(run).not.toHaveBeenCalled();
     expect(flow.view).toBeNull();
+  });
+
+  it('Discard runs the songs its answer named, with its rev where it sent one', async () => {
+    const { f, ready } = setup();
+    const [a, b, c] = await ready();
+    const real = f.upgrade_preview.bind(f);
+    vi.spyOn(f, 'upgrade_preview').mockImplementation(async (ids, mode, all) => {
+      const r = await real(ids, mode, all) as { ok: true; ids: string[] };
+      return { ...r, ids: [a.track_id, c.track_id] } as any;
+    });
+    const run = vi.spyOn(api, 'upgrade');
+    const flow = new UpgradeBatchFlow();
+    press(true);
+    await flow.discard([a, b, c], name);
+    expect(run.mock.calls).toEqual([[[a.track_id, c.track_id], 'discard', null]]);
+    expect(flow.view).toMatchObject({ phase: 'ended', mode: 'discard', tracks: [a.track_id, c.track_id] });
+    expect(flow.view!.rows.map((r) => r.track_id)).toEqual([a.track_id, c.track_id]);
+  });
+
+  it('Discard without a question runs nothing and reads the selection again; an unreadable one says why', async () => {
+    const { f, ready } = setup();
+    const items = await ready();
+    const ids = items.map((i) => i.track_id);
+    const flow = new UpgradeBatchFlow();
+    const run = vi.spyOn(api, 'upgrade');
+    const real = f.upgrade_preview.bind(f);
+    const preview = vi.spyOn(f, 'upgrade_preview').mockImplementation(async (asked, mode, all) => {
+      const r = await real(asked, mode, all) as { ok: true };
+      return mode === 'discard' ? { ...r, confirm: null } as any : r as any;
+    });
+    const asked = press(true);
+    await flow.discard(items, name);
+    await until(() => flow.previews.value?.phase === 'ready');
+    expect([asked, run.mock.calls]).toEqual([[], []]);
+    expect(flow.previews.of(ids)).not.toBeNull();
+    preview.mockResolvedValue(failed('crashed', 'It broke.') as any);
+    await flow.discard(items, name);
+    expect(run).not.toHaveBeenCalled();
+    expect(get(toasts)[0]).toMatchObject({ tone: 'problem' });
+    expect(flow.view).toBeNull();
+  });
+
+  it('Replace sends the answer\'s ids and runs the list\'s rows of those songs, not the whole selection', async () => {
+    const { ready } = setup();
+    const [a, b, c] = await ready();
+    const run = vi.spyOn(api, 'upgrade');
+    const flow = new UpgradeBatchFlow();
+    await flow.start('new_track', { ids: [a.track_id, c.track_id], rev: null }, [a, b, c], name);
+    expect(run.mock.calls).toEqual([[[a.track_id, c.track_id], 'new_track', null]]);
+    expect(flow.view!.rows.map((r) => r.track_id)).toEqual([a.track_id, c.track_id]);
+    expect(flow.covers([b.track_id])).toBe(false);
+  });
+
+  it('Same track for the whole group is Upgrade all; New track never is', async () => {
+    const { ready } = setup();
+    const items = await ready();
+    const all = vi.spyOn(api, 'upgrade_all');
+    const some = vi.spyOn(api, 'upgrade');
+    await new UpgradeBatchFlow().start('same_track', answer(items), items, name, true);
+    expect([all.mock.calls.length, some.mock.calls.length]).toEqual([1, 0]);
+    await new UpgradeBatchFlow().start('new_track', answer(items), items, name, true);
+    expect([all.mock.calls.length, some.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('the dry run reads both ways at once for the songs asked', async () => {
+    const { ready } = setup();
+    const ids = (await ready()).map((i) => i.track_id);
+    const preview = vi.spyOn(api, 'upgrade_preview');
+    const flow = new UpgradeBatchFlow();
+    await flow.previews.read(ids);
+    expect(preview.mock.calls).toEqual([[ids, 'same_track'], [ids, 'new_track']]);
+    expect(flow.previews.of(ids)).toMatchObject({ phase: 'ready', same_track: { mode: 'same_track' },
+      new_track: { mode: 'new_track' } });
+  });
+
+  it('a finished run makes a watched dry run read again: nothing from before it stays', async () => {
+    const { ready } = setup();
+    const items = await ready();
+    const ids = items.map((i) => i.track_id);
+    const flow = new UpgradeBatchFlow();
+    const preview = vi.spyOn(api, 'upgrade_preview');
+    const stop = flow.previews.watch(ids);
+    await until(() => flow.previews.value?.phase === 'ready');
+    preview.mockClear();
+    await flow.start('same_track', answer(items), items, name);
+    await until(() => preview.mock.calls.length > 0 && flow.previews.value?.phase === 'ready');
+    // the songs have been replaced: the new answer says so
+    expect(flow.previews.value!.same_track!.ids).toEqual([]);
+    stop();
   });
 
   it('covers: a batch started for tracks shows for a selection with one of them; clear keeps a running view', async () => {
@@ -210,7 +311,7 @@ describe('UpgradeBatchFlow', () => {
     const items = await ready();
     const flow = new UpgradeBatchFlow();
     expect(flow.covers([items[0].track_id])).toBe(false);
-    const run = flow.start('same_track', items.slice(0, 2), false, name);
+    const run = flow.start('same_track', answer(items.slice(0, 2)), items.slice(0, 2), name);
     expect(flow.covers([items[0].track_id, 'x'])).toBe(true);
     expect(flow.covers(['x'])).toBe(false);
     flow.clear();
@@ -606,6 +707,22 @@ describe('UpgradeFlow', () => {
     flow.picked = 'new_track';
     expect(flow.way({ choice: false, way: 'same_track' })).toBe('same_track');
   });
+  it('the single card\'s Discard asks the engine\'s question for its one song; a no runs nothing', async () => {
+    const { f, ready } = setup();
+    const [a] = await ready();
+    const run = vi.spyOn(api, 'upgrade');
+    const preview = vi.spyOn(f, 'upgrade_preview');
+    const asked = press(false);
+    await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
+    expect(preview.mock.calls).toEqual([[[a.track_id], 'discard']]);
+    expect(asked).toEqual([{ title: 'Throw away the new version?',
+      body: 'Your current file stays. This version is not offered again.', confirmLabel: 'Discard', tone: 'danger' }]);
+    expect(run).not.toHaveBeenCalled();
+    press(true);
+    await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
+    expect(run.mock.calls).toEqual([[[a.track_id], 'discard', null, a.rev]]);
+  });
+
   it("the single card's Replace sends the bridge's word for each way and the job ends ok", async () => {
     const { ready } = setup();
     const [a, b] = await ready();
@@ -623,16 +740,21 @@ describe('UpgradeFlow', () => {
 describe('the writes send the rev of the row they act on', () => {
   it("a one-track upgrade's arguments are exactly [[id], mode, null, rev]; a two-track one sends no rev", async () => {
     const { ready } = setup();
-    const [a, b] = await ready();
+    const [a, b, c] = await ready();
     expect(a.rev).toMatch(/^[0-9a-f]{10}$/);
     const spy = vi.spyOn(api, 'upgrade');
     await new UpgradeFlow().upgrade(a.track_id, 'same_track', a.rev);
     expect(spy.mock.lastCall).toEqual([[a.track_id], 'same_track', null, a.rev]);
     spy.mockResolvedValue(failed('refused', 'Not now.'));  // the batch flow's own run is not under test
-    await new UpgradeBatchFlow().start('same_track', [b], false, name);
+    const one = new UpgradeBatchFlow();
+    await one.previews.read([b.track_id]);
+    expect(one.previews.value!.same_track!.rev).toBe(b.rev);
+    await one.start('same_track', one.previews.value!.same_track!, [b], name);
     expect(spy.mock.lastCall).toEqual([[b.track_id], 'same_track', null, b.rev]);
-    await new UpgradeBatchFlow().start('same_track', [a, b], false, name);
-    expect(spy.mock.lastCall).toEqual([[a.track_id, b.track_id], 'same_track', null]);
+    const two = new UpgradeBatchFlow();
+    await two.previews.read([b.track_id, c.track_id]);
+    await two.start('same_track', two.previews.value!.same_track!, [b, c], name);
+    expect(spy.mock.lastCall).toEqual([[b.track_id, c.track_id], 'same_track', null]);
   });
 });
 
@@ -699,19 +821,19 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     const flow = new MissingFlow({ name: (id) => `name ${id}` });
     const preview = vi.spyOn(api, 'missing_files_preview');
     const call = vi.spyOn(api, 'missing_files');
-    await flow.read([ids.own, ids.ownParked, ids.ownCheck]);
+    await flow.previews.read([ids.own, ids.ownParked, ids.ownCheck]);
     expect(preview.mock.calls.map((c) => c[1]).sort()).toEqual(['dont_want', 'download_again']);
-    expect(flow.previews).toMatchObject({ phase: 'ready', ids: [ids.own, ids.ownParked, ids.ownCheck] });
-    const rm = flow.previews!.dont_want!;
+    expect(flow.previews.value).toMatchObject({ phase: 'ready', ids: [ids.own, ids.ownParked, ids.ownCheck] });
+    const rm = flow.previews.value!.dont_want!;
     expect([rm.button, rm.confirm?.title]).toEqual(['Don\'t want it · 2…', 'Don\'t want these 2 songs?']);
     // an older read that answers last is dropped
-    const slow = flow.read([ids.own]);
-    await flow.read([ids.ownParked, ids.own]);
+    const slow = flow.previews.read([ids.own]);
+    await flow.previews.read([ids.ownParked, ids.own]);
     await slow;
-    expect(flow.previews!.ids).toEqual([ids.ownParked, ids.own]);
+    expect(flow.previews.value!.ids).toEqual([ids.ownParked, ids.own]);
     // the press: the engine's question (the panel hands over the one it read), the songs that will run
-    await flow.read([ids.own, ids.ownParked, ids.ownCheck]);
-    const ok = flow.previews!.dont_want!;
+    await flow.previews.read([ids.own, ids.ownParked, ids.ownCheck]);
+    const ok = flow.previews.value!.dont_want!;
     let asked = '';
     const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     preview.mockClear();
@@ -766,12 +888,12 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
   it('a failed second read leaves no buttons from the first selection (a press never acts on songs that are not selected)', async () => {
     const { ids, f } = env();
     const flow = new MissingFlow();
-    await flow.read([ids.plain, ids.parked]);
-    expect(flow.previews).toMatchObject({ phase: 'ready', ids: [ids.plain, ids.parked] });
-    expect(flow.previews!.download_again).not.toBeNull();
+    await flow.previews.read([ids.plain, ids.parked]);
+    expect(flow.previews.value).toMatchObject({ phase: 'ready', ids: [ids.plain, ids.parked] });
+    expect(flow.previews.value!.download_again).not.toBeNull();
     vi.spyOn(f, 'missing_files_preview').mockResolvedValue(failed('crashed', 'It broke.'));
-    await flow.read([ids.plain]);
-    expect(flow.previews).toMatchObject({ phase: 'error', ids: [ids.plain], download_again: null, dont_want: null, message: 'It broke.' });
+    await flow.previews.read([ids.plain]);
+    expect(flow.previews.value).toMatchObject({ phase: 'error', ids: [ids.plain], download_again: null, dont_want: null, message: 'It broke.' });
   });
 
   it('a new press puts the old end away; a refusal before the start is a toast and no end', async () => {

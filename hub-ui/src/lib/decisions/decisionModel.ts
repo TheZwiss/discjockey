@@ -4,7 +4,7 @@
 // The components beside it render them.
 import type {
   AiffBatchResult, AutoRefused, BatchCheck, DuplicateItem, FileSide, ItemResult, ProblemKind, RekordboxCheckView, TodoItem, TrackDetail,
-  UndoResult,
+  UndoResult, UpgradePreviewItem,
 } from '$lib/bridge/types';
 import type { Bridge } from '$lib/bridge/client';
 import { isBatch } from '$lib/bridge/types';
@@ -50,31 +50,10 @@ export function keepLabel(n: number): string {
 }
 
 // ---------- the upgrade decision (mockup todo-decisions) ----------
-/** A way a parked better version goes in, in the bridge's words. One song's card is the engine's (`Upgrade.ways`);
- *  the shapes below are the card a selection of several still builds here (`selectionWays`). */
+/** A way a parked better version goes in, in the bridge's words. The card of both ways is the engine's (`UpgradeWays`). */
 export type Way = Exclude<Parameters<Bridge['upgrade']>[1], 'discard'>;
-export type WayOption = { key: Way; name: string; summary: string; outcomes: Outcome[] };
-export type UpgradeWays = {
-  /** both ways are possible: the "In rekordbox" card is a choice (Same track recommended) */
-  choice: boolean;
-  options: WayOption[];
-  /** no choice: what will happen */
-  fixed: Outcome[];
-  /** why Same track isn't possible, or what it means here (no rekordbox on this Mac); null with a choice */
-  reason: string | null;
-  /** the way the foot runs without a choice: New track, or Same track's clean AIFF where there is no rekordbox */
-  way: Way;
-  /** the line under the choice: quit rekordbox first, only where a rekordbox write follows and no outcome says it */
-  tip: string | null;
-};
 export const KEPT_FILE: Outcome = { tone: 'file', text: 'Your old file is kept in Superseded/' };
-/** Where a rekordbox write follows (design §8's console tip, plan stage B §6.3) */
-export const QUIT_REKORDBOX = 'Quit rekordbox before you replace';
-const QUIT_STEP: Outcome = { tone: 'step', text: QUIT_REKORDBOX };
 export const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
-export const NO_REKORDBOX = 'No rekordbox on this Mac: the new file is a new track';
-/** The no-choice card's title: "In rekordbox" would sit over "No rekordbox on this Mac", so there the card is the file's. */
-export const waysTitle = (w: Pick<UpgradeWays, 'reason'>): string => (w.reason === NO_REKORDBOX ? 'The new file' : 'In rekordbox');
 /** How far apart the two versions start, in whole ms (an alignment or a check's measurement). */
 const ms = (a: { offset_ms: number | null } | null | undefined) => Math.round(Math.abs(a?.offset_ms ?? 0));
 /** The upgrade card's Now: what the current download was made from ("Opus · 135 kbps"), not the file itself (it is
@@ -292,66 +271,18 @@ export function sameTrackWhy(reason: string | null | undefined): string {
   if (!reason) return 'Same track';
   return SAME_TRACK_WHY[reason] ?? "can't be upgraded right now";
 }
-/** Reasons that keep a track out of any upgrade, New track too: there is nothing to replace, or no file to replace. */
-const NOWHERE = ['no_upgrade', 'file_missing', 'away'];
-/** Whether an item of the selection is replaced by the way picked. */
-export function goes(i: Pick<TodoItem, 'same_track'>, way: Way): boolean {
-  return way === 'same_track' ? !i.same_track : !NOWHERE.includes(i.same_track ?? '');
-}
-const isAiff = (path: string | null) => !!path && /\.aiff?$/i.test(path);
-/** The engine's row line starts "Lossless ready" for a lossless upgrade (views.upgrade_status), "320 kbps ready" else. */
-const lossless = (i: Pick<TodoItem, 'detail'>) => i.detail.startsWith('Lossless');
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-export type SelectionWays = UpgradeWays & {
-  /** Same track can run / needs your choice / waits for something else (the before-line, design §8) */
-  n: number; m: number; k: number;
-  /** how many each way replaces */
-  count: Record<Way, number>;
-};
-/** The "In rekordbox" card for several upgrades: Same track · n (recommended) and New track · N; the before-line
- *  (`beforeLine`) is the panel head's, said once. With no item for Same track there is no choice: "a new track" and why. */
-export function selectionWays(items: Pick<TodoItem, 'same_track' | 'path'>[]): SelectionWays {
-  const n = items.filter((i) => !i.same_track).length;
-  const m = items.filter((i) => i.same_track === 'needs_choice').length;
-  const k = items.length - n - m;
-  const count = { same_track: n, new_track: items.filter((i) => goes(i, 'new_track')).length };
-  const aiffAll = items.filter((i) => goes(i, 'same_track')).every((i) => isAiff(i.path));
-  const same: WayOption = { key: 'same_track', name: `Same track · ${n}`, summary: 'Cues and beatgrid stay', outcomes: [
-    { tone: 'kept', text: `${n} ${plural(n, 'keeps its cues, playlists and history', 'keep their cues, playlists and history')}` },
-    ...(aiffAll ? [] : [{ tone: 'file' as const, text: "Files that aren't AIFF become AIFF files" }]),
-    QUIT_STEP] };
-  // `needs_choice` is a different edit or one nobody measured (the item doesn't say which): "may be" is true of both
-  const differ = m;
-  const added: WayOption = { key: 'new_track', name: `New track · ${count.new_track}`,
-    summary: differ ? 'Cues may need setting again' : 'Set the cues again, on the same beats', outcomes: [
-      { tone: 'step', text: 'rekordbox lists them as new tracks' },
-      differ ? { tone: 'step', text: `${differ} may be another edit: listen first` }
-        : { tone: 'step', text: 'Cues set at the same times land on the same beats' }] };
-  if (n) return { choice: true, options: [same, added], fixed: [], reason: null, way: 'same_track', tip: null, n, m, k, count };
-  const reason = m === items.length ? 'Same track needs the same edit' : 'None of these can stay the same track: each row says why';
-  return { choice: false, options: [added], fixed: added.outcomes, reason, way: 'new_track', tip: null, n, m, k, count };
-}
-/** The panel head's before-line (design §8: "{n} upgrades keep their cues. {m} need your choice and stay.", plan §3 adds
- *  "{k} wait for something else."): what Same track does for the selection and what stays. Null when nothing stays (the
- *  Same track outcome already says all of them keep their cues) or nothing can be Same track (the card says why). */
-export function beforeLine(w: Pick<SelectionWays, 'n' | 'm' | 'k'>): string | null {
-  if (!w.n || !(w.m || w.k)) return null;
-  return [`${w.n} ${plural(w.n, 'upgrade keeps its cues.', 'upgrades keep their cues.')}`,
-    ...(w.m ? [`${w.m} ${plural(w.m, 'needs your choice and stays.', 'need your choice and stay.')}`] : []),
-    ...(w.k ? [`${w.k} ${plural(w.k, 'waits for something else.', 'wait for something else.')}`] : [])].join(' ');
-}
 /** "Upgrade all · n" is offered from two: with one, the row's own button does it. */
 export const upgradeAllShown = (n: number): boolean => n >= 2;
 /** The CDJ group's head: "Convert all · n" (shown from two, as "Upgrade all"). */
 export const convertAllLabel = (n: number): string => `Convert all · ${n}`;
-/** The selection's main button, named by the result and the count the picked way replaces. */
-export function replaceManyLabel(count: number, items: Pick<TodoItem, 'detail'>[]): string {
-  return items.every(lossless) ? `Replace ${count} with lossless` : `Replace ${count} with the better versions`;
+/** One row of the selection panel, as the picked way's dry run says it: its few words, and whether the song stays
+ *  (dimmed); no words before the first answer. */
+export function upgradeRowWords(item: UpgradePreviewItem | undefined): { text: string; dim: boolean } {
+  if (!item) return { text: '', dim: false };
+  return item.state === 'skipped' ? { text: item.what_text, dim: true } : { text: item.what_text, dim: false };
 }
-export const discardLabel = (n: number): string => `Discard ${n} new ${plural(n, 'version', 'versions')}`;
-export const discardConfirm = (n: number) => ({ title: `Throw away ${n} new ${plural(n, 'version', 'versions')}?`,
-  body: 'Your current files stay. These versions are not offered again.', confirmLabel: 'Discard', tone: 'danger' as const });
 export const selectedTitle = (n: number): string => `${n} upgrades selected`;
 export const resumeLabel = (left: number): string => `Resume · ${left} left`;
 export const upgradeAllLabel = (n: number): string => `Upgrade all · ${n}`;

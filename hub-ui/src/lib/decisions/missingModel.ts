@@ -6,7 +6,6 @@
 // Don't want it question come from the engine's `missing_files_preview` (`button`, `confirm`, items' `will`), the head link's
 // words from the group's `all.label`.
 import type { Confirm, MissingAction, MissingItemResult, MissingPreview, MissingResult, TodoItem, TrackDetail } from '$lib/bridge/types';
-import type { MissingPreviews } from './flows.svelte';
 import { plural } from '$lib/format';
 
 /** The selection panel's head: "{k} songs selected". */
@@ -38,12 +37,6 @@ export function missingButtons(previews: { download_again: MissingPreview | null
   const dontWantOnly = actions.length > 0 && actions.every((a) => a === 'dont_want');
   const none = (dontWantOnly ? previews?.dont_want?.words : previews?.download_again?.words) ?? null;
   return { download, dontWant, none: download || dontWant ? null : none };
-}
-
-/** The previews only while they answer for exactly these songs, in this order: after the selection changed (a failed or
- *  pending read) the old answer's buttons would act on songs that are no longer selected, so it is dropped. */
-export function currentPreviews(previews: MissingPreviews | null, ids: string[]): MissingPreviews | null {
-  return previews && previews.ids.length === ids.length && previews.ids.every((id, i) => id === ids[i]) ? previews : null;
 }
 
 /** One button of the foot of a single song's details: the engine's button words and tone (`label`, `tone`), and when it

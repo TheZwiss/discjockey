@@ -3,27 +3,29 @@
   // are selected (or "Upgrade all" selected the group). One Panel in three phases, the way the Playlists moves panel
   // reads (MovesPanel: the number and its bar on top, the rows below, Stop in the foot):
   // - decide: the selected tracks as rows (fill: the one list of unknown length, scrolling in place), each saying how
-  //   it goes under the picked way and dimmed where it stays; "In rekordbox" as the single panel's ChoiceGroup, Same
-  //   track · n (recommended) carrying Upgrade all's before-line in its outcomes, New track · N; the foot's one filled
-  //   button "Replace n with lossless", Discard, and when a replace can be undone;
+  //   it goes under the picked way and dimmed where it stays; "In rekordbox" as the single panel's card
+  //   (UpgradeWaysCard); what Same track does for them as the head's line; the foot's one filled button (Replace),
+  //   Discard, and when a replace can be undone. All of it is the engine's dry run (`flow.previews`: both ways read at
+  //   once): until the first answer the rows show without words and there are no buttons; while a later read is out
+  //   the last answer stays drawn and the buttons wait; a failed read says why where the undo line stands;
   // - running: how many of how many with the track in work and its bar, the rows marked as they pass, Stop;
   // - ended (until the next pick): the number done in its words, a note when it ended early (stopped, rekordbox open,
   //   busy, refused) and the tracks not done with their reasons; Done, or Resume · k left / Try again.
   // The batch itself is the window's UpgradeBatchFlow, so its progress survives a pick of another row.
-  import type { TodoItem } from '$lib/bridge/types';
+  import type { Outcome, TodoItem, UpgradePreviewItem } from '$lib/bridge/types';
   import {
-    Button, ChoiceGroup, Cover, Hint, ListRow, ListSection, NoteCard, OutcomeList, ProgressBar, Spinner, StatCard, StatusMark, Surface,
-    WriteButton, type ChoiceOption, type Outcome,
+    Button, Cover, Hint, ListRow, ListSection, NoteCard, ProgressBar, Spinner, StatCard, StatusMark, Surface, WriteButton,
   } from '$lib/components';
   import { untrack } from 'svelte';
   import { Panel } from '$lib/frames';
   import { writeBlockedReason } from '$lib/stores/hub';
   import {
-    beforeLine, endGroups, endNote, endNoteSaysCount, endWords, focusAfterDrop, goes, leftTitle, notDoneTitle, panelFocus, replaceManyLabel,
-    discardLabel, resumeLabel, runLabel, runUnit, sameTrackWhy, selectedTitle, selectionWays, tracksSummary, type RunRow, type Way,
+    endGroups, endNote, endNoteSaysCount, endWords, focusAfterDrop, leftTitle, notDoneTitle, panelFocus, resumeLabel,
+    runLabel, runUnit, selectedTitle, tracksSummary, upgradeRowWords, type RunRow, type Way,
   } from './decisionModel';
   import { refocus } from './focus';
-  import { upgradeBatch, type UpgradeBatchFlow } from './flows.svelte';
+  import { pickedWay, upgradeBatch, type UpgradeBatchFlow } from './flows.svelte';
+  import UpgradeWaysCard from './UpgradeWaysCard.svelte';
 
   let { items, all, nameOf, ondrop, ondone, onact, flow = upgradeBatch }: {
     /** the selected items, in list order */
@@ -43,22 +45,47 @@
 
   const KEPT_FILES: Outcome = { tone: 'file', text: 'Your old files are kept in Superseded/' };
   let picked = $state<Way | null>(null);
-  const ways = $derived(selectionWays(items));
-  const way = $derived<Way>(ways.choice ? picked ?? 'same_track' : ways.way);
-  const count = $derived(ways.count[way]);
-  const options = $derived(ways.options.map((o): ChoiceOption<Way> => ({ key: o.key, name: o.name, summary: o.summary,
-    outcomes: o.outcomes, recommended: o.key === 'same_track', test: `way-${o.key}` })));
   const view = $derived(flow.view);
   const blocked = $derived($writeBlockedReason);
 
-  const before = $derived(beforeLine(ways));
+  // the engine's dry run of the selection, read again when the songs change and after a job or a change on disk
+  const ids = $derived(items.map((i) => i.track_id));
+  const asked = $derived(ids.join('\n'));
+  $effect(() => {
+    const now = asked;
+    if (!now) return;
+    return untrack(() => flow.previews.watch(now.split('\n')));
+  });
+  // drawn: the last answer, also while a later read is out; pressed: only an answer for the songs selected now
+  const drawn = $derived(flow.previews.value);
+  const ready = $derived(flow.previews.of(ids)?.phase === 'ready');
+  const ways = $derived(drawn?.same_track?.ways ?? null);   // both answers carry the selection's card
+  const way = $derived<Way>(ways ? pickedWay(picked, ways) : 'same_track');
+  const answer = $derived(drawn?.[way] ?? null);
+  const replaceButton = $derived(ways?.options.find((o) => o.way === way)?.button ?? null);
+  const discardButton = $derived(answer?.discard ?? null);
+  const failed = $derived(drawn?.phase === 'error' ? drawn.message : null);
+  const replaceOff = $derived(!ready || !!replaceButton?.blocked);
+  const discardOff = $derived(!ready || !!discardButton?.blocked);
+  const before = $derived(answer?.before_text ?? null);
+  /** The picked way's answer about one song (its few words, whether it runs). */
+  const answerFor = (track_id: string) => answer?.items.find((x) => x.key === track_id) as UpgradePreviewItem | undefined;
+
   const ended = $derived(view?.phase === 'ended' ? endGroups(view.rows) : { notDone: [], left: [] });
   const endCount = $derived(ended.notDone.length + ended.left.length);
   const words = $derived(view?.end ? endWords(view.end) : null);
   const note = $derived(view?.end ? endNote(view.end) : null);
 
-  function replace() { onact?.(); void flow.start(way, items.filter((i) => goes(i, way)), all && way === 'same_track', nameOf); }
-  function discard() { onact?.(); void flow.start('discard', items, false, nameOf); }
+  function replace() {
+    if (!ready || !answer) return;
+    onact?.();
+    void flow.start(way, answer, items, nameOf, all);
+  }
+  function discard() {
+    if (!ready) return;
+    onact?.();
+    void flow.discard(items, nameOf);
+  }
   function resume(batch_id: number) { onact?.(); void flow.resume(batch_id); }
   function done() { flow.clear(); ondone(); }
 
@@ -150,11 +177,11 @@
     <Surface kind="list" label={selectedTitle(items.length)} style="--row-cols: 28px minmax(0, 1fr) var(--h-ctl-sm)"
       grow={{ rows: items.length, tall: true }} data-test="selection-rows">
       {#each items as i (i.track_id)}
-        {@const going = goes(i, way)}
-        <ListRow item={i.track_id} off={!going} title={nameOf(i)} test="selection-row" data-track={i.track_id} data-goes={going}>
+        {@const w = upgradeRowWords(answerFor(i.track_id))}
+        <ListRow item={i.track_id} off={w.dim} title={nameOf(i)} test="selection-row" data-track={i.track_id}>
           {#snippet lead()}<Cover url={i.cover_url} seed={i.track_id} size={28} />{/snippet}
           {#snippet name()}{nameOf(i)}{/snippet}
-          {#snippet sub()}{going ? (way === 'same_track' ? 'Same track' : 'New track') : sameTrackWhy(i.same_track)}{/snippet}
+          {#snippet sub()}{w.text}{/snippet}
           {#snippet trailing()}
             <Button variant="icon" size="xs" aria-label="Leave {nameOf(i)} out" tip="Leave out of the selection"
               onclick={() => drop(i)} data-test="selection-drop">
@@ -167,21 +194,9 @@
   {/if}
 {/snippet}
 
-{#snippet keptFiles()}<OutcomeList items={[KEPT_FILES]} />{/snippet}
-
 {#snippet after()}
-  {#if !view}
-    {#if ways.choice}
-      <ChoiceGroup label="In rekordbox" {options} value={way} onchange={(w) => (picked = w)} foot={keptFiles}
-        test="selection-ways" />
-    {:else}
-      <Surface kind="card" label="In rekordbox" summary="new tracks" data-test="selection-ways" data-choice="false">
-        <div class="fixed">
-          <OutcomeList items={[...ways.fixed, KEPT_FILES]} />
-          {#if ways.reason}<Hint text={ways.reason} wrap class="reason" data-test="selection-why" />{/if}
-        </div>
-      </Surface>
-    {/if}
+  {#if !view && ways}
+    <UpgradeWaysCard {ways} {way} onpick={(w) => (picked = w)} kept={KEPT_FILES} summary="new tracks" test="selection" />
   {/if}
 {/snippet}
 
@@ -204,11 +219,21 @@
       <Button variant="filled" wide onclick={done} data-test="batch-close">Done</Button>
     {/if}
   {:else}
-    <WriteButton variant="filled" wide disabled={!count} title={count ? undefined : 'None of these can be replaced this way'}
-      onclick={replace} data-test="selection-replace" data-mode={way}>{replaceManyLabel(count, items.filter((i) => goes(i, way)))}</WriteButton>
-    <WriteButton wide onclick={discard} title="Deletes the new versions; they aren't offered again"
-      data-test="selection-discard">{discardLabel(items.length)}</WriteButton>
-    <div class="centered"><Hint text={blocked ?? 'You can undo a replace until you press Done'} /></div>
+    {#if replaceButton && discardButton}
+      <WriteButton variant="filled" wide disabled={replaceOff}
+        title={replaceButton.blocked_text ?? replaceButton.tip_text ?? undefined} onclick={replace}
+        data-test="selection-replace" data-mode={way}>{replaceButton.label}</WriteButton>
+      <WriteButton wide disabled={discardOff}
+        title={discardButton.blocked_text ?? discardButton.tip_text ?? undefined} onclick={discard}
+        data-test="selection-discard">{discardButton.label}</WriteButton>
+    {/if}
+    <div class="centered">
+      {#if failed && !blocked}
+        <Hint text={failed} wrap data-test="selection-read-failed" />
+      {:else}
+        <Hint text={blocked ?? 'You can undo a replace until you press Done'} />
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
@@ -221,9 +246,6 @@
   /* mark · cover on a fixed grid, so the covers stay in one column whatever the mark (none, ✓, spinner) */
   .lead { display: grid; grid-template-columns: 16px 28px; column-gap: var(--s-2); align-items: center; }
   .mark { display: grid; place-items: center; width: 16px; height: 16px; }
-  .fixed { display: flex; flex-direction: column; gap: var(--s-2); }
-  /* why nothing can stay the same track: a sentence to read, not the faintest line of the card */
-  .fixed :global(.reason) { color: var(--text); }
   .row { display: flex; gap: var(--s-2); }
   .centered :global(.hint) { text-align: center; }
   /* a reason's words in the colours of its mark, as the moves panel's (MovesPanel) */

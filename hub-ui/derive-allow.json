@@ -1235,13 +1235,6 @@
    "group": "V6.3/V6.4"
   },
   {
-   "file": "src/lib/decisions/UpgradeCards.svelte",
-   "at": "options",
-   "count": 1,
-   "reason": "layout",
-   "why": "§9.1 layout: the sent ways as the choice's rows"
-  },
-  {
    "file": "src/lib/decisions/UpgradeFoot.svelte",
    "at": "replace",
    "count": 1,
@@ -1257,35 +1250,81 @@
   },
   {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
+   "at": "answer",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the sent answer of the picked way"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeSelection.svelte",
+   "at": "answerFor",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: joins the list's row with the dry run's item of the same song"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeSelection.svelte",
+   "at": "discardOff",
+   "count": 1,
+   "reason": "loading",
+   "why": "§8.4 loading: the button waits for the answer about this selection; one the engine sent blocked stays off"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeSelection.svelte",
    "at": "drop",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: after ✕ the next row's ✕ takes the focus"
   },
   {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: the foot's new button takes the focus the pressed one lost"
   },
   {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
-   "at": "replace",
+   "at": "ids",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the songs selected now"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeSelection.svelte",
+   "at": "ready",
+   "count": 1,
+   "reason": "loading",
+   "why": "§8.4 loading: the buttons work only for an answer about the songs selected now"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeSelection.svelte",
+   "at": "replaceButton",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the sent button of the picked way"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeSelection.svelte",
+   "at": "replaceOff",
+   "count": 1,
+   "reason": "loading",
+   "why": "§8.4 loading: the button waits for the answer about this selection; one the engine sent blocked stays off"
   },
   {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
    "at": "template",
-   "count": 10,
+   "count": 8,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeWaysCard.svelte",
+   "at": "options",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the sent ways as the choice's rows"
   },
   {
    "file": "src/lib/decisions/aiffBatchModel.ts",
@@ -1633,17 +1672,8 @@
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "focusAfterDrop",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "goes",
-   "count": 1,
-   "reason": "debt",
-   "row": 5,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: where focus goes after a row left the selection"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1652,14 +1682,6 @@
    "reason": "debt",
    "row": 20,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "isAiff",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1695,14 +1717,6 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "lossless",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "ms",
    "count": 1,
    "reason": "debt",
@@ -1724,14 +1738,6 @@
    "reason": "debt",
    "row": 22,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "replaceManyLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1772,14 +1778,6 @@
    "reason": "debt",
    "row": 19,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "selectionWays",
-   "count": 6,
-   "reason": "debt",
-   "row": 5,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1950,7 +1948,7 @@
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
-   "at": "MissingFlow.read",
+   "at": "RemovalFlow.busy",
    "count": 1,
    "reason": "debt",
    "row": null,
@@ -1958,11 +1956,10 @@
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
-   "at": "RemovalFlow.busy",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "at": "UpgradeBatchFlow.#begin",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the run's rows are the list's rows of the songs the engine named"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1998,11 +1995,10 @@
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
-   "at": "UpgradeBatchFlow.start",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "at": "UpgradeBatchFlow.discard",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: Discard asks about the songs selected"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -2052,14 +2048,6 @@
   },
   {
    "file": "src/lib/decisions/missingModel.ts",
-   "at": "currentPreviews",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
    "at": "missingButtons",
    "count": 2,
    "reason": "debt",
@@ -2095,6 +2083,20 @@
    "count": 2,
    "reason": "loading",
    "why": "§9.1 loading: the keys of a box's read (the sent audio_url and the page's file counter, never shown), and no read for a missing file"
+  },
+  {
+   "file": "src/lib/decisions/previews.svelte.ts",
+   "at": "PreviewRead.of",
+   "count": 1,
+   "reason": "loading",
+   "why": "§8.4 loading: an answer counts only for the songs selected now"
+  },
+  {
+   "file": "src/lib/decisions/previews.svelte.ts",
+   "at": "PreviewRead.read",
+   "count": 1,
+   "reason": "loading",
+   "why": "§8.4 loading: the last answer stays in place while a later read is out"
   },
   {
    "file": "src/lib/musicFolder.ts",
