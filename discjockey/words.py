@@ -2954,6 +2954,16 @@ def same_track_reason_text(why_not: str | None, result: str) -> str:
 # --- To-do checks and batches (phase 6, V6.5) ---
 CHECK_SAME_TRACK = "same track, cues kept"  # the summary of a check's steps: the rekordbox track is the old one ...
 CHECK_NEW_TRACK = "a new track"             # ... or a new entry (an added file)
+# the summary of a batch's card: its upgrades' steps are one song's or several's; a batch of placements alone says what
+# was put in
+CARD_SUMMARY_ONE = CHECK_SAME_TRACK
+CARD_SUMMARY_MANY = "same tracks, cues kept"
+CARD_SUMMARY_PLACED = "better versions in"
+# over the steps of a batch whose rekordbox steps are all for converted files
+CONVERTED_BATCH_LEAD = ("Your files are now AIFFs with clean names and tags, and your rekordbox tracks play them with their "
+                        "cues, playlists and history. The sound is the same.")
+# the reasons of a check that upgraded nothing: a Convert and a clean name keep the sound
+_OWN_FILE_REASONS = ("converted", "renamed")
 # under a check's row: the file rekordbox doesn't have, after a step that would have written there
 CHECK_NOT_IN_REKORDBOX = "Not in your rekordbox collection, so there was nothing to keep there"
 _WRITES_REKORDBOX = ("repointed", "converted", "renamed")
@@ -2966,30 +2976,37 @@ REPLACED_CLEAN_NAME, REPLACED_OLD_NAME = "Its clean name", "Its old name"  # ...
 FOUND_BY_AUTO_RELOCATE = "Shows as missing? Auto Relocate finds it by its name, cues and all."
 
 
-def _parts(sentence: str, strong: str | None = None) -> list[TextPart]:
-    """`sentence` as pieces with `strong`, a part of it, set in bold."""
-    if not strong:
-        return [TextPart(text=sentence, strong=False)]
-    before, _, after = sentence.partition(strong)
-    pieces = ((before, False), (strong, True), (after, False))
+def _parts(sentence: str, *strong: str) -> list[TextPart]:
+    """`sentence` as pieces with each of `strong`, parts of it in the order they stand in, set in bold."""
+    pieces, rest = [], sentence
+    for bold in strong:
+        before, _, rest = rest.partition(bold)
+        pieces += [(before, False), (bold, True)]
+    pieces.append((rest, False))
     return [TextPart(text=text, strong=bold) for text, bold in pieces if text]
 
 
-def _step(step_id: str, sentence: str, strong: str | None = None, note: str | None = None) -> dict:
-    return {"id": f"step:{step_id}", "step_parts": _parts(sentence, strong), "note_text": note}
+def _step(step_id: str, sentence: str, *strong: str, note: str | None = None, songs: Sequence[str] = ()) -> dict:
+    """A numbered step (`CheckStep`); `songs`: the names of the songs a batch's step is about, none when it is about
+    all of them."""
+    return {"id": f"step:{step_id}", "step_parts": _parts(sentence, *strong), "note_text": note, "songs": list(songs)}
 
 
 def _reload_tag() -> dict:
     return _step("reload_tag", "Right-click the track › Reload Tag", "Reload Tag")
 
 
-def _analyse_again() -> dict:
-    return _step("analyse_again", "Analyse it again, so the waveform shows the full sound", note=report.BEATGRID)
+def _analyse_again(many: bool = False) -> dict:
+    them = "them" if many else "it"
+    return _step("analyse_again", f"Analyse {them} again, so the waveform shows the full sound", note=report.BEATGRID)
 
 
-def _rebuild_usb() -> dict:
+def _rebuild_usb(many: bool = False) -> dict:
     # the card's step has no full stop, unlike the sentence of the same step (`report.USB_STEP`)
-    return _step("rebuild_usb", report.USB_STEP.removesuffix("."), "Rebuild the stick")
+    sentence = report.USB_STEP.removesuffix(".")
+    if many:
+        sentence = sentence.replace("the old file.", "the old files.")
+    return _step("rebuild_usb", sentence, "Rebuild the stick")
 
 
 def _added_steps(check: Mapping) -> list[dict]:
@@ -3009,7 +3026,7 @@ def _added_steps(check: Mapping) -> list[dict]:
         analyse = _step("analyse_again", "Analyse it again", note=note)
     else:
         analyse = _step("analyse_again", "Analyse it again and set the cues again", "set the cues again",
-                        "· a different edit" if match == "different" else "· it couldn't be compared")
+                        note="· a different edit" if match == "different" else "· it couldn't be compared")
     if check["relocate"]:
         return [_step("relocate_new", "Right-click your old track › Relocate › choose the new file", "Relocate"),
                 analyse]
@@ -3038,6 +3055,63 @@ def check_steps(check: Mapping) -> list[dict]:
                          "The track shows as missing: Auto Relocate finds it by its name, cues and all", "Auto Relocate")
         return [relocate, *reload, _analyse_again()]
     return [*reload, _analyse_again()]
+
+
+def _auto_relocate_many(songs: Sequence[str]) -> dict:
+    """The step for the songs of a batch whose file moved: rekordbox shows their tracks as missing first."""
+    lead = "These show as missing: " if len(songs) > 1 else "This one shows as missing: "
+    finds = " finds them by their names, cues and all" if len(songs) > 1 else " finds it by its name, cues and all"
+    return _step("auto_relocate", f"{lead}Auto Relocate{finds}", "Auto Relocate", songs=songs)
+
+
+def _reload_tags(songs: Sequence[str]) -> dict:
+    """The Reload Tag step of a batch, for the songs whose text Discjockey couldn't write in rekordbox."""
+    these = "these tracks (⌘-click each)" if len(songs) > 1 else "this track"
+    return _step("reload_tag", f"In rekordbox's Collection, select {these}, right-click › Reload Tag · don't select all"
+                               ": it replaces every name you changed in rekordbox",
+                 "Reload Tag", "don't select all", songs=songs)
+
+
+def batch_steps(tracks: Sequence[Mapping]) -> list[dict]:
+    """The numbered steps a batch's open checks (its songs as `views` built them: artist, title, `check`) leave the
+    person in rekordbox, each step once. Only the songs rekordbox has get the steps of an upgrade or a Convert: a clean
+    name adds none, a Convert only the USB stick (the sound is the same and the text is written). Auto Relocate and
+    Reload Tag name their songs, the other steps are for all. A better version put in for a missing file follows with
+    the check's own sentence, one step for each different one, with its songs. A step about every song of the batch
+    names none."""
+    checked = [(song_name(t), t["check"]) for t in tracks]
+    here = [(name, c) for name, c in checked if c["reason"] != "placed_missing" and c["in_rekordbox"]]
+    upgraded = [(name, c) for name, c in here if c["reason"] not in _OWN_FILE_REASONS]
+    on_stick = [name for name, c in here if c["reason"] != "renamed"]
+    steps = []
+    if on_stick:
+        moved = [name for name, c in upgraded if c["reason"] == "swapped" and c["moved"]]
+        reload = [name for name, c in upgraded if c["reload_tag"]]
+        if moved:
+            steps.append(_auto_relocate_many(moved))
+        if reload:
+            steps.append(_reload_tags(reload))
+        if upgraded:
+            steps.append(_analyse_again(len(upgraded) > 1))
+        steps.append(_rebuild_usb(len(on_stick) > 1))
+    placed = [(name, c["text"]) for name, c in checked if c["reason"] == "placed_missing"]
+    for sentence in dict.fromkeys(text for _, text in placed):
+        steps.append(_step("placed_missing", sentence, songs=[name for name, text in placed if text == sentence]))
+    for step in steps:
+        if len(step["songs"]) == len(tracks):
+            step["songs"] = []
+    return steps
+
+
+def batch_lead(checks: Sequence[Mapping]) -> str | None:
+    """The paragraph over a batch's steps (`checks`: the checks as `views.check_view` built them): only when every
+    rekordbox step is for a converted file, so nothing was upgraded. One check besides the placements leads with its own
+    words, several with `CONVERTED_BATCH_LEAD`; None otherwise."""
+    own = [c for c in checks if c["reason"] != "placed_missing"]
+    here = [c["reason"] for c in own if c["in_rekordbox"]]
+    if "converted" not in here or any(reason not in _OWN_FILE_REASONS for reason in here):
+        return None
+    return own[0]["text"] if len(own) == 1 else CONVERTED_BATCH_LEAD
 
 
 def check_summary(reason: str) -> str:
@@ -3113,3 +3187,13 @@ def day_text(started: str | None, today: date | None) -> str:
     if today is not None and day in (today, today - timedelta(days=1)):
         return "today" if day == today else "yesterday"
     return day_month(started[:10], (today or day).isoformat())
+
+
+def on_day(started: str | None, today: date) -> str | None:
+    """`day_text` as it follows a title ("Upgraded today", "Upgraded on 12 Nov"): "today", "yesterday", else "on" and
+    the day; None without a time."""
+    if not started:
+        return None
+    said = day_text(started, today)
+    recent = date.fromisoformat(started[:10]) in (today, today - timedelta(days=1))
+    return said if recent else f"on {said}"

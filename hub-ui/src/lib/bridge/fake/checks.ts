@@ -1,16 +1,26 @@
-// Fake mode only: what a rekordbox check says, as discjockey/words.py (check_steps, check_summary, kept_text,
-// rekordbox_note, replaced_*, day_text, done_label, undo_*), views.check_card / check_replaced / undo_facts and
-// actions.check_buttons say it: the window's own decision functions, moved here.
+// Fake mode only: what a rekordbox check says, as discjockey/words.py (check_steps, batch_steps, batch_lead,
+// check_summary, kept_text, rekordbox_note, replaced_*, day_text, on_day, done_label, undo_*), views.check_card /
+// batch_card / check_replaced / undo_facts and actions.check_buttons say it: the window's own decision functions, moved here.
 import { count } from '../../format';
 import type { CheckButtons, CheckCard, CheckReplaced, CheckStep, RekordboxCheckView, ReplacedFile, TodoItem } from '../types';
 import { action, typed } from './actions';
 import { dayMonth } from './limitsWords';
 import { placeWords } from './places';
+import { songName } from './todoRows';
 
 /** `report.BEATGRID` */
 const BEATGRID = '(lock the beatgrid first if you set it by hand)';
 /** `report.NO_RELOCATE`: rekordbox's Relocate offers only files of the same type. */
 export const NO_RELOCATE = "rekordbox can't relocate a track to a file of another type. Add the new file to rekordbox as a new track and set its cues there; your old track keeps playing the old file in Superseded/.";
+
+/** `words.CARD_SUMMARY_*` */
+const CARD_ONE = 'same track, cues kept', CARD_MANY = 'same tracks, cues kept';
+export const CARD_PLACED = 'better versions in';
+/** `words.CONVERTED_BATCH_LEAD` */
+const CONVERTED_LEAD = 'Your files are now AIFFs with clean names and tags, and your rekordbox tracks play them with their '
+  + 'cues, playlists and history. The sound is the same.';
+/** `words._OWN_FILE_REASONS` */
+const ownFile = (reason: string): boolean => reason === 'converted' || reason === 'renamed';
 
 /** `words.check_summary` */
 const checkSummary = (reason: string): string => (reason === 'added_as_new' ? 'a new track' : 'same track, cues kept');
@@ -27,18 +37,26 @@ export function keptText(kept: string[]): string | null {
 }
 
 /** `words._step` */
-function step(id: string, sentence: string, strong?: string, note: string | null = null): CheckStep {
-  const at = strong ? sentence.indexOf(strong) : -1;
-  const pieces: [string, boolean][] = !strong || at < 0 ? [[sentence, false]]
-    : [[sentence.slice(0, at), false], [strong, true], [sentence.slice(at + strong.length), false]];
+function step(id: string, sentence: string, strong: string | string[] = [], note: string | null = null,
+  songs: string[] = []): CheckStep {
+  const pieces: [string, boolean][] = [];
+  let rest = sentence;
+  for (const bold of [strong].flat()) {
+    const at = rest.indexOf(bold);
+    pieces.push([rest.slice(0, at), false], [bold, true]);
+    rest = rest.slice(at + bold.length);
+  }
+  pieces.push([rest, false]);
   return { id: `step:${id}`, step_parts: pieces.filter(([text]) => text).map(([text, bold]) => ({ text, strong: bold })),
-    note_text: note };
+    note_text: note, songs };
 }
 
 const reloadTag = () => step('reload_tag', 'Right-click the track › Reload Tag', 'Reload Tag');
-const analyseAgain = () => step('analyse_again', 'Analyse it again, so the waveform shows the full sound', undefined, BEATGRID);
-const rebuildUsb = () => step('rebuild_usb',
-  'On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig', 'Rebuild the stick');
+const analyseAgain = (many = false) =>
+  step('analyse_again', `Analyse ${many ? 'them' : 'it'} again, so the waveform shows the full sound`, undefined, BEATGRID);
+const rebuildUsb = (many = false) => step('rebuild_usb',
+  `On a USB stick? The stick still plays the old file${many ? 's' : ''}. Rebuild the stick in rekordbox before your next gig`,
+  'Rebuild the stick');
 
 /** `words._added_steps` */
 function addedSteps(c: RekordboxCheckView): CheckStep[] {
@@ -72,6 +90,70 @@ function checkSteps(c: RekordboxCheckView): CheckStep[] {
       'Auto Relocate'), ...reload, analyseAgain()];
   }
   return [...reload, analyseAgain()];
+}
+
+type BatchSong = Pick<TodoItem, 'artist' | 'title' | 'check'>;
+
+/** `words.batch_steps` */
+function batchSteps(tracks: BatchSong[]): CheckStep[] {
+  const checked = tracks.map((t) => ({ name: songName(t), c: t.check! }));
+  const here = checked.filter(({ c }) => c.reason !== 'placed_missing' && c.in_rekordbox);
+  const upgraded = here.filter(({ c }) => !ownFile(c.reason));
+  const onStick = here.filter(({ c }) => c.reason !== 'renamed');
+  const names = (songs: typeof checked) => songs.map((x) => x.name);
+  const steps: CheckStep[] = [];
+  if (onStick.length) {
+    const moved = names(upgraded.filter(({ c }) => c.reason === 'swapped' && c.moved));
+    const reload = names(upgraded.filter(({ c }) => c.reload_tag));
+    if (moved.length) {
+      const many = moved.length > 1;
+      steps.push(step('auto_relocate', `${many ? 'These show as missing: ' : 'This one shows as missing: '}Auto Relocate`
+        + (many ? ' finds them by their names, cues and all' : ' finds it by its name, cues and all'), 'Auto Relocate', null,
+      moved));
+    }
+    if (reload.length) {
+      const these = reload.length > 1 ? 'these tracks (⌘-click each)' : 'this track';
+      steps.push(step('reload_tag', `In rekordbox's Collection, select ${these}, right-click › Reload Tag · don't select all`
+        + ': it replaces every name you changed in rekordbox', ['Reload Tag', "don't select all"], null, reload));
+    }
+    if (upgraded.length) steps.push(analyseAgain(upgraded.length > 1));
+    steps.push(rebuildUsb(onStick.length > 1));
+  }
+  const placed = checked.filter(({ c }) => c.reason === 'placed_missing');
+  for (const sentence of new Set(placed.map((x) => x.c.text))) {
+    steps.push(step('placed_missing', sentence, undefined, null, names(placed.filter((x) => x.c.text === sentence))));
+  }
+  return steps.map((x) => (x.songs.length === tracks.length ? { ...x, songs: [] } : x));
+}
+
+/** `words.batch_lead` */
+function batchLead(checks: RekordboxCheckView[]): string | null {
+  const own = checks.filter((c) => c.reason !== 'placed_missing');
+  const here = own.filter((c) => c.in_rekordbox).map((c) => c.reason);
+  if (!here.includes('converted') || here.some((r) => !ownFile(r))) return null;
+  return own.length === 1 ? own[0].text : CONVERTED_LEAD;
+}
+
+/** `views._card_summary`: the summary of a batch's "In rekordbox" card; null when it has no steps. */
+export function cardSummary(checks: Pick<RekordboxCheckView, 'reason' | 'in_rekordbox'>[]): string | null {
+  const steps = checks.filter((c) => c.reason !== 'placed_missing' && c.reason !== 'renamed' && c.in_rekordbox);
+  if (steps.length) return steps.length > 1 ? CARD_MANY : CARD_ONE;
+  return checks.some((c) => c.reason === 'placed_missing') ? CARD_PLACED : null;
+}
+
+/** `views.batch_card` */
+export function batchCard(tracks: BatchSong[]): CheckCard | null {
+  const steps = batchSteps(tracks);
+  if (!steps.length) return null;
+  const checks = tracks.map((t) => t.check!);
+  return { tone: 'warn', summary_text: cardSummary(checks), lead_text: batchLead(checks), steps, hint_text: null };
+}
+
+/** `words.on_day`; `today` is the day as "YYYY-MM-DD" */
+export function onDay(started: string | null, today: string): string | null {
+  if (!started) return null;
+  const said = dayText(started, today);
+  return said === 'today' || said === 'yesterday' ? said : `on ${said}`;
 }
 
 /** `views.check_card` */

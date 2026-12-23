@@ -469,6 +469,32 @@ class CheckButtons(TypedDict):
 
 
 @shape
+class CheckStep(TypedDict):
+    """One numbered step in rekordbox."""
+    id: Annotated[str, F("`step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, "
+                         "`step:add_new_track`, `step:rebuild_usb`, or `step:placed_missing` (a batch's step "
+                         "for a better version put in).", shown=False)]
+    step_parts: Annotated[list[TextPart], F("The step's sentence, its emphasis marked.")]
+    note_text: Annotated[str | None, F("The quieter words after the sentence, or null.")]
+    songs: Annotated[list[str], F("The names of the songs a batch's step is about (Reload Tag, Auto Relocate, a "
+                                  "version put in); empty on a step for all of the batch's songs and on a single "
+                                  "check's step.")]
+
+
+@shape
+class CheckCard(TypedDict):
+    """What is left to do in rekordbox for one check (`views.check_card`) or a batch's checks together
+    (`views.batch_card`): the numbered steps, or the whole note."""
+    tone: Annotated[Literal["warn", "info"], F("`warn`: something waits for the person; `info`: nothing is left to do.")]
+    summary_text: Annotated[str | None, F("What the steps come to (\"same track, cues kept\", \"a new track\"); null "
+                                          "without steps.")]
+    lead_text: Annotated[str | None, F("The paragraph over the steps, or the whole note of a card without steps.")]
+    steps: Annotated[list[CheckStep], F("The steps in the order to do them; empty when the note says it all.")]
+    hint_text: Annotated[str | None, F("The line under the steps: what was kept as the person edited it, or where a "
+                                       "missing track is found.")]
+
+
+@shape
 class BatchCheck(TypedDict):
     """A `BatchCheckItem`'s batch: the open checks of one AIFF batch, as one item. The engine words the batch, the
     window prints the words as they are."""
@@ -486,6 +512,10 @@ class BatchCheck(TypedDict):
                     F("The batch's own kind (`aiff_batches.kind`): a Convert batch says \"Made AIFF\"; null when "
                       "unknown.")]
     tip_text: Annotated[str, F("The names of its tracks, a line each: the row's tooltip.")]
+    day_text: Annotated[str | None, F("The batch's day as it follows the list's title: \"today\", \"yesterday\", "
+                                      "\"on 12 Nov\"; null without a day.")]
+    card: Annotated[CheckCard | None, F("The steps for the batch's songs together; null when none has a step (each "
+                                        "row says why).")]
     list_title: Annotated[str, F("The title of the batch's list.")]
     card_summary: Annotated[str | None, F("The summary of the \"In rekordbox\" card (\"same track(s), cues kept\", "
                                           "\"better versions in\"); null when the card has no steps.")]
@@ -521,27 +551,6 @@ class BatchCheckItem(TodoItemBase):
 
 
 # --- what a song waits for: `track().decision` ---
-
-@shape
-class CheckStep(TypedDict):
-    """One numbered step in rekordbox."""
-    id: Annotated[str, F("`step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, "
-                         "`step:add_new_track` or `step:rebuild_usb`.", shown=False)]
-    step_parts: Annotated[list[TextPart], F("The step's sentence, its emphasis marked.")]
-    note_text: Annotated[str | None, F("The quieter words after the sentence, or null.")]
-
-
-@shape
-class CheckCard(TypedDict):
-    """What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note."""
-    tone: Annotated[Literal["warn", "info"], F("`warn`: something waits for the person; `info`: nothing is left to do.")]
-    summary_text: Annotated[str | None, F("What the steps come to (\"same track, cues kept\", \"a new track\"); null "
-                                          "without steps.")]
-    lead_text: Annotated[str | None, F("The paragraph over the steps, or the whole note of a card without steps.")]
-    steps: Annotated[list[CheckStep], F("The steps in the order to do them; empty when the note says it all.")]
-    hint_text: Annotated[str | None, F("The line under the steps: what was kept as the person edited it, or where a "
-                                       "missing track is found.")]
-
 
 @shape
 class ReplacedFile(TypedDict):

@@ -1859,6 +1859,18 @@
           "description": "Done and Undo for the batch's checks.",
           "x-shown": true
         },
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckCard"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The steps for the batch's songs together; null when none has a step (each row says why).",
+          "x-shown": true
+        },
         "card_summary": {
           "anyOf": [
             {
@@ -1869,6 +1881,18 @@
             }
           ],
           "description": "The summary of the \"In rekordbox\" card (\"same track(s), cues kept\", \"better versions in\"); null when the card has no steps.",
+          "x-shown": true
+        },
+        "day_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The batch's day as it follows the list's title: \"today\", \"yesterday\", \"on 12 Nov\"; null without a day.",
           "x-shown": true
         },
         "from_sync": {
@@ -1965,6 +1989,8 @@
         "from_sync",
         "kind",
         "tip_text",
+        "day_text",
+        "card",
         "list_title",
         "card_summary",
         "placed_summary",
@@ -4133,7 +4159,7 @@
     },
     "CheckCard": {
       "additionalProperties": false,
-      "description": "What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note.",
+      "description": "What is left to do in rekordbox for one check (`views.check_card`) or a batch's checks together (`views.batch_card`): the numbered steps, or the whole note.",
       "properties": {
         "hint_text": {
           "anyOf": [
@@ -4459,7 +4485,7 @@
       "description": "One numbered step in rekordbox.",
       "properties": {
         "id": {
-          "description": "`step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, `step:add_new_track` or `step:rebuild_usb`.",
+          "description": "`step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, `step:add_new_track`, `step:rebuild_usb`, or `step:placed_missing` (a batch's step for a better version put in).",
           "type": "string",
           "x-shown": false
         },
@@ -4475,6 +4501,14 @@
           "description": "The quieter words after the sentence, or null.",
           "x-shown": true
         },
+        "songs": {
+          "description": "The names of the songs a batch's step is about (Reload Tag, Auto Relocate, a version put in); empty on a step for all of the batch's songs and on a single check's step.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "step_parts": {
           "description": "The step's sentence, its emphasis marked.",
           "items": {
@@ -4487,7 +4521,8 @@
       "required": [
         "id",
         "step_parts",
-        "note_text"
+        "note_text",
+        "songs"
       ],
       "type": "object"
     },

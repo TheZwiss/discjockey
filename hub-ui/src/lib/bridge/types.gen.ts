@@ -1123,6 +1123,39 @@ export type CheckButtons = {
   /** "2 can't be undone", for the songs asked that Undo leaves out; null when all can. */
   cant_text: string | null;
 };
+/** One numbered step in rekordbox. */
+export type CheckStep = {
+  /**
+   * `step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, `step:add_new_track`,
+   * `step:rebuild_usb`, or `step:placed_missing` (a batch's step for a better version put in).
+   */
+  id: string;
+  /** The step's sentence, its emphasis marked. */
+  step_parts: TextPart[];
+  /** The quieter words after the sentence, or null. */
+  note_text: string | null;
+  /**
+   * The names of the songs a batch's step is about (Reload Tag, Auto Relocate, a version put in); empty on a
+   * step for all of the batch's songs and on a single check's step.
+   */
+  songs: string[];
+};
+/**
+ * What is left to do in rekordbox for one check (`views.check_card`) or a batch's checks together
+ * (`views.batch_card`): the numbered steps, or the whole note.
+ */
+export type CheckCard = {
+  /** `warn`: something waits for the person; `info`: nothing is left to do. */
+  tone: 'warn' | 'info';
+  /** What the steps come to ("same track, cues kept", "a new track"); null without steps. */
+  summary_text: string | null;
+  /** The paragraph over the steps, or the whole note of a card without steps. */
+  lead_text: string | null;
+  /** The steps in the order to do them; empty when the note says it all. */
+  steps: CheckStep[];
+  /** The line under the steps: what was kept as the person edited it, or where a missing track is found. */
+  hint_text: string | null;
+};
 /**
  * A `BatchCheckItem`'s batch: the open checks of one AIFF batch, as one item. The engine words the batch, the
  * window prints the words as they are.
@@ -1148,6 +1181,10 @@ export type BatchCheck = {
   kind: 'upgrade' | 'convert' | 'mixed' | null;
   /** The names of its tracks, a line each: the row's tooltip. */
   tip_text: string;
+  /** The batch's day as it follows the list's title: "today", "yesterday", "on 12 Nov"; null without a day. */
+  day_text: string | null;
+  /** The steps for the batch's songs together; null when none has a step (each row says why). */
+  card: CheckCard | null;
   /** The title of the batch's list. */
   list_title: string;
   /**
@@ -1186,33 +1223,6 @@ export type BatchCheckItem = TodoItemBase & {
   key: string;
   /** The batch. */
   batch: BatchCheck;
-};
-/** One numbered step in rekordbox. */
-export type CheckStep = {
-  /**
-   * `step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, `step:add_new_track`
-   * or `step:rebuild_usb`.
-   */
-  id: string;
-  /** The step's sentence, its emphasis marked. */
-  step_parts: TextPart[];
-  /** The quieter words after the sentence, or null. */
-  note_text: string | null;
-};
-/**
- * What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note.
- */
-export type CheckCard = {
-  /** `warn`: something waits for the person; `info`: nothing is left to do. */
-  tone: 'warn' | 'info';
-  /** What the steps come to ("same track, cues kept", "a new track"); null without steps. */
-  summary_text: string | null;
-  /** The paragraph over the steps, or the whole note of a card without steps. */
-  lead_text: string | null;
-  /** The steps in the order to do them; empty when the note says it all. */
-  steps: CheckStep[];
-  /** The line under the steps: what was kept as the person edited it, or where a missing track is found. */
-  hint_text: string | null;
 };
 /** One line of the card about what a check's step replaced. */
 export type ReplacedFile = {

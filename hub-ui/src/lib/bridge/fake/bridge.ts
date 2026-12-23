@@ -23,7 +23,7 @@ import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
-import { checkButtons, undoFacts } from './checks';
+import { batchCard, checkButtons, onDay, undoFacts } from './checks';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -1985,7 +1985,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             const w = batchWords(tracks.map((x) => x.check!), kind, from_sync, started, s.now);
             items.rekordbox_check.unshift(withRow({ ...tracks[0], track_id: key, key, rev: null, detail: `${started ?? ''} · ${w.how}`,
               batch: { id, aiff_id: `aiff:${id}`, size: group.length, started, started_by, from_sync, kind, tracks,
-                tip_text: batchTipText(tracks), list_title: w.list_title, card_summary: w.card_summary,
+                tip_text: batchTipText(tracks), day_text: onDay(started, dateOnly(s.now)), card: batchCard(tracks),
+                list_title: w.list_title, card_summary: w.card_summary,
                 placed_summary: w.placed_summary,
                 buttons: checkButtons(tracks.map((x) => undoFacts(x.track_id, !!x.can_undo, x.check)), from_sync,
                   `aiff:${id}`) } }, w));

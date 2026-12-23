@@ -3014,9 +3014,6 @@ def recommend(files: Sequence[DupFile]) -> tuple[int | None, str | None]:
 
 
 SYNC_STARTERS = (batches.AUTO, batches.DOWNLOAD_AGAIN)  # `started_by` of a batch the sync's last phase made
-PLACED_CARD_SUMMARY = "better versions in"  # the summary of the "In rekordbox" card of a batch of placements only
-CARD_SUMMARY_ONE = words.CHECK_SAME_TRACK  # the summary of the card's steps for upgrades: one track in rekordbox ...
-CARD_SUMMARY_MANY = "same tracks, cues kept"  # ... or several
 
 
 def _placed(tracks: list[dict]) -> int:
@@ -3025,15 +3022,25 @@ def _placed(tracks: list[dict]) -> int:
 
 
 def _card_summary(tracks: list[dict]) -> str | None:
-    """The summary of a batch's "In rekordbox" card: for the checks that are no placement, "same track, cues kept" /
-    "same tracks, cues kept" by how many have steps to do there (in rekordbox, no clean name; a Convert
-    has the USB step). Without those, "better versions in" when placements are there; None when the card has no
-    steps."""
+    """The summary of a batch's "In rekordbox" card: for the checks that are no placement, the summary of one track or
+    of several, by how many have steps to do there (in rekordbox, no clean name; a Convert has the USB step). Without
+    those, the placements' summary when there are placements; None when the card has no steps."""
     steps = [t for t in tracks
              if t["check"]["reason"] not in ("placed_missing", "renamed") and t["check"]["in_rekordbox"]]
     if steps:
-        return CARD_SUMMARY_MANY if len(steps) > 1 else CARD_SUMMARY_ONE
-    return PLACED_CARD_SUMMARY if _placed(tracks) else None
+        return words.CARD_SUMMARY_MANY if len(steps) > 1 else words.CARD_SUMMARY_ONE
+    return words.CARD_SUMMARY_PLACED if _placed(tracks) else None
+
+
+def batch_card(tracks: Sequence[Mapping]) -> dict | None:
+    """What is left to do in rekordbox for a batch's open checks, as its panel draws it (`CheckCard`), over its songs as
+    built: the numbered steps for them together (`words.batch_steps`) with their summary and, for a batch of converted
+    files, their lead; None when no song has a step (each row says why)."""
+    steps = words.batch_steps(tracks)
+    if not steps:
+        return None
+    return {"tone": "warn", "summary_text": _card_summary(tracks),
+            "lead_text": words.batch_lead([t["check"] for t in tracks]), "steps": steps, "hint_text": None}
 
 
 def batch_how(started_by: str | None, kind: str | None, actions: Collection[str]) -> str | None:
@@ -3091,8 +3098,7 @@ def _batch_list_title(tracks: list[dict]) -> str:
     return "Changed" if any(r in ("converted", "renamed", "placed_missing") for r in reasons) else "Upgraded"
 
 
-def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None, kind: str | None = None,
-                today: date | None = None) -> dict:
+def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None, kind: str | None, today: date) -> dict:
     """The To-do item of an AIFF batch's open checks (two or more): it looks like its first track's row (a TrackRow,
     so the list can place it) under the key `batch:<id>`; `batch.tracks` are the checks as single items list them.
     `started_by`: who started the batch (`aiff_batches.started_by`; None when unknown): a batch of the sync's
@@ -3100,9 +3106,10 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
     `upgrade` | `convert` | `mixed`; None when unknown): a Convert batch says "Made AIFF" (`_batch_how`).
     The item's row words are the batch's, not its first track's (`todo_row`): its name (`_batch_row_name`) over
     "{day} · {how}" (the day against `today`). The batch carries the list's words too, so the window prints them as
-    they are: `list_title`, `tip_text` (the tracks' names, the row's tooltip), `card_summary` (the summary of its "In
-    rekordbox" card, `_card_summary`; null when it has no steps) and `placed_summary` ("better versions in", the one of
-    the placements among its checks, null with none: a panel held after an undo may show the placements alone), and
+    they are: `list_title`, `tip_text` (the tracks' names, the row's tooltip), `day_text` (the day after the list's
+    title, `words.on_day`), `card` (the steps for its songs together, `batch_card`), `card_summary` (the summary of its
+    "In rekordbox" card, `_card_summary`; null when it has no steps) and `placed_summary` ("better versions in", the one
+    of the placements among its checks, null with none: a panel held after an undo may show the placements alone), and
     `buttons` (Done and Undo over its checks, `actions.check_buttons`)."""
     from . import actions  # at call time: actions imports catalog, which imports this module
     started = min((t["check"]["since"] for t in tracks if t["check"]["since"]), default=None)
@@ -3119,8 +3126,9 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
             "batch": {"id": batch_id, "aiff_id": aiff_id, "size": len(tracks), "started": started, "started_by": started_by, "kind": kind,
                       "from_sync": from_sync, "tracks": tracks,
                       "tip_text": words.batch_tip_text(tracks), "list_title": _batch_list_title(tracks),
-                      "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None,
-                      "buttons": buttons}}
+                      "day_text": words.on_day(started, today), "card": batch_card(tracks),
+                      "card_summary": _card_summary(tracks),
+                      "placed_summary": words.CARD_SUMMARY_PLACED if placed else None, "buttons": buttons}}
     return _with_row(item, name=_batch_row_name(len(tracks), kind, placed), sub=f"{day} · {how}" if day else how)
 
 

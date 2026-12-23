@@ -750,7 +750,7 @@ describe('multi-select of the rekordbox checks', () => {
     quality_label: 'LOSSLESS', ...extra });
   const batch: BatchCheckItem = { ...check('batch:7', { key: 'batch:7' }), group: 'rekordbox_check', key: 'batch:7',
     batch: { id: 7, size: 2, started: '2026-11-08', started_by: 'user', from_sync: false, kind: 'upgrade',
-      tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')],
+      tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', day_text: 'on 8 Nov', card: null, card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')],
       buttons: { done: null, undo: null, undo_ids: [], cant_text: null } } };
   const list = [batch, check('c1'), check('c2'), check('c3'), item('u1', 'upgrade_ready'), item('w1', 'weak')];
   const order = list.map(itemKey);

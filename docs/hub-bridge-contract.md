@@ -338,7 +338,7 @@ whole value where the words only cut it short (path, link, place), and those cut
 `decision` (V6.1, `views.track_decision`): what stands before anything else can be done with the song, else null: its
 open rekordbox check (`{kind: "check", item_id, item, card, replaced, buttons}` (`buttons`: "Done and Undo", below), `item` as `todo` lists it for this song, never a batch's;
 `card` is what the panel draws of the check, `views.check_card`: `{tone, summary_text, lead_text, steps, hint_text}`, the
-numbered steps `{id, step_parts, note_text}` of `words.check_steps` with their summary ("same track, cues kept", "a new
+numbered steps `{id, step_parts, note_text, songs}` (`songs` empty on a single check's) of `words.check_steps` with their summary ("same track, cues kept", "a new
 track"), or no step and the check's `text` as `lead_text`; `tone` is `info` where nothing is left to do (a clean name, a
 Convert or a new AIFF rekordbox doesn't have), else `warn`; `replaced` is what the step replaced and where it is now,
 `views.check_replaced` over the item: `{title_text, since_text, files: [{what, name_text, where_text}], undo_text}`, the
@@ -995,7 +995,14 @@ action.
   rekordbox" card, every batch has one: "same track, cues kept" / "same tracks, cues kept" by how many of its checks that
   are no placement have steps to do in rekordbox (a track rekordbox has, no clean name); else "better versions in" when
   placements are there; null when the card has no steps) and `batch.placed_summary` ("better versions in" when the batch
-  holds a placement, else null: a panel held after an undo that left only placements shows it).
+  holds a placement, else null: a panel held after an undo that left only placements shows it). `batch.day_text` is the batch's
+  day after the list's title ("today", "yesterday", "on 12 Nov"; null without a day, `words.on_day`). `batch.card` is what is left
+  to do in rekordbox for the batch's songs together (`CheckCard`, `views.batch_card`; null when none has a step, then each row says
+  why): only the songs rekordbox has get the steps of an upgrade or a Convert (a clean name none, a Convert the USB step only);
+  `step:auto_relocate` and `step:reload_tag` name their songs in `songs`, then one `step:placed_missing` for each different sentence of
+  the better versions put in, with its songs; a step about every song of the batch, and every other step, names none. `lead_text` only
+  when every rekordbox step is for a converted file (`words.batch_lead`); `summary_text` is `card_summary`, `hint_text` null. It is
+  about the checks still open: after Done or an undo the next read has it for the ones left.
   The card's steps for a placement are its `check.text`, one step per distinct text. `batch.buttons` is Done and Undo
   over the batch's checks (`CheckButtons`, see "Done and Undo" above).
 - **`run(run_id)` / `runs()`** (`RunSummary.auto_upgrade`): the report's `.json` key `auto_upgrade` plus `line`

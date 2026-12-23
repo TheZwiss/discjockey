@@ -247,6 +247,9 @@ REGISTRY = {
     "check_buttons": lambda songs, from_sync=False, aiff_id=None:
         actions.check_buttons(songs, from_sync=from_sync, aiff_id=aiff_id),
     "undo_why_text": words.undo_why_text,
+    # a batch's card over its songs, and its day after the list's title (V6.5/V6.6, E5a4a)
+    "batch_card": views.batch_card,
+    "on_day": lambda started, today: words.on_day(started, date.fromisoformat(today)),
 }
 
 

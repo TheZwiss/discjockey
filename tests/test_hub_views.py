@@ -3996,6 +3996,25 @@ def test_a_batch_sends_its_cards_summary_for_every_shape_of_batch():
     assert batch_item(lone)["batch"]["card_summary"] == "same track, cues kept"
 
 
+def test_a_batch_items_card_and_day_are_about_the_checks_still_open():
+    """An undo or a Done takes a check out of the batch: the next read's card names and counts only the ones left."""
+    st = batch_state("repointed", n=4, reload_tag=True, rekordbox={"entries": [1], "kept": []})
+    st["tracks"]["t3"]["rekordbox_check"]["reload_tag"] = False
+    batch = batch_item(st)["batch"]
+    reload, *_ = batch["card"]["steps"]
+    assert reload["songs"] == ["Artist – Song 0", "Artist – Song 1", "Artist – Song 2"]
+    assert batch["card"]["summary_text"] == batch["card_summary"] == "same tracks, cues kept"
+    assert batch["day_text"] == f"on {words.day_month('2026-11-13', TODAY.isoformat())}"
+    del st["tracks"]["t0"]["rekordbox_check"]
+    reload, *_ = batch_item(st)["batch"]["card"]["steps"]
+    assert reload["songs"] == ["Artist – Song 1", "Artist – Song 2"]
+
+
+def test_a_batch_item_without_a_step_or_a_day_has_neither():
+    batch = batch_item(batch_state("renamed", since=None))["batch"]
+    assert batch["card"] is None and batch["day_text"] is None
+
+
 def test_run_detail_sends_the_reports_own_titles_of_its_sections_and_parts():
     d = views.run_detail("x", {"results": []}, state())
     assert d["section_labels"] == dict(report.SECTIONS) and d["section_labels"]["placed_missing"] == (

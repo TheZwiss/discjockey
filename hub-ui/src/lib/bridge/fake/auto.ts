@@ -4,8 +4,8 @@
 // The switch lives in `s.setup.auto_upgrade` (setup_status answers it as it is); rekordbox's state in
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
 import type { HubEvent } from '../events';
-import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
-import { dayText, inRekordbox } from './checks';
+import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
+import { CARD_PLACED, cardSummary, dayText } from './checks';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
@@ -33,17 +33,9 @@ export const AUTO_BATCH_DETAIL = 'Upgraded during your sync';
 /** words.BATCH_PLACED */
 export const BATCH_PLACED = 'Better versions put in during your sync';
 
-/** views._card_summary: the summary of a batch's "In rekordbox" card, from its checks (reason, rekordbox's entries; null
- *  entries: nothing was written there, so a swap's track is the one rekordbox has). */
-const CARD_ONE = 'same track, cues kept', CARD_MANY = 'same tracks, cues kept', PLACED_SUMMARY = 'better versions in';
-export function cardSummary(checks: { reason: string; rekordbox: { entries: number } | null }[]): string | null {
-  const steps = checks.filter((c) => c.reason !== 'placed_missing' && c.reason !== 'renamed' && inRekordbox(c));
-  if (steps.length) return steps.length > 1 ? CARD_MANY : CARD_ONE;
-  return checks.some((c) => c.reason === 'placed_missing') ? PLACED_SUMMARY : null;
-}
 /** views.batch_how and `_batch_how`, _batch_row_name, _batch_list_title, words.day_text and the card's summaries: the words of a To-do batch
  *  item, from its checks, its kind, who started it and the day of its first check. */
-export function batchWords(checks: { reason: string; rekordbox: { entries: number } | null }[], kind: 'upgrade' | 'convert' | 'mixed',
+export function batchWords(checks: Pick<RekordboxCheckView, 'reason' | 'in_rekordbox'>[], kind: 'upgrade' | 'convert' | 'mixed',
   fromSync: boolean, started: string | null, now: Date): { how: string; name: string; sub: string; list_title: string;
   card_summary: string | null; placed_summary: string | null } {
   const reasons = checks.map((c) => c.reason);
@@ -58,7 +50,7 @@ export function batchWords(checks: { reason: string; rekordbox: { entries: numbe
       : reasons.some((r) => ['converted', 'renamed', 'placed_missing'].includes(r)) ? 'Changed' : 'Upgraded';
   const day = dayText(started, dateOnly(now));
   return { how, name, sub: day ? `${day} · ${how}` : how, list_title, card_summary: cardSummary(checks),
-    placed_summary: placed ? PLACED_SUMMARY : null };
+    placed_summary: placed ? CARD_PLACED : null };
 }
 /** batches.progress_words: the phase's words for a BatchProgress, from the actions of the batch's items. */
 export function progressWords(actions: string[], done: number, total: number): { lead: string; count: string } {

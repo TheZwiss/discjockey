@@ -14,13 +14,13 @@ import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, 
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  checkCard, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
+  batchCheckCard, checkCard, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
   sinceText, undoAsk, undoFoot, undoLabel, undoTitle,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
 import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
-import type { UndoFacts } from './checks';
+import { CARD_PLACED, cardSummary, type UndoFacts } from './checks';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -113,7 +113,9 @@ const ENGINE_ONLY_FNS = new Set([
   // dry run's `ways`, `before_text` and `confirm`
   'selection_ways', 'selection_before', 'discard_confirm',
   // a group's head button (V6.4): the window draws `head_action`
-  'group_action']);
+  'group_action',
+  // a batch's day after its list's title (V6.5/V6.6): the panel still words it in its template
+  'on_day']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -137,7 +139,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window says neither "yesterday" nor another year's date as such
   'day_yesterday', 'day_other_year',
   // the window shows a Done button for a selection without one open check; the engine offers none
-  'buttons_no_check_at_all']);
+  'buttons_no_check_at_all',
+  // the window lists a step's songs even when they are every song of the batch; the engine names none then
+  'batch_reload_all']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -149,6 +153,12 @@ const asConfirm = (q: { title: string; body?: string; confirmLabel?: string; ton
 
 /** A file that is away, as the window's `AwayTag` says it. */
 const windowMark = (a: ReturnType<typeof rowAway>) => (a ? { text: FILE_STATE_TAG[a], tip_text: FILE_STATE_WORDS[a] } : null);
+
+/** Neighbouring plain pieces as one: the window splits a sentence where it picks words for one song or several. */
+const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<typeof parts>((out, p) => {
+  const last = out[out.length - 1];
+  return last && !last.strong && !p.strong ? [...out.slice(0, -1), { text: last.text + p.text, strong: false }] : [...out, p];
+}, []);
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -176,6 +186,16 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
         note_text: s.note ?? null })) };
   },
   kept_text: (kept: string[]) => keptLine(kept) || null,
+  // a batch's card, as its panel still works it out (V6.5/V6.6, E5a4a): the summaries are the engine's fields, the
+  // names the window's own, and it gives a step no id
+  batch_card: (tracks: TodoItem[]) => {
+    const placed = tracks.some((t) => t.check?.reason === 'placed_missing');
+    const c = batchCheckCard(tracks, (t) => artistTitle(t.artist, t.title),
+      { card: cardSummary(tracks.map((t) => t.check!)), placed: placed ? CARD_PLACED : null });
+    return c && { tone: 'warn', summary_text: c.summary, lead_text: c.lead ?? null, hint_text: c.hint,
+      steps: c.steps.map((x) => ({ step_parts: joined(x.parts.map((p) => ({ text: p.text, strong: !!p.strong }))),
+        note_text: x.note ?? null, songs: x.list ?? [] })) };
+  },
   // what was replaced where, as the panel's card says it (V6.5, E5a2): it shows the undo line only for a check that
   // can be undone
   check_replaced: (item: TodoItem, today: string) => {
