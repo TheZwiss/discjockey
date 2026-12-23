@@ -1,0 +1,12 @@
+Total    1
+Planned  1
+Skipped  0
+
+Items
+Key        Action  State    Reason  Message  File                                                                                                                                                                  Step
+t0aaaaaaa  undo    planned  none    none     <tmp>/music/Library/A/Artist - Song 0.aiff  add_new
+1 of 1 shown
+
+Rekordbox
+Running                 no
+Needs rekordbox closed  no

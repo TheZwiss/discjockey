@@ -9,6 +9,7 @@ import type {
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { notConnected, readWords } from './problemWords';
+import { undoText } from './questions';
 import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
@@ -480,7 +481,7 @@ export function checkView(c: RekordboxCheck, batchSize = 1): RekordboxCheckView 
   return { reason: c.reason, since: c.since, match: c.match ?? null, offset_ms: c.offset_ms ?? null, moved: !!c.moved,
     aligned: !!c.aligned, relocate: c.relocate === true, reload_tag: c.reload_tag !== false, batch: c.batch ? { id: c.batch, size: batchSize } : null,
     rekordbox: c.rekordbox ?? null, text: checkText(c), old_path: c.reason === 'renamed' ? null : c.old_path ?? null,
-    old_name: c.reason === 'renamed' ? c.oldName ?? null : null,
+    old_name: c.reason === 'renamed' ? c.oldName ?? null : null, undo_text: undoText(c.reason),
     person_steps: [] }; // the engine words them (words.person_steps) for the command line; the window ignores them
 }
 /** As report.NO_RELOCATE: rekordbox's Relocate offers only files of the same type. */

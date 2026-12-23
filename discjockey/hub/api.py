@@ -139,6 +139,7 @@ LIBRARY_METHODS = frozenset((
     "watched_folders", "import_status", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "upgrade_preview",
+    "undo_upgrade_preview",
 ))
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
@@ -3867,7 +3868,8 @@ class HubApi:
         new files need per drive; `rekordbox.needs_rekordbox_closed` says a Same track must wait for rekordbox to be
         quit. `mode` `same_track`, `new_track` or `discard` (Discard's items: the current file that stays and the parked
         download that is deleted); `all` the songs Upgrade all would run (Same track
-        only), instead of `track_ids`. Reads only: no file is decoded, nothing is stored."""
+        only), instead of `track_ids`. `confirm` is Discard's question over the planned songs, null for the two ways (they
+        can be undone, so nothing is asked) and when none runs. Reads only: no file is decoded, nothing is stored."""
         if mode not in (*batches.PREVIEW_MODES, "discard"):
             raise BadId("usage", f"mode must be one of {', '.join((*batches.PREVIEW_MODES, 'discard'))}.")
         if all and track_ids:
@@ -3892,7 +3894,24 @@ class HubApi:
                       "discard": actions.discard_button(parked, [r["key"] for r in rows])}
         planned = [r["key"] for r in answer["items"] if r["state"] == "planned"]
         return {**answer, "ids": planned,
-                "rev": models.rev(state["tracks"][planned[0]]) if len(planned) == 1 else None}
+                "rev": models.rev(state["tracks"][planned[0]]) if len(planned) == 1 else None,
+                "confirm": views.discard_confirm(len(planned)) if mode == "discard" and planned else None}
+
+    @bridge
+    def undo_upgrade_preview(self, track_ids: list[str]) -> dict:
+        """What `undo_upgrade` of these songs would do, before it runs (design §7.4: the dry run of `track undo`):
+        `{total, planned, skipped, items, rekordbox}` (`batches.track_undo_preview`), `confirm` (Undo's question over the
+        planned songs, null when none can be undone) and `why_text` (the one reason all the songs share when none can,
+        else null). One item per song, `{key, action: "undo", state: planned | skipped, reason, message, file, step}`: a
+        song `upgrades.can_undo` says no to is `skipped` with its reason and words. Reads only; whether a file changed
+        since is only known when the undo runs."""
+        ids = self._track_list(track_ids)
+        state = self._state()
+        answer = batches.track_undo_preview(state, ids, self._svc.rekordbox_running(), self._paths.root)
+        checks = [views.undo_facts(state["tracks"][r["key"]].get("rekordbox_check"))
+                  for r in answer["items"] if r["state"] == "planned"]
+        return {**answer, "confirm": views.upgrade_undo_confirm(checks) if checks else None,
+                "why_text": None if checks else engine_words.skipped_why(r["message"] for r in answer["items"])}
 
     def _plan_run(self, plan_id: str, mode: str, ids: list[str], state: dict, typed: set[str] | None = None
                   ) -> tuple[list[str], list[batches.ItemResult], dict]:
@@ -6988,15 +7007,6 @@ class CliApi(HubApi):
             except ValueError:
                 return str(path)
         return PurePosixPath(os.path.normpath(typed)).as_posix()
-
-    @cli_first
-    def undo_upgrade_preview(self, track_ids: list[str]) -> dict:
-        """What `undo_upgrade` of these songs would do, before it runs (design §7.4: the dry run of `track undo`):
-        `{total, planned, skipped, items, rekordbox}` (`batches.track_undo_preview`). One item per song, `{key, action:
-        "undo", state: planned | skipped, reason, message, file, step}`: a song `upgrades.can_undo` says no to is
-        `skipped` with its reason and words. Reads only; whether a file changed since is only known when the undo runs."""
-        ids = self._track_list(track_ids)
-        return batches.track_undo_preview(self._state(), ids, self._svc.rekordbox_running(), self._paths.root)
 
     @cli_first
     def batch_undo_preview(self, batch_id: int) -> dict:

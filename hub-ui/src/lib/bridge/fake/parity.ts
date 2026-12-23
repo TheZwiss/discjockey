@@ -25,6 +25,7 @@ import {
 } from './library';
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
+import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
@@ -223,6 +224,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   upgrade_ways: upgradeWays,
   selection_ways: selectionWays,
   selection_before: selectionBefore,
+  discard_confirm: discardConfirm,
+  upgrade_undo_confirm: upgradeUndoConfirm,
+  skipped_why: skippedWhy,
   same_track_short: sameTrackShort,
   // the Edit line and a group's head button (V6.3/V6.4, E3a3)
   edit_words: editWords,

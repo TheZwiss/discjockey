@@ -873,6 +873,11 @@ export type RekordboxCheckView = {
   /** A `renamed` check's old base name ("Artist - Title [FREE DL].aiff"), null for every other check. */
   old_name: string | null;
   /**
+   * What the check's undo button says ("Undo the conversion"; "Undo the replace" for a step that put in a
+   * better version).
+   */
+  undo_text: string;
+  /**
    * The steps only the person can do in rekordbox (the command line's; the window words its own); empty for a
    * check that leaves nothing to do.
    */
@@ -1686,6 +1691,11 @@ export type UpgradePreviewAnswer = {
   space?: UpgradePreviewSpace[];
   /** rekordbox's state (not for Discard). */
   rekordbox?: UpgradePreviewRekordbox;
+  /**
+   * Discard's question over the planned songs; null for the two ways (they can be undone, so nothing is asked)
+   * and when none runs.
+   */
+  confirm: Confirm | null;
 };
 /** One song of an undo preview. */
 export type UndoPreviewItem = {
@@ -1711,11 +1721,8 @@ export type UndoPreviewRekordbox = {
   /** A step that wrote rekordbox can only be undone with rekordbox quit. */
   needs_rekordbox_closed: boolean;
 };
-/**
- * What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known
- * when the undo runs.
- */
-export type UndoUpgradePreviewAnswer = {
+/** What an undo would do to each song: the part `undo_upgrade_preview` and `batch_undo_preview` share. */
+export type UndoPreviewFacts = {
   /** How many songs. */
   total: number;
   /** How many would be undone. */
@@ -1726,6 +1733,16 @@ export type UndoUpgradePreviewAnswer = {
   items: UndoPreviewItem[];
   /** rekordbox's state. */
   rekordbox: UndoPreviewRekordbox;
+};
+/**
+ * What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known
+ * when the undo runs.
+ */
+export type UndoUpgradePreviewAnswer = UndoPreviewFacts & {
+  /** Undo's question over the planned songs; null when none can be undone. */
+  confirm: Confirm | null;
+  /** When none can be undone, the one reason all the songs share; else null. */
+  why_text: string | null;
 };
 /** One track of the sync's Auto-upgrade phase (`auto_upgrade.py`). */
 export type AutoUpgradeResult = {
@@ -6297,7 +6314,7 @@ export type BatchDetail = BatchRow & {
  * What `batch undo` of an AIFF batch would do, before it runs: one item per `done` song, newest first (the
  * order an undo goes). Whether the files changed since is only known when the undo runs.
  */
-export type BatchUndoPreview = UndoUpgradePreviewAnswer & {
+export type BatchUndoPreview = UndoPreviewFacts & {
   /** The batch, `aiff:<n>`. */
   batch: string;
 };

@@ -13,8 +13,12 @@ import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
   beforeLine, canSwap, convertAllLabel, editLine, goes, replaceLabel, replaceManyLabel, resumeLabel, sameTrackWhy,
-  selectionWays, upgradeAllLabel, upgradeAllShown, upgradeWays, waysTitle,
+  selectionWays, upgradeAllLabel, upgradeAllShown, upgradeWays, waysTitle, discardConfirm, undoAsk,
 } from '../../decisions/decisionModel';
+import { UpgradeFlow } from '../../decisions/flows.svelte';
+import { answerConfirm, confirmRequest } from '../../components/confirm';
+import { get } from 'svelte/store';
+import type { UndoFacts } from './questions';
 import type { SelectionRow } from './upgradeWays';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -92,11 +96,17 @@ const ENGINE_ONLY_FNS = new Set([
   'to_do_words',
   // the strip's line under the share and its quality bar in words (V6.1): it reads `lossless_share_text` and
   // `by_quality_text`
-  'strip_words']);
+  'strip_words',
+  // the one reason a selection with nothing to undo shares (V6.3, E3b1a): the window reads `why_text`
+  'skipped_why']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** The window's question in the engine's field names; a window without a tone leaves it out. */
+const asConfirm = (q: { title: string; body?: string; confirmLabel?: string; tone?: string }) =>
+  ({ title: q.title, body: q.body, confirm_label: q.confirmLabel, ...(q.tone ? { tone: q.tone } : {}) });
 
 /** A case's row as the window's `TodoItem` says it. */
 const windowItem = (r: SelectionRow) => ({ same_track: r.same_track, path: r.aiff ? '/x.aiff' : '/x.mp3',
@@ -158,6 +168,17 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return upgradeAllShown(n) ? { label: (key === 'cdj' ? convertAllLabel : upgradeAllLabel)(n) } : null;
   },
   same_track_short: sameTrackWhy,
+  // Discard's and Undo's questions (V6.3, E3b1a): the window names the button `confirmLabel`; one song's Discard is the
+  // words `UpgradeFlow.upgrade` asks itself, several are `discardConfirm`; Undo takes the check, not its facts
+  discard_confirm: (n: number) => {
+    if (n > 1) return asConfirm(discardConfirm(n));
+    void new UpgradeFlow().upgrade('t', 'discard');
+    const asked = get(confirmRequest)!;
+    answerConfirm(false);
+    return asConfirm(asked);
+  },
+  upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>
+    ({ reason: c.reason!, rekordbox: { entries: c.in_rekordbox ? 1 : 0, kept: [] } })))),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

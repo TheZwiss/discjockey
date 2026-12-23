@@ -1437,7 +1437,8 @@ def test_todo_check_in_rekordbox_group_also_for_lossless_and_hidden_tracks():
     assert by["h"]["detail"] == "analyse, set the cues again"
     assert by["h"]["check"] == {"reason": "added_as_new", "since": "2026-10-16", "match": None, "offset_ms": None,
                                 "moved": False, "aligned": False, "relocate": False,
-                                "reload_tag": True, "batch": None, "rekordbox": None, "old_path": None, "old_name": None, "text": "This is a different edit. In rekordbox: analyse it again and set the cues again.",
+                                "reload_tag": True, "batch": None, "rekordbox": None, "old_path": None, "old_name": None, "undo_text": "Undo the replace",
+                                "text": "This is a different edit. In rekordbox: analyse it again and set the cues again.",
                                 "person_steps": [{"id": "step:relocate_new", "say": "This is a different edit. In rekordbox: analyse it again and set the cues again.", "then": "check done h"}]}
     assert out["chips"]["rekordbox_check"] == 2 and out["chips"]["all"] == 2 and out["hidden_count"] == 1
     both = views.todo(s, None, True, {}, TODAY)
@@ -4116,3 +4117,22 @@ def test_a_tool_fix_is_the_brew_line_of_a_hint_once_per_command():
     assert views.tool_fixes({"ffmpeg": True, "ffprobe": False, "deno": True}, hints) == {
         "ffmpeg": None, "ffprobe": "brew install ffmpeg", "deno": None}
     assert views.tool_fixes({"ffmpeg": False, "ffprobe": True, "deno": True}, {}) == {"ffmpeg": None, "ffprobe": None, "deno": None}
+
+
+@pytest.mark.parametrize("reason", ["wrong_song", "added_as_new", "swapped", "repointed", "converted", "renamed",
+                                    "placed_missing"])
+def test_a_checks_undo_button_says_what_its_question_confirms(reason):
+    record = {"reason": reason}
+    question = views.upgrade_undo_confirm([views.undo_facts(record)])
+    assert views.check_view(record)["undo_text"] == question["confirm_label"]
+    assert question["title"] == f"{question['confirm_label']}?" and question["tone"] == "primary"
+
+
+@pytest.mark.parametrize("record, in_rekordbox", [
+    ({"reason": "converted", "rekordbox": {"entries": [{}], "kept": []}}, True),
+    ({"reason": "converted", "rekordbox": {"entries": [], "kept": []}}, False),
+    ({"reason": "converted", "rekordbox": None}, False),
+    ({"reason": "swapped"}, True),  # a swap from before rekordbox was written is why it left a check
+])
+def test_undo_reads_from_the_record_whether_rekordbox_has_the_track(record, in_rekordbox):
+    assert views.undo_facts(record) == {"reason": record["reason"], "in_rekordbox": in_rekordbox}

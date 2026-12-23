@@ -688,9 +688,15 @@ def test_golden_the_pages_of_a_discard_an_undo_and_a_check(lib, capsys, tmp_path
     from test_cli_golden import WRITES, check_golden
     found = lib(["mp3", "aiff"])
     assert run(["upgrade", "apply", found.tracks[0], *NEW], capsys)[0] == OK
+    code, out, err = run(["upgrade", "discard", found.tracks[1], "--dry-run"], capsys)
+    assert code == OK and "upgrade_discard_dry_run" in WRITES
+    check_golden("upgrade_discard_dry_run", out.replace(str(tmp_path), "<tmp>"))
     code, out, err = run(["upgrade", "discard", found.tracks[1], "--yes"], capsys)
     assert code == OK and "upgrade_discard" in WRITES
     check_golden("upgrade_discard", out.replace(str(tmp_path), "<tmp>"))
+    code, out, err = run(["track", "undo", found.tracks[0], "--dry-run"], capsys)
+    assert code == OK and "track_undo_dry_run" in WRITES
+    check_golden("track_undo_dry_run", out.replace(str(tmp_path), "<tmp>"))
     code, out, err = run(["track", "undo", found.tracks[0], "--yes"], capsys)
     assert code == OK and "track_undo" in WRITES
     check_golden("track_undo", out.replace(str(tmp_path), "<tmp>"))

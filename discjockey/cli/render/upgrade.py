@@ -1,6 +1,7 @@
-"""The pages of `upgrade apply` and `upgrade discard` (issue 39, design §4.2): the generic page, without what the dry
-run holds for the window's selection panel. The panel's card, buttons, ids, row words and before-line say again what the
-rows say (state, reason, the counts); `--verbose` and `--json` keep them."""
+"""The pages of `upgrade apply`, `upgrade discard` and `track undo` (issue 39, design §4.2): the generic page, without
+what the dry run holds for the window. The selection panel's card, buttons, ids, row words and before-line, and the
+question Discard and Undo ask (with the reason why nothing can be undone), say again what the rows say (state, reason,
+message, the counts), and the Terminal asks in its own words (`needs_yes`); `--verbose` and `--json` keep them."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -8,13 +9,13 @@ from collections.abc import Mapping
 from . import generic
 from .layout import Page
 
-WINDOW_FIELDS = ("ids", "ways", "discard", "before_text")
+WINDOW_FIELDS = ("ids", "ways", "discard", "before_text", "confirm", "why_text")
 WINDOW_ITEM_FIELDS = ("what_text",)
 
 
 def page(payload: Mapping, *, headline_key: str | None = None, message: str | None = None, verbose: bool = False,
          limit: int = generic.DEFAULT_LIMIT, offset: int = 0) -> Page:
-    """The answer as the generic page, without the panel's fields (all of them with `--verbose`); the write's own
+    """The answer as the generic page, without the window's fields (all of them with `--verbose`); the write's own
     result has none of them."""
     shown = payload if verbose else {key: value for key, value in payload.items() if key not in WINDOW_FIELDS}
     if not verbose and "items" in shown:

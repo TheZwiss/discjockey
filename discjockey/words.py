@@ -14,7 +14,7 @@ command."""
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import NamedTuple
 from urllib.parse import urlsplit
@@ -2615,6 +2615,74 @@ def before_text(n: int, m: int, k: int) -> str | None:
 def discard_label(n: int) -> str:
     """The button that deletes the parked versions of `n` songs: the one-song words for one, else the count."""
     return DISCARD_NEW_VERSION if n == 1 else f"Discard {count(n)} new versions"
+
+
+# The questions Discard and Undo ask with their dry runs (`views.discard_confirm`, `views.upgrade_undo_confirm`)
+DISCARD_CONFIRM_LABEL = "Discard"
+# the undo button of one check, by the step that left it (`check.reason`); any other step is a replace
+UNDO_REPLACE = "Undo the replace"
+UNDO_ONE = {"converted": "Undo the conversion", "renamed": "Undo the clean name"}
+# several checks: (what the question counts, what it says goes back); "replace" is every step that is no Convert or
+# clean name, "changes" a mix of kinds
+UNDO_MANY = {
+    "replace": ("replaces", "Your old files go back where they were. The new versions wait in Upgrades ready again."),
+    "converted": ("conversions", "Your old files go back where they were."),
+    "renamed": ("clean names", "Your files get their old names back."),
+    "changes": ("changes", "Your old files and names go back where they were."),
+}
+
+
+def discard_title(n: int) -> str:
+    """Discard's question: one song's new version, or `n` of them."""
+    return "Throw away the new version?" if n == 1 else f"Throw away {count(n)} new versions?"
+
+
+def discard_body(n: int) -> str:
+    """What Discard does: the current files stay, and the versions are not offered again."""
+    if n == 1:
+        return "Your current file stays. This version is not offered again."
+    return "Your current files stay. These versions are not offered again."
+
+
+def undo_text(reason: str | None) -> str:
+    """What one check's undo button says (and the confirm button of its question): `reason` is the step that left it."""
+    return UNDO_ONE.get(reason or "", UNDO_REPLACE)
+
+
+def undo_title(reason: str | None) -> str:
+    """The question over one check: "Undo the conversion?"."""
+    return f"{undo_text(reason)}?"
+
+
+def undo_body(reason: str | None, in_rekordbox: bool) -> str:
+    """What undoing one check puts back. Only a track that is in rekordbox plays the old file or follows the old name."""
+    if reason == "converted":
+        clause = ", and your rekordbox track plays it again" if in_rekordbox else ""
+        return f"Your old file goes back where it was{clause}."
+    if reason == "renamed":
+        clause = ", and your rekordbox track follows it" if in_rekordbox else ""
+        return f"Your file gets its old name back{clause}."
+    back = "Your old audio goes back in the file" if reason == "swapped" else "Your old file goes back where it was"
+    return f"{back}. The new version waits in Upgrades ready again."
+
+
+def undo_many_label(n: int) -> str:
+    return f"Undo {count(n)}"
+
+
+def undo_many_question(reasons: Sequence[str | None]) -> tuple[str, str]:
+    """The question over several checks as (title, body), by their steps: all replaces, all conversions, all clean names,
+    or a mix."""
+    kinds = {r if r in UNDO_ONE else "replace" for r in reasons}
+    what, body = UNDO_MANY[kinds.pop() if len(kinds) == 1 else "changes"]
+    return f"{undo_many_label(len(reasons))} {what}?", body
+
+
+def skipped_why(reasons: Iterable[str | None]) -> str | None:
+    """The one reason every song that will not run shares (its words), else None: what a selection with nothing to do
+    says once."""
+    shared = set(reasons)
+    return shared.pop() if len(shared) == 1 else None
 
 
 # the Edit line of a parked better version: what the two files measured as, beside its tone

@@ -1439,7 +1439,31 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
             "rekordbox": {"entries": len(rb.get("entries") or []), "kept": list(rb.get("kept") or [])} if rb else None,
             "text": check_text(c),
             "old_path": old_path, "old_name": old_name,
+            "undo_text": words.undo_text(c.get("reason")),
             "person_steps": person_steps(track_id, c, new_path) if track_id else []}
+
+
+def undo_facts(check: dict | None) -> dict:
+    """What Undo's question reads of one song's `rekordbox_check`: `{reason, in_rekordbox}`."""
+    view = check_view(check)
+    return {"reason": view["reason"], "in_rekordbox": _in_rekordbox(view)}
+
+
+def upgrade_undo_confirm(checks: Sequence[Mapping]) -> dict:
+    """Undo's question over the songs that will be undone (`undo_facts` of each, at least one): one song's own words, or
+    the count of several."""
+    if len(checks) == 1:
+        reason = checks[0]["reason"]
+        return {"title": words.undo_title(reason), "body": words.undo_body(reason, checks[0]["in_rekordbox"]),
+                "confirm_label": words.undo_text(reason), "tone": "primary"}
+    title, body = words.undo_many_question([c["reason"] for c in checks])
+    return {"title": title, "body": body, "confirm_label": words.undo_many_label(len(checks)), "tone": "primary"}
+
+
+def discard_confirm(n: int) -> dict:
+    """Discard's question over the `n` songs whose new version will be deleted (at least one)."""
+    return {"title": words.discard_title(n), "body": words.discard_body(n),
+            "confirm_label": words.DISCARD_CONFIRM_LABEL, "tone": "danger"}
 
 
 # Auto-upgrade's marks on a parked upgrade (plan stage C §3, §4): To-do's row detail and the panel's facts

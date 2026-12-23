@@ -19,7 +19,7 @@ from .library import Browser, Dashboard, SyncResult
 from .setup import (AiffPlanAnswer, BatchResult, ChangePreview, LastCheck, SavePlaylistsResult, TidyPreview,
                     UndoPreview)
 from .todo import (AiffBatchResult, AutoUpgradeBlock, AutoUpgradePreviewAnswer, CheckedResult, ItemResult,
-                   RekordboxPreviewAnswer, UndoUpgradePreviewAnswer, UpgradePreviewAnswer)
+                   RekordboxPreviewAnswer, UndoPreviewFacts, UpgradePreviewAnswer)
 
 
 # --- settings show ---
@@ -385,7 +385,7 @@ class BatchDetail(BatchRow):
 
 
 @shape
-class BatchUndoPreview(UndoUpgradePreviewAnswer):
+class BatchUndoPreview(UndoPreviewFacts):
     """What `batch undo` of an AIFF batch would do, before it runs: one item per `done` song, newest first (the order
     an undo goes). Whether the files changed since is only known when the undo runs."""
     batch: Annotated[str, F("The batch, `aiff:<n>`.")]

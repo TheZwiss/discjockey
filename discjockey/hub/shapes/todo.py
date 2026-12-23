@@ -8,7 +8,7 @@ and batches", "Auto-upgrade", "Missing files").
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import (Action, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
+from .common import (Action, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
                      TrackRow, WaitMark)
 from .kernel import F, alias, shape
 
@@ -291,6 +291,8 @@ class RekordboxCheckView(TypedDict):
     rekordbox: Annotated[RekordboxCheckWritten | None, F("What was written in rekordbox, null when nothing.")]
     old_name: Annotated[str | None, F("A `renamed` check's old base name (\"Artist - Title [FREE DL].aiff\"), null for "
                                       "every other check.")]
+    undo_text: Annotated[str, F("What the check's undo button says (\"Undo the conversion\"; \"Undo the replace\" for "
+                                "a step that put in a better version).")]
     person_steps: Annotated[list[FailPersonStep], F("The steps only the person can do in rekordbox (the command "
                                                     "line's; the window words its own); empty for a check that "
                                                     "leaves nothing to do.")]
@@ -928,6 +930,8 @@ class UpgradePreviewAnswer(TypedDict):
                                                      "nothing stays or none can be Same track (not for Discard).")]]
     space: NotRequired[Annotated[list[UpgradePreviewSpace], F("What the new files need per drive (not for Discard).")]]
     rekordbox: NotRequired[Annotated[UpgradePreviewRekordbox, F("rekordbox's state (not for Discard).")]]
+    confirm: Annotated[Confirm | None, F("Discard's question over the planned songs; null for the two ways (they can "
+                                         "be undone, so nothing is asked) and when none runs.")]
 
 
 @shape
@@ -950,14 +954,21 @@ class UndoPreviewRekordbox(TypedDict):
 
 
 @shape
-class UndoUpgradePreviewAnswer(TypedDict):
-    """What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known when
-    the undo runs."""
+class UndoPreviewFacts(TypedDict):
+    """What an undo would do to each song: the part `undo_upgrade_preview` and `batch_undo_preview` share."""
     total: Annotated[int, F("How many songs.")]
     planned: Annotated[int, F("How many would be undone.")]
     skipped: Annotated[int, F("How many would not.")]
     items: Annotated[list[UndoPreviewItem], F("One item per song.")]
     rekordbox: Annotated[UndoPreviewRekordbox, F("rekordbox's state.")]
+
+
+@shape
+class UndoUpgradePreviewAnswer(UndoPreviewFacts):
+    """What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known when
+    the undo runs."""
+    confirm: Annotated[Confirm | None, F("Undo's question over the planned songs; null when none can be undone.")]
+    why_text: Annotated[str | None, F("When none can be undone, the one reason all the songs share; else null.")]
 
 
 @shape

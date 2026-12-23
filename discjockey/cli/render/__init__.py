@@ -13,7 +13,7 @@ HAND_PAGES: dict[str, Callable] = {"todo list": todo.page, "upgrade list": todo.
                                    "missing list": todo.page,
                                    "track show": track.page, "report show": report.page}
 # the generic page with a change of its own: these keep the headline the shape marks
-ON_GENERIC: dict[str, Callable] = {"upgrade apply": upgrade.page, "upgrade discard": upgrade.page}
+ON_GENERIC: dict[str, Callable] = {"upgrade apply": upgrade.page, "upgrade discard": upgrade.page, "track undo": upgrade.page}
 
 
 def headline_key(command: str | None, dry_run: bool = False) -> str | None:

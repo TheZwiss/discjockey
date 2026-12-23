@@ -20,7 +20,7 @@ PLANNED_CEILING = 0
 FINISHED_PHASES = 4
 
 CLI_FIRST = {"freshness", "resolve", "find_tracks", "rekordbox_preview", "batches", "batch_detail", "history", "doctor", "status_view", "rekordbox_match", "library_superseded", "select_listing",
-             "undo_upgrade_preview", "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
+             "batch_undo_preview", "result_words", "fill_facts", "facts_preview", "auto_upgrade_preview", "auto_upgrade_run", "settings_view",
              "rekordbox_backups", "rekordbox_restore", "rekordbox_restore_preview", "keep_preview",
              "add_file_preview", "reject_preview", "use_preview"}
 
@@ -34,9 +34,9 @@ BRIDGE = bridge_methods()
 EXISTING = [e for e in catalog.ENTRIES if not e.cli_first]
 
 
-def test_the_bridge_has_101_methods_and_each_has_an_entry():
+def test_the_bridge_has_102_methods_and_each_has_an_entry():
     # a dropped method (kind `dropped`) keeps its row for the command line's refusal; the bridge has none of them
-    assert len(BRIDGE) == 101
+    assert len(BRIDGE) == 102
     assert not set(BRIDGE) & catalog.DROPPED
     assert set(BRIDGE) == {e.method for e in EXISTING if e.kind != "dropped"}
 

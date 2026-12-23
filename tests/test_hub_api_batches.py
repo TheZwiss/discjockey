@@ -410,3 +410,36 @@ def test_a_song_in_an_imported_folder_previews_its_files_and_the_room_they_need(
         assert item["superseded"] == str(lib.paths.root / "Superseded/crates/A/Mine.mp3")
         [place] = seen["space"]
         assert place["needed"] == (lib.paths.root / parked).stat().st_size and place["enough"]
+
+
+# --- the questions Discard and Undo ask with their dry runs (V6.3) ---
+
+def test_only_discard_asks_a_question_and_it_counts_the_songs_that_would_run(hub):
+    lib, rb, api, rec = hub(["mp3", "aiff", "stale"])
+    for mode in ("same_track", "new_track"):
+        assert preview_of(api, lib.tracks, mode)["confirm"] is None, mode
+    several = preview_of(api, [*lib.tracks, "nope"], "discard")["confirm"]
+    assert (several["title"], several["tone"]) == ("Throw away 3 new versions?", "danger")
+    one = preview_of(api, [lib.tracks[0], "nope"], "discard")["confirm"]  # one of two would run: the one-song question
+    assert (one["title"], one["confirm_label"]) == ("Throw away the new version?", "Discard")
+    assert preview_of(api, ["nope"], "discard")["confirm"] is None
+
+
+def test_undo_asks_about_the_songs_it_will_undo_and_says_why_when_none_can(hub):
+    lib, rb, api, rec = hub(["mp3", "aiff", "mp3"])
+    asked = lib.tracks[:2]
+    assert wait_job(api, rec, api.upgrade(asked, "same_track")).ok
+    both = api.undo_upgrade_preview([*asked, "nope"])
+    assert (both["planned"], both["why_text"]) == (2, None)
+    assert (both["confirm"]["title"], both["confirm"]["confirm_label"]) == ("Undo 2 replaces?", "Undo 2")
+    one = api.undo_upgrade_preview([asked[1], lib.tracks[2]])  # one of two can be undone: the one-song question
+    assert (one["planned"], one["confirm"]["title"]) == (1, "Undo the replace?")
+    assert one["confirm"]["body"].startswith("Your old audio goes back in the file.")  # the aiff was swapped in place
+    none = api.undo_upgrade_preview([lib.tracks[2], "nope"])
+    assert (none["planned"], none["confirm"]) == (0, None)
+    assert none["why_text"] == "There is no upgrade to undo for this track."
+    state = load_state(lib.paths)
+    state["tracks"][asked[0]]["upgrade"] = dict(state["tracks"][lib.tracks[2]]["upgrade"])  # a newer version waits
+    save_state(lib.paths, state)
+    differ = api.undo_upgrade_preview([asked[0], "nope"])
+    assert (differ["planned"], differ["confirm"], differ["why_text"]) == (0, None, None)

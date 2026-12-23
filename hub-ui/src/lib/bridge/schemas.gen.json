@@ -13322,6 +13322,11 @@
           "description": "The whole instruction for the person.",
           "type": "string",
           "x-shown": true
+        },
+        "undo_text": {
+          "description": "What the check's undo button says (\"Undo the conversion\"; \"Undo the replace\" for a step that put in a better version).",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -13338,6 +13343,7 @@
         "batch",
         "rekordbox",
         "old_name",
+        "undo_text",
         "person_steps"
       ],
       "type": "object"
@@ -21792,6 +21798,48 @@
       ],
       "type": "object"
     },
+    "UndoPreviewFacts": {
+      "additionalProperties": false,
+      "description": "What an undo would do to each song: the part `undo_upgrade_preview` and `batch_undo_preview` share.",
+      "properties": {
+        "items": {
+          "description": "One item per song.",
+          "items": {
+            "$ref": "#/$defs/UndoPreviewItem"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "planned": {
+          "description": "How many would be undone.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "rekordbox": {
+          "$ref": "#/$defs/UndoPreviewRekordbox",
+          "description": "rekordbox's state.",
+          "x-shown": true
+        },
+        "skipped": {
+          "description": "How many would not.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "total": {
+          "description": "How many songs.",
+          "type": "integer",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "total",
+        "planned",
+        "skipped",
+        "items",
+        "rekordbox"
+      ],
+      "type": "object"
+    },
     "UndoPreviewItem": {
       "additionalProperties": false,
       "description": "One song of an undo preview.",
@@ -22080,6 +22128,18 @@
       "additionalProperties": false,
       "description": "What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known when the undo runs.",
       "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Undo's question over the planned songs; null when none can be undone.",
+          "x-shown": true
+        },
         "items": {
           "description": "One item per song.",
           "items": {
@@ -22107,6 +22167,18 @@
           "description": "How many songs.",
           "type": "integer",
           "x-shown": true
+        },
+        "why_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When none can be undone, the one reason all the songs share; else null.",
+          "x-shown": true
         }
       },
       "required": [
@@ -22114,7 +22186,9 @@
         "planned",
         "skipped",
         "items",
-        "rekordbox"
+        "rekordbox",
+        "confirm",
+        "why_text"
       ],
       "type": "object"
     },
@@ -22370,6 +22444,18 @@
           "description": "What Same track does for the selection and what stays; null when nothing stays or none can be Same track (not for Discard).",
           "x-shown": true
         },
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Discard's question over the planned songs; null for the two ways (they can be undone, so nothing is asked) and when none runs.",
+          "x-shown": true
+        },
         "discard": {
           "$ref": "#/$defs/Action",
           "description": "Delete the parked versions of the selection (not for Discard).",
@@ -22460,7 +22546,8 @@
         "skipped",
         "items",
         "ids",
-        "rev"
+        "rev",
+        "confirm"
       ],
       "type": "object"
     },
@@ -22478,6 +22565,18 @@
             }
           ],
           "description": "What Same track does for the selection and what stays; null when nothing stays or none can be Same track (not for Discard).",
+          "x-shown": true
+        },
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Discard's question over the planned songs; null for the two ways (they can be undone, so nothing is asked) and when none runs.",
           "x-shown": true
         },
         "discard": {
@@ -22575,7 +22674,8 @@
         "skipped",
         "items",
         "ids",
-        "rev"
+        "rev",
+        "confirm"
       ],
       "type": "object"
     },

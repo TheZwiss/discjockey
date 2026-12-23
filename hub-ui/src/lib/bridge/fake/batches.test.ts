@@ -68,6 +68,19 @@ describe('the fake bridge: Same track batches', () => {
     expect((done.result as AiffBatchResult).results.map((r) => r.state)).toEqual(same.ids.map(() => 'done'));
   });
 
+  it('Discard and Undo ask with their dry runs: over the songs that would run, and why when none can', async () => {
+    const { f, run, group } = setup();
+    const ids = (await group('upgrade_ready'))!.items.filter((i) => i.same_track === null).map((i) => i.track_id);
+    expect(await f.upgrade_preview(ids, 'same_track')).toMatchObject({ confirm: null });
+    expect(await f.upgrade_preview([...ids, 'nope'], 'discard')).toMatchObject({
+      confirm: { title: `Throw away ${ids.length} new versions?`, tone: 'danger' } });
+    await run(f.upgrade([ids[0]], 'same_track', null));
+    expect(await f.undo_upgrade_preview([ids[0], 'nope'])).toMatchObject({ planned: 1, skipped: 1, why_text: null,
+      confirm: { title: 'Undo the replace?', tone: 'primary' } });
+    expect(await f.undo_upgrade_preview(['nope'])).toMatchObject({ planned: 0, confirm: null,
+      why_text: 'There is no upgrade to undo for this track.' });
+  });
+
   it('Upgrade all runs one batch with progress; its checks are one item; Undo all puts them back', async () => {
     const { evs, f, run, group } = setup();
     const before = await group('upgrade_ready');

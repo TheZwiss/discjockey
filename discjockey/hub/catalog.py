@@ -708,7 +708,7 @@ ENTRIES: tuple[Entry, ...] = (
        built=True),
     _e("select_listing", "", "R", cli_first=True, built=True, locks={"rekordbox_r"}),
     _e("upgrade_preview", "", "R", built=True, locks={"rekordbox_r"}),
-    _e("undo_upgrade_preview", "", "R", cli_first=True, built=True),
+    _e("undo_upgrade_preview", "", "R", built=True),
     _e("batch_undo_preview", "", "R", cli_first=True, built=True),
     _e("result_words", "", "R", cli_first=True, built=True),
     _e("fill_facts", "library facts", "J", "library facts --dry-run", cli_first=True, dry_run="facts_preview", built=True,

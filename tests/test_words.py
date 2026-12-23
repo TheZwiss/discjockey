@@ -394,3 +394,11 @@ def test_the_words_of_a_selection_count_with_thousands_and_say_one_in_the_singul
     assert words.before_text(1, 0, 2) == "1 upgrade keeps its cues. 2 wait for something else."
     assert words.before_text(0, 2, 2) is None and words.before_text(3, 0, 0) is None
     assert (words.discard_label(1), words.discard_label(1240)) == ("Discard the new version", "Discard 1,240 new versions")
+
+
+def test_the_questions_count_with_thousands_and_name_the_one_reason_shared_by_all():
+    assert words.discard_title(1200) == "Throw away 1,200 new versions?"
+    assert words.undo_many_label(1200) == "Undo 1,200"
+    assert words.undo_many_question(["converted"] * 1200)[0] == "Undo 1,200 conversions?"
+    assert words.skipped_why(["a", "a"]) == "a"
+    assert words.skipped_why(["a", "b"]) is None and words.skipped_why([]) is None

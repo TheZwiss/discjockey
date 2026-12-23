@@ -21,6 +21,7 @@ import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
+import { discardConfirm, skippedWhy, undoFacts, upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -594,10 +595,20 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return runAiff(started_by, [], null, { actions: plan.items.map((i) => [i.track, i.action]), scope: batchScope, left,
       quick: alone, track_id });
   }
+  /** Whether undoing the song's step writes rekordbox, so it needs rekordbox closed */
+  const undoNeedsClosed = (id: string) => track(id)?.rekordbox_check?.reason === 'repointed' && !!track(id)?.rekordbox_check?.rekordbox;
+  const NOTHING_TO_UNDO = 'There is no upgrade to undo for this track.';   // upgrades.NOTHING_TO_UNDO
+  /** As `upgrades.undo_blocker` with its words (`upgrades.UNDO_BLOCKED`); null when the step can be undone. */
+  const undoBlocker = (t: FakeTrack | undefined): [string, string] | null => {
+    if (!t?.rekordbox_check?.undo) return ['nothing_to_undo', NOTHING_TO_UNDO];
+    return t.upgrade ? ['newer_waiting', "Another better version is waiting for this track now, so its last step can't be undone."] : null;
+  };
+  const UNDO_STEP: Record<string, string> = { added_as_new: 'add_new', swapped: 'swap', repointed: 'convert', converted: 'convert',
+    renamed: 'rename', placed_missing: 'add_new' };
   function runUndo(kind: string, ids: string[], batch: AiffBatch | null): JobStart {
     return startJob(kind, kind === 'undo_upgrade' && ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
       const results: UndoItem[] = [];
-      const needs = ids.some((id) => track(id)?.rekordbox_check?.reason === 'repointed' && track(id)?.rekordbox_check?.rekordbox);
+      const needs = ids.some(undoNeedsClosed);
       const body = () => ({ batch: batch?.id ?? null, total: ids.length, undone: results.filter((r) => r.state === 'undone').length,
         refused: results.filter((r) => r.state === 'refused').length, failed: 0, results, recovered: [] as [string, boolean][] });
       if (s.rekordbox_running && needs) {
@@ -611,7 +622,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const refuse = s.undoRefuse?.[id];
         if (refuse) { results.push({ track: id, state: 'refused', reason: 'changed', message: refuse }); continue; }
         if (!t || !before || t.upgrade) {
-          results.push({ track: id, state: 'refused', reason: null, message: 'There is no upgrade to undo for this track.' });
+          results.push({ track: id, state: 'refused', reason: null, message: NOTHING_TO_UNDO });
           continue;
         }
         const was = t.rekordbox_check?.reason;
@@ -1586,7 +1597,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const ids = items.filter((i) => i.state === 'planned').map((i) => i.key);
       const one = ids.length === 1 ? track(ids[0]) : undefined;
       const rest = { mode, total: items.length, planned: ids.length, skipped: items.length - ids.length, items, ids,
-        rev: one ? recordRev(one.status, pathOf(one), one.upgrade?.file ?? null) : null };
+        rev: one ? recordRev(one.status, pathOf(one), one.upgrade?.file ?? null) : null,
+        confirm: mode === 'discard' && ids.length ? discardConfirm(ids.length) : null };
       if (mode === 'discard') return ok(rest);
       const parked = rows.filter((r) => r.new_track !== 'no_upgrade').map((r) => r.key);
       return ok({ ...rest, space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed: false },
@@ -1664,6 +1676,24 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const b = aiff.find((x) => x.id === batch_id);
       if (!b) return fail('refused', 'Discjockey has no record of this batch.');
       return runUndo('batch_undo', b.items.filter((i) => i.state === 'done').map((i) => i.track).reverse(), b);
+    },
+
+    // the dry run of `undo_upgrade` (`batches.track_undo_preview` and Undo's question), with no delay of its own
+    async undo_upgrade_preview(track_ids: string[]) {
+      const ids = listOf(track_ids);
+      if (!ids) return fail('refused', 'No tracks were chosen.');
+      const items = ids.map((key) => {
+        const t = track(key);
+        const blocked = undoBlocker(t);
+        return { key, action: 'undo' as const, state: (blocked ? 'skipped' : 'planned') as 'skipped' | 'planned',
+          reason: blocked?.[0] ?? null, message: blocked?.[1] ?? null, file: t ? pathOf(t) ?? null : null,
+          step: blocked ? null : UNDO_STEP[t!.rekordbox_check!.reason] ?? null };
+      });
+      const planned = items.filter((i) => i.state === 'planned').map((i) => i.key);
+      return ok({ total: items.length, planned: planned.length, skipped: items.length - planned.length, items,
+        rekordbox: { running: !!s.rekordbox_running, needs_rekordbox_closed: !!s.rekordbox_running && planned.some(undoNeedsClosed) },
+        confirm: planned.length ? upgradeUndoConfirm(planned.map((id) => undoFacts(track(id)!.rekordbox_check!))) : null,
+        why_text: planned.length ? null : skippedWhy(items.map((i) => i.message)) });
     },
 
     async undo_upgrade(track_ids: string[]) {
