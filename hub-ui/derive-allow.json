@@ -5038,99 +5038,17 @@
   },
   {
    "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "after",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "blocked",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
    "at": "mine",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "preview",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "shown",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.1 open panel: whether the run on screen is the job this dialog started"
   },
   {
    "file": "src/pages/todo/WrongSongDialog.svelte",
    "at": "template",
-   "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "canUse",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "dialogTitle",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "lengthTone",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "matchText",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "matchTone",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "previewOffer",
-   "count": 2,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
+   "count": 4,
+   "reason": "player",
+   "why": "§9.3 SA players: which row's clip loads or plays, and which row's button is busy"
   },
   {
    "file": "src/pages/todo/candidates.ts",
@@ -5138,7 +5056,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/pages/todo/candidates.ts",
@@ -5146,23 +5064,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "secondLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "subLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5324,6 +5226,41 @@
    "count": 8,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.drop",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: the versions taken off this open list since its search answered"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.noneOff",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: the button waits while the dialog's own download runs; one the engine sent blocked stays off"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.nothingListed",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: whether the open list still has a row, or says nothing was found"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.preview",
+   "count": 2,
+   "reason": "player",
+   "why": "§9.3 SA players: starts, stops and swaps the clip of the pressed row"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.shown",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: a version just refused as protected leaves the open list; the engine drops it from the next"
   }
  ],
  "flows": [

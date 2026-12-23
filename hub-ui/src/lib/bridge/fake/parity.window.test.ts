@@ -7,14 +7,13 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, TrackAiff, Candidate } from '../types';
+import type { PlaylistService, ReadStatus, TrackAiff } from '../types';
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
   sameTrackWhy,
 } from '../../decisions/decisionModel';
-import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -120,27 +119,15 @@ const ENGINE_ONLY_FNS = new Set([
   'track_words',
   // "Is this the same song?" line for line and the line under a free download (V6.3/V6.4, W3b3a): the panels draw
   // `lines` and `hint_text`
-  'question_lines', 'free_hint']);
-
-// Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
-const ENGINE_ONLY_IDS = new Set([
-  // the window's dialog colours the score from 80 up; the engine's `matches` decides. It calls the current version
-  // "marked as wrong" (a search marks nothing) and keeps the separator in front of a missing artist
-  'cand_high_score_no_match', 'cand_low_score_match', 'cand_no_score', 'cand_current', 'cand_current_rejected',
-  'cand_no_artist']);
-
-const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
+  'question_lines', 'free_hint',
+  // what a version of "Wrong song?" offers and says (V6.3/V6.4, W3b3b): the dialog draws the candidate's `length_tone`,
+  // `match_tone`, `can_use`, `no_preview_text` and `line_text`
+  'candidate_words']);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  // what a version of "Wrong song?" offers and says, as the dialog still works it out (V6.3/V6.4, E3c4)
-  candidate_words: (c: Candidate) => {
-    const tone = (t: 'ok' | 'warn' | 'none') => (t === 'ok' ? 'good' : t === 'none' ? null : t);
-    return { length_tone: tone(lengthTone(c)), match_tone: tone(matchTone(c)), can_use: canUse(c),
-      no_preview_text: previewOffer(c).title, line_text: secondLine(c) };
-  },
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
   // the engine's `login_block`
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,
@@ -174,11 +161,10 @@ function subset(actual: unknown, expected: unknown): unknown {
 describe('parity cases on the window functions', () => {
   it('skips only functions that have cases, and every other case has an adapter', () => {
     expect([...ENGINE_ONLY_FNS].filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
-    expect([...ENGINE_ONLY_IDS].filter((id) => !CASES.some((c) => c.id === id))).toEqual([]);
-    expect(CASES.filter((c) => !isEngineOnly(c) && !(c.fn in ADAPTERS)).map((c) => c.id)).toEqual([]);
+    expect(CASES.filter((c) => !ENGINE_ONLY_FNS.has(c.fn) && !(c.fn in ADAPTERS)).map((c) => c.id)).toEqual([]);
     expect(Object.keys(ADAPTERS).filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
   });
-  const twins = CASES.filter((c) => !isEngineOnly(c));
+  const twins = CASES.filter((c) => !ENGINE_ONLY_FNS.has(c.fn));
   it.each(twins.map((c): [string, ParityCase] => [c.id, c]))('%s', (_id, c) => {
     const actual = ADAPTERS[c.fn](...c.args);
     expect(actual).toEqual(subset(actual, c.expect));
