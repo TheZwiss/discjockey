@@ -1,7 +1,7 @@
 // Fake mode only: a To-do item's row words and marks as discjockey says them (views.todo_row, todo_row_state, away_mark;
 // words.song_name, row_sub, batch_tip_text and row_dim_text): the window's own functions, moved here.
 import type { TodoGroupKey, TodoItem } from '../types';
-import { artistTitle, FILE_STATE_TAG, FILE_STATE_WORDS, rowAway } from '../../format';
+import { artistTitle, FILE_STATE_WORDS } from '../../format';
 import { aiffBlockedText } from './actions';
 
 /** words.MIXED: the badge of a batch whose tracks differ in quality */
@@ -54,10 +54,13 @@ export function todoRow(item: RowSource, words?: { name: string; sub: string }):
     badge: rowBadge(item) };
 }
 
+/** words.AWAY_TAG: the short words of an away mark. */
+const AWAY_TAG = { offline: 'Offline', folder_missing: 'Folder not found', file_missing: 'Missing' } as const;
+
 /** views.away_mark: the mark of a row whose file isn't there; null for a file that is there and a song without one. */
 export function awayMark(file_state: TodoItem['file_state']): TodoItem['away'] {
-  const away = rowAway({ file_state });
-  return away ? { text: FILE_STATE_TAG[away], tip_text: FILE_STATE_WORDS[away] } : null;
+  return file_state === 'here' || file_state === 'no_file' ? null
+    : { text: AWAY_TAG[file_state], tip_text: FILE_STATE_WORDS[file_state] };
 }
 
 const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT

@@ -4962,9 +4962,8 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "known",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent name and cover of a listed song, for the panels that hold only its id"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -4998,13 +4997,6 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
-   "at": "pickAll",
-   "count": 1,
-   "reason": "selection",
-   "why": "§9.3 U5: the listed rows of the songs the engine names in `all.ids`"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
    "at": "picked",
    "count": 1,
    "reason": "debt",
@@ -5014,22 +5006,6 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "pinnedBatch",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "rowCount",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "sections",
    "count": 1,
    "reason": "debt",
    "row": null,
@@ -5052,10 +5028,30 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "template",
-   "count": 12,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 7,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: which selection panel shows, and the picked rows of its group"
+  },
+  {
+   "file": "src/pages/todo/TodoList.svelte",
+   "at": "rowCount",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: how many lines the list has, heads included, for the height it grows to"
+  },
+  {
+   "file": "src/pages/todo/TodoList.svelte",
+   "at": "sections",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: heads only when the list shows more than one group"
+  },
+  {
+   "file": "src/pages/todo/TodoList.svelte",
+   "at": "template",
+   "count": 7,
+   "reason": "layout",
+   "why": "§9.1 layout: whether the strip and the Show hidden link are drawn, a head's sent `n` as text, and the anchor's row scrolled into view"
   },
   {
    "file": "src/pages/todo/WrongSongDialog.svelte",
@@ -5187,6 +5183,13 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
+   "at": "allSelection",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.3 U5: the listed rows of the songs the engine names in `all.ids`"
+  },
+  {
+   "file": "src/pages/todo/todoModel.ts",
    "at": "batchListStep",
    "count": 1,
    "reason": "debt",
@@ -5235,9 +5238,8 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "fileIds",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 T keepSelection: a duplicate group that lost a file is found again by the files left"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5257,9 +5259,8 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "flatten",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent groups' items one after the other, the order the list draws and the arrow keys take"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5321,14 +5322,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "missingAllKeys",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "missingGroup",
    "count": 1,
    "reason": "debt",
@@ -5375,14 +5368,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "openCount",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "qobuzText",
    "count": 2,
    "reason": "debt",
@@ -5393,25 +5378,8 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "queueRows",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowAwayTag",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "segOptions",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
+   "reason": "player",
+   "why": "§9.3 SA players: the listed songs as the player's queue, a batch as its tracks"
   },
   {
    "file": "src/pages/todo/todoModel.ts",

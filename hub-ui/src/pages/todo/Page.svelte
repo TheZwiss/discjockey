@@ -1,12 +1,9 @@
 <script lang="ts">
   // To-do (Task 67, spec §5.3; design system mockup design-system/todo.html, option A): on ListPanelFrame. The list
-  // area: the header, the filter strip (Segmented: All and four groups, the rest under More), then ONE list Surface
-  // that fills the height and scrolls in place (`grow`), whatever the library's size: the groups are ListSection
-  // heads among its rows, sticking while their rows pass, so a long group never pushes the others off screen. Show
-  // hidden sits in the list's head. The panel is the selected to-do (Details: its own Panel, the main action in the
-  // foot). The import's two groups (plan library stage 4) bring their own panels: QuestionDetails and
-  // DuplicateDetails, built from the item's `pair` alone (their songs need no track() call: a question's song may not
-  // be downloaded, a duplicate group is no track).
+  // area: the header, then TodoList (the filter strip and the one list of every group). The panel is the selected
+  // to-do (Details: its own Panel, the main action in the foot). The import's two groups (plan library stage 4) bring
+  // their own panels: QuestionDetails and DuplicateDetails, built from the item's `pair` alone (their songs need no
+  // track() call: a question's song may not be downloaded, a duplicate group is no track).
   // Multi-select (issue 33 stage B §6.1, lib/components/selectionModel): ⌘-click, ⇧-click and ⌘A select several items
   // of one group where the group allows it (the engine's `multi`); every selected row wears the picked wash, and
   // two or more Upgrade ready items show the selection panel (lib/decisions/UpgradeSelection). The group's head
@@ -27,7 +24,7 @@
   import { api } from '$lib/bridge/client';
   import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
   import { hub } from '$lib/stores/hub';
-  import type { AiffScope, CountedGroup, Fail, Todo, TodoFilter, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
+  import type { AiffScope, Fail, Todo, TodoFilter, TodoGroup, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { filesVersion } from '$lib/stores/hub';
   import { dropTarget } from '$lib/stores/drag';
   import {
@@ -41,19 +38,19 @@
   import { getPref, setPref } from '$lib/prefs';
   import { markReady } from '$lib/ready';
   import {
-    Button, EmptyState, ListSection, PageHeader, ProblemCard, Segmented, Skeleton, Surface, WriteButton,
+    Button, EmptyState, PageHeader, ProblemCard, Skeleton, Surface, WriteButton,
   } from '$lib/components';
   import { ListPanelFrame, Panel } from '$lib/frames';
   import { artistTitle } from '$lib/format';
   import {
-    FILTER_MAX, segOptions, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, keepSelection,
-    batchListStep, cdjGroup, checksPanelShows, coalesce, headOf, heldChecks, keepPinned, missingAllKeys,
-    missingGroup, multiCdj, multiChecks, multiMissing, multiScope, openCount, queueRows,
+    allSelection, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, keepSelection,
+    batchListStep, cdjGroup, checksPanelShows, coalesce, headOf, heldChecks, keepPinned,
+    missingGroup, multiCdj, multiChecks, multiMissing, multiScope, queueRows,
     selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
     type CheckHold, type DetailRead, type GroupHead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
-  import TodoRow from './TodoRow.svelte';
+  import TodoList from './TodoList.svelte';
   import QuestionDetails from './QuestionDetails.svelte';
   import DuplicateDetails from './DuplicateDetails.svelte';
   import { listen } from '$lib/listen';
@@ -112,7 +109,7 @@
   const aiffScope = $derived<AiffScope | null>(aiffRun ? pinnedScope ?? { kind: 'cdj' } : cdjScope);
   /** the track's name and cover as this list shows them (the panel's rows, and the names of a batch's end) */
   const known = $derived(new Map(items.filter((i) => !isBatch(i)).map((i) => [i.track_id,
-    { name: artistTitle(i.artist, i.title), cover_url: i.cover_url }])));
+    { name: i.name, cover_url: i.cover_url }])));
   // two or more songs of Missing files: their selection panel. `missingPinned`: a job pressed there keeps the panel, with
   // the job's words at its end, until the next pick, whatever the selection becomes as the songs leave the group
   const missingG = $derived(missingGroup(data));
@@ -157,7 +154,7 @@
   });
   // the names of the listed upgrades, for a batch's end to name tracks it had no progress row for (Resume, adopt)
   $effect(() => {
-    const names = items.filter((i) => i.group === 'upgrade_ready').map((i): [string, string] => [i.track_id, artistTitle(i.artist, i.title)]);
+    const names = items.filter((i) => i.group === 'upgrade_ready').map((i): [string, string] => [i.track_id, i.name]);
     untrack(() => upgradeBatch.know(names));
   });
 
@@ -173,9 +170,6 @@
       });
     }
   });
-  // The row a load put into the list that the answer didn't list (the held item is no open to-do of this filter): the
-  // section heads count the open items, so not that one, as the chips don't.
-  let extraKey = $state<string | null>(null);
   function acted(keep: string[] | null) {
     if (!selected || !selKey) return;
     // a second action on an item that was put in keeps the "ask again when it ends"
@@ -242,7 +236,6 @@
         if (held) next = { ...h, key: held.item_key, put: put || h.put, ghost };
       }
       data = rest;
-      extraKey = held && !fromQuery && put ? held.item_key : null;
       error = null;
       const was = sel.anchor;
       // the checks the panel acted on: the rows that still hold them stay selected; none left ends the hold
@@ -345,11 +338,9 @@
     if (move) pickOne(move.to);
   }
 
-  /** "Upgrade all · n" / "Convert all · n": the songs the engine names (`all.ids`) selected, the first one the anchor;
-   *  the panel then offers them. */
-  function pickAll(group: CountedGroup | null) {
-    const keys = group?.items.filter((i) => group.all?.ids.includes(i.track_id)).map((i) => i.item_key) ?? [];
-    picked(keys.length ? { keys, anchor: keys[0] } : NO_SELECTION);
+  /** "Upgrade all · n" / "Convert all · n" / "Select all · n": the group's songs selected, the panel then offers them. */
+  function pickAll(group: TodoGroup | null) {
+    picked(allSelection(group));
   }
   /** "Resume · k left": confirmed when the batch started, so it runs at once; its panel shows the progress. */
   function resume(batch_id: number) {
@@ -381,12 +372,6 @@
   function aiffCancel() {
     picked(escapeSelection(sel));
   }
-  /** "Select all · n" of Missing files: the group's songs that are not hidden, its first the anchor; the panel then
-   *  offers both actions. */
-  function selectAllMissing() {
-    const keys = missingAllKeys(missingG);
-    picked(keys.length ? { keys, anchor: keys[0] } : NO_SELECTION);
-  }
   /** The Missing files panel's Done: the job's words are put away, back to the group's first song (or the list's first). */
   function missingDone() {
     missingPinned = false;
@@ -413,25 +398,9 @@
   // Part B: the "Wrong song?" / "Find a version" dialog opens for this track.
   let versionsFor = $state<TrackDetail | null>(null);
   function openVersions(t: TrackDetail) { versionsFor = t; }
-
-  // one list: sections only when it shows more than one group; a single group names the list itself
-  // the strip only when there is something to choose: All alone would be one stretched segment
-  const options = $derived(data ? segOptions(data.chips, filter) : []);
-  const sections = $derived((data?.groups.length ?? 0) > 1);
-  const only = $derived(!sections ? data?.groups[0] ?? null : null);
-  const rowCount = $derived(items.length + (sections ? data?.groups.length ?? 0 : 0));
-  // the cells of a `TodoRow`: cover, name, the badges
-  const COLS = '--row-cols: 28px minmax(0, 1fr) auto';
 </script>
 
 <svelte:window onkeydown={keydown} />
-
-{#snippet hiddenToggle()}
-  {#if data && (data.hidden_count || showHidden)}
-    <Button variant="link" muted size="sm" onclick={() => (showHidden = !showHidden)} data-test="show-hidden">
-      {showHidden ? 'Hide hidden tracks' : `Show hidden · ${data.hidden_count}`}</Button>
-  {/if}
-{/snippet}
 
 <!-- a group head's button (`headOf`): off with the write block's reason (WriteButton), else its own tip -->
 {#snippet headButton(head: GroupHead, onclick: () => void, test: string)}
@@ -458,7 +427,7 @@
 {#snippet missingAction()}
   <!-- no Resume: each press is one job, nothing waits half done; "Select all · 1" would only be the row's own button -->
   {#if missingG?.all?.label}
-    <Button variant="link" size="sm" onclick={selectAllMissing} data-test="todo-select-all">{missingG.all.label}</Button>
+    <Button variant="link" size="sm" onclick={() => pickAll(missingG)} data-test="todo-select-all">{missingG.all.label}</Button>
   {/if}
 {/snippet}
 
@@ -470,30 +439,8 @@
   {/if}
 
   {#if data}
-    {#if options.length > 1}
-      <Segmented {options} value={filter} onchange={pick} label="Show" max={FILTER_MAX} test="todo-filter" />
-    {/if}
-    {#if data.empty}
-      <Surface kind="card" data-test="todo-empty">
-        <EmptyState kind={data.empty} />
-        {#if data.hidden_count || showHidden}<div class="again">{@render hiddenToggle()}</div>{/if}
-      </Surface>
-    {:else}
-      <Surface kind="list" label={only ? only.label : 'All to-dos'} summary={only ? String(openCount(only.items, extraKey)) : undefined} hint={only?.hint} wrapHint summaryTest="todo-count"
-        header={data.hidden_count || showHidden ? hiddenToggle : undefined} style={COLS}
-        action={only ? headAction(only.key) : undefined}
-        grow={{ rows: rowCount, tall: true }} data-test="todo-list">
-        {#each data.groups as g (g.key)}
-          {#if sections}<ListSection label={g.label} summary={String(openCount(g.items, extraKey))} hint={g.hint} wrap
-            action={headAction(g.key)} test="todo-section" />{/if}
-          {#each g.items as i (i.item_key)}
-            {@const on = isSelected(sel, i.item_key)}
-            <TodoRow item={i} selected={on} multi={g.multi} reveal={on && i.item_key === sel.anchor}
-              onclick={(e) => choose(i.item_key, e)} />
-          {/each}
-        {/each}
-      </Surface>
-    {/if}
+    <TodoList {data} {filter} {sel} {showHidden} onfilter={pick} onchoose={choose}
+      ontogglehidden={() => (showHidden = !showHidden)} {headAction} />
   {:else if !error}
     <Surface kind="card"><Skeleton lines={8} height={28} gap={8} /></Surface>
   {/if}
@@ -554,6 +501,5 @@
 {/if}
 
 <style>
-  .again { display: flex; justify-content: center; }
   .nothing { height: 100%; display: flex; align-items: center; justify-content: center; padding: 0 var(--s-5); }
 </style>

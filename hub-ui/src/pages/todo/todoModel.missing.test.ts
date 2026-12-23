@@ -4,11 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Todo, TodoItem } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { missingAll, missingSet } from '$lib/bridge/fake/missingFiles';
-import { rowAway } from '$lib/format';
-import {
-  missingAllKeys, missingGroup, multiMissing, multiScope,
-  rowAwayTag, selectFromTrack, segOptions,
-} from './todoModel';
+import { allSelection, missingGroup, multiMissing, multiScope, selectFromTrack } from './todoModel';
 
 async function scene() {
   const f = createFakeBridge('missing_files');
@@ -27,13 +23,6 @@ describe('the group in the list', () => {
     const scope = multiScope(todo.groups);
     expect(scope(item(ids.plain).item_key)).toBe('missing_file');
   });
-  it('a row keeps its quality badge (the group says Missing), an offline drive shows its tag', async () => {
-    const { item, ids } = await scene();
-    expect(rowAway(item(ids.plain))).toBe('file_missing');
-    expect(rowAwayTag(item(ids.plain))).toBeNull();                      // in Missing files the badge is the quality
-    expect(rowAwayTag(item(ids.ownOffline))).toBe('offline');
-    expect(rowAwayTag({ ...item(ids.plain), group: 'upgrade_ready' })).toBe('file_missing');   // elsewhere the tag stays
-  });
   it('the head link is the engine\'s words over the songs shown; Select all selects exactly those (the hidden one is left out)', async () => {
     const { todo, shown, ids } = await scene();
     const g = missingGroup(todo)!;
@@ -42,9 +31,9 @@ describe('the group in the list', () => {
     // the hidden song is in the shown answer only; the head's keys leave it out either way
     const gs = missingGroup(shown)!;
     expect(gs.items.some((i) => i.track_id === ids.hidden)).toBe(true);
-    expect(missingAllKeys(gs)).toEqual(gs.items.filter((i) => i.track_id !== ids.hidden).map((i) => i.item_key));
+    const keys = gs.items.filter((i) => i.track_id !== ids.hidden).map((i) => i.item_key);
+    expect(allSelection(gs)).toEqual({ keys, anchor: keys[0] });
     expect(gs.all!.label).toBe(g.all!.label);
-    expect(missingAllKeys(null)).toEqual([]);
   });
   it('one song shown, or no group: the engine sends no label, so the page shows no head link', async () => {
     const { todo } = await scene();
@@ -64,9 +53,5 @@ describe('the group in the list', () => {
     const { shown, ids } = await scene();
     const items = shown.groups.flatMap((g) => g.items);
     expect(selectFromTrack(items, ids.twice)).toBe(`missing_file/${ids.twice}`);
-  });
-  it('the strip counts the songs whose file is missing', () => {
-    const none = { all: 0, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 0, not_found: 0, weak: 0, good_lossy: 0, fake: 0, other: 0 };
-    expect(segOptions({ ...none, missing_file: 2 }, 'all').find((o) => o.key === 'missing_file')).toMatchObject({ label: 'Missing', count: 2 });
   });
 });

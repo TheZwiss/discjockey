@@ -7,10 +7,10 @@ import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   canRetryAdd,
   dropDecision,
-  FILTER_ORDER, isFilter, segOptions, filterFrom, flatten, keepSelection, moveSelection,
+  FILTER_ORDER, isFilter, filterFrom, flatten, keepSelection, moveSelection,
   freeHint, qobuzText, selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
   NO_VALUE, compareLines, fileFolder, filePlace, linkService, queueRows,
-  findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
+  findHeld, ghostOf, holdApplies, withHeldItem, allSelection, type TodoHold,
   batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, headOf, multiCdj, wholeGroup,
 } from './todoModel';
 import {
@@ -18,7 +18,6 @@ import {
 } from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
-import { rowAway } from '$lib/format';
 
 function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem {
   return withRow({ track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless',
@@ -84,11 +83,24 @@ describe('rows are known by the sent key', () => {
       const out = withHeldItem(after, held, before, 'sent:upgrade_ready:t2');
       expect(flatten(out).map((i) => i.item_key)).toEqual(['sent:upgrade_ready:t1', 'sent:upgrade_ready:t2', 'sent:weak:t3']);
       expect(keepSelection('sent:upgrade_ready:t2', flatten(before), flatten(out))).toBe('sent:upgrade_ready:t2');
-      expect(openCount(out.groups[0].items, 'sent:upgrade_ready:t2')).toBe(1);
+      expect(out.groups[0].n).toBe(1);   // the answer's number: the row put back is not in it
       // read again: the answer that lists it already is left as it is
       expect(withHeldItem(out, held, out, 'sent:upgrade_ready:t2')).toBe(out);
       expect(findHeld(flatten(out), { key: 'sent:upgrade_ready:t2', id: 't2', keep: null })?.item_key).toBe('sent:upgrade_ready:t2');
     }
+  });
+});
+
+describe('what a head\'s "all" button selects', () => {
+  const list = [keyed('t1', 'upgrade_ready'), keyed('t2', 'upgrade_ready'), keyed('t3', 'upgrade_ready')];
+  const group = (ids: string[] | null): TodoGroup => ({ ...groupsOf(list)[0],
+    ...(ids && { all: { n: ids.length, m: 0, k: 0, ids } }) } as TodoGroup);
+  it('the listed rows of the songs the engine names, the first one the anchor', () => {
+    expect(allSelection(group(['t3', 't2', 'elsewhere']))).toEqual({
+      keys: ['sent:upgrade_ready:t2', 'sent:upgrade_ready:t3'], anchor: 'sent:upgrade_ready:t2' });
+  });
+  it('nothing for an empty list, a group without one and no group', () => {
+    for (const g of [group([]), group(null), null]) expect(allSelection(g)).toEqual({ keys: [], anchor: null });
   });
 });
 
@@ -162,29 +174,6 @@ describe('the details of the selected song', () => {
   });
 });
 
-describe('filter strip', () => {
-  const chips = { all: 9, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 2, not_found: 3, weak: 0, good_lossy: 4, fake: 0, other: 0 };
-  it('come in spec order with zero ones hidden (All always shown)', () => {
-    expect(segOptions(chips, 'all').map((o) => o.key)).toEqual(['all', 'upgrade_ready', 'not_found', 'good_lossy']);
-    expect(segOptions({ ...chips, all: 0, upgrade_ready: 0, not_found: 0, good_lossy: 0 }, 'all').map((o) => o.key))
-      .toEqual(['all']);
-  });
-  it('keep the chosen chip even at zero', () => {
-    expect(segOptions(chips, 'weak').map((o) => o.key)).toContain('weak');
-  });
-  it('have labels and counts', () => {
-    const o = segOptions(chips, 'all');
-    expect(o[0]).toMatchObject({ label: 'All', count: 9, dot: null });
-    expect(o.find((x) => x.key === 'not_found')).toMatchObject({ label: 'Not found', count: 3, dot: 'missing' });
-    expect(o.find((x) => x.key === 'upgrade_ready')).toMatchObject({ label: 'Upgrades', dot: 'lossless' });
-  });
-  it('filter comes from ?filter= first, then the saved one', () => {
-    expect(filterFrom('not_found', 'weak')).toBe('not_found');
-    expect(filterFrom(null, 'weak')).toBe('weak');
-    expect(filterFrom('nonsense', 'nonsense')).toBe('all');
-  });
-});
-
 describe('freeHint', () => {
   const f = { url: 'https://hypeddit.com/x', host: 'hypeddit.com', direct: false, title: 'T', uploader: 'U', hint_text: '' };
   it('says what a gate asks for and what it usually gives', () => {
@@ -254,17 +243,10 @@ function dupe(ids: number[]): DuplicateItem {
 const flatOf = (...items: TodoItem[]) => items;
 
 describe('the import groups on the strip and in navigation', () => {
-  it('come right after rekordbox, in the order the sections do', () => {
+  it('come right after rekordbox, in the order of the contract', () => {
     expect(FILTER_ORDER.slice(0, 6)).toEqual(['all', 'rekordbox_check', 'missing_file', 'same_song', 'duplicate',
       'upgrade_ready']);
     expect(isFilter('missing_file')).toBe(true);
-    const chips = { all: 12, rekordbox_check: 1, missing_file: 0, same_song: 2, duplicate: 3, cdj: 0, upgrade_ready: 1, not_found: 4, weak: 1,
-      good_lossy: 0, fake: 0, other: 0 };
-    const o = segOptions(chips, 'all');
-    expect(o.map((x) => x.key)).toEqual(['all', 'rekordbox_check', 'same_song', 'duplicate', 'upgrade_ready',
-      'not_found', 'weak']);
-    expect(o.find((x) => x.key === 'same_song')).toMatchObject({ label: 'Same song?', count: 2, dot: null });
-    expect(o.find((x) => x.key === 'duplicate')).toMatchObject({ label: 'Duplicates', count: 3 });
     expect(filterFrom('same_song', 'all')).toBe('same_song');
     expect(filterFrom(null, 'duplicate')).toBe('duplicate');
   });
@@ -376,15 +358,6 @@ describe('the import details', () => {
       expect(imp.every((i) => !!i.pair)).toBe(true);
       expect(new Set(flat.map((i) => i.item_key)).size).toBe(flat.length);
     }
-  });
-});
-
-describe('a file that is away', () => {
-  it('says so in place of the quality badge, as Library does', () => {
-    expect(rowAway(item('t1', 'weak', { file_state: 'offline' }))).toBe('offline');
-    expect(rowAway(item('t1', 'weak', { file_state: 'folder_missing' }))).toBe('folder_missing');
-    expect(rowAway(item('t1', 'weak'))).toBeNull();
-    expect(rowAway(item('t1', 'not_found', { file_state: 'no_file' }))).toBeNull();
   });
 });
 
@@ -548,18 +521,16 @@ describe('the item just acted on (the hold)', () => {
     expect(withHeldItem(view, item('t2', 'upgrade_ready'), view, 'upgrade_ready/t2')).toBe(view);
   });
 
-  it('the item put back is in view but not an open to-do: the section counts without it, as the chips do', () => {
+  it('the item put back is in view but not an open to-do: the head says the answer\'s `n`, as the chips do', () => {
     const before = todo([['upgrade_ready', ['t1', 't2', 't3']]]);
-    const out = withHeldItem(todo([['upgrade_ready', ['t1', 't3']]]), item('t2', 'rekordbox_check'), before, 'upgrade_ready/t2');
-    const g = out.groups[0].items;
-    expect(g).toHaveLength(3);
-    expect(openCount(g, 'rekordbox_check/t2')).toBe(2);
-    expect(openCount(g, null)).toBe(3);
+    const answered = todo([['upgrade_ready', ['t1', 't3']]]);
+    const out = withHeldItem(answered, item('t2', 'rekordbox_check'), before, 'upgrade_ready/t2');
+    expect(out.groups[0].items).toHaveLength(3);
+    expect(out.groups[0].n).toBe(2);
+    expect([out.chips, out.filters]).toEqual([answered.chips, answered.filters]);
     // a section made again for the item alone has no open item
     const only = withHeldItem({ ...todo([]), empty: 'nothing_here' }, item('t2', 'rekordbox_check'), todo([['upgrade_ready', ['t2']]]), 'upgrade_ready/t2');
-    expect(openCount(only.groups[0].items, 'rekordbox_check/t2')).toBe(0);
-    // the same row listed by the answer itself (no extra) counts
-    expect(openCount(g, 'weak/zzz')).toBe(3);
+    expect(only.groups[0].n).toBe(0);
   });
 
   it('the arrow keys go on from the held row to its neighbours', () => {
@@ -935,9 +906,5 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
     expect(await head('todo:cdj-resume', undefined, 'running')).toMatchObject({ off: true });
     expect(await head('todo:cdj', 1, 'running')).toMatchObject({ resumes: null, off: false });
     expect(headOf(null, { phase: undefined, offers: undefined })).toBeNull();
-  });
-  it('the strip says CDJs, the section its whole name', () => {
-    expect(segOptions({ all: 6, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 6, upgrade_ready: 0, not_found: 0, weak: 0,
-      good_lossy: 0, fake: 0, other: 0 }, 'all').find((o) => o.key === 'cdj')).toMatchObject({ label: 'CDJs', count: 6 });
   });
 });

@@ -7,10 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
-  QuestionPair, TodoItem, Candidate } from '../types';
-import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
-import { compareLines, freeHint, rowAwayTag, segOptions } from '../../../pages/todo/todoModel';
+import type { FreeDownload, PlaylistService, ReadStatus, TrackAiff, TrackDetail, QuestionPair, Candidate } from '../types';
+import { artistTitle, duration, fileAwayWords, qualityWords } from '../../format';
+import { compareLines, freeHint } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -68,6 +67,9 @@ const ENGINE_ONLY_FNS = new Set([
   'row_wait', 'crate_labels', 'bought_name', 'bought_name_text',
   // what a To-do group's "all" button selects (V6.2, window W1b1b): the page selects the sent `all.ids`
   'group_all_ids',
+  // To-do's filter strip and a row's away mark (V6.3/V6.4, window W3b1b): the strip takes `filters`, `AwayTag` takes the
+  // row's sent `away`
+  'todo_filters', 'away_mark', 'todo_row_state',
   // what a song waits for and the Library header's one button (V6.1, window W1b1a): the Library reads `decision` and
   // `actions`
   'track_decision', 'library_actions',
@@ -117,8 +119,6 @@ const ENGINE_ONLY_FNS = new Set([
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
-  // the window's strip keeps the one chosen filter at zero; the engine keeps every one asked for (`todo list --group`)
-  'filters_two_asked',
   // the window's dialog colours the score from 80 up; the engine's `matches` decides. It calls the current version
   // "marked as wrong" (a search marks nothing) and keeps the separator in front of a missing artist
   'cand_high_score_no_match', 'cand_low_score_match', 'cand_no_score', 'cand_current', 'cand_current_rejected',
@@ -127,9 +127,6 @@ const ENGINE_ONLY_IDS = new Set([
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-/** A file that is away, as the window's `AwayTag` says it. */
-const windowMark = (a: ReturnType<typeof rowAway>) => (a ? { text: FILE_STATE_TAG[a], tip_text: FILE_STATE_WORDS[a] } : null);
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -159,14 +156,8 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   question_lines: (pair: QuestionPair) => compareLines(pair).map((l) =>
     ({ key: l.key, song_text: l.song, file_text: l.file, differs: l.differs, tip_text: l.fileTitle ?? null })),
   song_length: duration,
-  // the filter strip (V6.3/V6.4, E3c3): the window knows one chosen filter, the engine takes several
-  todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
   free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
   same_track_short: sameTrackWhy,
-  // a row's away mark (V6.3/V6.4, E3c2): the window says the state in an `AwayTag` with the panel's line as its
-  // tooltip; a batch has none
-  away_mark: (state: TodoItem['file_state']) => windowMark(rowAway({ file_state: state })),
-  todo_row_state: (i: TodoItem) => ({ away: windowMark(i.batch ? null : rowAwayTag(i)) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

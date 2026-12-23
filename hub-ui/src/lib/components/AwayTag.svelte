@@ -1,18 +1,17 @@
 <script lang="ts">
   // Why a track's file isn't there to play, said in a list row (Library's table, library stage 4 fix K): the warn mark
-  // (the `!` a watched folder's row shows for the same state) and the panel's short words, "Offline" or "Folder not
-  // found"; the panel's whole line is the tooltip ("Offline: connect the drive"). Whole, never cut: the row's title
-  // gives way first. A dim alone already means something else (a downloaded song that left every playlist), so an away
-  // row always carries this tag.
-  import type { FileState } from '../bridge/types';
-  import { FILE_STATE_TAG, FILE_STATE_WORDS } from '../format';
+  // (the `!` a watched folder's row shows for the same state) and the engine's short words, "Offline", "Folder not
+  // found" or "Missing"; the panel's whole line is the tooltip ("Offline: connect the drive"). Both are drawn as sent
+  // (`AwayMark`). Whole, never cut: the row's title gives way first. A dim alone already means something else (a
+  // downloaded song that left every playlist), so an away row always carries this tag.
+  import type { AwayMark } from '../bridge/types';
   import StatusMark from './StatusMark.svelte';
 
-  let { state, test }: { state: Exclude<FileState, 'here'>; test?: string } = $props();
+  let { away, test }: { away: AwayMark; test?: string } = $props();
 </script>
 
-<span class="away" title={FILE_STATE_WORDS[state]} data-state={state} data-test={test}>
-  <StatusMark tone="warn" /><span class="word">{FILE_STATE_TAG[state]}</span>
+<span class="away" title={away.tip_text} data-test={test}>
+  <StatusMark tone="warn" /><span class="word">{away.text}</span>
 </span>
 
 <style>

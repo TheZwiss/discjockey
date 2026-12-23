@@ -1,39 +1,22 @@
 // To-do page logic (Task 67, spec §5.3; design system mockup design-system/todo.html): navigation order, selection
-// across re-fetches, the filter strip, the list's sections and what a pick of several rows stands for.
-import type { SegOption } from '$lib/components/segmentedModel';
+// across re-fetches, the filter asked for, the list's sections and what a pick of several rows stands for.
 import type {
-  Action, FileSide, FreeDownload, Quality, QuestionPair, QuestionWhy, Todo, TodoFilter,
+  Action, FileSide, FreeDownload, QuestionPair, QuestionWhy, Todo, TodoFilter,
   BatchCheck, CountedGroup, Fail, MissingGroup, Res, TodoGroup, TodoGroupKey, TodoItem, TrackAnswer, TrackDetail,
 } from '$lib/bridge/types';
 import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
-import { dayMonth, duration, rowAway } from '$lib/format';
+import { dayMonth, duration } from '$lib/format';
 import { fileName } from '$lib/decisions/decisionModel';
 import { heldRow, putAt } from '$lib/decisions/hold';
 import { fitPath } from '$lib/components/fitPath';
-import { keep as keepSelected, type Selection } from '$lib/components/selectionModel';
+import { NONE, keep as keepSelected, type Selection } from '$lib/components/selectionModel';
 
-/** Filter order = the contract's group order (= the list's section order), All first. The import's two groups come
- *  right after rekordbox: they hold downloads back until they are answered (plan library stage 4 D4), and the strip
- *  reads in the order the sections do. With every group present, the later ones go under More (FILTER_MAX). */
+/** The filters in the contract's group order (= the list's section order), All first. The strip's segments come with
+ *  the answer (`Todo.filters`); this order reads `?filter=` before the first answer and places a section made again. */
 export const FILTER_ORDER: TodoFilter[] = ['all', 'rekordbox_check', 'missing_file', 'same_song', 'duplicate', 'upgrade_ready',
   'cdj', 'not_found', 'weak', 'good_lossy', 'fake', 'other'];
-/** Short, so the strip holds five and More on one line at 1100 (the section heads carry the full names). */
-const FILTER_LABEL: Record<TodoFilter, string> = {
-  all: 'All', rekordbox_check: 'rekordbox', missing_file: 'Missing', same_song: 'Same song?', duplicate: 'Duplicates', upgrade_ready: 'Upgrades',
-  // the strip's short form of "Won't play well on CDJs" (plan §3): short as its neighbours, and the acronym is how a DJ says it
-  cdj: 'CDJs', not_found: 'Not found', weak: 'Weak', good_lossy: 'Good lossy', fake: 'Fake lossless', other: 'Other',
-};
-const FILTER_DOT: Partial<Record<TodoFilter, Quality>> = {
-  upgrade_ready: 'lossless', not_found: 'missing', weak: 'weak', good_lossy: 'good_lossy', fake: 'fake',
-};
 /** On the strip before More: All and four groups. */
 export const FILTER_MAX = 5;
-
-/** The Segmented's options in contract order; groups at zero are left out, except All and the chosen one. */
-export function segOptions(chips: Record<TodoFilter, number>, value: TodoFilter): SegOption<TodoFilter>[] {
-  return FILTER_ORDER.filter((k) => k === 'all' || k === value || (chips[k] ?? 0) > 0)
-    .map((k) => ({ key: k, label: FILTER_LABEL[k], count: chips[k] ?? 0, dot: FILTER_DOT[k] ?? null }));
-}
 
 export function isFilter(v: unknown): v is TodoFilter {
   return typeof v === 'string' && (FILTER_ORDER as string[]).includes(v);
@@ -94,10 +77,11 @@ export function multiMissing(selected: TodoItem[]): boolean {
 export function missingGroup(t: Todo | null): MissingGroup | null {
   return t?.groups.find((g): g is MissingGroup => g.key === 'missing_file') ?? null;
 }
-/** What "Select all" selects: the group's items that are not hidden (also with Show hidden on), in list order. A song
- *  that can't act now is selected too: the panel lists it dimmed with the reason's words and the buttons skip it. */
-export function missingAllKeys(group: { items: TodoItem[] } | null): string[] {
-  return group ? group.items.filter((i) => !i.hidden).map((i) => i.item_key) : [];
+/** What a head's "all" button selects (Upgrade all, Convert all, Select all): the listed rows of the songs the engine
+ *  names (`all.ids`), the first one the anchor; nothing when none is listed. */
+export function allSelection(group: TodoGroup | null): Selection {
+  const keys = group?.items.filter((i) => group.all?.ids.includes(i.track_id)).map((i) => i.item_key) ?? [];
+  return keys.length ? { keys, anchor: keys[0] } : NONE;
 }
 /** Two or more items selected, all of the CDJ group: the AIFF batch panel for them. */
 export function multiCdj(selected: TodoItem[]): boolean {
@@ -226,11 +210,6 @@ export function ghostOf(old: TodoItem): TodoItem {
   return { ...old, upgrade_ready: false, can_undo: false, check: undefined, detail: '',
     sub: isBatch(old) ? old.sub : old.folder };
 }
-/** How many of a section's `items` are open to-dos: the item a load put back into the list (`extraKey`, the answer
- *  didn't list it) stays in view but is not one, so it is in neither the section's count nor the chip's. */
-export function openCount(items: TodoItem[], extraKey: string | null): number {
-  return extraKey === null ? items.length : items.filter((i) => i.item_key !== extraKey).length;
-}
 /** The answer with the held item put back where its place stood in `before` (the answer on screen; `was`: the held
  *  key there): in the section it stood in, at its position there; the section is made again when the answer has none
  *  left. An answer that lists the item already comes back as it is. */
@@ -247,9 +226,8 @@ export function withHeldItem(view: Todo, item: TodoItem, before: Todo | null, wa
   if (!home) return view;
   const rank = (k: TodoGroupKey) => FILTER_ORDER.indexOf(k);
   const next = view.groups.findIndex((g) => rank(g.key) > rank(key));
-  // a group the answer no longer lists has no head button
-  const made = { key, label: home.label, hint: home.hint, multi: home.multi, items: [item], head_action: null,
-    n: 0 };  // the answer lists none of them
+  // a group the answer no longer lists has no head button, and the answer lists none of its items
+  const made = { key, label: home.label, hint: home.hint, multi: home.multi, items: [item], head_action: null, n: 0 };
   return { ...view, groups: putAt(view.groups, made, next < 0 ? view.groups.length : next), empty: null };
 }
 
@@ -288,14 +266,6 @@ export function selectAfterHide(items: TodoItem[], key: string | null, hidden: s
 export function queueRows(items: TodoItem[]): TodoItem[] {
   // a batch's row is its tracks, each one in the queue in the batch's order
   return items.filter((i) => !i.pair).flatMap((i) => (isBatch(i) ? i.batch.tracks : [i]));
-}
-
-/** The away tag a row shows in the badge slot: its file's state (`rowAway`), except in Missing files, whose head already
- *  says the file is missing: those rows keep their quality badge (LOSSLESS / lossy); an offline drive or a folder not
- *  found is still said by its tag. */
-export function rowAwayTag(i: TodoItem): ReturnType<typeof rowAway> {
-  const a = rowAway(i);
-  return i.group === 'missing_file' && a === 'file_missing' ? null : a;
 }
 
 // ---------- the import's details (plan library stage 4, W8) ----------

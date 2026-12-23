@@ -292,11 +292,7 @@
           {/each}
           <span class="td" role="gridcell">{#if r.wait_mark}<Badge tone={r.wait_mark.tone} text={r.wait_mark.text} tip={r.wait_mark.tip_text}
               test="wait-{r.track_id}" />
-            <!-- one branch per state on purpose: AwayTag picks its words by the state, so each branch hands it a fixed
-                 one; handing it `r.file_state` would make those words the window's own lookup (the derive check) -->
-            {:else if r.file_state === 'offline'}<AwayTag state="offline" test="away-{r.track_id}" />
-            {:else if r.file_state === 'folder_missing'}<AwayTag state="folder_missing" test="away-{r.track_id}" />
-            {:else if r.file_state === 'file_missing'}<AwayTag state="file_missing" test="away-{r.track_id}" />{:else}<button type="button"
+            {:else if r.away}<AwayTag away={r.away} test="away-{r.track_id}" />{:else}<button type="button"
             class="qbtn" tabindex="-1" use:tip={'Show details'} onclick={(e) => badge(e, r.track_id)}
             ondblclick={(e) => e.stopPropagation()} data-test="badge-{r.track_id}"><QualityBadge quality={r.quality}
             label={r.quality_label} checked={r.sound_checked} /></button>{/if}</span>

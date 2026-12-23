@@ -61,3 +61,29 @@ describe('a to-do row draws what the engine sent', () => {
     expect(attr(body, 'data-batch')).toBe(String(item.batch.id));
   });
 });
+
+describe('a to-do row of a file that is away', () => {
+  it('wears the sent mark, its word and its tooltip, in place of the badge', async () => {
+    const item = sent(await KINDS[0][1]());
+    const body = draw({ ...item, away: { text: 'Sent word', tip_text: 'Sent line' } });
+    expect(body).toMatch(/<span class="away[^"]*" title="Sent line" data-test="todo-away">/);
+    expect(text(body)).toContain('|Sent word|');
+    expect(text(body)).not.toContain('|SENT BADGE|');
+  });
+
+  it('draws the badge when the engine sends no mark, whatever the file state says', async () => {
+    const item = sent(await KINDS[0][1]());
+    const body = draw({ ...item, file_state: 'offline', away: null });
+    expect(body).not.toContain('data-test="todo-away"');
+    expect(text(body)).toContain('|SENT BADGE|');
+  });
+
+  it('a Missing files row keeps its quality badge, an offline own file shows its mark', async () => {
+    const items = (await itemsOf('missing_files')).filter((i) => i.group === 'missing_file');
+    const plain = items.find((i) => i.file_state === 'file_missing')!;
+    const offline = items.find((i) => i.file_state === 'offline')!;
+    expect(draw(plain)).not.toContain('data-test="todo-away"');
+    expect(text(draw(plain))).toContain(`|${plain.badge.text}|`);
+    expect(draw(offline)).toContain('data-test="todo-away"');
+  });
+});

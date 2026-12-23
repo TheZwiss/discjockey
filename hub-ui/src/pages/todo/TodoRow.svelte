@@ -6,7 +6,6 @@
   import { AwayTag, Badge, Cover, ListRow } from '$lib/components';
   import { isBatch, type TodoItem } from '$lib/bridge/types';
   import { titleLines } from '$lib/format';
-  import { rowAwayTag } from './todoModel';
 
   let { item, selected, multi, reveal, onclick }: {
     item: TodoItem; selected: boolean; multi: boolean; reveal: boolean; onclick: (e: MouseEvent) => void;
@@ -19,8 +18,7 @@
 {#snippet name()}{item.name}{/snippet}
 {#snippet sub()}{item.sub}{/snippet}
 {#snippet trailing()}
-  {@const away = batch ? null : rowAwayTag(item)}
-  {#if away}<AwayTag state={away} test="todo-away" />{:else}<Badge tone={item.badge.tone} text={item.badge.text} />{/if}
+  {#if item.away}<AwayTag away={item.away} test="todo-away" />{:else}<Badge tone={item.badge.tone} text={item.badge.text} />{/if}
   <span class="act">{#if item.hidden}<Badge tone="muted" text="HIDDEN" />{:else if item.upgrade_ready}<Badge tone="lossless"
     text="UPGRADE" />{:else if item.free}<span title="The artist gives it away for free"><Badge tone="accent"
     text="FREE" /></span>{/if}</span>

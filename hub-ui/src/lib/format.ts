@@ -264,25 +264,16 @@ export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
   folder_missing: 'Folder not found',
   file_missing: "This file isn't there any more.",
 };
-/** The same, short, for a list row's `AwayTag` (the panel's line is its tooltip). */
-export const FILE_STATE_TAG: Record<Exclude<FileState, 'here'>, string> = {
-  offline: 'Offline',
-  folder_missing: 'Folder not found',
-  file_missing: 'Missing',
-};
-/** A list row's file that is away (Library's table, To-do's list): the state its `AwayTag` says, null for a file that is
- *  here and for a song with no file yet (`no_file`, which says Waiting / NOT FOUND instead). */
-export function rowAway(r: { file_state: FileState | 'no_file' }): Exclude<FileState, 'here'> | null {
-  return r.file_state === 'here' || r.file_state === 'no_file' ? null : r.file_state;
-}
-/** The track has a file, but it isn't there to play (the panels: no Show in Finder, the player off). A song with no file
- *  (`status` `missing`, `file_state` `no_file`) has nothing to be away. */
-export const fileAway = (t: Pick<TrackDetail, 'status' | 'file_state'>): boolean =>
-  t.status !== 'missing' && rowAway(t) !== null;
+/** Why a track's file isn't there, null when it is: a song with no file (`status` `missing`, `file_state`
+ *  `no_file`) has nothing to be away. */
+const awayState = (t: Pick<TrackDetail, 'status' | 'file_state'>): keyof typeof FILE_STATE_WORDS | null =>
+  t.status === 'missing' || t.file_state === 'here' || t.file_state === 'no_file' ? null : t.file_state;
+/** The track has a file, but it isn't there to play (the panels: no Show in Finder, the player off). */
+export const fileAway = (t: Pick<TrackDetail, 'status' | 'file_state'>): boolean => awayState(t) !== null;
 /** The words for a track whose file isn't there; null when it is (or there is no file to be away). */
 export const fileAwayWords = (t: Pick<TrackDetail, 'status' | 'file_state'>): string | null => {
-  const away = fileAway(t) ? rowAway(t) : null;
-  return away ? FILE_STATE_WORDS[away] : null;
+  const away = awayState(t);
+  return away && FILE_STATE_WORDS[away];
 };
 
 /** A format's words for display with no line break inside "16-bit": the hyphen after a bit depth becomes a no-break

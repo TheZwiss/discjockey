@@ -11,6 +11,7 @@
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { withWays } from '../bridge/fake/upgradeWays';
+  import { awayMark } from '../bridge/fake/todoRows';
   import { toasts } from '../stores/toasts';
   import type { PlayerState } from '../stores/player';
   import { EMPTY_RUN } from '../stores/run';
@@ -81,6 +82,7 @@
   let guideOpen = $state(false);
   /** AddRow with Liked music pasted while the setting is off (the fake answers setting_off): the needs-setting form */
   let addNeeds: AddRow | undefined = $state();
+  const AWAY_MARKS = (['offline', 'folder_missing', 'file_missing'] as const).map((state) => awayMark(state)!);
   const LM_LINK = 'https://music.youtube.com/playlist?list=LM';
   /** AddRow whose found playlist is offered a folder name another listed playlist uses already: the engine refuses it
    *  (the hint, Add waiting). The listed row holds the folder the fake suggests for the pasted link. */
@@ -1140,7 +1142,7 @@
       <QualityBadge quality="weak" label="16.0 kHz" upgrade /><QualityBadge quality="fake" label="FAKE · 16.0 kHz" />
       <QualityBadge quality="missing" label="NOT FOUND" /><QualityBadge quality="lossless" label="LOSSLESS" checked={false} />
     </div>
-    <div class="row" data-test="g-away-tag"><AwayTag state="offline" /><AwayTag state="folder_missing" /><AwayTag state="file_missing" /></div>
+    <div class="row" data-test="g-away-tag">{#each AWAY_MARKS as away}<AwayTag {away} />{/each}</div>
     <span class="cap">quiet: a state with no badge yet, as words in the badge's place (a playlist song waiting for its file)</span>
     <div class="row" data-test="g-badge-quiet"><Badge tone="quiet" text="Waiting" tip="Downloads at the next sync" />
       <Badge tone="quiet" text="Switched off" /><Badge tone="missing" text="NOT FOUND" /></div>
