@@ -66,7 +66,7 @@ from .rekordbox.eligible import Skip
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import NOTHING_CHANGED, SKIPPED_UNKNOWN, batch_progress, same_track_short, song_name, way_label
+from .words import NOTHING_CHANGED, SKIPPED_UNKNOWN, batch_progress, count, same_track_short, song_name, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -181,11 +181,11 @@ class RekordboxOpen(rbsession.RekordboxOpen, Problem):
         if isinstance(result, UndoResult):
             done = sum(1 for i in result.results if i.state != "waiting")
             super().__init__(upgrades.UNDO_REFUSED["rekordbox_open"] if not done else
-                             STOPPED_UNDO_BY_REKORDBOX.format(done=done, total=result.total))
+                             STOPPED_UNDO_BY_REKORDBOX.format(done=count(done), total=count(result.total)))
         else:
             done = result.total - sum(1 for i in result.results if i.state == "planned")
             super().__init__(convert.REKORDBOX_OPEN if not done else
-                             STOPPED_BY_REKORDBOX.format(done=done, total=result.total))
+                             STOPPED_BY_REKORDBOX.format(done=count(done), total=count(result.total)))
         Problem.__init__(self, str(self))  # the answer fields of every problem; a stopped batch adds its step below
         self.result = result
 
@@ -836,8 +836,8 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
     results: list[UndoItem] = []
 
     def result() -> UndoResult:
-        count = lambda s: sum(1 for r in results if r.state == s)  # noqa: E731
-        return UndoResult(batch, len(tracks), count("undone"), count("refused"), count("failed"), results)
+        of = lambda s: sum(1 for r in results if r.state == s)  # noqa: E731
+        return UndoResult(batch, len(tracks), of("undone"), of("refused"), of("failed"), results)
 
     def waiting(left: Sequence[str], reason: str | None) -> None:
         results.extend(UndoItem(t, "waiting", reason, "Not undone yet. Nothing was changed.") for t in left)

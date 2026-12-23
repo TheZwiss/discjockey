@@ -6,7 +6,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from discjockey import events as ev, library, qobuz, run
+from discjockey import batches, events as ev, library, qobuz, run
 from discjockey.events import AccountUsage, ActionFinished, Cancelled, Message, PlannedAction, Progress, Result, RunStarted
 from discjockey.hub import jobs, outcomes, registry
 from discjockey.hub.api import HubApi, bridge
@@ -1309,3 +1309,10 @@ def test_a_record_that_cannot_be_written_never_fails_the_job_that_sets_steps(env
     with files.alive():
         js.start_sign_in("account_sign_in", lambda ctx: ctx.set_person_steps([{"id": "step:x"}]) or {"ok": 1})
     assert rec.of(jobs.JobFinished)[-1].ok
+
+
+def test_a_stopped_batch_says_how_far_with_thousands_separators():
+    row = lambda state: batches.ItemResult("t", "convert", state, None, None, None, None)
+    rows = [row("done")] * 1203 + [row("planned")] * 2797
+    stopped = batches.Stopped(batches.BatchResult(1, "stopped", "stop", 4000, 1203, 0, 0, rows, None))
+    assert jobs.problem_of(stopped) == ("stopped", "Stopped after 1,203 of 4,000.")

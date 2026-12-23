@@ -299,7 +299,7 @@ def problem_of(e: BaseException) -> tuple[str, str]:
         return "stopped", importer.result_words(e.result)
     if isinstance(e, batches.Stopped):  # Stop between two tracks of an AIFF batch: Resume carries on
         left = sum(1 for i in e.result.results if i.state == "planned")
-        return "stopped", f"Stopped after {e.result.total - left} of {e.result.total}."
+        return "stopped", f"Stopped after {words.count(e.result.total - left)} of {words.count(e.result.total)}."
     if isinstance(e, batches.UndoStopped):
         return "stopped", "Stopped. The tracks undone so far stay undone."
     if isinstance(e, (Cancelled, KeyboardInterrupt)):
