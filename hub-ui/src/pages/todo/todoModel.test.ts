@@ -206,7 +206,8 @@ describe('FileDropped decision', () => {
 
 // ---------- the import's groups (plan library stage 4, 7.1–7.3) ----------
 function side(file_id: number, extra: Partial<FileSide> = {}): FileSide {
-  return { file_id, id: `file:${file_id}`, song_key: `local:${file_id}`, path: `/Volumes/Example Drive/Music/A - x${file_id}.aiff`, artist: 'A',
+  return { file_id, id: `file:${file_id}`, song_key: `local:${file_id}`, path: `/Volumes/Example Drive/Music/A - x${file_id}.aiff`,
+    name: `A - x${file_id}.aiff`, folder_text: 'Music', format_text: 'AIFF', artist: 'A',
     title: 'x', duration_s: 200, quality: 'lossless', quality_label: 'LOSSLESS', online: true,
     audio_url: `u${file_id}`, in_playlist: false, ...extra };
 }
@@ -220,7 +221,9 @@ function question(song_key: string, own: number, extra: Partial<QuestionPair> = 
 }
 function dupe(ids: number[]): DuplicateItem {
   const group_id = `dup:${ids.join('-')}`;
-  return { ...item(group_id, 'duplicate'), group: 'duplicate', pair: { group_id, why: 'same_audio', files: ids.map((id) => side(id)), recommended: null, recommended_why: null } };
+  const files = ids.map((id) => ({ ...side(id), recommended: false, keep_text: 'Keep this file' }));
+  return { ...item(group_id, 'duplicate'), group: 'duplicate', pair: { group_id, why: 'same_audio', files, recommended: null,
+    recommended_why: null, keep_all_text: 'Keep both', keep_all_hint_text: 'Both stay; this to-do goes away' } };
 }
 const flatOf = (...items: TodoItem[]) => items;
 
@@ -595,7 +598,8 @@ describe('the item just acted on (the hold)', () => {
 
   it('an import item is never taken for the same track', () => {
     const dup = item('dup1', 'duplicate', { path: '/Volumes/M/kept.aiff',
-      pair: { group_id: '1-2', why: 'same_audio', files: [], recommended: null, recommended_why: null } });
+      pair: { group_id: '1-2', why: 'same_audio', files: [], recommended: null, recommended_why: null, keep_all_text: 'Keep both',
+        keep_all_hint_text: 'Both stay; this to-do goes away' } });
     expect(findHeld([dup], hold({ key: 'duplicate/9-9', id: 'other', keep: ['/Volumes/M/kept.aiff'] }))).toBeNull();
   });
 

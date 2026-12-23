@@ -5851,6 +5851,131 @@
       ],
       "type": "object"
     },
+    "DuplicateFile": {
+      "additionalProperties": false,
+      "description": "A file of a duplicate group, with what keeping it says.",
+      "properties": {
+        "artist": {
+          "description": "The artist.",
+          "type": "string",
+          "x-shown": true
+        },
+        "audio_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The media URL to play; null only for a file that is offline or can't be played (an import folder's file plays through `file/<file_id>`).",
+          "x-shown": false
+        },
+        "duration_s": {
+          "description": "The length in seconds.",
+          "type": "number",
+          "x-shown": true
+        },
+        "file_id": {
+          "description": "The file's id.",
+          "type": "integer",
+          "x-shown": false
+        },
+        "folder_text": {
+          "description": "The last folder of its path; empty for a file at the root.",
+          "type": "string",
+          "x-shown": true
+        },
+        "format_text": {
+          "description": "Its format as the extension says it (\"AIFF\", \"MP3\"); empty without one.",
+          "type": "string",
+          "x-shown": true
+        },
+        "id": {
+          "description": "The file's id as the command line takes it, `file:<n>` (the window ignores it).",
+          "type": "string",
+          "x-shown": true
+        },
+        "in_playlist": {
+          "description": "Whether the file is the library's file of a playlist song.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "keep_text": {
+          "description": "The button that keeps this file: \"Keep the AIFF\", \"Keep the lossless file\", \"Keep the one in Old\", else \"Keep this file\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The file's name.",
+          "type": "string",
+          "x-shown": true
+        },
+        "online": {
+          "description": "The file is there by the folder rule only (`here`), not offline.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "path": {
+          "description": "The file's path.",
+          "type": "string",
+          "x-shown": true
+        },
+        "quality": {
+          "$ref": "#/$defs/Quality",
+          "description": "The colour class.",
+          "x-shown": true
+        },
+        "quality_label": {
+          "description": "The words next to the colour.",
+          "type": "string",
+          "x-shown": true
+        },
+        "recommended": {
+          "description": "The panel picks this file to keep (`pair.recommended` names it): at most one of a group.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "song_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song the file is linked to, or null.",
+          "x-shown": false
+        },
+        "title": {
+          "description": "The title.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "file_id",
+        "id",
+        "song_key",
+        "path",
+        "name",
+        "folder_text",
+        "format_text",
+        "artist",
+        "title",
+        "duration_s",
+        "quality",
+        "quality_label",
+        "online",
+        "audio_url",
+        "in_playlist",
+        "recommended",
+        "keep_text"
+      ],
+      "type": "object"
+    },
     "DuplicateItem": {
       "additionalProperties": false,
       "description": "An item of the `duplicate` group.",
@@ -6108,7 +6233,7 @@
         "files": {
           "description": "The files of the group.",
           "items": {
-            "$ref": "#/$defs/FileSide"
+            "$ref": "#/$defs/DuplicateFile"
           },
           "type": "array",
           "x-shown": true
@@ -6117,6 +6242,16 @@
           "description": "The group's id.",
           "type": "string",
           "x-shown": false
+        },
+        "keep_all_hint_text": {
+          "description": "What that row does: the files stay and the to-do goes away.",
+          "type": "string",
+          "x-shown": true
+        },
+        "keep_all_text": {
+          "description": "The row that keeps every file: \"Keep both\" or \"Keep all\".",
+          "type": "string",
+          "x-shown": true
         },
         "recommended": {
           "anyOf": [
@@ -6153,7 +6288,9 @@
         "why",
         "files",
         "recommended",
-        "recommended_why"
+        "recommended_why",
+        "keep_all_text",
+        "keep_all_hint_text"
       ],
       "type": "object"
     },
@@ -6871,6 +7008,16 @@
           "type": "integer",
           "x-shown": false
         },
+        "folder_text": {
+          "description": "The last folder of its path; empty for a file at the root.",
+          "type": "string",
+          "x-shown": true
+        },
+        "format_text": {
+          "description": "Its format as the extension says it (\"AIFF\", \"MP3\"); empty without one.",
+          "type": "string",
+          "x-shown": true
+        },
         "id": {
           "description": "The file's id as the command line takes it, `file:<n>` (the window ignores it).",
           "type": "string",
@@ -6879,6 +7026,11 @@
         "in_playlist": {
           "description": "Whether the file is the library's file of a playlist song.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The file's name.",
+          "type": "string",
           "x-shown": true
         },
         "online": {
@@ -6924,6 +7076,9 @@
         "id",
         "song_key",
         "path",
+        "name",
+        "folder_text",
+        "format_text",
         "artist",
         "title",
         "duration_s",

@@ -216,6 +216,9 @@ REGISTRY = {
     # the Edit line and a group's head button (V6.3/V6.4, E3a3)
     "edit_words": views.edit_words,
     "group_action": actions.group_action,
+    "file_format": words.file_format,
+    "keep_file_text": words.keep_file_text,
+    "keep_all": lambda n: {"keep_all_text": words.keep_all_text(n), "keep_all_hint_text": words.keep_all_hint_text(n)},
 }
 
 

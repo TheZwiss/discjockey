@@ -335,6 +335,9 @@ class FileSide(TypedDict):
     id: Annotated[str, F("The file's id as the command line takes it, `file:<n>` (the window ignores it).")]
     song_key: Annotated[str | None, F("The song the file is linked to, or null.", shown=False)]
     path: Annotated[str, F("The file's path.")]
+    name: Annotated[str, F("The file's name.")]
+    folder_text: Annotated[str, F("The last folder of its path; empty for a file at the root.")]
+    format_text: Annotated[str, F("Its format as the extension says it (\"AIFF\", \"MP3\"); empty without one.")]
     artist: Annotated[str, F("The artist.")]
     title: Annotated[str, F("The title.")]
     duration_s: Annotated[float, F("The length in seconds.")]
@@ -345,6 +348,15 @@ class FileSide(TypedDict):
                                        "played (an import folder's file plays through `file/<file_id>`).",
                                        shown=False)]
     in_playlist: Annotated[bool, F("Whether the file is the library's file of a playlist song.")]
+
+
+@shape
+class DuplicateFile(FileSide):
+    """A file of a duplicate group, with what keeping it says."""
+    recommended: Annotated[bool, F("The panel picks this file to keep (`pair.recommended` names it): at most one of a "
+                                   "group.")]
+    keep_text: Annotated[str, F("The button that keeps this file: \"Keep the AIFF\", \"Keep the lossless file\", "
+                                "\"Keep the one in Old\", else \"Keep this file\".")]
 
 
 @shape
@@ -381,10 +393,12 @@ class DuplicatePair(TypedDict):
     """A group of files that are the same audio or the same song: two or more, by file id."""
     group_id: Annotated[str, F("The group's id.", shown=False)]
     why: Annotated[DuplicateWhy, F("Why the files are one group.")]
-    files: Annotated[list[FileSide], F("The files of the group.")]
+    files: Annotated[list[DuplicateFile], F("The files of the group.")]
     recommended: Annotated[int | None, F("The `file_id` the panel picks to keep (the better sound, then AIFF), null "
                                          "when there is no clear winner.", shown=False)]
     recommended_why: Annotated[str | None, F("The recommendation's one line (\"Recommended: best quality\").")]
+    keep_all_text: Annotated[str, F("The row that keeps every file: \"Keep both\" or \"Keep all\".")]
+    keep_all_hint_text: Annotated[str, F("What that row does: the files stay and the to-do goes away.")]
 
 
 @shape

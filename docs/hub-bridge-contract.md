@@ -843,17 +843,24 @@ might be a playlist song") and `duplicate` ("Duplicates", "the same song more th
   it), `delta_s` the file's length minus the song's in whole seconds (null with `no_length`). `detail` is the
   why in words: "Same title, different artist" · "Same title, no artist in your file" · "Same artist and title, {s} s
   longer" / "{s} s shorter" · "Same artist and title, the length couldn't be read".
-- `duplicate`: `track_id` is the `group_id`. `pair = {group_id, why: same_audio\|same_song, files: FileSide[],
-  recommended, recommended_why}`, files by file id; a group can hold more than two files, and "Keep both"
+- `duplicate`: `track_id` is the `group_id`. `pair = {group_id, why: same_audio\|same_song, files: DuplicateFile[],
+  recommended, recommended_why, keep_all_text, keep_all_hint_text}`, files by file id; a group can hold more than two files, and "Keep both"
   (`keep_duplicates`) applies to all of them. `recommended`: the file id the panel picks to keep (`views.recommend`:
   the better sound, lossless before lossy then the higher cutoff, then AIFF before any other format; being in a
   playlist or in `Library/` breaks no tie), null when there is no clear winner; `recommended_why` its line
-  ("Recommended: best quality" / "Recommended: AIFF keeps tags"), null with it. Keeping one file of a group is one
-  `keep_file` job. `detail`:
+  ("Recommended: best quality" / "Recommended: AIFF keeps tags"), null with it. A `DuplicateFile` is a `FileSide` plus
+  `recommended` (true for exactly the file `pair.recommended` names) and `keep_text`, the button that keeps it, which
+  names the first thing that tells the file from every other one: its format ("Keep the AIFF"), its quality ("Keep the
+  lossless file"), a folder of at most 16 characters ("Keep the one in Old"), else "Keep this file".
+  `keep_all_text` ("Keep both" / "Keep all") and `keep_all_hint_text` word the row that keeps every file. The text page
+  of `duplicate list` leaves these button words out (`--verbose` and `--json` keep them). Keeping one file of a group is
+  one `keep_file` job. `detail`:
   "The same audio in {n} files" · "{n} files of the same song". A group found both by the plan and by the records
   shows once, as `same_audio`. Groups with a file offline now, held or gone are left out: "offline now" is the same live away set as the panels' (a group on a just-ejected drive or a renamed folder is neither listed nor counted in `chips`, the filter or the sidebar, even before a scan).
-- `FileSide = {file_id, id, song_key, path, artist, title, duration_s, quality, quality_label, online, audio_url,
-  in_playlist}`: `id` is the file's id as the command line takes it, `file:<file_id>` (the window ignores it); `path` is absolute for an import folder's file; `audio_url` is a media address
+- `FileSide = {file_id, id, song_key, path, name, folder_text, format_text, artist, title, duration_s, quality,
+  quality_label, online, audio_url, in_playlist}`: `id` is the file's id as the command line takes it, `file:<file_id>` (the window ignores it); `path` is absolute for an import folder's file; `name` is the file's name, `folder_text` the
+  last folder of its path (empty at a root) and `format_text` its format as the extension says it ("AIFF", "MP3"; empty
+  without one); `audio_url` is a media address
   like any other; a file outside the music folder (an import folder's) plays through `file/<file_id>`, which the
   media server serves only for a known file row that is online in a watched folder and whose real path, links
   resolved, stays inside that folder's root. It is null for a file that is offline, gone, or leads out of its folder.

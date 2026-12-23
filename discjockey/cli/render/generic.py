@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action
+from ...hub.shapes.todo import FileSide
 from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
@@ -32,10 +33,17 @@ TEXT = "_text"
 # `by_quality` and `songs`, the count in the head over a playlist's other files). A raw fact whose
 # words are among these prints itself. A To-do group's head button (`head_action`) is null in most groups; the To-do page
 # prints it under Actions. And a row's dimming (`dim`, `dim_text`): it says again what `enabled`,
-# `in_playlists` and `file_state` say
+# `in_playlists` and `file_state` say. And the words of a duplicate group's buttons (`keep_text` of a file,
+# `keep_all_text` and its hint): the command line takes `duplicate keep`, and they restate the files' own facts
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
                           "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
-                          "by_quality_text", "also_count_text", "dim", "dim_text", "head_action"})
+                          "by_quality_text", "also_count_text", "dim", "dim_text", "head_action", "keep_text",
+                          "keep_all_text", "keep_all_hint_text"})
+# a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
+# file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
+# things elsewhere
+FILE_KEYS = frozenset(FileSide.__annotations__)
+FILE_REPEATS = frozenset({"name", "folder_text", "format_text", "recommended"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
 # under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
@@ -106,6 +114,11 @@ def _hidden(key: str, verbose: bool) -> bool:
     return not verbose and key.split(".")[0] in VERBOSE_ONLY
 
 
+def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
+    """The fields of an object with these keys that only say again what it says elsewhere (without `--verbose`)."""
+    return FILE_REPEATS if not verbose and FILE_KEYS <= frozenset(keys) else frozenset()
+
+
 def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
     """The words of `key` (`<key>_text`) are among `keys` and are printed, so they stand for it."""
     return key + TEXT in keys and not _hidden(key + TEXT, verbose)
@@ -141,6 +154,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     repeated = frozenset({"tip_text"}) if "target" in keys or "key" in keys else frozenset()
     if "target" in keys and ("ref" in keys or "path" in keys):
         repeated |= {"target"}
+    repeated |= _repeats(keys, verbose)
     shown = [k for k in keys if verbose or (not _worded(k, keys, verbose) and not _hidden(k, verbose)
                                             and k not in drawing | repeated)]
     if buttons and not verbose:
@@ -188,8 +202,9 @@ def scalar_rows(payload: Mapping, skip: Collection[str] = (), *, verbose: bool =
 def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     """The scalar fields of `payload` as rows, in payload order; short lists of plain values too."""
     out = []
+    repeated = _repeats(payload, verbose)
     for key, value in payload.items():
-        if key in skip or isinstance(value, Mapping) or _is_object_list(value) or _hidden(key, verbose):
+        if key in skip or key in repeated or isinstance(value, Mapping) or _is_object_list(value) or _hidden(key, verbose):
             continue
         if not verbose and not key.endswith(TEXT) and _worded(key, payload, verbose):
             continue  # its words stand for it

@@ -9,6 +9,7 @@ import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type Fake
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
+import { fileNames, keepAllWords, keepFileText } from './duplicateWords';
 import { CHANGED, failed as fail } from './problemWords';
 import { cratesIn, listedCounts } from './library';
 import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
@@ -128,8 +129,15 @@ export function duplicateItems(s: FakeState): DuplicateItem[] {
     const first = g.files.find((f) => f.in_playlist) ?? g.files[0];
     return { ...row(g.group_id, first.artist, first.title, '', first.duration_s, first, first.in_playlist, !first.in_playlist),
       group: 'duplicate', detail: DUPLICATE_WORDS(g.why, g.files.length), free: false, file_state: 'here',
-      pair: { group_id: g.group_id, why: g.why, files: g.files.map((f) => ({ ...f })), ...recommend(g.files) } };
+      pair: duplicatePair(g) };
   }).sort(byName);
+}
+
+/** `views._duplicate_item`'s `pair`. */
+function duplicatePair(g: FakeDuplicate): DuplicateItem['pair'] {
+  const pick = recommend(g.files);
+  return { group_id: g.group_id, why: g.why, ...pick, ...keepAllWords(g.files.length),
+    files: g.files.map((f) => ({ ...f, recommended: f.file_id === pick.recommended, keep_text: keepFileText(f, g.files) })) };
 }
 
 /** As views.recommend: the better sound (lossless, then the higher cutoff in the label), then AIFF; else no pick. */
@@ -295,7 +303,8 @@ const DRIVE = '/Volumes/Example Drive';
 /** The songs of the user's own in the plain scenarios' Music folder (see seedImport). */
 export const PLAIN_SONGS = 24;
 const side = (file_id: number, song_key: string | null, path: string, artist: string, title: string, duration_s: number,
-  quality: FileSide['quality'], label: string, inPlaylist = false): FileSide => ({ file_id, id: `file:${file_id}`, song_key, path, artist, title,
+  quality: FileSide['quality'], label: string, inPlaylist = false): FileSide => ({ file_id, id: `file:${file_id}`, song_key, path,
+  ...fileNames(path), artist, title,
   duration_s, quality, quality_label: label, online: true, in_playlist: inPlaylist,
   // every online file plays, an import folder's too (the media server's `file/<id>` address, contract FileSide)
   audio_url: toneUrl(Math.min(duration_s || 90, 90), 196 + (file_id % 6) * 22) });

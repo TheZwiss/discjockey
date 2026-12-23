@@ -1239,8 +1239,8 @@ def file_format_line(e: dict) -> str | None:
     if ext in (".m4a", ".mp4"):
         name = "ALAC" if codec == "alac" else "AAC"
     else:
-        name = CONTAINER_NAMES.get(ext, ext.lstrip(".").upper() or None)
-    if name is None:
+        name = words.file_format(e["path"])
+    if not name:
         return None
     bits = re.fullmatch(r"pcm_[suf](\d+)(?:le|be)?", codec)
     return f"{name} · {bits.group(1)}-bit" if bits else name
@@ -2843,11 +2843,12 @@ def file_side(file_id: int, song_key: str | None, path: str, e: dict | None, qua
     """FileSide: one file of a question or a duplicate group. `e`: the entry of its song (names and length; None when
     the file is linked to no song: the file's name stands in); `quality_of`: the file's own status and cutoff (a
     song's entry can describe another file)."""
-    name = e if e is not None else {"artist": "", "title": PurePosixPath(path).stem, "duration_ms": None}
+    names = e if e is not None else {"artist": "", "title": PurePosixPath(path).stem, "duration_ms": None}
     q = {"status": quality_of.get("status"), "cutoff_hz": quality_of.get("cutoff_hz")}
     return {"file_id": file_id, "id": fmt_id("file", file_id), "song_key": song_key, "path": path,
-            "artist": name["artist"] or "",
-            "title": name["title"] or "", "duration_s": round((name.get("duration_ms") or 0) / 1000, 1),
+            "name": PurePosixPath(path).name, "folder_text": PurePosixPath(path).parent.name,
+            "format_text": words.file_format(path), "artist": names["artist"] or "",
+            "title": names["title"] or "", "duration_s": round((names.get("duration_ms") or 0) / 1000, 1),
             "quality": quality_class(q), "quality_label": quality_label(q), "online": online,
             "audio_url": audio(song_key or "", {"path": path, "file_id": file_id}) if audio and online else None,
             "in_playlist": in_playlist}
@@ -2931,9 +2932,11 @@ def _duplicate_item(g: DuplicateGroup, files: Sequence[DupFile], state: dict, co
            else None, "rev": None}  # a group of files, not one record
     n = len(sides)
     keep, why = recommend(files)
+    pair_files = [{**s, "recommended": s["file_id"] == keep, "keep_text": words.keep_file_text(s, sides)} for s in sides]
     return {**row, "group": "duplicate", "file_state": "here", "detail": (DUPLICATE_AUDIO if g.why == "same_audio" else DUPLICATE_SONG).format(n=n),
-            "free": False, "pair": {"group_id": g.id, "why": g.why, "files": sides, "recommended": keep,
-                                     "recommended_why": why}}
+            "free": False, "pair": {"group_id": g.id, "why": g.why, "files": pair_files, "recommended": keep,
+                                     "recommended_why": why, "keep_all_text": words.keep_all_text(n),
+                                     "keep_all_hint_text": words.keep_all_hint_text(n)}}
 
 
 RECOMMEND_QUALITY = "Recommended: best quality"

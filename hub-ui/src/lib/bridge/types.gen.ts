@@ -930,6 +930,12 @@ export type FileSide = {
   song_key: string | null;
   /** The file's path. */
   path: string;
+  /** The file's name. */
+  name: string;
+  /** The last folder of its path; empty for a file at the root. */
+  folder_text: string;
+  /** Its format as the extension says it ("AIFF", "MP3"); empty without one. */
+  format_text: string;
   /** The artist. */
   artist: string;
   /** The title. */
@@ -949,6 +955,16 @@ export type FileSide = {
   audio_url: string | null;
   /** Whether the file is the library's file of a playlist song. */
   in_playlist: boolean;
+};
+/** A file of a duplicate group, with what keeping it says. */
+export type DuplicateFile = FileSide & {
+  /** The panel picks this file to keep (`pair.recommended` names it): at most one of a group. */
+  recommended: boolean;
+  /**
+   * The button that keeps this file: "Keep the AIFF", "Keep the lossless file", "Keep the one in Old", else
+   * "Keep this file".
+   */
+  keep_text: string;
 };
 /** The playlist song a question is about. */
 export type QuestionPairTrack = {
@@ -991,13 +1007,17 @@ export type DuplicatePair = {
   /** Why the files are one group. */
   why: DuplicateWhy;
   /** The files of the group. */
-  files: FileSide[];
+  files: DuplicateFile[];
   /**
    * The `file_id` the panel picks to keep (the better sound, then AIFF), null when there is no clear winner.
    */
   recommended: number | null;
   /** The recommendation's one line ("Recommended: best quality"). */
   recommended_why: string | null;
+  /** The row that keeps every file: "Keep both" or "Keep all". */
+  keep_all_text: string;
+  /** What that row does: the files stay and the to-do goes away. */
+  keep_all_hint_text: string;
 };
 /** An item that is not a batch: one of a batch's checks, or any other single item. */
 export type TodoPlainItem = TodoItemBase & {

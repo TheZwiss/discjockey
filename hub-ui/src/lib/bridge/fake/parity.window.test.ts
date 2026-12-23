@@ -7,12 +7,12 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade } from '../types';
+import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  beforeLine, canSwap, convertAllLabel, editLine, goes, replaceLabel, replaceManyLabel, resumeLabel, sameTrackWhy,
+  beforeLine, canSwap, fileFormat, keepLabel, keepWords, convertAllLabel, editLine, goes, replaceLabel, replaceManyLabel, resumeLabel, sameTrackWhy,
   selectionWays, upgradeAllLabel, upgradeAllShown, upgradeWays, waysTitle, discardConfirm, undoAsk,
 } from '../../decisions/decisionModel';
 import { UpgradeFlow } from '../../decisions/flows.svelte';
@@ -186,6 +186,11 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   },
   upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>
     ({ reason: c.reason!, rekordbox: { entries: c.in_rekordbox ? 1 : 0, kept: [] } })))),
+  // a duplicate group's file words (V6.3/V6.4, E3b2): the window reads the format from the path, joins "Keep the …" to
+  // the file's words, and writes the hint under its "keep all" row in the component
+  file_format: fileFormat,
+  keep_file_text: (file: FileSide, files: FileSide[]) => keepWords(files, file.file_id).label,
+  keep_all: (n: number) => ({ keep_all_text: keepLabel(n) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

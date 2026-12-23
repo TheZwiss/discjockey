@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
+from pathlib import PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
@@ -24,6 +25,7 @@ from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row na
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
 from .library import MUSIC_GONE_TITLE
+from .models import CONTAINER_NAMES
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox.preview import REASON_WORDS
 
@@ -419,6 +421,44 @@ def place_plan_line(n: int, waits: bool = False, name: str | None = None) -> str
     else:
         songs = "1 missing song gets its better version" if n == 1 else f"{n} missing songs get their better version"
     return f"{songs} at the end of the sync{', once rekordbox is closed' if waits else ''}."
+
+
+# a duplicate group's words: what keeps one of its files and what keeps them all
+_FOLDER_IN_KEEP = 16  # a longer folder name makes "Keep the one in …" too wide for the panel's button
+
+
+def file_format(path: str) -> str:
+    """"AIFF", "Opus", "M4A": a file's format as its extension says it; empty without one."""
+    ext = PurePosixPath(path).suffix.lower()
+    return CONTAINER_NAMES.get(ext, ext[1:].upper())
+
+
+def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
+    """The button that keeps `file` of a duplicate group, naming the first thing that tells it from every other file:
+    its format, then its quality, then its folder (a short one). "Keep this file" when none does. `file` and `files`:
+    the sides as the answer has them (`file_id`, `format_text`, `quality`, `quality_label`, `folder_text`)."""
+    others = [f for f in files if f["file_id"] != file["file_id"]]
+
+    def alone(key: str) -> bool:
+        return all(f[key] != file[key] for f in others)
+
+    if file["format_text"] and alone("format_text"):
+        return f"Keep the {file['format_text']}"
+    if alone("quality_label"):
+        return f"Keep the {'lossless' if file['quality'] == 'lossless' else file['quality_label']} file"
+    if file["folder_text"] and len(file["folder_text"]) <= _FOLDER_IN_KEEP and alone("folder_text"):
+        return f"Keep the one in {file['folder_text']}"
+    return "Keep this file"
+
+
+def keep_all_text(n: int) -> str:
+    """The row that keeps every file of a group of `n`."""
+    return "Keep all" if n > 2 else "Keep both"
+
+
+def keep_all_hint_text(n: int) -> str:
+    """What that row does, under its name."""
+    return f"{'All' if n > 2 else 'Both'} stay; this to-do goes away"
 
 
 def song_name(e: dict) -> str:

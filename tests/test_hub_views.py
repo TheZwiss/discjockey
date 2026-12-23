@@ -2456,6 +2456,7 @@ def test_a_question_is_a_todo_item_with_its_pair_and_its_why_in_words(why, delta
     assert pair["id"] == "same:t1~local:1"
     assert pair["file"] == {"file_id": 7, "id": "file:7", "song_key": "local:1",
                             "path": "/Volumes/Example/Music/Example Artist - Song.aiff",
+                            "name": "Example Artist - Song.aiff", "folder_text": "Music", "format_text": "AIFF",
                             "artist": "Example Artist", "title": "Song", "duration_s": 180.0, "quality": "lossless",
                             "quality_label": "LOSSLESS", "online": True, "audio_url": None, "in_playlist": False}
     assert out["chips"]["same_song"] == 1 and out["chips"]["all"] == 1
@@ -2504,6 +2505,31 @@ def test_a_duplicate_group_of_three_files_and_its_words():
         ("lossless", True, "t1"), ("lossless", False, "local:1"), ("weak", False, "local:2")]
     assert item["artist"] == "Artist" and item["in_playlists"] is True  # the playlist song's file names the group
     assert out["chips"]["duplicate"] == 1
+
+
+@pytest.mark.parametrize("path, name, folder, fmt", [
+    ("Library/Hard_Bounce/A - x.aiff", "A - x.aiff", "Hard_Bounce", "AIFF"),
+    ("/Volumes/Example/Music › Old/A › x.mp3", "A › x.mp3", "Music › Old", "MP3"),
+    ("/Volumes/Example/Music/.x.flac", ".x.flac", "Music", "FLAC"),
+    ("/x.m4a", "x.m4a", "", "M4A"),
+    ("/Volumes/Example/Music/noext", "noext", "Music", ""),
+])
+def test_a_side_names_its_file_its_folder_and_its_format(path, name, folder, fmt):
+    side = views.file_side(3, None, path, None, {"status": "lossless", "cutoff_hz": None}, True, False)
+    assert (side["name"], side["folder_text"], side["format_text"]) == (name, folder, fmt)
+
+
+@pytest.mark.parametrize("second, pick", [(("not_lossless", 16000), 4), (("lossless", None), None)])
+def test_the_recommended_file_is_the_pairs_recommended(second, pick):
+    st = state(**{"local:1": own(file_id=4), "local:2": own(*second[:1], cutoff=second[1], file_id=5)})
+    g = DuplicateGroup("dup:4-5", "same_audio", (4, 5))
+    files = {g.id: [dup_file(4, "local:1"), dup_file(5, "local:2", *second)]}
+    pair = views.todo(st, None, False, {}, TODAY, None, [], [g], files)["groups"][0]["items"][0]["pair"]
+    assert pair["recommended"] == pick
+    assert [f["file_id"] for f in pair["files"] if f["recommended"]] == ([pick] if pick else [])
+    assert (pair["keep_all_text"], pair["keep_all_hint_text"]) == ("Keep both", "Both stay; this to-do goes away")
+    assert [f["keep_text"] for f in pair["files"]] == (["Keep the lossless file", "Keep the 16.0 kHz file"] if pick
+                                                       else ["Keep this file", "Keep this file"])
 
 
 def test_the_same_audio_pair_in_both_sources_shows_once_as_the_same_audio():
