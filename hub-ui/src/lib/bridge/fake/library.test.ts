@@ -2,8 +2,9 @@
 // api.py; plan library stage 5, I4, D8–D12, D15). The pure rules first, then the scenarios the browser is built on.
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge, pageScenarios, SCENARIOS } from './bridge';
-import { qualityOf } from './data';
-import { cratesOf } from './library';
+import type { Quality } from '../types';
+import { fileStateText, qualityOf } from './data';
+import { cratesOf, trackWords } from './library';
 import { placeWords } from './places';
 
 const fake = (scenario: string) => createFakeBridge(scenario, { speed: 200 });
@@ -13,6 +14,28 @@ const must = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
 };
 const REKORDBOX = '/Users/you/Music/Rekordbox Library';
 const ALBUMS = '/Volumes/Example Drive/Albums';
+
+describe('the words of a song\'s file (views.track_words)', () => {
+  const words = (quality: Quality, quality_label: string, sound_checked = true) => trackWords({ path: null, place: null,
+    playlists: null, source_url: null, source_how: null, quality, quality_label, sound_checked, file_state: 'here' })
+    .quality_text;
+  it('say what the quality badge means without repeating it, or that the sound is not checked yet', () => {
+    expect(words('good_lossy', '20.1 kHz')).toBe('lossy, hard to hear');
+    expect(words('good_lossy', 'LOSSY')).toBe('hard to hear');
+    expect(words('lossless', 'LOSSLESS')).toBe('verified lossless');
+    expect(words('weak', '16.0 kHz')).toBe('lossy, audible');
+    expect(words('fake', 'FAKE')).toBe('fake lossless');
+    expect(words('lossless', 'LOSSLESS', false)).toBe('sound not checked yet');
+    expect(words('good_lossy', 'LOSSY', false)).toBe('sound not checked yet');
+  });
+  it('say why a file isn\'t there, and nothing for a file that is or a song without one', () => {
+    expect(fileStateText('here')).toBeNull();
+    expect(fileStateText('no_file')).toBeNull();
+    expect(fileStateText('offline')).toBe('Offline: connect the drive');
+    expect(fileStateText('folder_missing')).toBe('Folder not found');
+    expect(fileStateText('file_missing')).toBe("This file isn't there any more.");
+  });
+});
 
 describe('crates (views.crates, D8)', () => {
   const W = '/Volumes/Drive/Sets';

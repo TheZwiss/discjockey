@@ -5,6 +5,7 @@ export { default as UpgradeCards } from './UpgradeCards.svelte';
 export { default as UpgradeFoot } from './UpgradeFoot.svelte';
 export { default as CheckCards } from './CheckCards.svelte';
 export { default as CheckFoot } from './CheckFoot.svelte';
+export { default as SourceFact } from './SourceFact.svelte';
 export { default as DuplicateChoice } from './DuplicateChoice.svelte';
 export { default as DuplicateFoot } from './DuplicateFoot.svelte';
 export { default as AiffCard } from './AiffCard.svelte';

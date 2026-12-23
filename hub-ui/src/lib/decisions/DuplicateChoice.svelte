@@ -1,14 +1,13 @@
 <script lang="ts">
   // "Which file stays?" (plan library stage 4, 7.3, W8; mockup todo-decisions), the same in To-do's and the Library's
-  // details: one ChoiceGroup of the group's files: line 1 the quality and format, line 2 the folder's last part
-  // (+ "in your playlists"), ▶ at the row's end, the full path its tooltip; the app's pick (pair.recommended) is picked
-  // and says why, every file that won't stay says "Goes to Superseded/" while another is picked, and Keep both / Keep
-  // all is the list's last, ruled row. With no clear winner nothing is picked and the head says so. The pick lives in
-  // the flow DuplicateFoot reads.
-  import type { DuplicateItem, FileSide } from '$lib/bridge/types';
+  // details: one ChoiceGroup of the group's files, the words as sent: line 1 the quality and format, line 2 the folder
+  // (else the file's name; + "in your playlists"), ▶ at the row's end, the full path its tooltip; the app's pick
+  // (pair.recommended) is picked and says why, every file that won't stay says "Goes to Superseded/" while another is
+  // picked, and Keep both / Keep all is the list's last, ruled row. With no clear winner nothing is picked and the head
+  // says so. The pick lives in the flow DuplicateFoot reads.
+  import type { DuplicateFile, DuplicateItem } from '$lib/bridge/types';
   import { ChoiceGroup, QualityBadge } from '$lib/components';
   import type { ChoiceOption } from '$lib/components';
-  import { fileFormat, fileName, keepLabel, lastFolder } from './decisionModel';
   import type { DuplicateFlow } from './flows.svelte';
   import FilePlay from './FilePlay.svelte';
 
@@ -24,21 +23,22 @@
 
   const ALL = 'all' as const;
   type Key = number | typeof ALL;
-  const options = $derived<ChoiceOption<Key>[]>([
-    ...g.files.map((f): ChoiceOption<Key> => ({ key: f.file_id, test: 'duplicate-file' })),
-    { key: ALL, name: keepLabel(g.files.length), summary: `${g.files.length > 2 ? 'All' : 'Both'} stay; this to-do goes away`,
-      ruled: true, test: 'duplicates-keep-all' }]);
-  const byId = $derived(new Map(g.files.map((f) => [f.file_id, f])));
+  /** A row carries its sent file; the last one, "Keep both" or "Keep all", has none. `fileRow` draws them all, so
+   *  no words are copied into an option. */
+  type Row = ChoiceOption<Key> & { file?: DuplicateFile };
+  const options = $derived<Row[]>([
+    ...g.files.map((f): Row => ({ key: f.file_id, file: f, test: 'duplicate-file' })),
+    { key: ALL, ruled: true, test: 'duplicates-keep-all' }]);
 </script>
 
-{#snippet fileRow(o: ChoiceOption<Key>, on: boolean)}
-  {#if o.key === ALL}
-    <span class="nm">{o.name}</span><span class="line">{o.summary}</span>
+{#snippet fileRow(o: Row, on: boolean)}
+  {@const f = o.file}
+  {#if !f}
+    <span class="nm">{g.keep_all_text}</span><span class="line">{g.keep_all_hint_text}</span>
   {:else}
-    {@const f = byId.get(o.key) as FileSide}
-    <span class="fmt"><QualityBadge quality={f.quality} label={f.quality_label} /><span class="f">{fileFormat(f.path)}</span></span>
-    <span class="line" title={f.path}>{lastFolder(f.path) || fileName(f.path)}{f.in_playlist ? ' · in your playlists' : ''}</span>
-    {#if f.file_id === g.recommended && g.recommended_why}<span class="reason" data-test="duplicate-why">{g.recommended_why}</span>{/if}
+    <span class="fmt"><QualityBadge quality={f.quality} label={f.quality_label} /><span class="f">{f.format_text}</span></span>
+    <span class="line" title={f.path}>{f.folder_text || f.name}{f.in_playlist ? ' · in your playlists' : ''}</span>
+    {#if f.recommended && g.recommended_why}<span class="reason" data-test="duplicate-why">{g.recommended_why}</span>{/if}
     {#if typeof pick === 'number' && !on}
       <span class="gone" data-test="duplicate-goes"><svg viewBox="0 0 12 12" aria-hidden="true" fill="none"
         stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path
@@ -47,14 +47,14 @@
   {/if}
 {/snippet}
 
-{#snippet play(o: ChoiceOption<Key>)}
-  {#if o.key !== ALL}
-    <FilePlay files={g.files} file={byId.get(o.key) as FileSide} cover={item.cover_url} {source} test="duplicate-play" />
+{#snippet play(o: Row)}
+  {#if o.file}
+    <FilePlay files={g.files} file={o.file} cover={item.cover_url} {source} test="duplicate-play" />
   {/if}
 {/snippet}
 
-<ChoiceGroup label="Which file stays?" summary={g.recommended === null ? 'no clear winner' : undefined}
-  hint={g.recommended === null ? 'Same quality and format. Keep the one in the folder rekordbox uses.' : undefined}
+<ChoiceGroup label="Which file stays?" summary={g.recommended_why === null ? 'no clear winner' : undefined}
+  hint={g.recommended_why === null ? 'Same quality and format. Keep the one in the folder rekordbox uses.' : undefined}
   {options} value={pick} onchange={(k) => (flow.chosen = k)} content={fileRow} trail={play} disabled={flow.busy}
   test="duplicate-files" />
 

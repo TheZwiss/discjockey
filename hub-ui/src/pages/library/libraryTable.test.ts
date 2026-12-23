@@ -53,13 +53,18 @@ describe('the grid for VoiceOver', () => {
 });
 
 describe('a file that is away', () => {
-  it('wears the tag of its state, and no quality badge', async () => {
+  it('wears the sent mark, its word and its tooltip, and no quality badge', async () => {
     const [first] = await rowsOf('normal');
-    for (const state of ['offline', 'folder_missing', 'file_missing'] as const) {
-      const html = draw([{ ...first, file_state: state, wait_mark: null }]);
-      expect(tag(html, `away-${first.track_id}`)).toContain(`data-state="${state}"`);
-      expect(html).not.toContain(`data-test="badge-${first.track_id}"`);
-    }
-    expect(draw([{ ...first, file_state: 'here', wait_mark: null }])).toContain(`data-test="badge-${first.track_id}"`);
+    // words no rule of the window's could make, on a row whose file state says nothing is wrong
+    const html = draw([{ ...first, file_state: 'here', wait_mark: null, away: { text: 'Sent word', tip_text: 'Sent line' } }]);
+    expect(tag(html, `away-${first.track_id}`)).toContain('title="Sent line"');
+    expect(html).toContain('>Sent word<');
+    expect(html).not.toContain(`data-test="badge-${first.track_id}"`);
+  });
+  it('a row the engine marks with nothing keeps its quality badge, whatever its file state says', async () => {
+    const [first] = await rowsOf('normal');
+    const html = draw([{ ...first, file_state: 'offline', wait_mark: null, away: null }]);
+    expect(tag(html, `away-${first.track_id}`)).toBe('');
+    expect(html).toContain(`data-test="badge-${first.track_id}"`);
   });
 });

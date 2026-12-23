@@ -134,21 +134,6 @@
    "why": "SA ComparePlayer: audio playback (plan v2 §8.2, stays)"
   },
   {
-   "file": "src/lib/components/ConfirmHost.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "focus",
-   "why": "§8.2 focus: the open question's file list takes Tab and is named by the question's sent title"
-  },
-  {
-   "file": "src/lib/components/ConfirmHost.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": 6,
-   "group": "V6.3/V6.4"
-  },
-  {
    "file": "src/lib/components/ContextMenu.svelte",
    "at": "left",
    "count": 1,
@@ -208,9 +193,8 @@
    "file": "src/lib/components/DropZone.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "hover",
+   "why": "§9.1 hover: the zone's look while a file is dragged over the window, busy while it is added, red after a refused one until the next drag"
   },
   {
    "file": "src/lib/components/EmptyState.svelte",
@@ -238,9 +222,8 @@
    "file": "src/lib/components/Hint.svelte",
    "at": "problem",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: a line the caller gives as a problem is red and is announced"
   },
   {
    "file": "src/lib/components/LinkGuide.svelte",
@@ -551,9 +534,8 @@
    "file": "src/lib/components/StatusMark.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: the shape drawn for the mark's tone, which the caller sends"
   },
   {
    "file": "src/lib/components/SummaryStrip.svelte",
@@ -778,14 +760,6 @@
    "why": "§9.1 selection: copies a sent command line to the clipboard (browser API); its true/false is that click's own outcome"
   },
   {
-   "file": "src/lib/components/confirm.ts",
-   "at": "confirmOptions",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
    "file": "src/lib/components/dayBarModel.ts",
    "at": "dayBar",
    "count": 7,
@@ -811,9 +785,8 @@
    "file": "src/lib/components/pathBreak.ts",
    "at": "pathSegments",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "width",
+   "why": "§9.1 width: where a long path may break across lines, after a \"/\" or a \"› \" step"
   },
   {
    "file": "src/lib/components/problemGoto.ts",
@@ -1062,14 +1035,6 @@
   },
   {
    "file": "src/lib/decisions/BatchCheckCards.svelte",
-   "at": "byId",
-   "count": 1,
-   "reason": "debt",
-   "row": 20,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/BatchCheckCards.svelte",
    "at": "effect",
    "count": 1,
    "reason": "debt",
@@ -1087,7 +1052,7 @@
   {
    "file": "src/lib/decisions/BatchCheckCards.svelte",
    "at": "template",
-   "count": 4,
+   "count": 3,
    "reason": "debt",
    "row": 20,
    "group": "V6.5/V6.6"
@@ -1134,27 +1099,31 @@
   },
   {
    "file": "src/lib/decisions/DuplicateChoice.svelte",
-   "at": "byId",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/DuplicateChoice.svelte",
    "at": "options",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the sent files as the choice's rows"
   },
   {
    "file": "src/lib/decisions/DuplicateChoice.svelte",
    "at": "template",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: a file that isn't picked says where it goes once one is"
+  },
+  {
+   "file": "src/lib/decisions/DuplicateFoot.svelte",
+   "at": "kept",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the picked file, whose own button words the foot shows"
+  },
+  {
+   "file": "src/lib/decisions/DuplicateFoot.svelte",
+   "at": "off",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the button is off until a file or all of them are picked"
   },
   {
    "file": "src/lib/decisions/FilePlay.svelte",
@@ -1174,65 +1143,50 @@
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "asked",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/MissingSelection.svelte",
-   "at": "buttons",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the songs selected now, as one key that changes with them"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "current",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§8.4 loading: the answer that is for the songs selected now"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "drop",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: after ✕ the next row's ✕ takes the focus"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: at the end Done takes the focus the pressed button lost"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "reading",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§8.4 loading: the buttons wait for the answer about this selection"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "template",
    "count": 11,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the selected songs' count, the lists' heights and which button's job runs; rows, words and buttons are sent"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "wasEnded",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: whether the end was already showing when the panel opened"
   },
   {
    "file": "src/lib/decisions/UpgradeFoot.svelte",
@@ -1530,7 +1484,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1546,7 +1500,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1554,7 +1508,7 @@
    "count": 1,
    "reason": "debt",
    "row": 23,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1562,7 +1516,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1578,7 +1532,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1594,7 +1548,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1614,51 +1568,25 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fileFormat",
-   "count": 1,
-   "reason": "debt",
-   "row": 8,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileName",
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileQueue",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fileQueueId",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "player",
+   "why": "§9.3 SA players: the item's sent files that can play, as the player's queue"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileState",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fileWords",
-   "count": 5,
-   "reason": "debt",
-   "row": 8,
-   "group": "V6.3/V6.4"
+   "reason": "player",
+   "why": "§9.3 SA players: whether the player holds this file and plays, loads or waits"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1681,7 +1609,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1690,14 +1618,6 @@
    "reason": "debt",
    "row": 20,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "keepWords",
-   "count": 2,
-   "reason": "debt",
-   "row": 8,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1713,7 +1633,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1737,7 +1657,7 @@
    "count": 18,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1769,15 +1689,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "undoAsk",
-   "count": 4,
-   "reason": "debt",
-   "row": 6,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1793,7 +1705,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1817,7 +1729,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1825,7 +1737,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1838,9 +1750,8 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "AiffBatchFlow.covers",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: whether the panel's batch was started for the scope shown now"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1848,79 +1759,71 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "AiffFlow.follow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: another song starts over: the last refusal's note goes"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "ChecksFlow.undo",
-   "count": 4,
+   "count": 3,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.#keepAll",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 U5: the write takes the paths the card showed, sent back as they came"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.#keepOne",
    "count": 2,
-   "reason": "debt",
-   "row": 7,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 U5: the write takes the picked file and the paths the card showed, as they came"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.follow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: another group starts over from the app's pick"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.keep",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: whether the pick is one file or all of them"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "MissingFlow.#run",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: with no song selected a press does nothing"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "MissingFlow.dontWant",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: with no song selected a press does nothing"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "RemovalFlow.busy",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§8.4 loading: one of the row's removals is still running, so a second pick waits"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1975,14 +1878,6 @@
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
-   "at": "nothingToRun",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/flows.svelte.ts",
    "at": "resumeIsAiff",
    "count": 1,
    "reason": "loading",
@@ -1999,9 +1894,8 @@
    "file": "src/lib/decisions/hold.ts",
    "at": "heldRow",
    "count": 2,
-   "reason": "debt",
-   "row": 7,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 D4: the row acted on stays picked; after a Keep it is the row with the kept file's sent path"
   },
   {
    "file": "src/lib/decisions/hold.ts",
@@ -2009,30 +1903,6 @@
    "count": 3,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
-   "at": "missingButtons",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
-   "at": "missingEnd",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
-   "at": "missingFoot",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/picturesFlow.svelte.ts",
@@ -2649,17 +2519,15 @@
    "file": "src/lib/stores/jobs.ts",
    "at": "top",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.1 loading: keeps the ends of the last 50 jobs by id for the window's own wait; an old log's failed end without words gets the window's crash words"
   },
   {
    "file": "src/lib/stores/jobs.ts",
    "at": "waitForJob",
    "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.1 loading: the window's own wait for the end of a job it started, answered at once when the end has arrived"
   },
   {
    "file": "src/lib/stores/player.ts",
@@ -2737,7 +2605,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/stores/run.ts",
@@ -2761,7 +2629,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/stores/syncScope.ts",
@@ -4969,14 +4837,6 @@
   },
   {
    "file": "src/pages/todo/Details.svelte",
-   "at": "driveAway",
-   "count": 1,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Details.svelte",
    "at": "hasFile",
    "count": 1,
    "reason": "debt",
@@ -5019,9 +4879,8 @@
    "file": "src/pages/todo/DuplicateDetails.svelte",
    "at": "template",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the file picked in the panel, written on it for the screenshot steps to wait on"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5034,41 +4893,43 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "aiffRun",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: whether the AIFF batch's panel is pinned"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
+   "at": "allUp",
+   "count": 1,
+   "reason": "selection",
+   "why": "§8.2 selection: whether the pick is the whole group the engine names in `all.ids`, so the panel acts on it as one"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "batchShown",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: whether the upgrade batch's panel is the one on screen"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "cdjScope",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the whole group or the picked rows, sent as the batch's scope"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "checksFlow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 D4: the checks acted on stay in the panel until the next pick"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "effect",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 T flows adopt, D4: follow a batch found running, hand it the listed upgrades' names, and end a hold"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5088,14 +4949,13 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "known",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent name and cover of a listed song, for the panels that hold only its id"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "load",
-   "count": 6,
+   "count": 7,
    "reason": "selection",
    "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
   },
@@ -5103,17 +4963,8 @@
    "file": "src/pages/todo/Page.svelte",
    "at": "missingRun",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "multiUp",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: whether the Missing files panel is pinned with its job"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5124,42 +4975,17 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
-   "at": "pickAll",
-   "count": 1,
-   "reason": "selection",
-   "why": "§8.2 selection: the engine's `all.ids` as the list's row keys, picked by the group's all button"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
    "at": "picked",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: a pick of the user's own puts the finished panels away"
   },
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "pinnedBatch",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "rowCount",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "sections",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.3 T panel phases: a batch's panel comes before the checks' panel"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5167,6 +4993,13 @@
    "count": 1,
    "reason": "selection",
    "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
+   "at": "selPanel",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: the upgrade panel shows for a pick of its group and while a batch's panel stays"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5178,106 +5011,44 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "template",
-   "count": 14,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 7,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: which selection panel shows, and the picked rows of its group"
   },
   {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "after",
+   "file": "src/pages/todo/TodoList.svelte",
+   "at": "rowCount",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: how many lines the list has, heads included, for the height it grows to"
   },
   {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "blocked",
+   "file": "src/pages/todo/TodoList.svelte",
+   "at": "sections",
    "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: heads only when the list shows more than one group"
+  },
+  {
+   "file": "src/pages/todo/TodoList.svelte",
+   "at": "template",
+   "count": 7,
+   "reason": "layout",
+   "why": "§9.1 layout: whether the strip and the Show hidden link are drawn, a head's sent `n` as text, and the anchor's row scrolled into view"
   },
   {
    "file": "src/pages/todo/WrongSongDialog.svelte",
    "at": "mine",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "preview",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/WrongSongDialog.svelte",
-   "at": "shown",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "open_panel",
+   "why": "§9.1 open panel: whether the run on screen is the job this dialog started"
   },
   {
    "file": "src/pages/todo/WrongSongDialog.svelte",
    "at": "template",
-   "count": 5,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "canUse",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "dialogTitle",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "lengthTone",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "matchText",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "matchTone",
-   "count": 1,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "previewOffer",
-   "count": 2,
-   "reason": "debt",
-   "row": 25,
-   "group": "V6.3/V6.4"
+   "count": 4,
+   "reason": "player",
+   "why": "§9.3 SA players: which row's clip loads or plays, and which row's button is busy"
   },
   {
    "file": "src/pages/todo/candidates.ts",
@@ -5285,7 +5056,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/pages/todo/candidates.ts",
@@ -5293,47 +5064,21 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.7/V6.8"
   },
   {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "secondLine",
+   "file": "src/pages/todo/todoModel.ts",
+   "at": "allSelection",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/candidates.ts",
-   "at": "subLine",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 U5: the listed rows of the songs the engine names in `all.ids`"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "batchListStep",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "cdjGroup",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "compareLines",
-   "count": 2,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 U38 refresh wiring: when the list is read again while a batch runs"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5351,19 +5096,10 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "fileFolder",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "fileIds",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 T keepSelection: a duplicate group that lost a file is found again by the files left"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5383,17 +5119,15 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "flatten",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "layout",
+   "why": "§9.1 layout: the sent groups' items one after the other, the order the list draws and the arrow keys take"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "freeHint",
+   "at": "groupOf",
    "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the listed section under a key, whose sent `all` and `stopped` the head and a pick are held against"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5412,7 +5146,7 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "heldChecks",
-   "count": 4,
+   "count": 5,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
   },
@@ -5432,42 +5166,10 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "itemKey",
-   "count": 5,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "keepSelection",
-   "count": 9,
+   "count": 10,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "linkService",
-   "count": 2,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "missingAllKeys",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "missingGroup",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5478,30 +5180,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "multiCdj",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "multiChecks",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "multiMissing",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "multiScope",
    "count": 1,
    "reason": "selection",
@@ -5509,83 +5187,17 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "openCount",
+   "at": "pickedGroup",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "qobuzText",
-   "count": 2,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: which group two or more picked rows are of"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "queueRows",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowAwayTag",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowBadge",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowDim",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowOff",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowSub",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowWaits",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "segOptions",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
+   "reason": "player",
+   "why": "§9.3 SA players: the listed songs as the player's queue, a batch as its tracks"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5603,14 +5215,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "upgradeGroup",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "wholeGroup",
    "count": 2,
    "reason": "selection",
@@ -5619,9 +5223,44 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "withHeldItem",
-   "count": 7,
+   "count": 8,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.drop",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: the versions taken off this open list since its search answered"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.noneOff",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: the button waits while the dialog's own download runs; one the engine sent blocked stays off"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.nothingListed",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: whether the open list still has a row, or says nothing was found"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.preview",
+   "count": 2,
+   "reason": "player",
+   "why": "§9.3 SA players: starts, stops and swaps the clip of the pressed row"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.shown",
+   "count": 1,
+   "reason": "open_panel",
+   "why": "§9.1 open panel: a version just refused as protected leaves the open list; the engine drops it from the next"
   }
  ],
  "flows": [

@@ -3,12 +3,8 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 57. Three small faults the pictures show (found by issue 39 phase 6, fix part W5e, 2026-12-23)
+## 57. Two small faults the pictures show (found by issue 39 phase 6, fix part W5e, 2026-12-23)
 
-- **The `↑` badge sits one device pixel below the badge beside it** (`hub-ui/src/lib/components/QualityBadge.svelte`,
-  wherever "16.0 kHz ↑" shows): only the `↑` is inside a wrapper `<span>` (its "Upgrade ready" title), so it is placed
-  on a text baseline and the other badge is box-centred. Put the title on the badge itself, or make both the same kind of
-  item; every shot with the pair changes by that pixel.
 - **The Sync page's result card keeps a song's first spectrum** (`hub-ui/src/pages/sync/SyncCard.svelte`, V6.7/V6.8's
   card): it reads the picture once per `track_id`, so a later result for the same song while the card stays mounted shows
   the file from before. `PicturesFlow` (`lib/decisions`) already reads again on every change on disk: use it there.

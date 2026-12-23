@@ -9,7 +9,7 @@ command's schema (`data_schema`, and `dry_run_schema` for its `--dry-run`; where
 answer, `CLI_DATA` in `shapes/cli.py` maps the method to the shape of the `data` it prints). A pytest fails when the generated files are
 stale, every test checks what the engine answers and what a job finishes with, and the `data` the command line prints,
 against the shapes (test mode,
-`DISCJOCKEY_CHECK_SHAPES=1`), and `hub-ui/src/lib/bridge/fake/schemas.test.ts` checks the fake's. A shape changes in
+`DISCJOCKEY_CHECK_SHAPES=1`), and `hub-ui/src/lib/bridge/fake/schemaSweep.ts` (run by `schemas.<n>.test.ts`) checks the fake's. A shape changes in
 its TypedDict and is regenerated; never in the generated files.
 
 A field marked `F(doc, headline=True)` is the sentence that opens the command line's text page of that shape (the
@@ -881,7 +881,7 @@ might be a playlist song") and `duplicate` ("Duplicates", "the same song more th
   "The same audio in {n} files" · "{n} files of the same song". A group found both by the plan and by the records
   shows once, as `same_audio`. Groups with a file offline now, held or gone are left out: "offline now" is the same live away set as the panels' (a group on a just-ejected drive or a renamed folder is neither listed nor counted in `chips`, the filter or the sidebar, even before a scan).
 - `FileSide = {file_id, id, song_key, path, name, folder_text, format_text, artist, title, duration_s, quality,
-  quality_label, online, audio_url, in_playlist}`: `id` is the file's id as the command line takes it, `file:<file_id>` (the window ignores it); `path` is absolute for an import folder's file; `name` is the file's name, `folder_text` the
+  quality_label, online, audio_url, in_playlist}`: `id` is the file's id as the command line takes it, `file:<file_id>` (the window's player queues the file under it); `path` is absolute for an import folder's file; `name` is the file's name, `folder_text` the
   last folder of its path (empty at a root) and `format_text` its format as the extension says it ("AIFF", "MP3"; empty
   without one); `audio_url` is a media address
   like any other; a file outside the music folder (an import folder's) plays through `file/<file_id>`, which the

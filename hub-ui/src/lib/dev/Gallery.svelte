@@ -11,6 +11,7 @@
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { withWays } from '../bridge/fake/upgradeWays';
+  import { awayMark } from '../bridge/fake/todoRows';
   import { toasts } from '../stores/toasts';
   import type { PlayerState } from '../stores/player';
   import { EMPTY_RUN } from '../stores/run';
@@ -21,7 +22,7 @@
   import { AiffBatchPanel, UpgradeCards, UpgradeFlow } from '../decisions';
   import { galleryAiffPanels } from './aiffBatchGallery';
   import {
-    AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
+    AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, type ChoiceOption, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
     AwayTag, Badge, Banner, Button, FolderField, ComparePlayer, Cover, DayBar, DeltaBar, Dialog, DropZone, EmptyState, ExternalLink,
     Hint, InfoTip, KeyValue, ListRow, ListLine, ListSection, MiddleText, MiniPlayer, NavIcon, NAV_ICONS, NoteCard, ServiceMark, LOGO_KEYS, LOGO_NAMES, tip, SummaryStrip, ShareBar, PageHeader, PathText, ProblemCard, ProgressBar, QualityBadge, QualityBar, RiskScale, Ring, SearchField,
     Segmented, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, StatCard, StatusMark, Surface, Switch, TextField, Toast,
@@ -69,6 +70,9 @@
   // AiffBatchPanel: every state from a stand-in flow (aiffBatchGallery.ts)
   const aiffPanels = galleryAiffPanels();
   let galleryWay = $state<string>('same');
+  /** ChoiceGroup rows that carry what they draw (as "Which file stays?"'s carry their file) */
+  type GalleryFile = ChoiceOption<string> & { file: string };
+  const galleryFiles: GalleryFile[] = [{ key: 'a', file: 'Neon Riot - Neonfieber.aiff' }, { key: 'b', file: 'Neon Riot - Neonfieber.mp3' }];
   const galleryUpFlow = new UpgradeFlow();
   // multi-select (selectionModel): four rows of one group
   const gSelKeys = ['u1', 'u2', 'u3', 'u4'];
@@ -78,6 +82,7 @@
   let guideOpen = $state(false);
   /** AddRow with Liked music pasted while the setting is off (the fake answers setting_off): the needs-setting form */
   let addNeeds: AddRow | undefined = $state();
+  const AWAY_MARKS = (['offline', 'folder_missing', 'file_missing'] as const).map((state) => awayMark(state)!);
   const LM_LINK = 'https://music.youtube.com/playlist?list=LM';
   /** AddRow whose found playlist is offered a folder name another listed playlist uses already: the engine refuses it
    *  (the hint, Add waiting). The listed row holds the folder the fake suggests for the pasted link. */
@@ -348,9 +353,9 @@
   }
   // confirm() with a list and a note: Move to Trash's question over twelve files, rekordbox holding them
   const TRASH_FILES = sampleTracks(now).slice(0, 12).map((x) => ({ name: `${x.artist} - ${x.title}.aiff`, place: x.folder || 'Music' }));
-  const trashQuestion = () => confirm({ title: 'Move 12 files to the Trash?', tone: 'danger', confirmLabel: 'Move to Trash',
+  const trashQuestion = () => confirm({ title: 'Move 12 files to the Trash?', tone: 'danger', confirm_label: 'Move to Trash',
     body: "Discjockey forgets their songs, your answers about them and any better version waiting for them. Finder's Put Back returns a file to where it was; Discjockey then adds it as a song of your own.",
-    items: TRASH_FILES, note: { title: 'In your rekordbox collection', text: 'rekordbox has 12 of these files and will show them as missing. Put a file back from the Trash and rekordbox finds it again with its cues. Removing a track in rekordbox deletes its beat grid and cues.' } });
+    files: TRASH_FILES, note: { title: 'In your rekordbox collection', text: 'rekordbox has 12 of these files and will show them as missing. Put a file back from the Trash and rekordbox finds it again with its cues. Removing a track in rekordbox deletes its beat grid and cues.' } });
   let folded = $state(false);
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
@@ -1137,7 +1142,7 @@
       <QualityBadge quality="weak" label="16.0 kHz" upgrade /><QualityBadge quality="fake" label="FAKE · 16.0 kHz" />
       <QualityBadge quality="missing" label="NOT FOUND" /><QualityBadge quality="lossless" label="LOSSLESS" checked={false} />
     </div>
-    <div class="row" data-test="g-away-tag"><AwayTag state="offline" /><AwayTag state="folder_missing" /><AwayTag state="file_missing" /></div>
+    <div class="row" data-test="g-away-tag">{#each AWAY_MARKS as away}<AwayTag {away} />{/each}</div>
     <span class="cap">quiet: a state with no badge yet, as words in the badge's place (a playlist song waiting for its file)</span>
     <div class="row" data-test="g-badge-quiet"><Badge tone="quiet" text="Waiting" tip="Downloads at the next sync" />
       <Badge tone="quiet" text="Switched off" /><Badge tone="missing" text="NOT FOUND" /></div>
@@ -1352,6 +1357,9 @@
       </ChoiceGroup>
       <ChoiceGroup label="Nothing picked" summary="no clear winner" hint="Same quality and format. Pick one." value={null}
         onchange={() => {}} options={[{ key: 'a', name: 'First file', summary: 'Music' }, { key: 'b', name: 'Second file', summary: 'Old' }]} />
+      <ChoiceGroup label="Rows of their own" value={galleryFiles[0].key} onchange={() => {}} content={galleryFileRow}
+        options={galleryFiles} />
+      {#snippet galleryFileRow(o: GalleryFile)}<span>{o.file}</span>{/snippet}
       <OutcomeList items={[{ tone: 'kept', text: 'Kept: stays as it was, or fits' }, { tone: 'step', text: 'A step: needs something from you' },
         { tone: 'lost', text: 'Lost: something goes away' }, { tone: 'file', text: 'A file: where it goes' }]} />
     </div>
@@ -1452,8 +1460,8 @@
     {@render head('Dialog · confirm()', 'A modal stays centred and only fades; a confirm only for what can\'t be undone')}
     <div class="row">
       <Button onclick={() => (dialogOpen = true)} data-test="open-dialog">Open dialog</Button>
-      <Button onclick={async () => (answer = (await confirm({ title: 'Swap the file?', body: 'The old file goes to Superseded.', confirmLabel: 'Swap' })) ? 'yes' : 'no')}>confirm()</Button>
-      <Button variant="danger" onclick={async () => (answer = (await confirm({ title: 'Discard the upgrade?', confirmLabel: 'Discard', tone: 'danger' })) ? 'yes' : 'no')}>confirm() danger</Button>
+      <Button onclick={async () => (answer = (await confirm({ title: 'Swap the file?', body: 'The old file goes to Superseded.', confirm_label: 'Swap' })) ? 'yes' : 'no')}>confirm()</Button>
+      <Button variant="danger" onclick={async () => (answer = (await confirm({ title: 'Discard the upgrade?', confirm_label: 'Discard', tone: 'danger' })) ? 'yes' : 'no')}>confirm() danger</Button>
       <Button variant="danger" onclick={async () => (answer = (await trashQuestion()) ? 'yes' : 'no')} data-test="g-confirm-list">confirm() list + note</Button>
       {#if answer}<span class="note">answer: {answer}</span>{/if}
     </div>

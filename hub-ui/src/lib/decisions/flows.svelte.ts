@@ -6,21 +6,21 @@ import { api, CRASHED, rekordboxStatus, runJob, type JobOutcome } from '$lib/bri
 import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
-  AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult, RekordboxCheckView,
-  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UpgradePreviewAnswer, UpgradeWays,
+  AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult, Res,
+  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UndoUpgradePreviewAnswer,
+  UpgradePreviewAnswer, UpgradeWays,
 } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
 import { aiffProblem } from './aiffModel';
 import { scopeKey } from './aiffBatchModel';
-import { confirm, confirmOptions } from '$lib/components/confirm';
+import { confirm } from '$lib/components/confirm';
 import { toasts } from '$lib/stores/toasts';
 import { successCopy } from '$lib/copy';
 import {
-  batchEnd, canTryAgain, endRows, isOwnCheck, progressRows, runRow, undoAsk, undoManyConfirm, undoProblem, undoneToast,
+  batchEnd, canTryAgain, endRows, progressRows, runRow, undoProblem, undoneToast,
   type BatchEnd,
   type BatchMode, type DuplicatePick, type RunRow, type UndoProblem, type Way,
 } from './decisionModel';
-import { missingEnd, type MissingEnd } from './missingModel';
 import { PreviewRead } from './previews.svelte';
 
 /** The way a card's button runs: the pick where both ways are offered, else the engine's one way (a pick made before
@@ -32,11 +32,46 @@ export const pickedWay = (picked: Way | null, ways: Pick<UpgradeWays, 'choice' |
  *  (`upgrade_preview(ids, 'discard').confirm`): the answer to run after a yes. Null on a no, when the question can't be
  *  read (a toast says why), and when the engine has none because nothing would be deleted (`none`). */
 async function askDiscard(ids: string[], none?: () => void): Promise<UpgradePreviewAnswer | null> {
-  let p: Awaited<ReturnType<typeof api.upgrade_preview>>;
-  try { p = await api.upgrade_preview(ids, 'discard'); } catch { p = { ...CRASHED, message: '' }; }
-  if (!p.ok) { toasts.problem(p); return null; }
+  const p = await dryRun(() => api.upgrade_preview(ids, 'discard'));
+  if (!p) return null;
   if (!p.confirm) { none?.(); return null; }
-  return (await confirm(confirmOptions(p.confirm))) ? p : null;
+  return (await confirm(p.confirm)) ? p : null;
+}
+
+/** A dry run read at a press, before the question: null when it can't be read (a toast says why). */
+async function dryRun<A>(call: () => Promise<Res<A>>): Promise<(A & { ok: true }) | null> {
+  let p: Res<A>;
+  try { p = await call(); } catch { p = { ...CRASHED, message: '' }; }
+  if (p.ok) return p;
+  toasts.problem(p);
+  return null;
+}
+
+/** Undo's question, one at a time per flow: a second press while it is read or open asks nothing. */
+class UndoQuestion {
+  #out = false;
+  #reads = latestOnly();
+
+  /** The panel does something else now: a question still being read is not asked. */
+  drop(): void {
+    this.#reads.next();
+  }
+  /** Asks the engine's question over `ids` (`undo_upgrade_preview`, whose `confirm` words it): true after a yes, to run
+   *  the undo over the same songs. Without a `confirm` none of them can be undone: `blocked` gets the answer, to say why
+   *  where a refusal stands. */
+  async ask(ids: string[], blocked: (p: UndoUpgradePreviewAnswer) => void): Promise<boolean> {
+    if (this.#out) return false;
+    this.#out = true;
+    const ticket = this.#reads.next();
+    try {
+      const p = await dryRun(() => api.undo_upgrade_preview(ids));
+      if (!p || !this.#reads.isLatest(ticket)) return false;
+      if (!p.confirm) { blocked(p); return false; }
+      return await confirm(p.confirm);
+    } finally {
+      this.#out = false;
+    }
+  }
 }
 
 /** The upgrade and the rekordbox check it leaves: Replace (the "In rekordbox" pick), Discard, Done, Undo. `busy`
@@ -48,6 +83,7 @@ export class UpgradeFlow {
   undoProblem = $state<string | null>(null);
   #for = '';
   #onact: (() => void) | undefined;
+  #undo = new UndoQuestion();
 
   /** `onact`: called as an action's job starts (after its confirm), so a page can keep the track it acted on in
    *  view (the Library's hold; To-do keeps its item by its own selection). */
@@ -61,6 +97,7 @@ export class UpgradeFlow {
     this.#for = track_id;
     this.picked = null;
     this.undoProblem = null;
+    this.#undo.drop();
   }
   /** The way the button runs (`pickedWay` with this song's pick). */
   way(ways: Pick<UpgradeWays, 'choice' | 'way'>): Way {
@@ -79,15 +116,18 @@ export class UpgradeFlow {
   }
   /** "Done, checked in rekordbox". */
   async checked(track_id: string): Promise<void> {
+    this.#undo.drop();
     this.busy = 'rekordbox';
     this.#onact?.();
     await runJob(api.rekordbox_checked([track_id]));
     this.busy = null;
   }
-  /** "Undo the replace": asks first; a refusal (a file changed since, the step already done) shows as runJob's toast
-   *  and stays under the button. */
-  async undo(track_id: string, check: RekordboxCheckView | undefined): Promise<void> {
-    if (!(await confirm(undoAsk([check])))) return;
+  /** "Undo the replace" (a Convert's or clean name's words: the check's `undo_text`): asks first, with the engine's
+   *  question; when it can't be undone any more, why stands under the button. A refusal of the job itself (a file
+   *  changed since) shows as runJob's toast and stays there too. */
+  async undo(track_id: string): Promise<void> {
+    if (this.busy) return;
+    if (!(await this.#undo.ask([track_id], (p) => (this.undoProblem = p.why_text)))) return;
     this.busy = 'undo';
     this.undoProblem = null;
     this.#onact?.();
@@ -206,6 +246,7 @@ export class ChecksFlow {
   problem = $state<UndoProblem | null>(null);
   #for = '';
   #onact: (() => void) | undefined;
+  #undo = new UndoQuestion();
 
   /** `onact`: called as an action's job starts (after its confirm), so the page keeps these tracks in its panel
    *  while the list changes under it (the batch item that becomes a single check, or goes). */
@@ -216,22 +257,24 @@ export class ChecksFlow {
     if (key === this.#for) return;
     this.#for = key;
     this.problem = null;
+    this.#undo.drop();
   }
   /** "Done, checked in rekordbox" for every track of the card (or the selection). */
   async checked(track_ids: string[]): Promise<void> {
     if (!track_ids.length || this.busy) return;
+    this.#undo.drop();
     this.busy = 'done';
     this.#onact?.();
     await runJob(api.rekordbox_checked(track_ids));
     this.busy = null;
   }
-  /** "Undo all {n}" / "Undo {n}" (asks first), or a row's "Undo this one" (`one`: asks the single card's question).
-   *  `checks`: the tracks' checks, so a Convert or a clean name asks in its own words. The toast is the engine's `words`. */
-  async undo(track_ids: string[], one?: RekordboxCheckView, checks?: (RekordboxCheckView | undefined)[]): Promise<void> {
+  /** "Undo all {n}" / "Undo {n}", or a row's "Undo this one" (`row`): asks first, with the engine's question over these
+   *  tracks; when none can be undone any more, why stands where a refusal does. The toast is the engine's `words`. */
+  async undo(track_ids: string[], row = false): Promise<void> {
     if (!track_ids.length || this.busy) return;
-    const ask = one ? undoAsk([one]) : checks?.some(isOwnCheck) ? undoAsk(checks) : undoManyConfirm(track_ids.length);
-    if (!(await confirm(ask))) return;
-    this.busy = one ? `undo:${track_ids[0]}` : 'undo';
+    if (!(await this.#undo.ask(track_ids,
+      (p) => (this.problem = undoProblem({ ok: false, kind: 'refused', message: p.why_text }))))) return;
+    this.busy = row ? `undo:${track_ids[0]}` : 'undo';
     this.problem = null;
     this.#onact?.();
     const out = await runJob<UndoResult>(api.undo_upgrade(track_ids), { quiet: true, success: false });
@@ -243,27 +286,25 @@ export class ChecksFlow {
 }
 /** Download again and Don't want it for songs whose file waits as missing (issue 43, plan §7.4): one job per
  *  press (`missing_files(ids, action)`), shared by To-do's details (one song) and the selection panel (several). The
- *  panel reads the engine's previews first (`read`: the button words, the songs that run and Don't want it's question);
- *  Don't want it asks first with the engine's `confirm` (the panel hands over the one it read; a single song's press reads
- *  it then). Nothing is lost by Download again, so it runs at once.
+ *  panel reads the engine's previews first (`previews`: the button words, the songs that run, Don't want it's
+ *  question). Don't want it asks first with the engine's `confirm` (the panel hands over the one it read; a single song's
+ *  press reads it then). Nothing is lost by Download again, so it runs at once.
  *  After the job the songs have left the Missing files group: the page's selection follows as after a Discard (its
  *  `onact` is called as the job starts, after the confirm, so it keeps the panel). Where the words go depends on
- *  where it was pressed: from the panel (`panel: true`) they stay as `ended` (the job's words and the skipped songs
- *  with theirs) until `clear()`; else (the details' button) a toast (the engine's `words`; a skip says why). `busy`
- *  names the running action. */
+ *  where it was pressed: from the panel (`panel: true`) the job's result stays as `ended` (its words and the skipped
+ *  songs' rows) until `clear()`; else (the details' button) a toast, as `jobToast` says it. `busy` names the running
+ *  action. */
 export class MissingFlow {
   busy = $state<MissingAction | null>(null);
-  ended = $state<MissingEnd | null>(null);
+  /** The result of the last job pressed in the panel, until `clear()`. */
+  ended = $state.raw<MissingResult | null>(null);
   /** what the selection panel reads before a press: `missing_files_preview` once per action over the selection */
   readonly previews = new PreviewRead<MissingAction, MissingPreview>(['download_again', 'dont_want'],
     (ids, action) => api.missing_files_preview(ids, action));
   #onact: (() => void) | undefined;
-  #name: (track_id: string) => string;
 
-  /** `name`: "Artist – Title" of a track id, for the skipped songs of an end */
-  constructor(opts: { onact?: () => void; name?: (track_id: string) => string } = {}) {
+  constructor(opts: { onact?: () => void } = {}) {
     this.#onact = opts.onact;
-    this.#name = opts.name ?? ((id) => id);
   }
 
   /** The panel's Done, or the next pick: the end is put away. */
@@ -280,17 +321,16 @@ export class MissingFlow {
     if (!ids.length || this.busy) return;
     const q = opts.confirm !== undefined ? opts.confirm : await this.#question(ids);
     if (!q) return;
-    if (!(await confirm(confirmOptions(q)))) return;
+    if (!(await confirm(q))) return;
     await this.#run(ids, 'dont_want', !!opts.panel);
   }
-  /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be asked or no song would run (the
-   *  engine's words come as a toast). */
+  /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be read or no song would run (a
+   *  toast says why). */
   async #question(ids: string[]): Promise<Confirm | null> {
-    let r: Awaited<ReturnType<typeof api.missing_files_preview>>;
-    try { r = await api.missing_files_preview(ids, 'dont_want'); } catch { r = { ...CRASHED, message: '' }; }
-    if (!r.ok) { toasts.problem(r); return null; }
-    if (!r.confirm) nothingToRun(r);
-    return r.confirm;
+    const p = await dryRun(() => api.missing_files_preview(ids, 'dont_want'));
+    if (!p) return null;
+    if (!p.confirm) nothingToRun(p);
+    return p.confirm;
   }
 
   async #run(ids: string[], action: MissingAction, panel: boolean): Promise<void> {
@@ -300,41 +340,29 @@ export class MissingFlow {
     this.#onact?.();
     const out = await runJob<MissingResult>(api.missing_files(ids, action), { quiet: true, success: false });
     this.busy = null;
-    const result = out.result ?? null;
-    // refused before it started (busy, console, a sync running): nothing ran, a toast says why
-    if (!out.ok && out.job_id === null) {
-      toasts.problem(out);
-      return;
-    }
-    if (panel) {
-      this.ended = missingEnd(result, this.#name);
-      if (!this.ended && !out.ok) toasts.problem(out);
-      return;
-    }
-    jobToast(out);   // the details' button: the words as a toast
+    // the panel shows a result itself; a run that has none (refused before it started, crashed) says why in a toast
+    if (panel && out.result) this.ended = out.result;
+    else jobToast(out);
   }
 }
 
-/** The ended write job of one of the row's removals as a toast: the engine's `words` (a good end); every song skipped
- *  ends the job `changed`, and the song's own reason says why; a job refused before it started has none of those. */
-type EndedResult = { words: string; results: { state: string; words: string | null }[] };
-function jobToast(out: JobOutcome<EndedResult>): void {
-  const result = out.result ?? null;
-  const words = result?.words || (out.ok ? '' : out.message);
-  if (out.ok) { if (words) toasts.show({ tone: 'success', title: words }); return; }
-  const why = result?.results.find((r) => r.state === 'skipped')?.words;
-  toasts.show({ tone: 'problem', title: out.said.title_text, body: why || words || undefined });
+/** An ended write job of a removal as a toast: the engine's `words` for a good end; anything else is the house problem
+ *  toast, whose detail is the engine's reason (a job that did nothing ends `changed`, with the reason its songs share,
+ *  else the count). */
+function jobToast(out: JobOutcome<{ words: string }>): void {
+  if (out.ok) toasts.show({ tone: 'success', title: out.result.words });
+  else toasts.problem(out);
 }
 
-/** A dry run with no question (every picked song would be skipped): the engine's line is the toast, and for one song
- *  that song's own reason says why. Both removal flows say it the same way. */
-function nothingToRun(p: { words: string; items: { words: string }[] }): void {
-  toasts.show({ tone: 'problem', title: p.words, body: p.items.length === 1 ? p.items[0].words : undefined });
+/** A dry run with no question (no picked song can go): the engine's line is the toast, under it the reason all the
+ *  songs share, if they do. Both removal flows say it the same way. */
+function nothingToRun(p: { words: string; why_text: string | null }): void {
+  toasts.show({ tone: 'problem', title: p.words, body: p.why_text ?? undefined });
 }
 
 /** Move to Trash for the Library's rows (issue 51): the engine's dry run (`move_to_trash_preview`) → its question with the
- *  list of files and the rekordbox note → the job (`move_to_trash`) → the job's `words` as a toast. When nothing would go
- *  the engine's line is the toast (one song: with its own reason); a bridge problem is the house problem toast. */
+ *  list of files and the rekordbox note → the job (`move_to_trash`) → its end as a toast. When nothing would go the
+ *  engine's line is the toast; a bridge problem is the house problem toast. */
 export class TrashFlow {
   busy = $state(false);
 
@@ -342,11 +370,10 @@ export class TrashFlow {
     if (!keys.length || this.busy) return;
     this.busy = true;
     try {
-      let p: Awaited<ReturnType<typeof api.move_to_trash_preview>>;
-      try { p = await api.move_to_trash_preview(keys); } catch { p = { ...CRASHED, message: '' }; }
-      if (!p.ok) { toasts.problem(p); return; }
+      const p = await dryRun(() => api.move_to_trash_preview(keys));
+      if (!p) return;
       if (!p.confirm) { nothingToRun(p); return; }
-      if (!(await confirm(confirmOptions(p.confirm)))) return;
+      if (!(await confirm(p.confirm))) return;
       jobToast(await runJob<TrashResult>(api.move_to_trash(keys), { quiet: true, success: false }));
     } finally {
       this.busy = false;

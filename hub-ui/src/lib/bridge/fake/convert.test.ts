@@ -1,5 +1,5 @@
 // The fake mirrors Convert to AIFF, Give it its clean name, Make all lossless files AIFF and the CDJ group of the real
-// bridge (issue 33 stage D). The shapes' keys are pinned by the generated schemas (fake/schemas.test.ts, T6); these
+// bridge (issue 33 stage D). The shapes' keys are pinned by the generated schemas (fake/schemaSweep.ts, T6); these
 // tests pin the behaviours the plan §5 D6/D7 names.
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from './bridge';

@@ -42,7 +42,6 @@
   const rows = $derived(tracks.map((t) => checkRow(t, nameOf(t), batch ? 'file' : 'detail')));
   const day = $derived(batch ? sinceText(batch.started, localDay(new Date())) : '');
   const refused = $derived(flow.problem?.rows ?? {});
-  const byId = $derived(new Map(tracks.map((t) => [t.track_id, t])));
 
   // "Undo this one" takes its row out of the list: focus goes to the next row's undo, else Done (only when it was lost)
   let root = $state<HTMLElement>();
@@ -76,10 +75,9 @@
       class="line warn" data-test="check-row-refused">{why}</span>{/if}{/snippet}
     {#snippet trailing()}
       {#if r.can_undo && !why}
-        {@const t = byId.get(r.track_id)}
         <!-- no spinner in a 26 px square: while it runs every action of the panel waits, the foot says it's busy -->
         <WriteButton variant="icon" size="sm" muted tip="Undo this one" aria-label="Undo {r.name}" disabled={!!flow.busy}
-          onclick={() => t?.check && flow.undo([r.track_id], t.check)} data-test="check-row-undo">{@render undoGlyph()}</WriteButton>
+          onclick={() => flow.undo([r.track_id], true)} data-test="check-row-undo">{@render undoGlyph()}</WriteButton>
       {/if}
     {/snippet}
   </ListRow>

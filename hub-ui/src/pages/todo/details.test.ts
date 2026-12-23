@@ -95,6 +95,36 @@ describe('a song whose file waits as missing', () => {
     expect(d.tests).not.toContain('wrong-song');
     expect(d.body).not.toContain('data-test="upgrade-');
   });
+  /** one foot button as drawn: its words, variant, whether it is off and its tooltip; and the line under it */
+  const button = (html: string, test: string) => {
+    const found = html.match(new RegExp(`<button([^>]*data-test="${test}"[^>]*)>([\\s\\S]*?)</button>`));
+    if (!found) return null;
+    const [, attrs, inner] = found;
+    return { label: inner.replace(/<!--.*?-->|<[^>]*>/g, '').trim(), variant: attrs.match(/class="btn (\w+)/)?.[1],
+      off: attrs.includes('aria-disabled="true"'), tip: attrs.match(/ title="([^"]*)"/)?.[1] ?? null };
+  };
+
+  it('its buttons are the sent ones: label, tone, off while `why_not` is set, the note under it from `foot_note`', async () => {
+    const { item, track } = await picked('missing_files', 'missing_file', ids().plain);
+    const m = track.missing!;
+    const sent = (over: Partial<typeof m>) => draw({ ...track, missing: { ...m, ...over } }, item).footHtml;
+    const free = sent({ label: 'L!', tone: 'filled', why_not: null, foot_note: null, also: { ...m.also!, label: 'A!', why_not: null, foot_note: null } });
+    expect(button(free, 'missing-action')).toEqual({ label: 'L!', variant: 'filled', off: false, tip: null });
+    expect(button(free, 'missing-also')).toEqual({ label: 'A!', variant: 'danger', off: false, tip: null });
+    expect(free).not.toContain('data-test="missing-why"');
+    const held = sent({ tone: 'danger', why_not: 'check_open', foot_note: 'N!', also: { ...m.also!, why_not: 'check_open', foot_note: 'ALSO!' } });
+    expect(button(held, 'missing-action')).toMatchObject({ variant: 'danger', off: true, tip: 'N!' });
+    expect(button(held, 'missing-also')).toMatchObject({ off: true, tip: 'ALSO!' });
+    expect(held).toContain('N!');
+    expect(held).toContain('data-test="missing-why"');
+    expect(held).toContain('data-test="missing-also-why"');
+    // found in several places: the note above says why, so the buttons are off with nothing under them
+    const said = sent({ why_not: 'found_twice', foot_note: null, also: null });
+    expect(button(said, 'missing-action')).toMatchObject({ off: true, tip: null });
+    expect(button(said, 'missing-also')).toBeNull();
+    expect(said).not.toContain('data-test="missing-why"');
+  });
+
   it('a lossless one takes no bought file; an own one is not downloaded again', async () => {
     const plain = await picked('missing_files', 'missing_file', ids().plain);
     expect(draw(plain.track, plain.item).tests).not.toContain('get-better');
@@ -162,5 +192,37 @@ describe("the song's actions, where no decision stands", () => {
     const without = draw({ ...track, actions: track.actions.filter((a) => a.id !== 'convert') }, item);
     expect(without.tests).not.toContain('aiff-card');
     expect(without.foot).toEqual([]);
+  });
+});
+
+describe('the words of a song\'s file, as sent', () => {
+  it('a file that is away: why, where its picture would be', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw({ ...track, file_state: 'offline', file_state_text: 'Away, says the engine' }, item);
+    expect(d.body).toContain('Away, says the engine');
+    expect(draw(track, item).body).not.toContain('Away, says the engine');
+  });
+  it('a file not checked yet: the neutral badge and the sent line beside it', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw({ ...track, sound_checked: false, quality_text: 'Unchecked, says the engine' }, item);
+    expect(d.tests).toContain('not-checked');
+    expect(d.body).toContain('Unchecked, says the engine');
+    expect(draw(track, item).tests).not.toContain('not-checked');
+  });
+  it('a song without a file: when Qobuz is tried, and what a free download asks for', async () => {
+    const { item, track } = await picked('normal', 'not_found');
+    const free = { url: 'https://hypeddit.com/x', host: 'hypeddit.com', direct: false, title: 'T', uploader: 'U',
+      hint_text: 'Hint, says the engine' };
+    const d = draw({ ...track, next_qobuz_check_text: 'Next, says the engine', free_downloads: [free] }, item);
+    expect(d.body).toContain('Next, says the engine');
+    expect(d.body).toContain('Hint, says the engine');
+  });
+  it("names the file and how its source was found", async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw({ ...track, source_how_text: 'How, says the engine', format_line: 'AIFF' }, item);
+    expect(d.body).toContain('How, says the engine');
+    const missing = await picked('missing_files', 'missing_file', missingSet((fake('missing_files') as any)._ctx.s)!.plain);
+    expect(draw({ ...missing.track, file_name: 'Named by the engine.aiff' }, missing.item).body)
+      .toContain('Named by the engine.aiff');
   });
 });

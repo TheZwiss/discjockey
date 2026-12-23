@@ -1,9 +1,9 @@
 <script lang="ts">
   // "Is this the same song?" in the panel (plan library stage 4, 7.2, W8): a file of the user's own might be a playlist
   // song. The head is one card, labelled with the why ("Same title, different artist"): the playlist song and the
-  // file side by side, line for line (title, artist, length, where), so the eye reads across; the line the why is
-  // about is the one in full white. The file's column ends in its quality and ▶, the song's in its link to the
-  // playlist service (the song has no file yet, it waits: D4). Under it the W8 note, yellow because the song waits.
+  // file side by side, line for line (title, artist, length, where: the engine's `lines`), so the eye reads across; the
+  // line the why is about is the one in full white. The file's column ends in its quality and ▶, the song's in its link
+  // to the playlist service (the song has no file yet, it waits: D4). Under it the W8 note, yellow because the song waits.
   // The foot holds the two answers, Yes as the screen's one filled button. An answer is a write job ("answer"); the
   // finished job re-fetches the page, which goes on to the next question (keepSelection). A refusal ("changed": the
   // song isn't in a playlist any more) shows the backend's words in runJob's toast, and the re-fetch drops it.
@@ -11,14 +11,11 @@
   import { api, runJob } from '$lib/bridge/client';
   import { ExternalLink, NoteCard, PathText, QualityBadge, Surface, WriteButton } from '$lib/components';
   import { Panel } from '$lib/frames';
-  import { compareLines, linkService } from './todoModel';
   import { FilePlay } from '$lib/decisions';
 
   let { item }: { item: QuestionItem } = $props();
 
   const p = $derived(item.pair);
-  const lines = $derived(compareLines(p));
-  const service = $derived(linkService(p.track.link?.url ?? null));
   let busy = $state<'yes' | 'no' | null>(null);
 
   async function answer(same: boolean) {
@@ -37,16 +34,16 @@
         <div class="line caps" role="row">
           <span role="columnheader">Playlist song</span><span role="columnheader">Your file</span>
         </div>
-        {#each lines as l (l.key)}
+        {#each p.lines as l (l.key)}
           <div class="line {l.key}" class:differs={l.differs} role="row" data-line={l.key}>
-            <span class="v" role="cell" title={l.song}>{l.song}</span>
-            <!-- a place breaks after a "/" only -->
-            <span class="v" role="cell" title={l.fileTitle ?? l.file}><PathText path={l.file} /></span>
+            <span class="v" role="cell" title={l.song_text}>{l.song_text}</span>
+            <!-- a place breaks after a "/" or a drive's "›" only -->
+            <span class="v" role="cell" title={l.tip_text ?? l.file_text}><PathText path={l.file_text} /></span>
           </div>
         {/each}
         <div class="line ends" role="row">
-          <span class="v" role="cell">{#if service && p.track.link}<ExternalLink href={p.track.link.url}
-            label="Open in {service}" />{/if}</span>
+          <span class="v" role="cell">{#if p.track.link}<ExternalLink href={p.track.link.url}
+            label={p.track.link.label} />{/if}</span>
           <span class="v file" role="cell"><QualityBadge quality={p.file.quality} label={p.file.quality_label} />
             <FilePlay files={[p.file]} file={p.file} test="question-play" /></span>
         </div>

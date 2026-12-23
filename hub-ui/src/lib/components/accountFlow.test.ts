@@ -279,7 +279,7 @@ describe('AccountFlow', () => {
     const p = f.signOut(D.youtube);
     // the engine's question, as sent
     expect(get(confirmRequest)).toMatchObject({ title: D.youtube.sign_out_confirm.title, body: D.youtube.sign_out_confirm.body,
-      confirmLabel: D.youtube.sign_out_confirm.confirm_label, tone: 'danger' });
+      confirm_label: D.youtube.sign_out_confirm.confirm_label, tone: 'danger' });
     answerConfirm(true);
     await flush();
     finish('job:00000001', 'setup_forget_account', { ok: false, problem: 'busy', message: 'Wait until the current change is finished.' });

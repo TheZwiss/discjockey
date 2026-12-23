@@ -7,20 +7,16 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
-  MissingAction, MissingPreview, QuestionPair, RekordboxCheckView, TodoItem, Candidate, AiffBatchResult, ProblemKind } from '../types';
-import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
-import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
+import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
+  ProblemKind } from '../types';
+import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import { aiffEndNote, madeWords } from '../../decisions/aiffBatchModel';
 import {
-  batchCheckCard, batchEnd, checkCard, endNote, endNoteSaysCount, endWords, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
-  sinceText, undoAsk, undoFoot, undoLabel, undoProblem, undoProblemLine, undoTitle,
+  batchCheckCard, batchEnd, checkCard, endNote, endNoteSaysCount, endWords, checkRow, doneLabel, isOwnCheck, keptLine,
+  replacedCard, sameTrackWhy, sinceText, undoFoot, undoProblem, undoProblemLine, undoTitle,
 } from '../../decisions/decisionModel';
-import { missingButtons } from '../../decisions/missingModel';
-import { summary } from './missingFiles';
-import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
 import { CARD_PLACED, cardSummary, type UndoFacts } from './checks';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -76,6 +72,9 @@ const ENGINE_ONLY_FNS = new Set([
   'row_wait', 'crate_labels', 'bought_name', 'bought_name_text',
   // what a To-do group's "all" button selects (V6.2, window W1b1b): the page selects the sent `all.ids`
   'group_all_ids',
+  // To-do's filter strip and a row's away mark (V6.3/V6.4, window W3b1b): the strip takes `filters`, `AwayTag` takes the
+  // row's sent `away`
+  'todo_filters', 'away_mark', 'todo_row_state',
   // what a song waits for and the Library header's one button (V6.1, window W1b1a): the Library reads `decision` and
   // `actions`
   'track_decision', 'library_actions',
@@ -106,13 +105,16 @@ const ENGINE_ONLY_FNS = new Set([
   'strip_words',
   // the one reason a selection with nothing to undo shares (V6.3, E3b1a): the window reads `why_text`
   'skipped_why',
-  // a batch row's tooltip (V6.3/V6.4, E3c1): the window joins the names inline in the page's template
-  'batch_tip_text',
+  // a To-do row's words, and a batch row's tooltip (V6.3/V6.4, E3c1): the window draws `item_key`, `name`, `sub`,
+  // `badge` and `batch.tip_text`
+  'todo_row', 'batch_tip_text',
   // the header's second line: the window shows the engine's `sub`
   'todo_sub',
   // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
   // dry run's `ways`, `before_text` and `confirm`
   'selection_ways', 'selection_before', 'discard_confirm',
+  // Undo's question (V6.3, E3b1a): the window reads `undo_upgrade_preview`'s `confirm`
+  'upgrade_undo_confirm',
   // a group's head button (V6.4): the window draws `head_action`
   'group_action',
   // a batch's day after its list's title (V6.5/V6.6): the panel still words it in its template
@@ -123,22 +125,23 @@ const ENGINE_ONLY_FNS = new Set([
   'item_text',
   // a running batch's words (V6.5/V6.6): the window's `runLabel` / `aiffRunLabel` say the lead alone and count in the
   // panels' templates
-  'batch_progress']);
+  'batch_progress',
+  // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
+  'missing_none_line',
+  // a duplicate group's file words (V6.3/V6.4, W3a4): the window reads `format_text`, `keep_text` and `keep_all_text`
+  'file_format', 'keep_file_text', 'keep_all',
+  // the words of one song's details (V6.1/V6.3, E1a4, W3b3a): both panels read the sent `quality_text`, `file_state_text`
+  // and `source_how_text` (the last has its adapter for Sync's card)
+  'track_words',
+  // "Is this the same song?" line for line and the line under a free download (V6.3/V6.4, W3b3a): the panels draw
+  // `lines` and `hint_text`
+  'question_lines', 'free_hint',
+  // what a version of "Wrong song?" offers and says (V6.3/V6.4, W3b3b): the dialog draws the candidate's `length_tone`,
+  // `match_tone`, `can_use`, `no_preview_text` and `line_text`
+  'candidate_words']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
-  // the window's own keep words put a badge ("FAKE · 16.0 kHz", "LOSSY") into the button, and tell two fake files
-  // apart by their badges, where the engine says the plain words for both and so goes on to the folder
-  'keep_fake', 'keep_lossy', 'keep_two_fakes',
-  // the window's strip keeps the one chosen filter at zero; the engine keeps every one asked for (`todo list --group`)
-  'filters_two_asked',
-  // the window dims an own song under Upgrade ready; the engine's rule (never an own file) wins, as no playlist is
-  // expected to hold it
-  'state_off_own',
-  // the window's dialog colours the score from 80 up; the engine's `matches` decides. It calls the current version
-  // "marked as wrong" (a search marks nothing) and keeps the separator in front of a missing artist
-  'cand_high_score_no_match', 'cand_low_score_match', 'cand_no_score', 'cand_current', 'cand_current_rejected',
-  'cand_no_artist',
   // the window keeps the warning on a new AIFF rekordbox doesn't hold; nothing is left to do there, so the engine's
   // card is a note
   'card_repointed_not_in_rekordbox',
@@ -154,8 +157,6 @@ const ENGINE_ONLY_IDS = new Set([
   'card_swapped', 'card_swapped_reload', 'card_swapped_moved', 'card_swapped_kept',
   // the window leaves the "add the new file" step out for a different edit rekordbox can't relocate to
   'card_added_different_other_type', 'card_added_not_compared_other_type',
-  // the window asks about a placement for a missing file as about a replace, as if there were an old file to bring back
-  'undo_placed', 'undo_placed_in_rekordbox', 'undo_many_placed', 'undo_placed_and_upgrade', 'undo_placed_and_converted',
   // the window's copy says "new version" for a song with no parked one and has no words for a library swapped meanwhile
   'short_no_upgrade', 'short_other_library',
   // the window words a batch that did several things, or placed songs, as one kind, and counts "0 of 0" where Stop came
@@ -166,13 +167,6 @@ const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-/** The window's question in the engine's field names; a window without a tone leaves it out. */
-const asConfirm = (q: { title: string; body?: string; confirmLabel?: string; tone?: string }) =>
-  ({ title: q.title, body: q.body, confirm_label: q.confirmLabel, ...(q.tone ? { tone: q.tone } : {}) });
-
-/** A file that is away, as the window's `AwayTag` says it. */
-const windowMark = (a: ReturnType<typeof rowAway>) => (a ? { text: FILE_STATE_TAG[a], tip_text: FILE_STATE_WORDS[a] } : null);
-
 /** Neighbouring plain pieces as one: the window splits a sentence where it picks words for one song or several. */
 const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<typeof parts>((out, p) => {
   const last = out[out.length - 1];
@@ -181,12 +175,6 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
-  // what a version of "Wrong song?" offers and says, as the dialog still works it out (V6.3/V6.4, E3c4)
-  candidate_words: (c: Candidate) => {
-    const tone = (t: 'ok' | 'warn' | 'none') => (t === 'ok' ? 'good' : t === 'none' ? null : t);
-    return { length_tone: tone(lengthTone(c)), match_tone: tone(matchTone(c)), can_use: canUse(c),
-      no_preview_text: previewOffer(c).title, line_text: secondLine(c) };
-  },
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
   // the engine's `login_block`
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,
@@ -244,16 +232,15 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       undo_text: item.can_undo ? r.undo : null,
       files: r.rows.map((x) => ({ what: x.icon, name_text: x.name, where_text: x.where })) };
   },
-  // Done and Undo as the foot still works them out (V6.5/V6.6): `undoLabel` for one check (CheckFoot), `undoFoot` for
-  // several (BatchCheckFoot); the engine's commands and ids it can't say
+  // Done and Undo as the foot still works them out (V6.5/V6.6): `doneLabel` and `undoTitle` for one check (CheckFoot
+  // draws the sent `undo_text`), `undoFoot` for several (BatchCheckFoot); the engine's commands and ids it can't say
   check_buttons: (songs: UndoFacts[], fromSync = false) => {
     const view = (s: UndoFacts) => (s.reason === null ? undefined
       : { reason: s.reason, rekordbox: { entries: s.in_rekordbox ? 1 : 0, kept: [] } });
     const foot = undoFoot(songs.map((s) => ({ track_id: s.key, can_undo: s.can_undo })), {}, fromSync);
-    const undone = songs.filter((s) => s.can_undo).map(view);
-    const label = songs.length === 1 ? undoLabel(view(songs[0])) : foot.label;
+    const tip_text = undoTitle(songs.filter((s) => s.can_undo).map(view));
     return { done: { label: doneLabel(songs.map(view)) }, undo_ids: foot.ids, cant_text: foot.cant,
-      undo: foot.ids.length ? { label, tip_text: undoTitle(undone) } : null };
+      undo: !foot.ids.length ? null : songs.length === 1 ? { tip_text } : { label: foot.label, tip_text } };
   },
   // the note under a row of a batch or of several checks
   rekordbox_note: (check: RekordboxCheckView) => checkRow({ check } as TodoItem, '', 'detail').notes[0] ?? null,
@@ -261,49 +248,11 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // why the AIFF button is off (V6.1, E1b2b)
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),
-  // the words of one song's details the window still makes, for To-do's panel (V6.1, E1a4; the Library reads the rest)
-  track_words: (t: Obj) => ({
-    source_how_text: sourceHowWords(t.source_how),
-    quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
-    file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
-  }),
   source_how_text: sourceHowWords,
-  question_lines: (pair: QuestionPair) => compareLines(pair).map((l) =>
-    ({ key: l.key, song_text: l.song, file_text: l.file, differs: l.differs, tip_text: l.fileTitle ?? null })),
   song_length: duration,
-  // the filter strip (V6.3/V6.4, E3c3): the window knows one chosen filter, the engine takes several
-  todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
-  free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
   same_track_short: sameTrackWhy,
-  // Undo's question (V6.3, E3b1a): the window names the button `confirmLabel`; Undo takes the check, not its facts
-  upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>
-    ({ reason: c.reason!, rekordbox: { entries: c.in_rekordbox ? 1 : 0, kept: [] } })))),
-  // a To-do row's words (V6.3/V6.4, E3c1): the window joins the name in the page's template, and takes a batch's from
-  // the answer
-  todo_row: (i: TodoItem, name?: string, sub?: string) => {
-    const badge = rowBadge(i);
-    return { item_key: itemKey(i), name: name ?? artistTitle(i.artist, i.title), sub: sub ?? rowSub(i),
-      badge: { tone: badge.quality, text: badge.label } };
-  },
-  // a row's away mark and a To-do item's marks (V6.3/V6.4, E3c2): the window says the state in an `AwayTag` with the
-  // panel's line as its tooltip, and has no words for why a row is dimmed; a batch has neither
-  away_mark: (state: TodoItem['file_state']) => windowMark(rowAway({ file_state: state })),
-  todo_row_state: (i: TodoItem) => ({ away: windowMark(i.batch ? null : rowAwayTag(i)), dim: rowDim(i) }),
-  // a duplicate group's file words (V6.3/V6.4, E3b2): the window reads the format from the path, joins "Keep the …" to
-  // the file's words, and writes the hint under its "keep all" row in the component
-  file_format: fileFormat,
-  keep_file_text: (file: FileSide, files: FileSide[]) => keepWords(files, file.file_id).label,
-  keep_all: (n: number) => ({ keep_all_text: keepLabel(n) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
-  // which of the two lines a selection with nothing to do says (V6.3/V6.4, E3b3): the window picks one of the two
-  // previews' `words` by the songs' main actions
-  missing_none_line: (songs: { main: MissingAction | null; runs: boolean }[]) => {
-    const preview = (action: MissingAction, runs: boolean) => ({ button: runs ? 'x' : null, items: [], confirm: null,
-      words: summary(action, { skipped: songs.length }) }) as unknown as MissingPreview;
-    return missingButtons({ download_again: preview('download_again', false),
-      dont_want: preview('dont_want', songs.some((x) => x.runs)) }, songs.flatMap((x) => (x.main ? [x.main] : []))).none;
-  },
 };
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not

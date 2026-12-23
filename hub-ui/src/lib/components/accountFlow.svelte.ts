@@ -7,7 +7,7 @@ import { api, runJob, type JobOutcome } from '../bridge/client';
 import { onEvent, type EventOf } from '../bridge/events';
 import type { AccountSaved, Browser, DownloadsAccount, DownloadsView, LoginChoice, Service } from '../bridge/types';
 import { waitForJob } from '../stores/jobs';
-import { confirm, confirmOptions } from './confirm';
+import { confirm } from './confirm';
 import {
   QOBUZ_PASSWORD_URL, accountPhase, checkPhase, pickedPhase, qobuzPhase, takeSecret, type LoginsAnswer, type Offer, type PanelPhase,
 } from './accountModel';
@@ -123,7 +123,7 @@ export class AccountFlow implements AccountActions {
 
   async signOut(a: DownloadsAccount): Promise<void> {
     if (this.service === 'qobuz' || this.busy) return;
-    if (!(await confirm(confirmOptions(a.sign_out_confirm)))) return;
+    if (!(await confirm(a.sign_out_confirm))) return;
     this.#start(null);
     this.#settle(await runJob(api.setup_forget_account(this.service), QUIET), null);
   }

@@ -1,5 +1,5 @@
 // Fake mode only: what a version of "Wrong song?" offers and says, as discjockey/hub/views.py `candidate_words` and
-// words.py say it: the window's own functions, moved here with the engine's rules.
+// words.py say it.
 import type { Candidate } from '../types';
 
 type Built = Pick<Candidate, 'source' | 'artist' | 'length_diff_s' | 'length_ok' | 'score' | 'matches' | 'current' | 'rejected'>;

@@ -5,7 +5,7 @@ import { get } from 'svelte/store';
 import { _resetBridge, api, installBridge } from '../bridge/client';
 import { dispatch, onEvent } from '../bridge/events';
 import { createFakeBridge } from '../bridge/fake/bridge';
-import type { AiffBatchResult, DuplicateItem, JobSnap, Todo, TodoItem } from '../bridge/types';
+import type { AiffBatchResult, DuplicateItem, DuplicatePair, JobSnap, Todo, TodoItem } from '../bridge/types';
 import { answerConfirm, confirmRequest } from '../components/confirm';
 import { _resetJobs, waitForJob } from '../stores/jobs';
 import { toasts } from '../stores/toasts';
@@ -36,10 +36,10 @@ const name = (i: TodoItem) => artistTitle(i.artist, i.title);
 /** What a dry run that would run all of `items` names (the flow needs no more of it to run them). */
 const answer = (items: TodoItem[]) => ({ ids: items.map((i) => i.track_id), rev: items.length === 1 ? items[0].rev : null });
 const press = (yes: boolean) => {
-  const asked: { title: string; body?: string; confirmLabel?: string; tone?: string }[] = [];
+  const asked: { title: string; body?: string; confirm_label?: string; tone?: string }[] = [];
   const stop = confirmRequest.subscribe((p) => {
     if (!p) return;
-    asked.push({ title: p.title, body: p.body, confirmLabel: p.confirmLabel, tone: p.tone });
+    asked.push({ title: p.title, body: p.body, confirm_label: p.confirm_label, tone: p.tone });
     queueMicrotask(() => { stop(); answerConfirm(yes); });
   });
   return asked;
@@ -214,7 +214,7 @@ describe('UpgradeBatchFlow', () => {
     const real = await f.upgrade_preview(items.map((i) => i.track_id), 'discard') as { ok: true; confirm: any };
     const asked = press(false);
     await flow.discard(items, name);
-    expect(asked).toEqual([{ title: real.confirm.title, body: real.confirm.body, confirmLabel: 'Discard', tone: 'danger' }]);
+    expect(asked).toEqual([{ title: real.confirm.title, body: real.confirm.body, confirm_label: 'Discard', tone: 'danger' }]);
     expect(run).not.toHaveBeenCalled();
     expect(flow.view).toBeNull();
   });
@@ -379,6 +379,138 @@ describe('ChecksFlow', () => {
     expect(onact).not.toHaveBeenCalled();
     await flow.checked(checks.map((t) => t.track_id));
     expect(onact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Undo asks the engine first (`undo_upgrade_preview`)', () => {
+  const withChecks = async () => {
+    const env = setup('todo:check-batch', 1000);
+    const batch = (await env.group('rekordbox_check'))!.items.find((i) => i.batch)!;
+    return { ...env, ids: batch.batch!.tracks.map((t) => t.track_id) };
+  };
+  /** The fake's own answer for `ids`, with `over` in place: what the preview says, and the two calls spied on. */
+  const answered = async (f: ReturnType<typeof setup>['f'], ids: string[], over: Record<string, unknown> = {}) => {
+    const real = await f.undo_upgrade_preview(ids) as Extract<Awaited<ReturnType<typeof api.undo_upgrade_preview>>, { ok: true }>;
+    const sent = { ...real, ...over };
+    return { sent, preview: vi.spyOn(api, 'undo_upgrade_preview').mockResolvedValue(sent), run: vi.spyOn(api, 'undo_upgrade') };
+  };
+  /** Every question the dialog got, whole, each answered `yes`. */
+  const dialog = (yes: boolean) => {
+    const got: Record<string, unknown>[] = [];
+    const stop = confirmRequest.subscribe((p) => {
+      if (!p) return;
+      const { resolve: _resolve, ...question } = p;
+      got.push(question);
+      queueMicrotask(() => answerConfirm(yes));
+    });
+    return { got, stop };
+  };
+  const words = { title: 'Sent title', body: 'Sent body', confirm_label: 'Sent label', tone: 'primary' as const };
+
+  it('the dialog gets the question as sent; Cancel runs nothing; a yes runs over the songs it was read for', async () => {
+    const { f, ids } = await withChecks();
+    const { preview, run } = await answered(f, ids, { confirm: words });
+    const onact = vi.fn();
+    const flow = new ChecksFlow({ onact });
+    const no = dialog(false);
+    await flow.undo(ids);
+    no.stop();
+    expect(no.got).toEqual([words]);
+    expect(run).not.toHaveBeenCalled();
+    expect(onact).not.toHaveBeenCalled();
+    const yes = dialog(true);
+    await flow.undo(ids);
+    yes.stop();
+    expect(preview.mock.calls).toEqual([[ids], [ids]]);
+    expect(run.mock.calls).toEqual([[ids]]);
+    expect(onact).toHaveBeenCalledTimes(1);
+  });
+
+  it('a row\'s undo asks about its one song, and so does the single card\'s', async () => {
+    const { f, ids } = await withChecks();
+    const { preview, run } = await answered(f, [ids[0]], { confirm: words });
+    const q = dialog(false);
+    await new ChecksFlow().undo([ids[0]], true);
+    await new UpgradeFlow().undo(ids[0]);
+    q.stop();
+    expect(preview.mock.calls).toEqual([[[ids[0]]], [[ids[0]]]]);
+    expect(q.got).toEqual([words, words]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('without a question nothing is asked or run, and why_text stands where a refusal stands', async () => {
+    const { f, ids } = await withChecks();
+    const { run } = await answered(f, ids, { confirm: null, why_text: 'Sent why.' });
+    const onact = vi.fn();
+    const q = dialog(true);
+    const checks = new ChecksFlow({ onact });
+    await checks.undo(ids);
+    expect(checks.problem).toEqual({ line: 'Sent why.', rows: {}, tone: 'warn', track: null });
+    expect(checks.busy).toBeNull();
+    const single = new UpgradeFlow({ onact });
+    await single.undo(ids[0]);
+    expect(single.undoProblem).toBe('Sent why.');
+    expect(single.busy).toBeNull();
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+    expect(onact).not.toHaveBeenCalled();
+  });
+
+  it('a second press while the question is read asks once', async () => {
+    const { f, ids } = await withChecks();
+    const { preview } = await answered(f, ids);
+    const q = dialog(false);
+    const checks = new ChecksFlow();
+    await Promise.all([checks.undo(ids), checks.undo(ids), checks.undo([ids[0]], true)]);
+    const single = new UpgradeFlow();
+    await Promise.all([single.undo(ids[0]), single.undo(ids[0])]);
+    expect(preview.mock.calls).toEqual([[ids], [[ids[0]]]]);
+    expect(q.got).toHaveLength(2);
+    await checks.undo(ids);                     // the answer given, the next press asks again
+    q.stop();
+    expect(preview).toHaveBeenCalledTimes(3);
+  });
+
+  it('a question read for a panel that has moved on, or past a Done, is not asked', async () => {
+    const { f, ids } = await withChecks();
+    const { run } = await answered(f, ids);
+    const q = dialog(true);
+    const checks = new ChecksFlow();
+    checks.follow('a');
+    const moved = checks.undo(ids);
+    checks.follow('b');
+    await moved;
+    const done = checks.undo(ids);
+    await checks.checked(ids);
+    await done;
+    const single = new UpgradeFlow();
+    single.follow(ids[0]);
+    const other = single.undo(ids[0]);
+    single.follow(ids[1]);
+    await other;
+    const after = single.undo(ids[1]);
+    await single.checked(ids[1]);
+    await after;
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a question that can\'t be read says its message, and nothing is asked or run', async () => {
+    const { ids } = await withChecks();
+    const preview = vi.spyOn(api, 'undo_upgrade_preview').mockResolvedValueOnce(failed('busy', 'Wait.') as any);
+    const run = vi.spyOn(api, 'undo_upgrade');
+    const q = dialog(true);
+    await new ChecksFlow().undo(ids);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
+    toasts.clear();
+    preview.mockRejectedValueOnce(new Error('gone'));
+    await new UpgradeFlow().undo(ids[0]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('crashed', null, null) }]);
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 
@@ -668,7 +800,7 @@ describe('Undo of a Convert and a clean name (issue 33 stage D §6.3)', () => {
     expect(one.check!.reason).toBe('converted');
     const flow = new ChecksFlow();
     const title = asked();
-    await flow.undo(['own:13'], one.check);
+    await flow.undo(['own:13'], true);
     expect(title()).toBe('Undo the conversion?');
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: 'Conversion undone. Your old file is back.' }]);
   });
@@ -678,15 +810,15 @@ describe('Undo of a Convert and a clean name (issue 33 stage D §6.3)', () => {
     const tracks = batch.batch!.tracks;
     const flow = new ChecksFlow();
     const title = asked();
-    await flow.undo(tracks.map((t) => t.track_id), undefined, tracks.map((t) => t.check));
+    await flow.undo(tracks.map((t) => t.track_id));
     expect(title()).toBe('Undo 3 conversions?');
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: 'Undone. Your old files are back.' }]);
   });
   it('the single card\'s undo (UpgradeFlow) toasts the same words', async () => {
     const { group } = setup('todo:check-renamed', 1000);
-    const one = (await group('rekordbox_check'))!.items.find((i) => i.track_id === 'own:7')!;
+    await group('rekordbox_check');
     yes();
-    await new UpgradeFlow().undo('own:7', one.check);
+    await new UpgradeFlow().undo('own:7');
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: 'Clean name undone. Your old name is back.' }]);
   });
 });
@@ -718,7 +850,7 @@ describe('UpgradeFlow', () => {
     await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
     expect(preview.mock.calls).toEqual([[[a.track_id], 'discard']]);
     expect(asked).toEqual([{ title: 'Throw away the new version?',
-      body: 'Your current file stays. This version is not offered again.', confirmLabel: 'Discard', tone: 'danger' }]);
+      body: 'Your current file stays. This version is not offered again.', confirm_label: 'Discard', tone: 'danger' }]);
     expect(run).not.toHaveBeenCalled();
     press(true);
     await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
@@ -809,7 +941,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     expect(onact).not.toHaveBeenCalled();
     expect(s.tracks.some((t: any) => t.track_id === ids.own)).toBe(true);
     let asked = '';
-    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
+    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirm_label}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     await flow.dontWant([ids.own]);
     expect(asked).toBe('Don\'t want this song?|Don\'t want it|danger');   // the engine's words, asked for at the press
     expect(call).toHaveBeenCalledWith([ids.own], 'dont_want');
@@ -820,7 +952,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
 
   it('the panel reads the engine\'s previews once per action, the newest read wins, and the press asks with the engine\'s question', async () => {
     const { ids, s } = env();
-    const flow = new MissingFlow({ name: (id) => `name ${id}` });
+    const flow = new MissingFlow();
     const preview = vi.spyOn(api, 'missing_files_preview');
     const call = vi.spyOn(api, 'missing_files');
     await flow.previews.read([ids.own, ids.ownParked, ids.ownCheck]);
@@ -837,13 +969,13 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     await flow.previews.read([ids.own, ids.ownParked, ids.ownCheck]);
     const ok = flow.previews.value!.dont_want!;
     let asked = '';
-    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
+    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirm_label}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     preview.mockClear();
-    await flow.dontWant(ok.items.filter((i) => i.will).map((i) => i.track_id), { panel: true, confirm: ok.confirm });
+    await flow.dontWant(ok.ids, { panel: true, confirm: ok.confirm });
     expect(asked).toBe('Don\'t want these 2 songs?|Don\'t want it|danger');
     expect(preview).not.toHaveBeenCalled();                // it asked nothing more: the question came with the panel
     expect(call).toHaveBeenCalledWith([ids.own, ids.ownParked], 'dont_want');
-    expect(flow.ended).toMatchObject({ action: 'dont_want', words: 'Forgot 2 songs.', done: 2, skipped: [] });
+    expect(flow.ended).toMatchObject({ action: 'dont_want', words: 'Forgot 2 songs.', done: [ids.own, ids.ownParked], n_skipped: 0 });
     expect(s.tracks.some((t: any) => t.track_id === ids.ownCheck)).toBe(true);
     expect(titles()).toEqual([]);   // the panel says it, no toast
     flow.clear();
@@ -852,10 +984,10 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
 
   it('where it was pressed decides where the words go: the panel keeps them, a single press says them as a toast', async () => {
     const { ids } = env();
-    const flow = new MissingFlow({ name: (id) => `name ${id}` });
+    const flow = new MissingFlow();
     // one song, pressed in the panel (a selection narrowed to one by ×): the end stays in the panel
     await flow.downloadAgain([ids.plain], { panel: true });
-    expect(flow.ended).toMatchObject({ action: 'download_again', words: '1 song downloads again at your next sync.', done: 1 });
+    expect(flow.ended).toMatchObject({ action: 'download_again', words: '1 song downloads again at your next sync.', done: [ids.plain] });
     expect(titles()).toEqual([]);
     flow.clear();
     // several songs, pressed from the details' button: a toast, no panel phase
@@ -864,25 +996,43 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     expect(get(toasts).length).toBe(1);
   });
 
-  it('a skipped song of a panel press is named with the engine\'s reason', async () => {
+  it('the panel keeps the job\'s result, which names each skipped song with the engine\'s reason', async () => {
     const { ids, s } = env();
-    const flow = new MissingFlow({ name: (id) => `name ${id}` });
+    const flow = new MissingFlow();
+    const skipped = s.tracks.find((t: any) => t.track_id === ids.ownCheck);
     yes();
     await flow.dontWant([ids.own, ids.ownCheck], { panel: true, confirm: { title: 'Don\'t want these 2 songs?', body: 'x', confirm_label: 'Don\'t want it', tone: 'danger' } });
-    expect(flow.ended).toEqual({ action: 'dont_want', words: 'Forgot 1 song; 1 is skipped.', done: 1,
-      skipped: [{ track_id: ids.ownCheck, name: `name ${ids.ownCheck}`, text: 'Its rekordbox check is still open: finish it first.' }] });
+    expect(flow.ended).toMatchObject({ action: 'dont_want', words: 'Forgot 1 song; 1 is skipped.', done: [ids.own], n_skipped: 1 });
+    expect(flow.ended!.results.filter((r) => r.state === 'skipped')).toMatchObject([{ track_id: ids.ownCheck,
+      name: artistTitle(skipped.artist, skipped.title), words: 'Its rekordbox check is still open: finish it first.' }]);
     expect(s.tracks.some((t: any) => t.track_id === ids.ownCheck)).toBe(true);
   });
 
-  it('every song skipped: one song says its reason in a toast, several keep the end with the results', async () => {
+  it('every song skipped: the toast says the reason all the songs share, else the count; never the first song\'s', async () => {
     const { ids } = env();
     const flow = new MissingFlow();
-    await flow.downloadAgain([ids.twice]);
-    expect(get(toasts)[0]).toMatchObject({ tone: 'problem', body: "Delete or move away the copies you don't want; the one left links again." });
-    toasts.clear();
+    const ran = vi.spyOn(api, 'missing_files');
+    const said = async (keys: string[]) => {
+      toasts.clear();
+      await flow.downloadAgain(keys);
+      expect(flow.ended).toBeNull();
+      expect(get(toasts)).toHaveLength(1);
+      return get(toasts)[0];
+    };
+    const twice = "Delete or move away the copies you don't want; the one left links again.";
+    expect(await said([ids.twice])).toMatchObject({ tone: 'problem', body: twice });
+    const several = await said([ids.twice, ids.never]);
+    expect(several).toMatchObject({ tone: 'problem', body: 'Nothing to do: 2 songs are skipped.' });
+    expect(several.body).not.toContain(twice);
+    expect(ran).toHaveBeenCalledTimes(2);
+  });
+
+  it('every song skipped in the panel: the end keeps the results, no toast', async () => {
+    const { ids } = env();
+    const flow = new MissingFlow();
     await flow.downloadAgain([ids.twice, ids.never], { panel: true });
-    expect(flow.ended).toMatchObject({ action: 'download_again', done: 0 });
-    expect(flow.ended!.skipped.map((r) => r.text)).toEqual(["Delete or move away the copies you don't want; the one left links again.",
+    expect(flow.ended).toMatchObject({ action: 'download_again', done: [], n_skipped: 2 });
+    expect(flow.ended!.results.map((r) => r.words)).toEqual(["Delete or move away the copies you don't want; the one left links again.",
       'This song gets Don\'t want it instead.']);
     expect(titles()).toEqual([]);
   });
@@ -917,18 +1067,18 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     expect(get(confirmRequest)).toBeNull();
   });
 
-  it('Don\'t want it with nothing to run: the engine\'s line is the toast, the one song\'s reason its body; no question, no job', async () => {
+  it('Don\'t want it with nothing to run: the engine\'s line and, when all share one, its reason; no question, no job', async () => {
     const { ids } = env();
-    const item = (id: string) => ({ track_id: id, will: false, words: 'This song waits for its rekordbox check.' });
     const ask = vi.spyOn(api, 'missing_files_preview');
     const ran = vi.spyOn(api, 'missing_files');
     const flow = new MissingFlow();
-    ask.mockResolvedValueOnce({ ok: true, words: 'Nothing to forget: 1 song is skipped.', confirm: null, items: [item(ids.own)] } as never);
-    await flow.dontWant([ids.own]);
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: 'Nothing to forget: 1 song is skipped.',
+    const empty = (words: string, why_text: string | null) => ({ ok: true, words, why_text, confirm: null, items: [] }) as never;
+    ask.mockResolvedValueOnce(empty('Nothing to forget: 2 songs are skipped.', 'This song waits for its rekordbox check.'));
+    await flow.dontWant([ids.own, ids.plain]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: 'Nothing to forget: 2 songs are skipped.',
       body: 'This song waits for its rekordbox check.' }]);
     toasts.clear();
-    ask.mockResolvedValueOnce({ ok: true, words: 'Nothing to forget: 2 songs are skipped.', confirm: null, items: [item(ids.own), item(ids.plain)] } as never);
+    ask.mockResolvedValueOnce(empty('Nothing to forget: 2 songs are skipped.', null));
     await flow.dontWant([ids.own, ids.plain]);
     expect(get(toasts)).toMatchObject([{ title: 'Nothing to forget: 2 songs are skipped.' }]);
     expect(get(toasts)[0].body).toBeUndefined();
@@ -938,19 +1088,60 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
 });
 
 describe('DuplicateFlow', () => {
-  it('keeping one file is one keep_file call and the engine\'s own line is the toast', async () => {
+  const env = async () => {
     const { group } = setup('todo_duplicates');
-    const pair = ((await group('duplicate'))!.items as DuplicateItem[]).find((d) => d.pair.why === 'same_song')!.pair;
-    const keep = pair.files[0].file_id;
-    const keepFile = vi.spyOn(api, 'keep_file');
-    const flow = new DuplicateFlow();
-    await flow.keep(pair, keep);
+    const pairs = ((await group('duplicate'))!.items as DuplicateItem[]).map((d) => d.pair);
+    const acted: string[][] = [];
+    const flow = new DuplicateFlow({ onact: (keep) => acted.push(keep) });
+    return { pairs, flow, acted, keepFile: vi.spyOn(api, 'keep_file'), keepAll: vi.spyOn(api, 'keep_duplicates') };
+  };
+  const paths = (pair: DuplicatePair) => pair.files.map((f) => f.path);
+
+  it('starts at the engine\'s pick and keeps it: one keep_file job with the paths as sent', async () => {
+    const { pairs, flow, acted, keepFile, keepAll } = await env();
+    const pair = pairs.find((p) => p.recommended !== null)!;
+    flow.follow(pair.group_id);
+    expect(flow.pick(pair)).toBe(pair.recommended);
+    await flow.keep(pair, flow.pick(pair));
     expect(keepFile).toHaveBeenCalledTimes(1);
-    expect(keepFile).toHaveBeenCalledWith(pair.group_id, keep, pair.files.map((f) => f.path));
+    expect(keepFile).toHaveBeenCalledWith(pair.group_id, pair.recommended, paths(pair));
+    expect(keepAll).not.toHaveBeenCalled();
+    expect(acted).toEqual([[pair.files.find((f) => f.recommended)!.path]]);
+  });
+  it('keeping one file is one keep_file call and the engine\'s own line is the toast', async () => {
+    const { pairs, flow, keepFile } = await env();
+    const pair = pairs.find((p) => p.why === 'same_song')!;
+    const keep = pair.files[0].file_id;
+    flow.follow(pair.group_id);
+    flow.chosen = keep;
+    await flow.keep(pair, flow.pick(pair));
+    expect(keepFile).toHaveBeenCalledTimes(1);
+    expect(keepFile).toHaveBeenCalledWith(pair.group_id, keep, paths(pair));
     const other = pair.files.find((f) => f.file_id !== keep)!;
     expect(get(toasts).map((t) => t.title)).toEqual([expect.stringMatching(/^Moved to Superseded\//)]);
     expect(get(toasts)[0].title).toContain(other.title);
     expect(flow.busy).toBe(false);
+  });
+  it('"keep all" is one keep_duplicates job over every file, each of which stays', async () => {
+    const { pairs, flow, acted, keepFile, keepAll } = await env();
+    const pair = pairs[0];
+    flow.follow(pair.group_id);
+    flow.chosen = 'all';
+    await flow.keep(pair, flow.pick(pair));
+    expect(keepAll).toHaveBeenCalledTimes(1);
+    expect(keepAll).toHaveBeenCalledWith(pair.group_id, paths(pair));
+    expect(keepFile).not.toHaveBeenCalled();
+    expect(acted).toEqual([paths(pair)]);
+  });
+  it('a pick holds for its group; another group starts over from the engine\'s', async () => {
+    const { pairs, flow } = await env();
+    const [one, two] = pairs;
+    flow.follow(one.group_id);
+    flow.chosen = 'all';
+    flow.follow(one.group_id);
+    expect(flow.pick(one)).toBe('all');
+    flow.follow(two.group_id);
+    expect(flow.pick(two)).toBe(two.recommended);
   });
 });
 
@@ -979,8 +1170,8 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(flow.busy).toBe(false);
     const engine = (await asked.mock.results[0].value).confirm;
     expect(asked).toHaveBeenCalledWith([here[0]]);
-    expect(q.p).toMatchObject({ title: engine.title, body: engine.body, confirmLabel: engine.confirm_label, tone: 'danger',
-      items: engine.files, note: engine.note });
+    expect(q.p).toMatchObject({ title: engine.title, body: engine.body, confirm_label: engine.confirm_label, tone: 'danger',
+      files: engine.files, note: engine.note });
     expect(q.p.title).toBe('Move this file to the Trash?');
     expect(ran).toHaveBeenCalledWith([here[0]]);
     expect(titles()).toEqual(['Moved 1 file to the Trash.']);
@@ -1003,12 +1194,12 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     const q: { p?: any } = {};
     const stop = confirmRequest.subscribe((p) => { if (p) { q.p = p; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     await new TrashFlow().run(ids);
-    expect(q.p.items).toHaveLength(12);
+    expect(q.p.files).toHaveLength(12);
     expect(q.p.title).toBe('Move 12 files to the Trash?');
     expect(titles()).toEqual(['Moved 12 files to the Trash.']);
   });
 
-  it('nothing to run: the engine\'s line (and, for one song, its reason) is the toast; no question, no job', async () => {
+  it('nothing to run: the engine\'s line (and the reason all the songs share) is the toast; no question, no job', async () => {
     const { ids } = env();
     const ran = vi.spyOn(api, 'move_to_trash');
     const flow = new TrashFlow();
@@ -1016,6 +1207,13 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(get(toasts)).toMatchObject([{ tone: 'problem', title: 'Nothing to move: 1 file is skipped.',
       body: "Its file isn't there now: choose Don't want it for it." }]);
     toasts.clear();
+    await flow.run([ids!.plain, ids!.own]);
+    expect(get(toasts)).toMatchObject([{ title: 'Nothing to move: 2 files are skipped.',
+      body: "Its file isn't there now: choose Don't want it for it." }]);
+    toasts.clear();
+    // different reasons: the engine sends no `why_text`, so the line stands alone
+    vi.spyOn(api, 'move_to_trash_preview').mockResolvedValueOnce({ ok: true, words: 'Nothing to move: 2 files are skipped.',
+      why_text: null, confirm: null, items: [{ words: 'One reason.' }, { words: 'Another.' }] } as never);
     await flow.run([ids!.plain, ids!.own]);
     expect(get(toasts)).toMatchObject([{ title: 'Nothing to move: 2 files are skipped.' }]);
     expect(get(toasts)[0].body).toBeUndefined();

@@ -6,7 +6,7 @@
   // an undo's refusal under that until the next track (a warn NoteCard, as the batch card's foot).
   import type { TodoItem } from '$lib/bridge/types';
   import { NoteCard, WriteButton } from '$lib/components';
-  import { doneLabel, undoLabel, undoTitle } from './decisionModel';
+  import { doneLabel, undoTitle } from './decisionModel';
   import type { UpgradeFlow } from './flows.svelte';
 
   let { item, flow }: { item: TodoItem; flow: UpgradeFlow } = $props();
@@ -16,11 +16,11 @@
   onclick={() => flow.checked(item.track_id)} data-test="rekordbox-done">{doneLabel([item.check])}</WriteButton>
 {#if item.can_undo}
   <WriteButton wide busy={flow.busy === 'undo'} disabled={flow.busy === 'rekordbox'}
-    onclick={() => flow.undo(item.track_id, item.check)} title={undoTitle([item.check])}
+    onclick={() => flow.undo(item.track_id)} title={undoTitle([item.check])}
     data-test="upgrade-undo">
     <svg class="undo" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"
       stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 3L2 5.5 4.5 8" /><path d="M2.3 5.5h6.2a3.2 3.2 0 010 6.4H6" /></svg>
-    {undoLabel(item.check)}</WriteButton>
+    {item.check?.undo_text}</WriteButton>
   {#if flow.undoProblem}<NoteCard tone="warn" data-test="undo-problem">{flow.undoProblem}</NoteCard>{/if}
 {/if}
 

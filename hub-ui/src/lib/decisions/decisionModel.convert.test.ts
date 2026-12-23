@@ -5,7 +5,7 @@ import type { RekordboxCheckView, TodoItem } from '$lib/bridge/types';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   CONVERTED_BATCH_LEAD, NOT_IN_REKORDBOX, USB_STEP, batchCheckCard, checkCard, checkRow, doneLabel, isOwnCheck,
-  replacedCard, undoAsk, undoLabel, undoTitle,
+  replacedCard, undoTitle,
 } from './decisionModel';
 
 const view = (extra: Partial<RekordboxCheckView> = {}): RekordboxCheckView => ({ reason: 'converted', since: '2026-11-14',
@@ -90,32 +90,8 @@ describe('a batch of converts', () => {
   });
 });
 
-describe('Undo for a Convert or a clean name', () => {
-  it('asks and labels in its own words; an upgrade keeps its replace question', () => {
-    expect(undoAsk([view()])).toMatchObject({ title: 'Undo the conversion?', confirmLabel: 'Undo the conversion' });
-    expect(undoAsk([view({ reason: 'renamed' })])).toMatchObject({ title: 'Undo the clean name?', confirmLabel: 'Undo the clean name' });
-    expect(undoAsk([view(), view(), view()])).toMatchObject({ title: 'Undo 3 conversions?', confirmLabel: 'Undo 3' });
-    expect(undoAsk([view({ reason: 'renamed' }), view({ reason: 'renamed' })]).title).toBe('Undo 2 clean names?');
-    expect(undoAsk([view(), view({ reason: 'renamed' })])).toMatchObject({ title: 'Undo 2 changes?',
-      body: 'Your old files and names go back where they were.' });
-    expect(undoAsk([view({ reason: 'swapped' })])).toMatchObject({ title: 'Undo the replace?',
-      body: 'Your old audio goes back in the file. The new version waits in Upgrades ready again.' });
-    expect(undoAsk([view({ reason: 'repointed' }), view({ reason: 'repointed' })]).title).toBe('Undo 2 replaces?');
-    expect([undoLabel(view()), undoLabel(view({ reason: 'renamed' })), undoLabel(view({ reason: 'repointed' })), undoLabel(undefined)])
-      .toEqual(['Undo the conversion', 'Undo the clean name', 'Undo the replace', 'Undo the replace']);
-  });
-});
-
 describe('Undo and Done for a check of a file rekordbox doesn\'t hold', () => {
   const away = { rekordbox: null };
-  it('the question drops the rekordbox clause: only a track that is in rekordbox plays the old file or follows the name', () => {
-    expect(undoAsk([view()]).body).toBe('Your old file goes back where it was, and your rekordbox track plays it again.');
-    expect(undoAsk([view(away)]).body).toBe('Your old file goes back where it was.');
-    expect(undoAsk([view({ rekordbox: { entries: 0, kept: [] } })]).body).toBe('Your old file goes back where it was.');
-    expect(undoAsk([view({ reason: 'renamed' })]).body).toBe('Your file gets its old name back, and your rekordbox track follows it.');
-    expect(undoAsk([view({ reason: 'renamed', ...away })]).body).toBe('Your file gets its old name back.');
-    expect(undoAsk([view(away)]).title).toBe('Undo the conversion?');
-  });
   it('the tooltip says the kind\'s words: files back for a Convert, names back for a clean name, the new version waits for an upgrade', () => {
     const c = (reason: string) => view({ reason });
     expect([undoTitle([c('converted')]), undoTitle([c('converted'), c('converted')]), undoTitle([c('renamed')]),

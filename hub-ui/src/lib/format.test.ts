@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, dateShort, dayMonth, duration, estimate, estimateText, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
-  qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine, orDash, withCount } from './format';
+import { ago, artistTitle, keepDots, lengthText, titleLines, clock, count, dateShort, dayMonth, duration, estimate, estimateText, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
+  runIdFromReport, runWhen, upgradeLabel, headLine, orDash, withCount } from './format';
 
 describe('format', () => {
   it('estimate: one time format for every estimate (spec §11)', () => {
@@ -85,10 +84,6 @@ describe('format', () => {
     expect(lengthText(0, null)).toBe('0:00');
     expect(lengthText(200, null)).toBe('3:20');
   });
-  it('rowAway names why a row\'s file is not there; a file here and a song with none are not away', () => {
-    expect([rowAway({ file_state: 'here' }), rowAway({ file_state: 'no_file' })]).toEqual([null, null]);
-    expect([rowAway({ file_state: 'offline' }), rowAway({ file_state: 'folder_missing' })]).toEqual(['offline', 'folder_missing']);
-  });
   it('plural, artistTitle, runIdFromReport', () => {
     expect(plural(1, 'track')).toBe('1 track');
     expect(plural(3, 'track')).toBe('3 tracks');
@@ -121,31 +116,7 @@ describe('keepDots', () => {
   });
 });
 
-describe('qualityWords', () => {
-  it('says what the badge means without repeating it', () => {
-    expect(qualityWords('good_lossy', '20.1 kHz')).toBe('lossy, hard to hear');
-    expect(qualityWords('good_lossy', 'LOSSY')).toBe('hard to hear');
-    expect(qualityWords('lossless', 'LOSSLESS')).toBe('verified lossless');
-  });
-  it('says the sound is not checked yet, whatever the codec guessed', () => {
-    expect(qualityWords('lossless', 'LOSSLESS', false)).toBe('sound not checked yet');
-    expect(qualityWords('good_lossy', 'LOSSY', false)).toBe('sound not checked yet');
-  });
-  it('says why a file isn\'t there, by the file state', () => {
-    const t = (status: 'lossless' | 'missing', file_state: FileState | 'no_file') => ({ status, file_state });
-    expect(fileAwayWords(t('lossless', 'here'))).toBeNull();
-    expect(fileAwayWords(t('lossless', 'offline'))).toBe('Offline: connect the drive');
-    expect(fileAwayWords(t('lossless', 'folder_missing'))).toBe('Folder not found');
-    expect(fileAwayWords(t('lossless', 'file_missing'))).toBe("This file isn't there any more.");
-    expect(fileAway(t('lossless', 'file_missing'))).toBe(true);
-    expect(fileAwayWords(t('missing', 'offline'))).toBeNull();   // no file, nothing to be away
-    expect(fileAway(t('missing', 'offline'))).toBe(false);
-    expect(fileAwayWords(t('missing', 'no_file'))).toBeNull();   // the song has no file at all (not "here", not away)
-    expect(fileAway(t('missing', 'no_file'))).toBe(false);
-  });
-  it('a row\'s AwayTag says "Missing" for a file that waits as missing (issue 43, plan §5.4)', () => {
-    expect(FILE_STATE_TAG).toEqual({ offline: 'Offline', folder_missing: 'Folder not found', file_missing: 'Missing' });
-  });
+describe('upgradeLabel', () => {
   it('upgradeLabel: "Upgrade ready", plus what it is when it is not lossless', () => {
     expect(upgradeLabel('lossless version')).toBe('Upgrade ready');
     expect(upgradeLabel(undefined)).toBe('Upgrade ready');

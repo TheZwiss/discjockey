@@ -26,12 +26,12 @@
   // or play; an offline drive keeps its picture, which says to connect it), and Open in To-do in the foot, to its Missing
   // files item: the actions are decided there, the Library draws none of its own for it.
   import {
-    Button, EmptyState, ExternalLink, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Skeleton,
+    Button, EmptyState, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Skeleton,
     Spectrum, StatCard, Surface, TrackHead, envelope,
   } from '$lib/components';
   import {
-    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, UpgradeCards, UpgradeFlow,
-    UpgradeFoot, NO_PICTURE, type Picture,
+    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, SourceFact, UpgradeCards,
+    UpgradeFlow, UpgradeFoot, NO_PICTURE, type Picture,
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
   import { artistTitle, dateShort } from '$lib/format';
@@ -140,12 +140,7 @@
           {/if}
           <div class="facts">
             {#if t.format_line}<KeyValue keyWidth={76} k="Format" v={t.format_line} />{/if}
-            <!-- what the file was made from: where (its page when that isn't the song's own, the head's Open in),
-                 its format, and how it was found under it (sources round problems 4, 6) -->
-            <KeyValue keyWidth={76} k="Source" sub={t.source_how_text}>
-              {#if t.source_url}<ExternalLink href={t.source_url} label={t.source_full ?? t.source_url_text ?? undefined} />
-              {:else}{t.source_full ?? t.source_name ?? '–'}{/if}{#if t.source_format_line}{' · '}<span class="fmt">{t.source_format_line}</span>{/if}
-            </KeyValue>
+            <SourceFact track={t} />
             {#if playlists}<KeyValue keyWidth={76} k="Playlists" v={playlists} />{/if}
             <KeyValue keyWidth={76} k="Added" v={t.added ? dateShort(t.added) : '–'} />
             <KeyValue keyWidth={76} k="File">{#if t.file_name}<MiddleText text={t.file_name} />{:else}–{/if}</KeyValue>
@@ -204,8 +199,6 @@
 {/if}
 
 <style>
-  /* the format reads as one piece ("Opus · 135 kbps"): a narrow panel wraps before it, never inside it */
-  .fmt { white-space: nowrap; }
   .details { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; transition: opacity var(--t-state) var(--ease); }
   .fading { opacity: .7; }
   .facts { display: flex; flex-direction: column; }

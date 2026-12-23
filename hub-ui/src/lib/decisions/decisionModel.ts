@@ -19,34 +19,27 @@ export function fileName(path: string): string {
 }
 
 // ---------- ▶ on one file of a duplicate group or a question ----------
-/** A file's id in the player's queue (the foot's link back selects its item through selectFromTrack). */
-export const fileQueueId = (f: Pick<FileSide, 'file_id'>): string => `file:${f.file_id}`;
-
 /** ▶ on a file: the files of the item that can play, as a queue starting at that file, so ⏭ goes on to the next copy
- *  and copies are compared one after the other. Null when that file can't play (offline, or no address). */
+ *  and copies are compared one after the other. Each is queued as its sent `id` (`file:<n>`: the foot's link back
+ *  selects its item through selectFromTrack). Null when that file can't play (offline, or no address). */
 export function fileQueue(files: FileSide[], file_id: number, cover_url: string | null = null):
   { items: QueueItem[]; start: number; urls: Map<string, string> } | null {
   const playable = files.filter((f) => f.online && f.audio_url);
   const start = playable.findIndex((f) => f.file_id === file_id);
   if (start < 0) return null;
   return {
-    items: playable.map((f) => ({ track_id: fileQueueId(f), artist: f.artist, title: f.title || fileName(f.path),
+    items: playable.map((f) => ({ track_id: f.id, artist: f.artist, title: f.title || f.name,
       cover_url, duration_s: f.duration_s || null })),
     start,
-    urls: new Map(playable.map((f) => [fileQueueId(f), f.audio_url as string])),
+    urls: new Map(playable.map((f) => [f.id, f.audio_url as string])),
   };
 }
 
 /** A file's ▶ as the player has it: its own sound loading or playing, else paused. */
-export function fileState(p: Pick<PlayerState, 'track_id' | 'playing' | 'loading'>, f: Pick<FileSide, 'file_id'>):
+export function fileState(p: Pick<PlayerState, 'track_id' | 'playing' | 'loading'>, f: Pick<FileSide, 'id'>):
   'playing' | 'paused' | 'loading' {
-  if (p.track_id !== fileQueueId(f)) return 'paused';
+  if (p.track_id !== f.id) return 'paused';
   return p.loading ? 'loading' : p.playing ? 'playing' : 'paused';
-}
-
-/** "Keep both" for two files, "Keep all" for more (W8). */
-export function keepLabel(n: number): string {
-  return n > 2 ? 'Keep all' : 'Keep both';
 }
 
 // ---------- the upgrade decision (mockup todo-decisions) ----------
@@ -56,6 +49,8 @@ export const KEPT_FILE: Outcome = { tone: 'file', text: 'Your old file is kept i
 export const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
 /** How far apart the two versions start, in whole ms (an alignment or a check's measurement). */
 const ms = (a: { offset_ms: number | null } | null | undefined) => Math.round(Math.abs(a?.offset_ms ?? 0));
+/** A line that starts with a capital, whatever the words it was made from. */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** The upgrade card's Now: what the current download was made from ("Opus · 135 kbps"), not the file itself (it is
  *  AIFF either way); an own or bought file has no source format, so its quality label stands in. */
 export const nowLabel = (t: Pick<TrackDetail, 'source_format_line' | 'quality_label'>): string =>
@@ -214,48 +209,8 @@ export function sinceText(since: string | null, today: string): string {
 }
 
 // ---------- duplicates: which file stays ----------
-const FORMATS: Record<string, string> = { aiff: 'AIFF', aif: 'AIFF', wav: 'WAV', flac: 'FLAC', mp3: 'MP3', m4a: 'M4A',
-  aac: 'AAC', ogg: 'OGG', opus: 'Opus', alac: 'ALAC' };
-/** "AIFF" from a file's extension. */
-export function fileFormat(path: string): string {
-  const ext = /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
-  return FORMATS[ext] ?? ext.toUpperCase();
-}
-/** The last folder of a file's path ("Old" from ".../Music/Old/x.aiff"). */
-export function lastFolder(path: string): string {
-  const d = dirOf(path);
-  return d.slice(d.lastIndexOf('/') + 1);
-}
-const FOLDER_IN_LABEL = 16;   // longer folder names make "Keep the one in …" too wide for the foot at 1100
-/** What tells this file apart from the others in a few words ("the AIFF", "the lossless file", "the one in Old"), or
- *  null when nothing short does. */
-export function fileWords(f: FileSide, files: FileSide[]): string | null {
-  const others = files.filter((x) => x.file_id !== f.file_id);
-  const fmt = fileFormat(f.path);
-  if (fmt && others.every((x) => fileFormat(x.path) !== fmt)) return `the ${fmt}`;
-  if (others.every((x) => x.quality_label !== f.quality_label)) {
-    return f.quality === 'lossless' ? 'the lossless file' : `the ${f.quality_label} file`;
-  }
-  const dir = lastFolder(f.path);
-  if (dir && dir.length <= FOLDER_IN_LABEL && others.every((x) => lastFolder(x.path) !== dir)) return `the one in ${dir}`;
-  return null;
-}
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** Under the duplicates' button: the files that don't stay aren't deleted (one line at 1100). */
-const SUPERSEDED_NOT_DELETED = 'Not deleted: kept in Superseded/';
 /** The pick in "Which file stays?": a file's id, 'all' (Keep both / Keep all), or null (nothing picked yet). */
 export type DuplicatePick = number | 'all' | null;
-/** The foot's button and the line under it: named by the result ("Keep the AIFF", then "Not deleted: kept in
- *  Superseded/"); with no pick it is off and asks for one. */
-export function keepWords(files: FileSide[], pick: DuplicatePick): { label: string; hint: string | null; ready: boolean } {
-  if (pick === null) return { label: 'Choose the file that stays', hint: null, ready: false };
-  if (pick === 'all') return { label: keepLabel(files.length), hint: null, ready: true };
-  const kept = files.find((f) => f.file_id === pick);
-  if (!kept) return { label: 'Choose the file that stays', hint: null, ready: false };
-  const label = `Keep ${fileWords(kept, files) ?? 'this file'}`;
-  // which file leaves is already in its row ("→ Goes to Superseded/"); the line says only that it isn't deleted
-  return { label: cap(label), hint: SUPERSEDED_NOT_DELETED, ready: true };
-}
 
 // ---------- several upgrades selected (plan stage B §6.2) ----------
 /** Why Same track can't run for a row of the selection (TodoItem `same_track`), in a few words for its sub-line. */
@@ -495,26 +450,6 @@ export function undoFoot(tracks: Pick<TodoItem, 'track_id' | 'can_undo'>[], refu
   return { ids, label: ids.length === tracks.length ? all : undoManyLabel(ids.length),
     cant: none ? `${none} can't be undone` : null };
 }
-/** What an undo asks and what its button says, by what is undone: an upgrade's replace (its new version waits again), a
- *  Convert (the old file comes back) or a clean name (the old name comes back); a mix of kinds says the common words.
- *  `confirmLabel` is the button's. One check: its own question, with the rekordbox clause only for a track that is in
- *  rekordbox; several: how many. */
-export function undoAsk(checks: (Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined)[]): { title: string; body: string; confirmLabel: string } {
-  const own = checks.filter(isOwnCheck).length;
-  const n = checks.length;
-  if (!own) return n === 1 ? { title: 'Undo the replace?', confirmLabel: 'Undo the replace',
-    body: checks[0]?.reason === 'swapped' ? 'Your old audio goes back in the file. The new version waits in Upgrades ready again.'
-      : 'Your old file goes back where it was. The new version waits in Upgrades ready again.' } : undoManyConfirm(n);
-  const reasons = new Set(checks.map((c) => c?.reason));
-  if (n === 1 && reasons.has('converted')) return { title: 'Undo the conversion?', confirmLabel: 'Undo the conversion',
-    body: `Your old file goes back where it was${inRekordbox(checks[0]) ? ', and your rekordbox track plays it again' : ''}.` };
-  if (n === 1) return { title: 'Undo the clean name?', confirmLabel: 'Undo the clean name',
-    body: `Your file gets its old name back${inRekordbox(checks[0]) ? ', and your rekordbox track follows it' : ''}.` };
-  const what = own === n && reasons.size === 1 ? (reasons.has('converted') ? 'conversions' : 'clean names') : 'changes';
-  return { title: `Undo ${n} ${what}?`, confirmLabel: `Undo ${n}`,
-    body: own === n && reasons.size === 1 ? (reasons.has('converted') ? 'Your old files go back where they were.' : 'Your files get their old names back.')
-      : 'Your old files and names go back where they were.' };
-}
 /** What the undo button's tooltip promises, in the kind's words: an upgrade's new version waits again, a Convert puts the
  *  old file back, a clean name the old name back; a mix says the common words. Works for one check or several. */
 export function undoTitle(checks: (Pick<RekordboxCheckView, 'reason'> | undefined)[]): string {
@@ -533,12 +468,6 @@ export function undoTitle(checks: (Pick<RekordboxCheckView, 'reason'> | undefine
 export function doneLabel(checks: (Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined)[]): string {
   return checks.length && checks.every((c) => isOwnCheck(c) && !inRekordbox(c)) ? 'Done' : 'Done, checked in rekordbox';
 }
-/** The single check's undo button: "Undo the replace" for an upgrade, "Undo the conversion", "Undo the clean name". */
-export const undoLabel = (c: Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined): string => undoAsk([c]).confirmLabel;
-export const undoManyConfirm = (n: number) => ({ title: `Undo ${n} ${noun(n, 'replace')}?`,
-  body: n === 1 ? 'Your old file goes back where it was. The new version waits in Upgrades ready again.'
-    : 'Your old files go back where they were. The new versions wait in Upgrades ready again.',
-  confirmLabel: `Undo ${n}` });
 /** The toast after an undo of several, by how many came back (one: the single undo's own words). */
 export const undoneToast = (n: number): string => (n === 1 ? 'Upgrade undone. Your old file is back.'
   : `${n} upgrades undone. Old files are back.`);
@@ -554,7 +483,7 @@ export type UndoProblem = { line: string; rows: Record<string, string>; tone: 'w
 export function undoProblemLine(p: UndoProblem, nameOf: (id: string) => string): string {
   return p.track ? `${nameOf(p.track)} not undone` : p.line;
 }
-export function undoProblem(out: { ok: boolean; kind?: ProblemKind; message?: string; result?: UndoResult | null }):
+export function undoProblem(out: { ok: boolean; kind?: ProblemKind; message?: string | null; result?: UndoResult | null }):
   UndoProblem | null {
   const r = out.result ?? null;
   const rows: Record<string, string> = {};

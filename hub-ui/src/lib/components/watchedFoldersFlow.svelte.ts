@@ -17,7 +17,7 @@ import { newerOnly } from '$lib/latest';
 import type { Fail, ImportStatus, JobSnap, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
 import { chooseFolder } from '$lib/musicFolderFlow';
 import { filesVersion, hub } from '$lib/stores/hub';
-import { confirm, confirmOptions } from './confirm';
+import { confirm } from './confirm';
 
 /** The line under Add folder…: a refusal (the engine's words) or what the add took over (its merge lines). */
 export type AddNote = { tone: 'problem' | 'info'; lines: string[] };
@@ -122,7 +122,7 @@ export class WatchedFoldersFlow {
     try {
       const p = await api.removal_preview(f.id);
       if (!p.ok) { this.note = { tone: 'problem', lines: [p.message] }; return; }
-      if (!(await confirm(confirmOptions(p.confirm)))) return;
+      if (!(await confirm(p.confirm))) return;
       const r = await runJob(api.remove_watched_folder(f.id), { quiet: true, success: false });
       if (!r.ok && r.kind !== 'stopped') this.note = { tone: 'problem', lines: [r.message] };
       await this.load();

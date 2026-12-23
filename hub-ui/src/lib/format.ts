@@ -1,5 +1,5 @@
 // Number and date formats used everywhere (plan 64.10). "3:12", "74 %", "16.0 kHz", "Today 21:47".
-import type { FileState, Quality, Service, TrackDetail } from './bridge/types';
+import type { Service } from './bridge/types';
 const NONE = '—';
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -67,14 +67,6 @@ export function percent(share: number | null | undefined): string {
   return `${Math.round(share * 100)} %`;
 }
 /** 16000 → "16.0 kHz". */
-/** What a quality class means, next to its badge (whose label may already say "LOSSY"). */
-export function qualityWords(q: Quality, label = '', checked = true): string {
-  if (!checked) return 'sound not checked yet';
-  if (label === 'LOSSY' && q === 'good_lossy') return 'hard to hear';
-  return { lossless: 'verified lossless', good_lossy: 'lossy, hard to hear', weak: 'lossy, audible',
-    fake: 'fake lossless', missing: 'no file yet' }[q];
-}
-
 export function khz(hz: number | null | undefined): string {
   if (hz === null || hz === undefined || !Number.isFinite(hz)) return NONE;
   return `${(hz / 1000).toFixed(1)} kHz`;
@@ -256,34 +248,6 @@ export function fitMiddle(text: string, fits: (text: string) => boolean, sep?: s
   }
   return cut(lo);
 }
-
-/** What a file's picture says in the Library and To-do panels when the file isn't there, by why (a watched folder's
- *  state line says the same of a drive that is away). */
-export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
-  offline: 'Offline: connect the drive',
-  folder_missing: 'Folder not found',
-  file_missing: "This file isn't there any more.",
-};
-/** The same, short, for a list row's `AwayTag` (the panel's line is its tooltip). */
-export const FILE_STATE_TAG: Record<Exclude<FileState, 'here'>, string> = {
-  offline: 'Offline',
-  folder_missing: 'Folder not found',
-  file_missing: 'Missing',
-};
-/** A list row's file that is away (Library's table, To-do's list): the state its `AwayTag` says, null for a file that is
- *  here and for a song with no file yet (`no_file`, which says Waiting / NOT FOUND instead). */
-export function rowAway(r: { file_state: FileState | 'no_file' }): Exclude<FileState, 'here'> | null {
-  return r.file_state === 'here' || r.file_state === 'no_file' ? null : r.file_state;
-}
-/** The track has a file, but it isn't there to play (the panels: no Show in Finder, the player off). A song with no file
- *  (`status` `missing`, `file_state` `no_file`) has nothing to be away. */
-export const fileAway = (t: Pick<TrackDetail, 'status' | 'file_state'>): boolean =>
-  t.status !== 'missing' && rowAway(t) !== null;
-/** The words for a track whose file isn't there; null when it is (or there is no file to be away). */
-export const fileAwayWords = (t: Pick<TrackDetail, 'status' | 'file_state'>): string | null => {
-  const away = fileAway(t) ? rowAway(t) : null;
-  return away ? FILE_STATE_WORDS[away] : null;
-};
 
 /** A format's words for display with no line break inside "16-bit": the hyphen after a bit depth becomes a no-break
  *  hyphen (U+2011). Used wherever the UI prints a format or kind line ("FLAC · 24-bit · 96 kHz", "24-bit AIFF → 16-bit

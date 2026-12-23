@@ -12,7 +12,6 @@
   import {
     AddRow, Button, EmptyState, Hint, InfoTip, NoteCard, PageHeader, ProblemCard, Skeleton, Surface, confirm,
   } from '$lib/components';
-  import { confirmOptions } from '$lib/components/confirm';
   import { ListPanelFrame } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
   import type {
@@ -81,7 +80,7 @@
   // ---------- leave guard ----------
   $effect(() => {
     setLeaveGuard(() => !isDirty(draft, loaded) || confirm({ title: 'You have unsaved changes. Leave without saving?',
-      confirmLabel: 'Leave', tone: 'danger' }));
+      confirm_label: 'Leave', tone: 'danger' }));
     return () => setLeaveGuard(null);
   });
 
@@ -110,14 +109,14 @@
   }
   async function reload() {
     if (dirty && !(await confirm({ title: 'Throw away your changes and load the file again?',
-      confirmLabel: 'Throw away', tone: 'danger' }))) return;
+      confirm_label: 'Throw away', tone: 'danger' }))) return;
     await load(true);
   }
 
   // ---------- editing ----------
   async function removeRow(r: DraftRow) {
     // the saved row's own question (its folder as saved); a row not saved yet has none and leaves at once
-    if (r.remove_confirm && !(await confirm(confirmOptions(r.remove_confirm)))) return;
+    if (r.remove_confirm && !(await confirm(r.remove_confirm))) return;
     draft = remove(draft, r.key);
   }
   // with no list read yet a row would be lost when it arrives: false, so AddRow keeps the playlist

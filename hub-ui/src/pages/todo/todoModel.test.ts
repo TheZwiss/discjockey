@@ -3,23 +3,22 @@ import type {
   DuplicateItem, DuplicatePair, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
+import { compareLines } from '$lib/bridge/fake/folders';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   canRetryAdd,
   dropDecision,
-  FILTER_ORDER, isFilter, segOptions, filterFrom, flatten, itemKey, keepSelection, moveSelection, rowDim, rowOff,
-  freeHint, qobuzText, selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
-  NO_VALUE, compareLines, fileFolder, filePlace, linkService, queueRows, rowBadge,
-  findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
-  batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, headOf, multiCdj, wholeGroup,
+  FILTER_ORDER, isFilter, filterFrom, flatten, keepSelection, moveSelection,
+  selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
+  queueRows,
+  findHeld, ghostOf, holdApplies, withHeldItem, allSelection, type TodoHold,
+  batchListStep, checksPanelShows, coalesce, keepPinned, groupOf, headOf, pickedGroup, wholeGroup,
 } from './todoModel';
 import {
-  checkCard, fileFormat, fileName, fileQueue, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay,
-  replacedCard, sinceText,
+  checkCard, fileName, fileQueue, fileState, localDay, replacedCard, sinceText,
 } from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
-import { rowAway } from '$lib/format';
 
 function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem {
   return withRow({ track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless',
@@ -43,7 +42,7 @@ function groupsOf(items: TodoItem[]): TodoGroup[] {
 describe('flatten', () => {
   it('keeps the spec group order and every item, a track in two groups twice', () => {
     const t = todo([['rekordbox_check', ['t5']], ['upgrade_ready', ['t2']], ['not_found', ['t3', 't5']]]);
-    expect(flatten(t).map((i) => itemKey(i))).toEqual(['rekordbox_check/t5', 'upgrade_ready/t2', 'not_found/t3',
+    expect(flatten(t).map((i) => i.item_key)).toEqual(['rekordbox_check/t5', 'upgrade_ready/t2', 'not_found/t3',
       'not_found/t5']);
   });
 
@@ -58,6 +57,51 @@ describe('flatten', () => {
     expect(flat.length).toBeGreaterThan(50);
     const seen = flat.map((i) => i.group);
     expect(seen).toEqual([...seen].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
+  });
+});
+
+// the engine names every row (`item_key`): a key no rule of the window's could make shows that none is made here
+const keyed = (id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem =>
+  ({ ...item(id, group, extra), item_key: `sent:${group}:${id}` });
+function answer(...items: TodoItem[]): Todo {
+  return { ...todo([]), groups: groupsOf(items) };
+}
+
+describe('rows are known by the sent key', () => {
+  const list = [keyed('t1', 'upgrade_ready'), keyed('t2', 'upgrade_ready'), keyed('t3', 'weak')];
+  it('the selection, the arrows, the deep link and the picks all use it', () => {
+    expect(keepSelection(null, [], list)).toBe('sent:upgrade_ready:t1');
+    expect(keepSelection('sent:upgrade_ready:t2', list, list)).toBe('sent:upgrade_ready:t2');
+    expect(moveSelection(list, 'sent:upgrade_ready:t1', 1)).toBe('sent:upgrade_ready:t2');
+    expect(selectFromTrack(list, 't3')).toBe('sent:weak:t3');
+    expect(selectAfterHide(list, 'sent:upgrade_ready:t2', 't2')).toEqual({ to: 'sent:weak:t3' });
+    expect(multiScope(groupsOf(list))('sent:upgrade_ready:t2')).toBe('upgrade_ready');
+  });
+  it('a held row and a ghost keep their key while the list is read again', () => {
+    const before = answer(...list);
+    const after = answer(list[0], list[2]);
+    for (const held of [list[1], ghostOf(list[1])]) {
+      const out = withHeldItem(after, held, before, 'sent:upgrade_ready:t2');
+      expect(flatten(out).map((i) => i.item_key)).toEqual(['sent:upgrade_ready:t1', 'sent:upgrade_ready:t2', 'sent:weak:t3']);
+      expect(keepSelection('sent:upgrade_ready:t2', flatten(before), flatten(out))).toBe('sent:upgrade_ready:t2');
+      expect(out.groups[0].n).toBe(1);   // the answer's number: the row put back is not in it
+      // read again: the answer that lists it already is left as it is
+      expect(withHeldItem(out, held, out, 'sent:upgrade_ready:t2')).toBe(out);
+      expect(findHeld(flatten(out), { key: 'sent:upgrade_ready:t2', id: 't2', keep: null })?.item_key).toBe('sent:upgrade_ready:t2');
+    }
+  });
+});
+
+describe('what a head\'s "all" button selects', () => {
+  const list = [keyed('t1', 'upgrade_ready'), keyed('t2', 'upgrade_ready'), keyed('t3', 'upgrade_ready')];
+  const group = (ids: string[] | null): TodoGroup => ({ ...groupsOf(list)[0],
+    ...(ids && { all: { n: ids.length, m: 0, k: 0, ids } }) } as TodoGroup);
+  it('the listed rows of the songs the engine names, the first one the anchor', () => {
+    expect(allSelection(group(['t3', 't2', 'elsewhere']))).toEqual({
+      keys: ['sent:upgrade_ready:t2', 'sent:upgrade_ready:t3'], anchor: 'sent:upgrade_ready:t2' });
+  });
+  it('nothing for an empty list, a group without one and no group', () => {
+    for (const g of [group([]), group(null), null]) expect(allSelection(g)).toEqual({ keys: [], anchor: null });
   });
 });
 
@@ -131,45 +175,6 @@ describe('the details of the selected song', () => {
   });
 });
 
-describe('filter strip', () => {
-  const chips = { all: 9, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 2, not_found: 3, weak: 0, good_lossy: 4, fake: 0, other: 0 };
-  it('come in spec order with zero ones hidden (All always shown)', () => {
-    expect(segOptions(chips, 'all').map((o) => o.key)).toEqual(['all', 'upgrade_ready', 'not_found', 'good_lossy']);
-    expect(segOptions({ ...chips, all: 0, upgrade_ready: 0, not_found: 0, good_lossy: 0 }, 'all').map((o) => o.key))
-      .toEqual(['all']);
-  });
-  it('keep the chosen chip even at zero', () => {
-    expect(segOptions(chips, 'weak').map((o) => o.key)).toContain('weak');
-  });
-  it('have labels and counts', () => {
-    const o = segOptions(chips, 'all');
-    expect(o[0]).toMatchObject({ label: 'All', count: 9, dot: null });
-    expect(o.find((x) => x.key === 'not_found')).toMatchObject({ label: 'Not found', count: 3, dot: 'missing' });
-    expect(o.find((x) => x.key === 'upgrade_ready')).toMatchObject({ label: 'Upgrades', dot: 'lossless' });
-  });
-  it('filter comes from ?filter= first, then the saved one', () => {
-    expect(filterFrom('not_found', 'weak')).toBe('not_found');
-    expect(filterFrom(null, 'weak')).toBe('weak');
-    expect(filterFrom('nonsense', 'nonsense')).toBe('all');
-  });
-});
-
-describe('freeHint', () => {
-  const f = { url: 'https://hypeddit.com/x', host: 'hypeddit.com', direct: false, title: 'T', uploader: 'U', hint_text: '' };
-  it('says what a gate asks for and what it usually gives', () => {
-    expect(freeHint([f])).toBe('For a follow, a like or an e-mail · usually WAV or 320 kbps MP3');
-    expect(freeHint([{ ...f, direct: true }])).toBe('The artist\'s own file · usually WAV or 320 kbps MP3');
-  });
-});
-
-describe('texts', () => {
-  it('says when Qobuz checks again', () => {
-    expect(qobuzText('2026-10-20')).toBe('not there yet · looks again on 20\u00A0Oct');
-    expect(qobuzText('next_sync')).toBe('not there yet · looks again at the next sync');
-    expect(qobuzText(null)).toBeNull();
-  });
-});
-
 describe('FileDropped decision', () => {
   // the target is the to-do item the window had open when the file came (`dropTarget`); the event names no track
   const ev = (more: Partial<{ path: string | null; readable: boolean; message: string }> = {}) =>
@@ -206,10 +211,11 @@ function side(file_id: number, extra: Partial<FileSide> = {}): FileSide {
     audio_url: `u${file_id}`, in_playlist: false, ...extra };
 }
 function question(song_key: string, own: number, extra: Partial<QuestionPair> = {}): QuestionItem {
-  const pair: QuestionPair = { id: `same:${song_key}~local:${own}`, song_key, own_key: `local:${own}`, why: 'artist', delta_s: null,
-    track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
+  const asked: Omit<QuestionPair, 'lines'> = { id: `same:${song_key}~local:${own}`, song_key, own_key: `local:${own}`,
+    why: 'artist', delta_s: null, track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
     file: side(own, { artist: 'Neonriot', title: 'Hands Up', duration_s: 194, quality: 'weak', quality_label: '16.0 kHz' }),
-    lines: [], ...extra };
+    ...extra };
+  const pair: QuestionPair = { ...asked, lines: compareLines(asked) };
   const row = item(song_key, 'same_song', { status: 'missing', quality: 'missing', quality_label: 'NOT FOUND', pair });
   return { ...row, group: 'same_song', pair };
 }
@@ -223,25 +229,12 @@ function dupe(ids: number[]): DuplicateItem {
 const flatOf = (...items: TodoItem[]) => items;
 
 describe('the import groups on the strip and in navigation', () => {
-  it('come right after rekordbox, in the order the sections do', () => {
+  it('come right after rekordbox, in the order of the contract', () => {
     expect(FILTER_ORDER.slice(0, 6)).toEqual(['all', 'rekordbox_check', 'missing_file', 'same_song', 'duplicate',
       'upgrade_ready']);
     expect(isFilter('missing_file')).toBe(true);
-    const chips = { all: 12, rekordbox_check: 1, missing_file: 0, same_song: 2, duplicate: 3, cdj: 0, upgrade_ready: 1, not_found: 4, weak: 1,
-      good_lossy: 0, fake: 0, other: 0 };
-    const o = segOptions(chips, 'all');
-    expect(o.map((x) => x.key)).toEqual(['all', 'rekordbox_check', 'same_song', 'duplicate', 'upgrade_ready',
-      'not_found', 'weak']);
-    expect(o.find((x) => x.key === 'same_song')).toMatchObject({ label: 'Same song?', count: 2, dot: null });
-    expect(o.find((x) => x.key === 'duplicate')).toMatchObject({ label: 'Duplicates', count: 3 });
     expect(filterFrom('same_song', 'all')).toBe('same_song');
     expect(filterFrom(null, 'duplicate')).toBe('duplicate');
-  });
-  it('name a question by its song and file, a duplicate group by its id', () => {
-    expect(itemKey(question('q1', 101))).toBe('same_song/q1/local:101');
-    expect(itemKey(dupe([201, 202]))).toBe('duplicate/dup:201-202');
-    // one song asked about two files: two items
-    expect(itemKey(question('q1', 102))).not.toBe(itemKey(question('q1', 101)));
   });
   it('go on to the next question after an answer, never after the song into another group', () => {
     const before = flatOf(question('q1', 101), question('q2', 102), item('t9', 'weak'));
@@ -286,54 +279,13 @@ describe('the import groups on the strip and in navigation', () => {
     const flat = flatOf(question('q1', 101), dupe([201, 202]), item('t9', 'weak'));
     expect(queueRows(flat).map((i) => i.track_id)).toEqual(['t9']);
   });
-  it('show a question row with its file\'s quality, every other row with its own', () => {
-    expect(rowBadge(question('q1', 101))).toEqual({ quality: 'weak', label: '16.0 kHz' });
-    expect(rowBadge(item('t9', 'weak'))).toEqual({ quality: 'weak', label: '16.0 kHz' });
-    expect(rowBadge(dupe([1, 2]))).toEqual({ quality: 'weak', label: '16.0 kHz' });
-  });
 });
 
 describe('the import details', () => {
-  it('line the playlist song up with the file, the why\'s line marked', () => {
-    const lines = compareLines(question('q1', 101).pair);
-    expect(lines.map((l) => [l.key, l.song, l.file, l.differs])).toEqual([
-      ['title', 'Hands Up', 'Hands Up', false], ['artist', 'Neon Riot', 'Neonriot', true],
-      ['length', '3:14', '3:14', false], ['where', 'Hard_Bounce', 'Example Drive\u00A0› Music', false]]);
-    expect(lines[3].fileTitle).toBe('/Volumes/Example Drive/Music/A - x101.aiff');
-  });
-  it('mark the length for a length why and say "—" for what isn\'t there', () => {
-    const q = question('q1', 101, { why: 'no_length' }).pair;
-    const len = compareLines({ ...q, file: { ...q.file, duration_s: 0 } }).find((l) => l.key === 'length')!;
-    expect(len).toMatchObject({ song: '3:14', file: NO_VALUE, differs: true });
-    const noArtist = question('q2', 102, { why: 'no_artist' }).pair;
-    const a = compareLines({ ...noArtist, file: { ...noArtist.file, artist: '' } }).find((l) => l.key === 'artist')!;
-    expect(a).toMatchObject({ file: NO_VALUE, differs: true });
-    const t = compareLines({ ...noArtist, file: { ...noArtist.file, title: '' } })[0];
-    expect(t.file).toBe('A - x102.aiff');   // a file with no title tag: its name
-  });
-  it('give the folder a file is in, home as ~', () => {
-    expect(fileFolder('/Users/you/Music/Crates/A - x.aiff')).toBe('~/Music/Crates');
-    expect(fileFolder('Library/Hard_Bounce/A - x.aiff')).toBe('Library/Hard_Bounce');
-    expect(fileFolder('/x.aiff')).toBe('/');
-  });
-  it('names a file\'s place as the watched folders do', () => {
-    expect(filePlace('/Volumes/Example Drive/Music/Old/A - x.aiff')).toBe('Example Drive\u00A0› Music/Old');
-    expect(filePlace('/Volumes/Example Drive/A - x.aiff')).toBe('Example Drive');
-    expect(filePlace('/Users/you/Music/Crates/A - x.aiff')).toBe('~/Music/Crates');
-    expect(filePlace('Library/Hard_Bounce/A - x.aiff')).toBe('Library/Hard_Bounce');
+  it('name a file without its folders', () => {
     expect(fileName('/Volumes/Example Drive/Music/A - x.aiff')).toBe('A - x.aiff');
   });
-  it('say Keep both for two files, Keep all for more', () => {
-    expect(keepLabel(2)).toBe('Keep both');
-    expect(keepLabel(3)).toBe('Keep all');
-  });
-  it('name the service of a song\'s link', () => {
-    expect(linkService('https://open.spotify.com/track/abc')).toBe('Spotify');
-    expect(linkService('https://open.qobuz.com/track/1')).toBe('Qobuz');
-    expect(linkService('https://example.com/x')).toBeNull();
-    expect(linkService(null)).toBeNull();
-  });
-  it('queue the playable files from the one pressed', () => {
+  it('queue the playable files from the one pressed, each under its sent id', () => {
     const files = [side(1), side(2, { online: false }), side(3), side(4, { audio_url: null })];
     const q = fileQueue(files, 3, 'c')!;
     expect(q.items.map((i) => i.track_id)).toEqual(['file:1', 'file:3']);
@@ -345,10 +297,10 @@ describe('the import details', () => {
   });
   it('read a file\'s ▶ state from the player', () => {
     const p = { track_id: 'file:1', playing: true, loading: false };
-    expect(fileState(p, { file_id: 1 })).toBe('playing');
-    expect(fileState({ ...p, playing: false, loading: true }, { file_id: 1 })).toBe('loading');
-    expect(fileState({ ...p, playing: false }, { file_id: 1 })).toBe('paused');
-    expect(fileState(p, { file_id: 2 })).toBe('paused');
+    expect(fileState(p, { id: 'file:1' })).toBe('playing');
+    expect(fileState({ ...p, playing: false, loading: true }, { id: 'file:1' })).toBe('loading');
+    expect(fileState({ ...p, playing: false }, { id: 'file:1' })).toBe('paused');
+    expect(fileState(p, { id: 'file:2' })).toBe('paused');
   });
   it('get both groups from the fake, every item with its pair and its own key', async () => {
     for (const scenario of ['todo_same_song', 'todo_duplicates_three']) {
@@ -358,41 +310,10 @@ describe('the import details', () => {
       const imp = flat.filter((i) => i.group === 'same_song' || i.group === 'duplicate');
       expect(imp.length).toBeGreaterThan(1);
       expect(imp.every((i) => !!i.pair)).toBe(true);
-      expect(new Set(flat.map(itemKey)).size).toBe(flat.length);
+      expect(new Set(flat.map((i) => i.item_key)).size).toBe(flat.length);
     }
   });
 });
-
-describe('a file that is away', () => {
-  it('says so in place of the quality badge, as Library does, and dims the row', () => {
-    expect(rowAway(item('t1', 'weak', { file_state: 'offline' }))).toBe('offline');
-    expect(rowAway(item('t1', 'weak', { file_state: 'folder_missing' }))).toBe('folder_missing');
-    expect(rowAway(item('t1', 'weak'))).toBeNull();
-    expect(rowAway(item('t1', 'not_found', { file_state: 'no_file' }))).toBeNull();
-    expect(rowDim(item('t1', 'weak', { file_state: 'offline' }))).toBe(true);
-    expect(rowDim({ ...question('q1', 101), file_state: 'offline' })).toBe(true);
-    expect(rowDim(item('t1', 'weak'))).toBe(false);
-    expect(rowDim(item('t1', 'weak', { in_playlists: false }))).toBe(true);
-  });
-});
-
-describe('which rows are dimmed', () => {
-  it('only the older kinds dim a track that no playlist holds; questions and duplicate groups never do', () => {
-    expect(rowOff(item('t1', 'weak', { in_playlists: false }))).toBe(true);
-    expect(rowOff(item('t1', 'weak'))).toBe(false);
-    expect(rowOff({ ...question('q1', 101), in_playlists: false })).toBe(false);
-    expect(rowOff({ ...dupe([201, 202]), in_playlists: false })).toBe(false);
-  });
-  it('own files in the CDJ and rekordbox check groups are not "not in your playlists"; a CDJ file that waits is dimmed', () => {
-    expect(rowOff(item('t1', 'cdj', { in_playlists: false, aiff: null }))).toBe(false);
-    expect(rowOff(item('t1', 'rekordbox_check', { in_playlists: false }))).toBe(false);
-    expect(rowDim(item('t1', 'cdj', { in_playlists: false, aiff: null }))).toBe(false);
-    expect(rowDim(item('t1', 'cdj', { aiff: 'cloud' }))).toBe(true);
-    expect(rowDim(item('t1', 'cdj', { aiff: null, file_state: 'offline' }))).toBe(true);
-    expect(rowDim(item('t1', 'weak', { aiff: 'cloud' }))).toBe(false);
-  });
-});
-
 
 describe('rekordbox check after a replace', () => {
   const check = (extra: Partial<RekordboxCheckView>): RekordboxCheckView => ({ reason: 'swapped', since: '2026-10-31',
@@ -465,36 +386,7 @@ describe('rekordbox check after a replace', () => {
   });
 });
 
-describe('which duplicate stays', () => {
-  const f = (id: number, path: string, quality: FileSide['quality'] = 'lossless', label = 'LOSSLESS'): FileSide =>
-    ({ ...side(id), path, quality, quality_label: label });
-  const aiff = f(1, '/Volumes/X/Music/A - x.aiff');
-  const mp3 = f(2, '/Volumes/X/Music/Old/A - x.mp3', 'good_lossy', '20.0 kHz');
-  it('reads the format and folder from the path', () => {
-    expect([fileFormat(aiff.path), fileFormat('x.aif'), fileFormat('/a/b.WAV'), fileFormat('noext')]).toEqual(['AIFF', 'AIFF', 'WAV', '']);
-    expect(lastFolder(mp3.path)).toBe('Old');
-  });
-  it('names the button by the result; the line under it says the others are kept, not deleted', () => {
-    expect(keepWords([aiff, mp3], 1)).toEqual({ label: 'Keep the AIFF', hint: 'Not deleted: kept in Superseded/', ready: true });
-    expect(keepWords([aiff, mp3], 2).label).toBe('Keep the MP3');
-  });
-  it('same format: tells them apart by quality, then by folder, else plainly', () => {
-    const weak = f(3, '/Volumes/X/Music/Old/A - x.aiff', 'weak', '16.0 kHz');
-    expect(keepWords([aiff, weak], 1)).toEqual({ label: 'Keep the lossless file',
-      hint: 'Not deleted: kept in Superseded/', ready: true });
-    const twin = f(4, '/Volumes/X/Music/Old/A - x.aiff');
-    expect(keepWords([aiff, twin], 4)).toEqual({ label: 'Keep the one in Old', hint: 'Not deleted: kept in Superseded/', ready: true });
-    const long = f(5, '/Volumes/X/Peak Hour Rarities and More/A - x.aiff');
-    expect(fileWords(long, [aiff, long])).toBeNull();
-    expect(keepWords([aiff, long], 5).label).toBe('Keep this file');
-  });
-  it('asks for a pick, keeps both, and counts the others', () => {
-    expect(keepWords([aiff, mp3], null)).toEqual({ label: 'Choose the file that stays', hint: null, ready: false });
-    expect(keepWords([aiff, mp3], 'all')).toEqual({ label: 'Keep both', hint: null, ready: true });
-    const wav = f(6, '/Volumes/X/Crates/A - x.wav');
-    expect(keepWords([aiff, mp3, wav], 1).hint).toBe('Not deleted: kept in Superseded/');
-    expect(keepWords([aiff, mp3, wav], 'all').label).toBe('Keep all');
-  });
+describe('a choice group\'s arrow keys', () => {
   it('arrow keys skip rows that cannot be picked and wrap', () => {
     const opts = [{ key: 'a' }, { key: 'b', disabled: true }, { key: 'c' }];
     expect(stepChoice(opts, 'a', 1)).toBe('c');
@@ -562,7 +454,7 @@ describe('the item just acted on (the hold)', () => {
     const out = withHeldItem(after, moved, before, 'upgrade_ready/t2');
     expect(out.groups).toHaveLength(1);
     expect(out.groups[0].key).toBe('upgrade_ready');
-    expect(flatten(out).map((i) => itemKey(i))).toEqual(['upgrade_ready/t1', 'rekordbox_check/t2', 'upgrade_ready/t3']);
+    expect(flatten(out).map((i) => i.item_key)).toEqual(['upgrade_ready/t1', 'rekordbox_check/t2', 'upgrade_ready/t3']);
   });
 
   it('makes the section again when the answer has none left, in the contract order, and clears empty', () => {
@@ -583,18 +475,16 @@ describe('the item just acted on (the hold)', () => {
     expect(withHeldItem(view, item('t2', 'upgrade_ready'), view, 'upgrade_ready/t2')).toBe(view);
   });
 
-  it('the item put back is in view but not an open to-do: the section counts without it, as the chips do', () => {
+  it('the item put back is in view but not an open to-do: the head says the answer\'s `n`, as the chips do', () => {
     const before = todo([['upgrade_ready', ['t1', 't2', 't3']]]);
-    const out = withHeldItem(todo([['upgrade_ready', ['t1', 't3']]]), item('t2', 'rekordbox_check'), before, 'upgrade_ready/t2');
-    const g = out.groups[0].items;
-    expect(g).toHaveLength(3);
-    expect(openCount(g, 'rekordbox_check/t2')).toBe(2);
-    expect(openCount(g, null)).toBe(3);
+    const answered = todo([['upgrade_ready', ['t1', 't3']]]);
+    const out = withHeldItem(answered, item('t2', 'rekordbox_check'), before, 'upgrade_ready/t2');
+    expect(out.groups[0].items).toHaveLength(3);
+    expect(out.groups[0].n).toBe(2);
+    expect([out.chips, out.filters]).toEqual([answered.chips, answered.filters]);
     // a section made again for the item alone has no open item
     const only = withHeldItem({ ...todo([]), empty: 'nothing_here' }, item('t2', 'rekordbox_check'), todo([['upgrade_ready', ['t2']]]), 'upgrade_ready/t2');
-    expect(openCount(only.groups[0].items, 'rekordbox_check/t2')).toBe(0);
-    // the same row listed by the answer itself (no extra) counts
-    expect(openCount(g, 'weak/zzz')).toBe(3);
+    expect(only.groups[0].n).toBe(0);
   });
 
   it('the arrow keys go on from the held row to its neighbours', () => {
@@ -605,13 +495,15 @@ describe('the item just acted on (the hold)', () => {
     expect(moveSelection(flat, 'rekordbox_check/t2', -1)).toBe('upgrade_ready/t1');
   });
 
-  it('a ghost is the row as it was, without what only a to-do has', () => {
+  it('a ghost is the row as it was, without what only a to-do has: its second line says the folder alone', () => {
     const old = item('t2', 'rekordbox_check', { upgrade_ready: true, can_undo: true, detail: 'Reload Tag',
       check: { reason: 'swapped', since: null, match: null, offset_ms: null, moved: false, aligned: false, relocate: false, text: 't', old_path: null,
         reload_tag: true, batch: null, rekordbox: null, in_rekordbox: true, rekordbox_text: null, file_name: null, old_name: null, undo_text: 'Undo the replace', person_steps: [] } });
+    expect(old.sub).toBe('Hard_Bounce · Reload Tag');
     const g = ghostOf(old);
-    expect(itemKey(g)).toBe(itemKey(old));
-    expect(g).toMatchObject({ upgrade_ready: false, can_undo: false, check: undefined, detail: '', title: old.title });
+    expect(g.item_key).toBe(old.item_key);
+    expect(g).toMatchObject({ upgrade_ready: false, can_undo: false, check: undefined, detail: '', title: old.title,
+      name: old.name, sub: 'Hard_Bounce', badge: old.badge });
   });
 
   it('under the Upgrades filter a replace in the fake keeps the item, with its steps and Undo', async () => {
@@ -630,12 +522,12 @@ describe('the item just acted on (the hold)', () => {
     const held = findHeld(flatten(all), h)!;
     expect(held).toMatchObject({ group: 'rekordbox_check', can_undo: true });
     const out = withHeldItem(view, held, up, h.key);
-    expect(flatten(out).some((i) => itemKey(i) === 'rekordbox_check/t2' && i.check?.reason === 'swapped')).toBe(true);
+    expect(flatten(out).some((i) => i.item_key === 'rekordbox_check/t2' && i.check?.reason === 'swapped')).toBe(true);
   });
 });
 
 // ---------- multi-select (issue 33 stage B §6.1) and the U1 states in fake mode (§6.5) ----------
-import { multiScope, upgradeGroup } from './todoModel';
+import { multiScope } from './todoModel';
 import { click, keep, selectScope, single } from '$lib/components/selectionModel';
 import type { AiffBatchResult } from '$lib/bridge/types';
 import type { HubEvent } from '$lib/bridge/events';
@@ -643,7 +535,7 @@ import type { HubEvent } from '$lib/bridge/events';
 describe('multi-select in To-do', () => {
   const list = [item('t1', 'rekordbox_check'), item('t2', 'upgrade_ready'), item('t3', 'upgrade_ready'),
     item('t4', 'weak'), item('t5', 'upgrade_ready')];
-  const order = list.map(itemKey);
+  const order = list.map((i) => i.item_key);
   const scopeOf = multiScope(groupsOf(list));
   it('only Upgrade ready and the rekordbox checks take several; other groups stay one item', () => {
     expect(scopeOf('upgrade_ready/t2')).toBe('upgrade_ready');
@@ -662,11 +554,19 @@ describe('multi-select in To-do', () => {
     const after = order.filter((k) => k !== 'upgrade_ready/t2' && k !== 'upgrade_ready/t3');
     expect(keep(sel, order, after)).toEqual(single('upgrade_ready/t5'));
   });
-  it('finds the Upgrade ready group of an answer', () => {
-    const t = { groups: [{ key: 'weak', label: '', hint: '', items: [] }, { key: 'upgrade_ready', label: 'U', hint: '',
-      items: [], all: { n: 1, m: 0, k: 0 }, stopped: null }] } as unknown as Todo;
-    expect(upgradeGroup(t)?.all).toEqual({ n: 1, m: 0, k: 0 });
-    expect(upgradeGroup(null)).toBeNull();
+  it('pickedGroup: the group of two or more picked rows, null for one row or none', () => {
+    for (const g of ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'] as const) {
+      const a = item('a', g);
+      const b = item('b', g);
+      expect([pickedGroup([]), pickedGroup([a]), pickedGroup([a, b])]).toEqual([null, null, g]);
+    }
+  });
+  it('groupOf: the section under a key, null when the answer lists none', () => {
+    const t = todo([['upgrade_ready', ['x']], ['cdj', ['a', 'b']]]);
+    expect(groupOf(t, 'cdj')?.items.map((i) => i.track_id)).toEqual(['a', 'b']);
+    expect(groupOf(t, 'upgrade_ready')?.key).toBe('upgrade_ready');
+    expect(groupOf(t, 'missing_file')).toBeNull();
+    expect(groupOf(null, 'cdj')).toBeNull();
   });
 });
 
@@ -682,7 +582,7 @@ describe('the U1 states in fake mode', () => {
       }
       throw new Error('the job did not finish');
     };
-    const group = async () => upgradeGroup((await f.todo('upgrade_ready', false)) as Todo);
+    const group = async () => groupOf((await f.todo('upgrade_ready', false)) as Todo, 'upgrade_ready');
     return { evs, f, finished, group };
   }
   it('todo-upgrade-multi / todo-upgrade-all: a mixed group (Same track, a choice, something else)', async () => {
@@ -743,7 +643,7 @@ describe('the U1 states in fake mode', () => {
 // ---------- the rekordbox checks: a batch's row and several checks selected (stage B §6.4), the U2 states (§6.5) ----------
 import { isBatch, type BatchCheckItem, type UndoResult } from '$lib/bridge/types';
 import { escape, selectAll } from '$lib/components/selectionModel';
-import { heldBatch, heldChecks, multiChecks, queueRows as queueOf, rowBadge as badgeOf, rowDim as dimOf, selectFromTrack as fromTrack } from './todoModel';
+import { heldBatch, heldChecks, queueRows as queueOf, selectFromTrack as fromTrack } from './todoModel';
 
 describe('multi-select of the rekordbox checks', () => {
   const check = (id: string, extra: Partial<TodoItem> = {}) => item(id, 'rekordbox_check', { can_undo: true, quality: 'lossless',
@@ -753,29 +653,28 @@ describe('multi-select of the rekordbox checks', () => {
       tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', day_text: 'on 8 Nov', card: null, card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')],
       buttons: { done: null, undo: null, undo_ids: [], cant_text: null } } };
   const list = [batch, check('c1'), check('c2'), check('c3'), item('u1', 'upgrade_ready'), item('w1', 'weak')];
-  const order = list.map(itemKey);
+  const order = list.map((i) => i.item_key);
   const scopeOf = multiScope(groupsOf(list));
   const keys = (...ids: string[]) => ids.map((id) => `rekordbox_check/${id}`);
-  const of = (sel: { keys: string[] }) => list.filter((i) => sel.keys.includes(itemKey(i)));
+  const of = (sel: { keys: string[] }) => list.filter((i) => sel.keys.includes(i.item_key));
 
   it('none: nothing selected is no checks panel', () => {
-    expect(multiChecks([])).toBe(false);
+    expect(pickedGroup([])).toBeNull();
   });
   it('one: a plain click is one check (the batch row too), never the checks panel', () => {
     const one = click(single(null), keys('batch:7')[0], {}, order, scopeOf);
     expect(one).toEqual(single('rekordbox_check/batch:7'));
-    expect(multiChecks(of(one))).toBe(false);
+    expect(pickedGroup(of(one))).toBeNull();
   });
   it('several: ⌘-click toggles within the checks, a batch row among single checks', () => {
     let sel = single(keys('batch:7')[0]);
     sel = click(sel, keys('c2')[0], { meta: true }, order, scopeOf);
     expect(sel.keys).toEqual(keys('batch:7', 'c2'));
-    expect(multiChecks(of(sel))).toBe(true);
+    expect(pickedGroup(of(sel))).toBe('rekordbox_check');
     sel = click(sel, keys('c2')[0], { meta: true }, order, scopeOf);
     expect(sel.keys).toEqual(keys('batch:7'));
     // ⌘-click in another group starts over there
     expect(click(single(keys('c1')[0]), 'upgrade_ready/u1', { meta: true }, order, scopeOf)).toEqual(single('upgrade_ready/u1'));
-    expect(multiChecks([check('c1'), item('u1', 'upgrade_ready')])).toBe(false);
   });
   it('range: ⇧-click selects anchor…key in list order, inside the checks only', () => {
     const sel = click(single(keys('c1')[0]), keys('c3')[0], { shift: true }, order, scopeOf);
@@ -816,13 +715,13 @@ describe('multi-select of the rekordbox checks', () => {
     expect(heldBatch(list, { ids: ['c1', 'c2'], batch: null })).toBeNull();
     expect(heldBatch(list, null)).toBeNull();
   });
-  it('a batch row: its tracks play in the queue, ?track= of one of them selects it, never dimmed, its quality', () => {
+  it('a batch row: its tracks play in the queue, ?track= of one of them selects it', () => {
     expect(queueOf(list).map((i) => i.track_id).slice(0, 3)).toEqual(['b1', 'b2', 'c1']);
     expect(fromTrack(list, 'b2')).toBe('rekordbox_check/batch:7');
-    expect(dimOf({ ...batch, in_playlists: false })).toBe(false);
-    expect(badgeOf(batch)).toEqual({ quality: 'lossless', label: 'LOSSLESS' });
-    const mixed = { ...batch, batch: { ...batch.batch, tracks: [check('b1'), check('b2', { quality: 'good_lossy', quality_label: '20.0 kHz' })] } };
-    expect(badgeOf(mixed)).toEqual({ quality: 'muted', label: 'MIXED' });
+  });
+  it('a held batch with no to-do left keeps its second line: when and how it was made', () => {
+    const made = { ...batch, sub: 'today · Same track' };
+    expect(ghostOf(made).sub).toBe('today · Same track');
   });
 });
 
@@ -948,18 +847,12 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
     const b = item('b', 'cdj');
     const u = item('u', 'upgrade_ready');
     const scope = multiScope(groupsOf([a, b, u]));
-    expect([scope(itemKey(a)), scope(itemKey(b)), scope(itemKey(u))]).toEqual(['cdj', 'cdj', 'upgrade_ready']);
-    expect([multiCdj([a, b]), multiCdj([a]), multiCdj([a, u]), multiCdj([])]).toEqual([true, false, false, false]);
-  });
-  it('the group is found in the answer by its key, null without one', () => {
-    const t = todo([['upgrade_ready', ['x']], ['cdj', ['a', 'b']]]);
-    expect(cdjGroup(t)?.items.map((i) => i.track_id)).toEqual(['a', 'b']);
-    expect(cdjGroup(todo([['upgrade_ready', ['x']]]))).toBeNull();
-    expect(cdjGroup(null)).toBeNull();
+    expect([scope(a.item_key), scope(b.item_key), scope(u.item_key)]).toEqual(['cdj', 'cdj', 'upgrade_ready']);
+    expect(pickedGroup([a, b])).toBe('cdj');
   });
   it('the head draws the engine\'s button: "Convert all · n" from two files, "Resume · k left" while a batch is stopped', async () => {
-    const head = async (scenario: string, offers?: number, phase?: 'running' | 'ended') => headOf(cdjGroup(
-      (await createFakeBridge(scenario, { speed: 1000 }).todo('cdj', true)) as unknown as Todo), { phase, offers });
+    const head = async (scenario: string, offers?: number, phase?: 'running' | 'ended') => headOf(groupOf(
+      (await createFakeBridge(scenario, { speed: 1000 }).todo('cdj', true)) as unknown as Todo, 'cdj'), { phase, offers });
     expect(await head('todo:cdj')).toMatchObject({ action: { label: 'Convert all · 5' }, resumes: null, off: false });
     expect(await head('todo:cdj-resume')).toMatchObject({ action: { label: 'Resume · 3 left' }, resumes: 1, off: false });
     // the panel shows that batch's end and offers its Resume: the head doesn't say it twice; another batch's end does not hide it
@@ -969,9 +862,5 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
     expect(await head('todo:cdj-resume', undefined, 'running')).toMatchObject({ off: true });
     expect(await head('todo:cdj', 1, 'running')).toMatchObject({ resumes: null, off: false });
     expect(headOf(null, { phase: undefined, offers: undefined })).toBeNull();
-  });
-  it('the strip says CDJs, the section its whole name', () => {
-    expect(segOptions({ all: 6, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 6, upgrade_ready: 0, not_found: 0, weak: 0,
-      good_lossy: 0, fake: 0, other: 0 }, 'all').find((o) => o.key === 'cdj')).toMatchObject({ label: 'CDJs', count: 6 });
   });
 });
