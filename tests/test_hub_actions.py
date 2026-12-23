@@ -9,7 +9,7 @@ from typing import get_args
 import pytest
 
 from discjockey.cli import parser
-from discjockey.hub import actions, catalog, ids
+from discjockey.hub import actions, catalog, ids, views
 from discjockey.hub.shapes.common import ActionId
 
 NAMES = ("Hard Bounce", "Bob's \"Peak\" › Time")
@@ -20,6 +20,8 @@ KEYS = (SPOTIFY_KEY, *(f"{prefix}Qx2Lr0vB7-_9" for prefix in ids.SERVICE_PREFIXE
 CASES = json.loads((Path(__file__).parent / "fixtures" / "parity" / "library.json").read_text(encoding="utf-8"))["cases"]
 LIBRARY_CASES = [c for c in CASES if c["fn"] == "library_actions"]
 TRACK_CASES = [c for c in CASES if c["fn"] == "track_actions"]
+TODO_CASES = json.loads((Path(__file__).parent / "fixtures" / "parity" / "todo.json").read_text(encoding="utf-8"))["cases"]
+WAYS_CASES = [c for c in TODO_CASES if c["fn"] == "upgrade_ways"]
 
 
 def parsed(command: str) -> parser.Parsed:
@@ -86,6 +88,28 @@ def test_a_songs_buttons_keep_the_rules_and_every_command_parses(case):
             assert line.args["path"] == "PATH"
         if a["id"] == "todo":
             assert line.args["filter"] == [shlex.split(a["command"])[-1]]
+
+
+@pytest.mark.parametrize("key", (*KEYS, *(f"local:{name}" for name in NAMES)))
+@pytest.mark.parametrize("case", WAYS_CASES, ids=lambda c: c["id"])
+def test_every_way_offers_the_button_that_replaces_the_song_that_way(case, key):
+    offered = views.upgrade_ways(case["args"][0], key)
+    for option in offered["options"]:
+        button = option["button"]
+        assert button["primary"] and not button["blocked"] and button["tip_text"] is None
+        line = parsed(button["command"])
+        assert button["id"] in {e.method for e in line.entries}
+        assert (line.args["track_ids"], line.args["mode"]) == ([key], option["way"].replace("_", "-"))
+    assert offered["way"] == offered["options"][0]["way"]
+    assert offered["choice"] == (len(offered["options"]) == 2) == any(o["recommended"] for o in offered["options"])
+
+
+@pytest.mark.parametrize("key", (*KEYS, *(f"local:{name}" for name in NAMES)))
+def test_discard_names_the_song_and_is_not_the_main_button(key):
+    button = actions.discard_button([key])
+    line = parsed(button["command"])
+    assert "upgrade" in {e.method for e in line.entries} and line.args["track_ids"] == [key]
+    assert not button["primary"] and button["label"] == "Discard the new version" and button["tip_text"]
 
 
 def test_the_rules_hold_for_every_mix_of_facts():

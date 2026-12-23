@@ -278,7 +278,8 @@
         "search_candidates",
         "add_bought_file",
         "show_in_finder",
-        "hide"
+        "hide",
+        "upgrade"
       ]
     },
     "AddFilePreview": {
@@ -22166,6 +22167,11 @@
           "type": "string",
           "x-shown": true
         },
+        "discard": {
+          "$ref": "#/$defs/Action",
+          "description": "The button that deletes the new version; whatever the ways say, it is offered.",
+          "x-shown": true
+        },
         "file": {
           "description": "The parked file's path, under Upgrades ready/.",
           "type": "string",
@@ -22224,6 +22230,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "ways": {
+          "$ref": "#/$defs/UpgradeWays",
+          "description": "How the new version can go in, and each way's button.",
+          "x-shown": true
+        },
         "what": {
           "description": "What it is (\"lossless version\", or e.g. \"256 kbps version\").",
           "type": "string",
@@ -22260,7 +22271,9 @@
         "rekordbox",
         "auto_refused",
         "auto_waits",
-        "audio_url"
+        "audio_url",
+        "ways",
+        "discard"
       ],
       "type": "object"
     },
@@ -22813,6 +22826,123 @@
         "path",
         "rekordbox",
         "person_steps"
+      ],
+      "type": "object"
+    },
+    "UpgradeWay": {
+      "additionalProperties": false,
+      "description": "One way a better version goes in.",
+      "properties": {
+        "button": {
+          "$ref": "#/$defs/Action",
+          "description": "The filled button that replaces the file this way.",
+          "x-shown": true
+        },
+        "label": {
+          "description": "The way's name: \"Same track\", for a selection \"Same track · 3\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "outcomes": {
+          "description": "What it does, in order.",
+          "items": {
+            "$ref": "#/$defs/Outcome"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "recommended": {
+          "description": "True for Same track when both ways are offered.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "summary_text": {
+          "description": "Its one line while the other way is picked.",
+          "type": "string",
+          "x-shown": true
+        },
+        "way": {
+          "$ref": "#/$defs/UpgradeWayKey",
+          "description": "The way.",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "way",
+        "label",
+        "summary_text",
+        "outcomes",
+        "recommended",
+        "button"
+      ],
+      "type": "object"
+    },
+    "UpgradeWayKey": {
+      "description": "One way a parked better version goes in, the word `upgrade` takes: `same_track` keeps rekordbox's track (its cues), `new_track` adds the file as a new one.",
+      "enum": [
+        "same_track",
+        "new_track"
+      ]
+    },
+    "UpgradeWays": {
+      "additionalProperties": false,
+      "description": "The \"In rekordbox\" card of a parked better version.",
+      "properties": {
+        "choice": {
+          "description": "Both ways can be picked.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "options": {
+          "description": "Both ways with a choice, else exactly the one that will run, its `outcomes` what will happen.",
+          "items": {
+            "$ref": "#/$defs/UpgradeWay"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "reason_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why Same track isn't offered, or what it means without rekordbox; null with a choice.",
+          "x-shown": true
+        },
+        "tip_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"Quit rekordbox before you replace\", only where a rekordbox write follows and no outcome says it.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The card's title: \"In rekordbox\", or \"The new file\" on a Mac without rekordbox.",
+          "type": "string",
+          "x-shown": true
+        },
+        "way": {
+          "$ref": "#/$defs/UpgradeWayKey",
+          "description": "The way the button runs before a pick (Same track with a choice).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "choice",
+        "way",
+        "options",
+        "title_text",
+        "reason_text",
+        "tip_text"
       ],
       "type": "object"
     },

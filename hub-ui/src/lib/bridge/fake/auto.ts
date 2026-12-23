@@ -4,9 +4,10 @@
 // The switch lives in `s.setup.auto_upgrade` (setup_status answers it as it is); rekordbox's state in
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
 import type { HubEvent } from '../events';
-import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview, Upgrade } from '../types';
+import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
 import { shortDay } from './missingFiles';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
+import type { FakeUpgradeBlock } from './upgradeWays';
 
 /** The switch (on unless the state says off). */
 export const autoOn = (s: FakeState): boolean => s.setup.auto_upgrade !== false;
@@ -78,7 +79,7 @@ export const AUTO_REFUSED_WORDS: Record<AutoRefused['reason'], string> = {
 };
 
 /** views.auto_waits_mark: the sync met rekordbox open for this upgrade; only while the switch is on and Same track could run. */
-export const autoWaits = (s: FakeState, up: Upgrade & { cutoff_hz?: null }, sameTrackOk: boolean): boolean =>
+export const autoWaits = (s: FakeState, up: FakeUpgradeBlock & { cutoff_hz?: null }, sameTrackOk: boolean): boolean =>
   autoOn(s) && !!up.auto_waits && sameTrackOk;
 
 /** views.upgrade_detail: an Upgrade ready row's short line. `same` is the row's quick `same_track` answer. */

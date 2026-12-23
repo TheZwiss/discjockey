@@ -3,6 +3,7 @@ import type {
   DuplicateItem, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
+import { withWays } from '$lib/bridge/fake/upgradeWays';
 import {
   canRetryAdd,
   dropDecision,
@@ -38,11 +39,11 @@ function groupsOf(items: TodoItem[]): TodoGroup[] {
     multi: ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'].includes(key), items: items.filter((i) => i.group === key) }));
 }
 function upgrade(extra: Partial<Upgrade> = {}): Upgrade {
-  return { file: 'Upgrades ready/Hard_Bounce/A - x.aiff', source: 'qobuz', source_name: 'Qobuz', source_id: 'q1',
+  return withWays({ file: 'Upgrades ready/Hard_Bounce/A - x.aiff', source: 'qobuz', source_name: 'Qobuz', source_id: 'q1',
     found: '2026-10-16', what: 'lossless version', quality_line: 'Qobuz FLAC · verified lossless', format_line: 'FLAC · lossless',
     alignment: { drift_ms: 0, offset_ms: 0, offset_samples: 0, result: 'exact', text: 'matches exactly' },
     cue_text: 'matches exactly, cues stay', swap_safe: true, swap_possible: true, why_not: null, swap_how: 'in_place',
-    rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: 'u2', ...extra };
+    rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: 'u2', ...extra }, 'A');
 }
 
 describe('flatten', () => {

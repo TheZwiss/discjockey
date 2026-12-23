@@ -9,6 +9,7 @@ import type {
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { notConnected, readWords } from './problemWords';
+import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
 /** the fake's newest yt-dlp on PyPI */
@@ -61,7 +62,7 @@ export type FakeTrack = {
   track_id: string; artist: string; title: string; folder: string; duration_s: number;
   status: Status; cutoff_hz: number | null; source: Source | null; codec: string | null;
   in_playlists: boolean; hidden: boolean; added: string | null; cover: number | null;  // cover: gradient index
-  isrc: string | null; playlists: string[]; upgrade: (Upgrade & { cutoff_hz?: null }) | null;
+  isrc: string | null; playlists: string[]; upgrade: (FakeUpgradeBlock & { cutoff_hz?: null }) | null;
   rekordbox_check: RekordboxCheck | null;
   other: string | null;          // "Other" to-do item text (something is in the way)
   next_try_days: number | null;  // not found: next try in N days
@@ -449,7 +450,7 @@ export function sourceHowOf(t: FakeTrack): SourceHow | null {
   return t.source === 'qobuz' ? 'exact' : 'fallback';
 }
 /** As views.upgrade_status: the To-do row's short line for an upgrade. */
-export function upgradeStatus(up: Upgrade): string {
+export function upgradeStatus(up: FakeUpgradeBlock): string {
   const r = up.alignment?.result;
   const how = r === 'exact' || r === 'shifted' ? (up.why_not === 'rekordbox_unreadable' ? 'new rekordbox track' : 'cues can stay')
     : r === 'different' ? 'different edit' : 'not compared';
@@ -568,7 +569,7 @@ function cueText(kind: FakeMatch, swap: boolean): string {
 }
 /** `swap_possible`: the current file is an AIFF (views.swap_possible). */
 export function makeUpgrade(t: { folder: string; artist: string; title: string }, kind: FakeMatch,
-  found: string, swap_possible = true): Upgrade {
+  found: string, swap_possible = true): FakeUpgradeBlock {
   return {
     file: `Upgrades ready/${t.folder}/${t.artist} - ${t.title}.aiff`, source: 'qobuz', source_name: 'Qobuz',
     source_id: `q${Math.abs(hash(t.title)) % 900000}`, found, what: 'lossless version',

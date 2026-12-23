@@ -375,3 +375,11 @@ def test_the_sidebars_tooltips_count_with_thousands():
     assert words.tracks_count(1) == "1 track" and words.tracks_count(1240) == "1,240 tracks"
     assert "1,240 folders with music" in words.watched_tip("~/Sets", 5, 0, 1240, True, "here")
     assert "has 1,240 folders with music" in words.crate_tip("Sets › A", 1, "here", "Sets", True, True, 1240)
+
+
+def test_the_replace_button_names_the_result_and_how_many():
+    assert words.replace_label(True) == "Replace with lossless"
+    assert words.replace_label(False) == "Replace with the better version"
+    assert words.replace_label(True, 3) == "Replace 3 with lossless"
+    assert words.replace_label(False, 1240) == "Replace 1,240 with the better versions"
+    assert words.moved_text(1200) == "Moved 1,200 ms to sit on your cues"

@@ -2502,3 +2502,75 @@ def read_blocked_text(service: str | None, needs_setup: bool) -> str | None:
     if service:
         return NOT_CONNECTED.format(name=PLAYLIST_NAMES[service])
     return FINISH_SETUP_FIRST if needs_setup else None
+
+
+# --- To-do decisions (phase 6, V6.3) ---
+# the "In rekordbox" card of a parked better version (`Upgrade.ways`) and its buttons; a selection's words are in the
+# same section
+SAME_TRACK = "Same track"
+NEW_TRACK = "New track"
+SAME_TRACK_SUMMARY = "Cues and beatgrid stay"
+IN_REKORDBOX = "In rekordbox"
+THE_NEW_FILE = "The new file"  # no rekordbox on this Mac: "In rekordbox" would sit over "No rekordbox on this Mac"
+KEEPS_CUES = "Your track keeps its cues"
+KEEPS_EVERYTHING = "Your track keeps its cues, playlists and history"
+BECOMES_AIFF = "Becomes an AIFF file"
+NO_REKORDBOX = "No rekordbox on this Mac: the new file is a new track"
+QUIT_REKORDBOX = "Quit rekordbox before you replace"  # where a rekordbox write follows (design §8's console tip)
+NEW_REKORDBOX_TRACK = "rekordbox lists it as a new track"
+CUES_LAND = "Cues set at the same times land on the same beats"
+CUES_FIT = "Relocate your old track: cues fit"
+CUES_DIFFERENT_EDIT = "A different edit: set the cues again"
+CUES_UNSURE = "Unsure if your cues fit: listen first"
+# why Same track can't run, as the line under the card (`needs_choice` is said from the measurement); the window's
+# words, next to `rekordbox.preview.REASON_WORDS` (merging the two is the batch's work)
+SAME_TRACK_LINE = {
+    "rekordbox_unreadable": "Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it "
+                            "as a new track.",
+    "not_analysed": "Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new "
+                    "track.",
+    "timing": "Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.",
+    "cloud": "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
+    "file_missing": "Same track needs your file where Discjockey expects it. Put it back, then try again.",
+    "away": "Same track needs your file's drive connected. Connect it, then try again.",
+}
+SAME_EDIT_NEEDED = "Same track needs the same edit"
+MEASURED_MATCH_NEEDED = "Same track needs a measured match"
+SAME_TRACK_NOT_NOW = "Same track isn't possible for this track right now"
+AIFF_FILE_NEEDED = "Same track needs an AIFF file"
+DISCARD_NEW_VERSION = "Discard the new version"
+DISCARD_TIP = "Deletes the new version; it isn't offered again"
+
+
+def moved_text(ms: int) -> str:
+    """What Same track does about two versions that start apart, "Moved 12 ms to sit on your cues"."""
+    return f"Moved {count(ms)} ms to sit on your cues"
+
+
+def replace_label(lossless: bool, n: int | None = None) -> str:
+    """The button that replaces one file, or the `n` of a selection, named by the result: "Replace with lossless",
+    "Replace 3 with the better versions"."""
+    if n is None:
+        return f"Replace with {'lossless' if lossless else 'the better version'}"
+    return f"Replace {count(n)} with {'lossless' if lossless else 'the better versions'}"
+
+
+def new_track_summary(fits: bool, new_aiff: bool) -> str:
+    """New track's line while Same track is picked. `fits`: the two versions measured as the same edit; `new_aiff`: the
+    old file isn't an AIFF, so rekordbox's Relocate (which offers only files of the same type) can't take the new one."""
+    if not fits:
+        return "Set the cues again"
+    return "Set the cues again, on the same beats" if new_aiff else "Relocate your old track to keep cues"
+
+
+def same_track_reason_text(why_not: str | None, result: str) -> str:
+    """Why Same track isn't offered: a reason with its own line, then a different edit, then no measured match, then
+    "isn't possible right now" (a reason without a line of its own), then the AIFF line. `why_not`: the upgrade's reason
+    key; `result`: what the two files measured as."""
+    if line := SAME_TRACK_LINE.get(why_not or ""):
+        return line
+    if result == "different":
+        return SAME_EDIT_NEEDED
+    if result not in ("exact", "shifted"):
+        return MEASURED_MATCH_NEEDED
+    return SAME_TRACK_NOT_NOW if why_not else AIFF_FILE_NEEDED

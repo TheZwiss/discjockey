@@ -556,7 +556,7 @@ def test_every_mapped_name_is_a_shape_and_every_answered_method_exists():
 
 # Shapes and aliases phase 6's plan (D4.3) declares for later groups: no answer, result or hand-written window file uses
 # them yet. A group that first uses one removes it from this list; one that is not on it and is used by nothing is dead.
-DECLARED_UNUSED = {"Outcome", "OutcomeTone"}
+DECLARED_UNUSED: set[str] = set()
 
 
 def _named_by_the_window() -> set[str]:

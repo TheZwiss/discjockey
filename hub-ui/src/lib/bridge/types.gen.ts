@@ -172,7 +172,8 @@ export type ActionId =
   | 'search_candidates'
   | 'add_bought_file'
   | 'show_in_finder'
-  | 'hide';
+  | 'hide'
+  | 'upgrade';
 /**
  * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
  * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
@@ -566,6 +567,41 @@ export type UpgradeRekordbox = {
   running: boolean;
 };
 /**
+ * One way a parked better version goes in, the word `upgrade` takes: `same_track` keeps rekordbox's track (its
+ * cues), `new_track` adds the file as a new one.
+ */
+export type UpgradeWayKey = 'same_track' | 'new_track';
+/** One way a better version goes in. */
+export type UpgradeWay = {
+  /** The way. */
+  way: UpgradeWayKey;
+  /** The way's name: "Same track", for a selection "Same track · 3". */
+  label: string;
+  /** Its one line while the other way is picked. */
+  summary_text: string;
+  /** What it does, in order. */
+  outcomes: Outcome[];
+  /** True for Same track when both ways are offered. */
+  recommended: boolean;
+  /** The filled button that replaces the file this way. */
+  button: Action;
+};
+/** The "In rekordbox" card of a parked better version. */
+export type UpgradeWays = {
+  /** Both ways can be picked. */
+  choice: boolean;
+  /** The way the button runs before a pick (Same track with a choice). */
+  way: UpgradeWayKey;
+  /** Both ways with a choice, else exactly the one that will run, its `outcomes` what will happen. */
+  options: UpgradeWay[];
+  /** The card's title: "In rekordbox", or "The new file" on a Mac without rekordbox. */
+  title_text: string;
+  /** Why Same track isn't offered, or what it means without rekordbox; null with a choice. */
+  reason_text: string | null;
+  /** "Quit rekordbox before you replace", only where a rekordbox write follows and no outcome says it. */
+  tip_text: string | null;
+};
+/**
  * The better version parked for a song (`track().upgrade`); null on the song when none waits. Swap only when
  * `swap_safe` and `swap_possible`; `cue_text` is the line to show.
  */
@@ -614,6 +650,10 @@ export type Upgrade = {
   auto_waits: boolean;
   /** The media URL of the parked file, or null. */
   audio_url: string | null;
+  /** How the new version can go in, and each way's button. */
+  ways: UpgradeWays;
+  /** The button that deletes the new version; whatever the ways say, it is offered. */
+  discard: Action;
 };
 /**
  * The artist's free download of a SoundCloud version: a gate page (follow, like or e-mail) or SoundCloud's own

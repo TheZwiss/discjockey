@@ -482,6 +482,17 @@ def test_the_card_and_the_todo_row_say_what_the_file_can_do(path, result, swap_s
     assert row["group"] == "upgrade_ready" and row["detail"] == ROW_STATUS[(result, swap_possible)]
 
 
+@pytest.mark.parametrize("result", ["exact", "different", "unknown"])
+def test_a_parked_version_can_always_be_discarded_and_has_its_ways(result):
+    """Whatever the measurement says (and so whatever the ways offer), Discard stays; the button names the song."""
+    entry = e("not_lossless", upgrade={**UPGRADE, "alignment": {"result": result, "offset_ms": 0.0}})
+    up = views.track_detail("t1", entry, [], TODAY)["upgrade"]
+    assert up["discard"]["command"] == "upgrade discard t1"
+    assert up["ways"] == views.upgrade_ways(up, "t1")
+    assert up["ways"]["options"][0]["button"]["command"].startswith("upgrade apply t1 --way ")
+    assert up["ways"]["choice"] == (result == "exact")
+
+
 # the To-do row's short line (the panel says the rest)
 ROW_STATUS = {("exact", True): "Lossless ready · cues can stay", ("exact", False): "Lossless ready · new rekordbox track",
               ("different", False): "Lossless ready · different edit", ("different", True): "Lossless ready · different edit",

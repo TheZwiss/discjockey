@@ -3,6 +3,7 @@
 // track that isn't an AIFF, with rekordbox unreadable, or with no rekordbox on this Mac.
 import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, TodoItem, Upgrade } from '$lib/bridge/types';
+import { withWays } from '$lib/bridge/fake/upgradeWays';
 import {
   QUIT_REKORDBOX, batchEnd, beforeLine, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, waysTitle, NO_REKORDBOX, discardConfirm, discardLabel, endGroups, endNote, endRows, endWords,
   focusAfterDrop, focusAfterRowGone, goes, panelFocus, progressRows, replaceManyLabel, resumeLabel, runRow, sameTrackWhy, selectedTitle, selectionWays, upgradeAllLabel,
@@ -153,10 +154,10 @@ describe('a batch running and its end', () => {
 
 describe('the single panel: Same track for any format (§6.3)', () => {
   const align = { drift_ms: 0, offset_ms: 0, offset_samples: 0, result: 'exact', text: '' };
-  const upgrade = (o: Partial<Upgrade> = {}): Upgrade => ({ file: 'x', source: 'qobuz', source_name: 'Qobuz', source_id: '1',
+  const upgrade = (o: Partial<Upgrade> = {}): Upgrade => withWays({ file: 'x', source: 'qobuz', source_name: 'Qobuz', source_id: '1',
     found: '2026-11-08', what: 'lossless version', quality_line: '', format_line: 'FLAC · lossless', alignment: align,
     cue_text: '', swap_safe: true, swap_possible: true, why_not: null, swap_how: 'in_place',
-    rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: null, ...o });
+    rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: null, ...o }, 'x');
   it('an AIFF in place: as before, with the quit tip under the choice', () => {
     const w = upgradeWays(upgrade(), true);
     expect([w.choice, w.way, w.tip]).toEqual([true, 'swap', QUIT_REKORDBOX]);

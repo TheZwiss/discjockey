@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, NamedTuple
 from urllib.parse import quote_plus
 
-from .. import batches, cdj as cdj_rule, missing as missing_rule, playlists_file as pf, trash as trash_rule
+from .. import batches, cdj as cdj_rule, missing as missing_rule, playlists_file as pf, trash as trash_rule, words
 from ..accounts import (ACCOUNTS, BROWSERS, DEFAULT_LIMITS, MAX_LIMIT, PREMIUM_MIN_KBPS, SERVICES, SERVICE_NAMES,
                         SERVICE_SIGNALS)
 from ..accounts import (ZONE_TONES, assessment as service_assessment, zone_index, zones as service_zones)
@@ -65,7 +65,7 @@ from ..rekordbox import eligible
 from .ids import fmt as fmt_id
 from ..rekordbox.master import Status as RekordboxStatus
 from ..library import undo_chain
-from ..upgrades import can_undo, swap_possible, upgrade_name
+from ..upgrades import LOSSLESS_VERSION, can_undo, swap_possible, upgrade_name
 
 SECONDS_PER_DOWNLOAD = 70  # average per acquisition or upgrade check: pause, download, conversion, long breaks
 WEAK_HZ = 17_000  # a lossy cutoff at or below this is audible: "weak"
@@ -1482,22 +1482,73 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
     `auto_on`, the switch, and Same track is possible)."""
     if not up:
         return None
+    from . import actions  # at call time: actions imports catalog, which imports this module
     alignment = up.get("alignment") or {"result": "unknown"}
     why_not = same_track_reason(e, rb, present)
-    return {"file": up["file"], "source": up["source"], "source_name": SHORT_SOURCE.get(up["source"]),
-            "source_id": up.get("source_id"), "found": up.get("found"),
-            "what": upgrade_name(up),
-            "quality_line": quality_line(up["source"], up.get("source_format") or "flac", up.get("status", "lossless"),
-                                         up.get("cutoff_hz"), up.get("kbps")),
-            "format_line": upgrade_format(up),
-            "alignment": alignment, "cue_text": cue_text(alignment, same_track_format_ok(e, rb)),
-            "swap_safe": alignment.get("result") in ("exact", "shifted"),
-            "swap_possible": why_not is None,
-            "swap_how": "in_place" if swap_possible(e) else "new_aiff",
-            "why_not": why_not,
-            "rekordbox": {"state": (rb or UNKNOWN_REKORDBOX).state, "running": (rb or UNKNOWN_REKORDBOX).running},
-            "auto_refused": auto_refused_view(up), "auto_waits": auto_waits_mark(up, auto_on, why_not),
-            "audio_url": media(track_id, {**e, "path": up["file"]}) if media else None}
+    block = {"file": up["file"], "source": up["source"], "source_name": SHORT_SOURCE.get(up["source"]),
+             "source_id": up.get("source_id"), "found": up.get("found"),
+             "what": upgrade_name(up),
+             "quality_line": quality_line(up["source"], up.get("source_format") or "flac", up.get("status", "lossless"),
+                                          up.get("cutoff_hz"), up.get("kbps")),
+             "format_line": upgrade_format(up),
+             "alignment": alignment, "cue_text": cue_text(alignment, same_track_format_ok(e, rb)),
+             "swap_safe": alignment.get("result") in ("exact", "shifted"),
+             "swap_possible": why_not is None,
+             "swap_how": "in_place" if swap_possible(e) else "new_aiff",
+             "why_not": why_not,
+             "rekordbox": {"state": (rb or UNKNOWN_REKORDBOX).state, "running": (rb or UNKNOWN_REKORDBOX).running},
+             "auto_refused": auto_refused_view(up), "auto_waits": auto_waits_mark(up, auto_on, why_not),
+             "audio_url": media(track_id, {**e, "path": up["file"]}) if media else None}
+    block["discard"] = actions.discard_button([track_id])
+    block["ways"] = upgrade_ways(block, track_id)
+    return block
+
+
+def upgrade_ways(up: Mapping, key: str) -> dict:
+    """The "In rekordbox" card (`UpgradeWays`) of the upgrade block `up` of the song `key`, and each way's button. Same
+    track runs when the files measure as the same edit and it is possible: an AIFF takes the audio in place (`swap_how`
+    `in_place`), any other file becomes a new AIFF rekordbox's track is pointed at (`new_aiff`). Without rekordbox on
+    this Mac there is no track to keep: such a `new_aiff` upgrade offers no choice, only Same track's clean AIFF."""
+    from . import actions  # at call time: actions imports catalog, which imports this module
+    alignment = up["alignment"]
+    result = alignment["result"]
+    fits = result in ("exact", "shifted")
+    new_aiff = up["swap_how"] == "new_aiff"
+    moved = int(abs(alignment.get("offset_ms") or 0) + 0.5)  # half up: an offset under half a ms is no offset
+    shifted = [("kept", words.moved_text(moved))] if result == "shifted" and moved else []
+    same = ([("kept", words.KEEPS_EVERYTHING), *shifted, ("file", words.BECOMES_AIFF), ("step", words.QUIT_REKORDBOX)]
+            if new_aiff else [("kept", words.KEEPS_CUES), *shifted])
+    if fits:
+        cues = ("step", words.CUES_LAND) if new_aiff else ("kept", words.CUES_FIT)
+    else:
+        cues = ("step", words.CUES_DIFFERENT_EDIT if result == "different" else words.CUES_UNSURE)
+    added = [("step", words.NEW_REKORDBOX_TRACK), cues]
+
+    state = up["rekordbox"]["state"]
+    swap = up["swap_safe"] and up["swap_possible"]
+    reason = tip = None
+    if swap and new_aiff and state == "none":
+        offered = [("same_track", [("file", words.BECOMES_AIFF)])]
+        reason = words.NO_REKORDBOX
+    elif swap:
+        offered = [("same_track", same), ("new_track", added)]
+        tip = words.QUIT_REKORDBOX if not new_aiff and state == "ready" else None
+    else:
+        offered = [("new_track", added)]
+        reason = words.same_track_reason_text(up["why_not"], result)
+
+    lossless = up["what"] == LOSSLESS_VERSION
+    options = [{"way": way,
+                "label": words.SAME_TRACK if way == "same_track" else words.NEW_TRACK,
+                "summary_text": (words.SAME_TRACK_SUMMARY if way == "same_track"
+                                 else words.new_track_summary(fits, new_aiff)),
+                "outcomes": [{"tone": tone, "text": text} for tone, text in lines],
+                "recommended": way == "same_track" and len(offered) == 2,
+                "button": actions.upgrade_button(way, [key], words.replace_label(lossless))}
+               for way, lines in offered]
+    return {"choice": len(offered) == 2, "way": offered[0][0], "options": options,
+            "title_text": words.THE_NEW_FILE if reason == words.NO_REKORDBOX else words.IN_REKORDBOX,
+            "reason_text": reason, "tip_text": tip}
 
 
 def file_state(e: dict, away: Mapping[str, str] | None = None, exists: bool = True) -> str:

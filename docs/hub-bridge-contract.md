@@ -343,7 +343,7 @@ waits as missing). `item_id` is the to-do item's id (the song's key, a group's `
 
 `track_link`: `url` is the track's page on the service it was read from: the link of the first fetched track (playlist order) that is this song, else the link its key gives (all four services; null for a key with none: SoundCloud's is its player page `https://w.soundcloud.com/player/?url=…/tracks/{id}`, YouTube Music's `https://music.youtube.com/watch?v={id}`; a fetched SoundCloud track carries its real `permalink_url`). The hub shows the service's logo beside "Open in …" from `service`, never from the label's words.
 `playlists` matches a song by its key and aliases (tokens), so a Qobuz song lists its folders too.
-`upgrade`: Swap only when `swap_safe && swap_possible`. `cue_text` combines the measurement with `swap_possible`: exact/shifted on a file that can be swapped says the cues stay; on one that can't (MP3, WAV: "Add as new file" is the only way in, which rekordbox sees as a new entry) it says it is the same edit but a new rekordbox entry, and that relocating the old entry to the new file keeps its cues; a mismatch or unknown keeps its own line (the Library's card shows it). `format_line` of the upgrade is the parked version's quality in the words of the current file's `source_format_line` ("FLAC · lossless", "AAC · 256 kbps"): the To-do panel's New beside Now. The To-do row's `detail` for `upgrade_ready` is a short line (`views.upgrade_status`): "Lossless ready · cues can stay" (swap possible), "· new rekordbox track" (same edit, no swap), "· different edit", "· not compared" ("256 kbps ready · …" for a better lossy stream); the To-do panel words the rest from `alignment` and `swap_possible` (todoModel.upgradeWays).
+`upgrade`: Swap only when `swap_safe && swap_possible`. `cue_text` combines the measurement with `swap_possible`: exact/shifted on a file that can be swapped says the cues stay; on one that can't (MP3, WAV: "Add as new file" is the only way in, which rekordbox sees as a new entry) it says it is the same edit but a new rekordbox entry, and that relocating the old entry to the new file keeps its cues; a mismatch or unknown keeps its own line (the Library's card shows it). `format_line` of the upgrade is the parked version's quality in the words of the current file's `source_format_line` ("FLAC · lossless", "AAC · 256 kbps"): the To-do panel's New beside Now. The To-do row's `detail` for `upgrade_ready` is a short line (`views.upgrade_status`): "Lossless ready · cues can stay" (swap possible), "· new rekordbox track" (same edit, no swap), "· different edit", "· not compared" ("256 kbps ready · …" for a better lossy stream); `upgrade.ways` says the rest (below; the panel still words its own card from `alignment` and `swap_possible` until phase 6 draws the sent one).
 
 The media server (`audio_url`) answers `Access-Control-Allow-Origin: http://127.0.0.1:<window port>` to requests from the
 page's own origin, and nothing (never `*`) to any other: the compare player `fetch()`es both files to decode them, and
@@ -1348,9 +1348,9 @@ window's variable. (D4.3) the shared shapes are declared once in `shapes/common.
 words, exported as `TONES`; a group extends it, never adds a second), `OutcomeTone`, `TextPart {text, strong}`,
 `Outcome {tone, text}`, `Action {id, label, tip_text, primary, blocked, blocked_text, command}` (a button, below),
 `Confirm {title, body, confirm_label, tone}` and `StatusLine {tone, text}` (a
-mark and its words); `Outcome` and `OutcomeTone` are declared before an answer uses them (the
-list `DECLARED_UNUSED` in `tests/test_hub_shapes.py`: a shape nothing uses that is not on it fails the test, and so does
-one on it that is used), and the later groups' shapes extend them. A field whose mark or card knows fewer colours is
+mark and its words); a shape declared before an answer uses it
+stands in `DECLARED_UNUSED` in `tests/test_hub_shapes.py` (empty now: a shape nothing uses that is not on it fails the
+test, and so does one on it that is used), and the later groups' shapes extend the shared ones. A field whose mark or card knows fewer colours is
 typed with the subset (`MarkTone` good/warn/problem, `StateTone` those and `none`, `CardTone` those and `default`), so the
 window passes it on without a cast. (D4.2) a `<fact>_text` stands right after its fact in its shape and its builder (the
 command line's page prints in payload order). Every count in a sentence has its thousands ("1,240"), the gain lines and the
@@ -1474,3 +1474,13 @@ rekordbox check). While a `decision`
 stands none is `primary`: its foot is the filled button. Cases: `track_actions_*` and `aiff_blocked_*`.
 The command line's page prints a button's words (without a trailing "…"), what it does, why it is blocked and its command
 ("Action", "What it does", "Blocked", "Command"); `id` and `primary` only with `--verbose`.
+
+A better version's decision (V6.3, `views.upgrade_ways`) is two named fields of the `upgrade` block, not a list, since its
+buttons differ in an argument. `ways` (`UpgradeWays`) is the "In rekordbox" card: both ways (`same_track`, `new_track`;
+`choice`, `way` the one that runs before a pick, Same track with a choice) exactly when `swap_safe && swap_possible`, but
+for a `new_aiff` upgrade on a Mac without rekordbox, which offers only Same track (the clean AIFF, `title_text` "The new
+file"). Each `option` says its `label`, `summary_text`, `outcomes`, `recommended` and its `button` ("Replace with
+lossless" / "Replace with the better version", `upgrade apply <song> --way …`; never `blocked`, rekordbox being open is
+said by the job). `reason_text` says why Same track isn't offered; `tip_text` is "Quit rekordbox before you replace"
+where a rekordbox write follows and no outcome says it. `discard` (`upgrade discard <song>`) is there whatever the ways
+say. The cases are `ways_*` of `todo.json`.

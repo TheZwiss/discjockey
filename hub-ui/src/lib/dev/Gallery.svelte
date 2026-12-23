@@ -10,6 +10,7 @@
   import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, toDoWords, stripWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
+  import { withWays } from '../bridge/fake/upgradeWays';
   import { toasts } from '../stores/toasts';
   import type { PlayerState } from '../stores/player';
   import { EMPTY_RUN } from '../stores/run';
@@ -102,8 +103,8 @@
   const specFull = fakeSpectrum(null, 5, 156);
   const env = envelope(specFull);
   const galleryPicture = (spectrum: typeof specFull | null, loading = false) => ({ spectrum, loading, error: null });
-  const upExact = makeUpgrade(weak, 'exact', dateOnly(now));
-  const upDifferent = makeUpgrade(weak, 'different', dateOnly(now));
+  const upExact = withWays(makeUpgrade(weak, 'exact', dateOnly(now)), weak.track_id);
+  const upDifferent = withWays(makeUpgrade(weak, 'different', dateOnly(now)), weak.track_id);
   const toneA = toneUrl(40, 220);
   const toneB = toneUrl(40, 330);
 

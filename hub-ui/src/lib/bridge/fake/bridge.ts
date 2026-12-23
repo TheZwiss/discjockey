@@ -19,6 +19,7 @@ import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, 
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
+import { withWays } from './upgradeWays';
 import { numberPlan } from './plan';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
@@ -989,7 +990,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         bought_name: boughtName({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         bought_name_text: boughtNameText({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
-        upgrade: t.upgrade ? { ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) } : null,
+        upgrade: t.upgrade ? withWays({ ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) }, t.track_id) : null,
         aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);

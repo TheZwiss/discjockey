@@ -1,9 +1,10 @@
 """Which buttons an answer offers (`Action`, `shapes/common.py`, its rules included): the one home of that rule, over
 the answer as built. It stands beside `views`, not in it: it names commands of `catalog`, which imports `views` through
-`select`. `HubApi` calls it last."""
+`select`. `HubApi` calls it last; `views.upgrade_ways`, whose buttons belong to the ways it builds, imports it when it
+runs."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from .. import aiff_plan, words
 from ..upgrades import LOSSLESS_VERSION
@@ -15,6 +16,19 @@ def _action(method: ActionId, label: str, command: str, *, tip: str | None = Non
             blocked_text: str | None = None) -> dict:
     return {"id": method, "label": label, "tip_text": tip, "primary": primary, "blocked": blocked_text is not None,
             "blocked_text": blocked_text, "command": command}
+
+
+def upgrade_button(way: str, keys: Sequence[str], label: str, blocked_text: str | None = None) -> dict:
+    """The filled button that puts the parked better versions of the songs `keys` in the `way` (`same_track` or
+    `new_track`). `blocked_text`: why it can't run now (rekordbox being open is no block, the job says so)."""
+    return _action("upgrade", label, catalog.typed("upgrade apply", *keys, "--way", way.replace("_", "-")),
+                   primary=True, blocked_text=blocked_text)
+
+
+def discard_button(keys: Sequence[str]) -> dict:
+    """The button that deletes the parked better versions of the songs `keys`; it asks first (the dry run's question)."""
+    return _action("upgrade", words.DISCARD_NEW_VERSION, catalog.typed("upgrade discard", *keys),
+                   tip=words.DISCARD_TIP)
 
 
 def _in_view(view: str, key: str | None) -> list[str]:

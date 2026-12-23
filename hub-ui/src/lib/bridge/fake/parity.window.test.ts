@@ -7,10 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail } from '../types';
+import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade } from '../types';
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
+import { canSwap, replaceLabel, upgradeWays, waysTitle } from '../../decisions/decisionModel';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -112,6 +113,15 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
+  // the ways of a parked better version (V6.3, E3a1): the window's card has `fixed` where there is no choice, and `swap` /
+  // `add_new` for the engine's `same_track` / `new_track`; it has no `recommended` and no command
+  upgrade_ways: (up: Upgrade) => {
+    const w = upgradeWays(up, canSwap(up));
+    const way = (key: 'swap' | 'add_new') => (key === 'swap' ? 'same_track' : 'new_track');
+    return { choice: w.choice, way: way(w.way), title_text: waysTitle(w), reason_text: w.reason, tip_text: w.tip,
+      options: w.options.map((o) => ({ way: way(o.key), label: o.name, summary_text: o.summary,
+        outcomes: w.choice ? o.outcomes : w.fixed, button: { label: replaceLabel(up) } })) };
+  },
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };
@@ -119,7 +129,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not
  * the window's to say). */
 function subset(actual: unknown, expected: unknown): unknown {
-  if (Array.isArray(actual) && Array.isArray(expected)) return actual.map((a, i) => subset(a, expected[i]));
+  // a list of another length is a difference, not a shorter window answer: the case's list is compared whole
+  if (Array.isArray(actual) && Array.isArray(expected)) {
+    return actual.length === expected.length ? actual.map((a, i) => subset(a, expected[i])) : expected;
+  }
   if (actual && expected && typeof actual === 'object' && typeof expected === 'object') {
     return Object.fromEntries(Object.keys(actual).map((k) => [k, subset((actual as Obj)[k], (expected as Obj)[k])]));
   }

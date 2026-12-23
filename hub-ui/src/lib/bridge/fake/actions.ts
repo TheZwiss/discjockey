@@ -5,9 +5,9 @@ import type { Action, ActionId, Library, TodoGroupKey, TrackDetail } from '../ty
 /** `shlex.quote`: a word the shell takes as typed. */
 const quote = (w: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'"'"'`)}'`);
 /** The command line a person types for a button (`catalog.typed`). */
-const typed = (command: string, ...words: string[]): string => [command, ...words.map(quote)].join(' ');
+export const typed = (command: string, ...words: string[]): string => [command, ...words.map(quote)].join(' ');
 
-const action = (id: ActionId, label: string, command: string,
+export const action = (id: ActionId, label: string, command: string,
   more: Partial<Pick<Action, 'tip_text' | 'primary' | 'blocked_text'>> = {}): Action =>
   ({ id, label, tip_text: null, primary: false, command, ...more, blocked: !!more.blocked_text,
     blocked_text: more.blocked_text ?? null });

@@ -8,8 +8,8 @@ and batches", "Auto-upgrade", "Missing files").
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import (Action, EmptyKind, FailNext, FailPersonStep, PlaylistService, Quality, Result, SourceHow, TrackRow,
-                     WaitMark)
+from .common import (Action, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
+                     TrackRow, WaitMark)
 from .kernel import F, alias, shape
 
 TodoGroupKey = alias(
@@ -65,6 +65,37 @@ class UpgradeRekordbox(TypedDict):
     running: Annotated[bool, F("Whether rekordbox is open.")]
 
 
+UpgradeWayKey = alias(
+    "UpgradeWayKey", Literal["same_track", "new_track"],
+    doc="One way a parked better version goes in, the word `upgrade` takes: `same_track` keeps rekordbox's track (its "
+        "cues), `new_track` adds the file as a new one.")
+
+
+@shape
+class UpgradeWay(TypedDict):
+    """One way a better version goes in."""
+    way: Annotated[UpgradeWayKey, F("The way.", shown=False)]
+    label: Annotated[str, F("The way's name: \"Same track\", for a selection \"Same track · 3\".")]
+    summary_text: Annotated[str, F("Its one line while the other way is picked.")]
+    outcomes: Annotated[list[Outcome], F("What it does, in order.")]
+    recommended: Annotated[bool, F("True for Same track when both ways are offered.")]
+    button: Annotated[Action, F("The filled button that replaces the file this way.")]
+
+
+@shape
+class UpgradeWays(TypedDict):
+    """The \"In rekordbox\" card of a parked better version."""
+    choice: Annotated[bool, F("Both ways can be picked.")]
+    way: Annotated[UpgradeWayKey, F("The way the button runs before a pick (Same track with a choice).")]
+    options: Annotated[list[UpgradeWay], F("Both ways with a choice, else exactly the one that will run, its "
+                                           "`outcomes` what will happen.")]
+    title_text: Annotated[str, F("The card's title: \"In rekordbox\", or \"The new file\" on a Mac without rekordbox.")]
+    reason_text: Annotated[str | None, F("Why Same track isn't offered, or what it means without rekordbox; null with a "
+                                         "choice.")]
+    tip_text: Annotated[str | None, F("\"Quit rekordbox before you replace\", only where a rekordbox write follows and "
+                                      "no outcome says it.")]
+
+
 @shape
 class Upgrade(TypedDict):
     """The better version parked for a song (`track().upgrade`); null on the song when none waits. Swap only when
@@ -92,6 +123,8 @@ class Upgrade(TypedDict):
     auto_waits: Annotated[bool, F("The sync met rekordbox open for this upgrade: true only while the switch is on and "
                                   "Same track could run.")]
     audio_url: Annotated[str | None, F("The media URL of the parked file, or null.", shown=False)]
+    ways: Annotated[UpgradeWays, F("How the new version can go in, and each way's button.")]
+    discard: Annotated[Action, F("The button that deletes the new version; whatever the ways say, it is offered.")]
 
 
 @shape

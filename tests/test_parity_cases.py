@@ -205,6 +205,8 @@ REGISTRY = {
     # a check's marks: its tone and the offer after Safari's refusal (`AccountSaved`)
     "check_tone": lambda service, browser, profile, check: {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},
+    # a parked better version's ways and buttons (V6.3, E3a1)
+    "upgrade_ways": views.upgrade_ways,
 }
 
 
