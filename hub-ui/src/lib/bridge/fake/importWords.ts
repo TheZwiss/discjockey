@@ -3,7 +3,7 @@
 // used to work out; tests/fixtures/parity/settings.json holds the cases both sides run.
 import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, RemovalPreview, SettingsRowLine, UnreadableFile, WatchedFolderRow,
   WatchedFolders } from '../types';
-import { FILE_STATE_WORDS } from '../../format';
+import { FILE_STATE_WORDS } from './data';
 import { fold } from './names';
 import { shortPath } from './settingsWords';
 

@@ -194,3 +194,35 @@ describe("the song's actions, where no decision stands", () => {
     expect(without.foot).toEqual([]);
   });
 });
+
+describe('the words of a song\'s file, as sent', () => {
+  it('a file that is away: why, where its picture would be', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw({ ...track, file_state: 'offline', file_state_text: 'Away, says the engine' }, item);
+    expect(d.body).toContain('Away, says the engine');
+    expect(draw(track, item).body).not.toContain('Away, says the engine');
+  });
+  it('a file not checked yet: the neutral badge and the sent line beside it', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw({ ...track, sound_checked: false, quality_text: 'Unchecked, says the engine' }, item);
+    expect(d.tests).toContain('not-checked');
+    expect(d.body).toContain('Unchecked, says the engine');
+    expect(draw(track, item).tests).not.toContain('not-checked');
+  });
+  it('a song without a file: when Qobuz is tried, and what a free download asks for', async () => {
+    const { item, track } = await picked('normal', 'not_found');
+    const free = { url: 'https://hypeddit.com/x', host: 'hypeddit.com', direct: false, title: 'T', uploader: 'U',
+      hint_text: 'Hint, says the engine' };
+    const d = draw({ ...track, next_qobuz_check_text: 'Next, says the engine', free_downloads: [free] }, item);
+    expect(d.body).toContain('Next, says the engine');
+    expect(d.body).toContain('Hint, says the engine');
+  });
+  it("names the file and how its source was found", async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const d = draw({ ...track, source_how_text: 'How, says the engine', format_line: 'AIFF' }, item);
+    expect(d.body).toContain('How, says the engine');
+    const missing = await picked('missing_files', 'missing_file', missingSet((fake('missing_files') as any)._ctx.s)!.plain);
+    expect(draw({ ...missing.track, file_name: 'Named by the engine.aiff' }, missing.item).body)
+      .toContain('Named by the engine.aiff');
+  });
+});

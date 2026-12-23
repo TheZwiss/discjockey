@@ -7,7 +7,7 @@ import type {
   PlaylistRow, PreviewAction, Quality, Sidebar, TodoGroupKey, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
-import { count, FILE_STATE_WORDS, fileAwayWords, qualityWords } from '../../format';
+import { count } from '../../format';
 import { awayMark, rowDimText } from './todoRows';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
@@ -17,7 +17,7 @@ import { removalOfFile, removalOfWaiting } from './trash';
 import { dayMonth } from './limitsWords';
 import { tooManyText } from './importWords';
 import {
-  SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, stateGroup, qualityOf, inMissingGroup, trackRow, todoListed,
+  FILE_STATE_WORDS, fileStateText, SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, stateGroup, qualityOf, inMissingGroup, trackRow, todoListed,
   type FakeState, type FakeTrack,
 } from './data';
 
@@ -530,7 +530,14 @@ export function shortUrl(url: string | null): string | null {
   const rest = Array.from(`${path === '/' ? '' : path}${query === '?' ? '' : query}`);   // cut by characters, as Python
   return rest.length > 9 ? `${host}${rest.slice(0, 9).join('')}…` : `${host}${rest.join('')}`;
 }
-type TrackWordsFacts = Pick<TrackDetail, 'status' | 'path' | 'place' | 'playlists' | 'source_url' | 'source_how' | 'quality'
+/** words.quality_text: what a quality class means, beside its badge (whose label may already say "LOSSY"). */
+function qualityText(q: Quality, label: string, checked: boolean): string {
+  if (!checked) return 'sound not checked yet';
+  if (label === 'LOSSY' && q === 'good_lossy') return 'hard to hear';
+  return { lossless: 'verified lossless', good_lossy: 'lossy, hard to hear', weak: 'lossy, audible',
+    fake: 'fake lossless', missing: 'no file yet' }[q];
+}
+type TrackWordsFacts = Pick<TrackDetail, 'path' | 'place' | 'playlists' | 'source_url' | 'source_how' | 'quality'
   | 'quality_label' | 'sound_checked' | 'file_state'>;
 export function trackWords(t: TrackWordsFacts) {
   return {
@@ -539,8 +546,8 @@ export function trackWords(t: TrackWordsFacts) {
     file_name: t.path ? base(t.path) : null,
     source_url_text: shortUrl(t.source_url),
     source_how_text: sourceHowWords(t.source_how),
-    quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
-    file_state_text: fileAwayWords(t),
+    quality_text: qualityText(t.quality, t.quality_label, t.sound_checked),
+    file_state_text: fileStateText(t.file_state),
   };
 }
 

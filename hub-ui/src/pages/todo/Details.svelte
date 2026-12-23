@@ -30,19 +30,19 @@
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { onEvent } from '$lib/bridge/events';
   import { toasts } from '$lib/stores/toasts';
-  import { NOT_WHILE_SYNC, sourceHowWords } from '$lib/copy';
-  import { artistTitle, fileAway, fileAwayWords, qualityWords } from '$lib/format';
+  import { NOT_WHILE_SYNC } from '$lib/copy';
+  import { artistTitle } from '$lib/format';
   import {
     Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Spectrum,
     StatCard, Surface, TrackHead, WriteButton, envelope,
   } from '$lib/components';
   import {
-    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
+    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, SourceFact, UpgradeCards, UpgradeFlow,
+    UpgradeFoot,
   } from '$lib/decisions';
   import { missingNote } from '$lib/decisions/missingModel';
-  import { fileName } from '$lib/decisions/decisionModel';
   import { Panel } from '$lib/frames';
-  import { dropDecision, freeHint, qobuzText } from './todoModel';
+  import { dropDecision } from './todoModel';
   import BoughtFile from './BoughtFile.svelte';
 
   let { track, item, error = null, onretry, onhidden, onversions, onlisten, onacted }: {
@@ -61,18 +61,14 @@
     onversions: (track: TrackDetail) => void;
   } = $props();
 
-  const qobuz = $derived(qobuzText(track.next_qobuz_check));
   // a song whose file waits as missing: its note and foot (`missing`); its parked better version is no decision here
   // (there is no file to swap: Download again puts it in), and there is no file to measure
   const note = $derived(missingNote(track));
   const cutoff = $derived(track.upgrade || note ? null : track.cutoff);
   const hasFile = $derived(track.status !== 'missing');
-  // the file isn't there (drive away, folder or file not found): no spectrum to ask for, the pictures say why, the
-  // player stays off
-  const driveAway = $derived(fileAway(track));
-  const awayWords = $derived(fileAwayWords(track));
-  // the note already says the file is missing; only a drive or folder that is away has a picture of its own to add
-  const goneAway = $derived(note && track.file_state !== 'file_missing' ? awayWords : null);
+  // the file isn't there (drive away, folder or file not found): `file_state_text` says why in its pictures. The note
+  // already says the file is missing; only a drive or folder that is away has a picture of its own to add
+  const goneAway = $derived(note && track.file_state !== 'file_missing' ? track.file_state_text : null);
 
   // the pictures: the file's own and the parked better version's (PicturesFlow reads them again when a file changes)
   const pictures = new PicturesFlow();
@@ -146,9 +142,9 @@
     {#if error}<ProblemCard kind={error.kind} said={error.said} compact {onretry} />{/if}
     <Surface kind="card">
       <TrackHead {track} place={track.folder} action={hideLink} link={track.track_link} wait={track.wait_mark}
-        word={qualityWords(track.quality, track.quality_label)}>
+        word={track.quality_text}>
         {#snippet badge(tipped)}<span data-test="details-state"><QualityBadge quality={track.quality} label={track.quality_label}
-          upgrade={track.upgrade_ready} titled={!tipped} /></span>{/snippet}
+          upgrade={track.upgrade_ready} checked={track.sound_checked} titled={!tipped} /></span>{/snippet}
       </TrackHead>
     </Surface>
 
@@ -168,7 +164,7 @@
     {#if !hasFile}
       <Surface kind="card" label="Still looking" data-test="still-looking">
         <div class="facts">
-          {#if qobuz}<KeyValue keyWidth={76} k="Qobuz" v={qobuz} />{/if}
+          {#if track.next_qobuz_check_text}<KeyValue keyWidth={76} k="Qobuz" v={track.next_qobuz_check_text} />{/if}
           {#if item?.detail}<KeyValue keyWidth={76} k="Others" v={item.detail} />{/if}
         </div>
       </Surface>
@@ -177,7 +173,7 @@
     {#if cutoff}
       <StatCard value={cutoff.value} unit={cutoff.value ? 'kHz' : undefined} label={cutoff.label} wrap data-test="cutoff">
         <Spectrum spectrum={pictures.current.spectrum} height={64} loading={pictures.current.loading}
-          error={pictures.current.error} cutoffLabel={false} away={awayWords} />
+          error={pictures.current.error} cutoffLabel={false} away={track.file_state_text} />
       </StatCard>
     {/if}
 
@@ -188,13 +184,8 @@
         {#if goneAway}<Spectrum spectrum={null} height={64} away={goneAway} />{/if}
         <div class="facts">
           {#if track.format_line}<KeyValue keyWidth={76} k="Format" v={track.format_line} />{/if}
-          {#if track.source_full || track.source_url}
-            <KeyValue keyWidth={76} k="Source" sub={sourceHowWords(track.source_how)}>
-              {#if track.source_url}<ExternalLink href={track.source_url} label={track.source_full ?? track.source_url} />
-              {:else}{track.source_full}{/if}{#if track.source_format_line}{' · '}<span class="fmt">{track.source_format_line}</span>{/if}
-            </KeyValue>
-          {/if}
-          <KeyValue keyWidth={76} k="File">{#if track.path}<MiddleText text={fileName(track.path)} />{:else}–{/if}</KeyValue>
+          {#if track.source_full || track.source_url}<SourceFact {track} />{/if}
+          <KeyValue keyWidth={76} k="File">{#if track.file_name}<MiddleText text={track.file_name} />{:else}–{/if}</KeyValue>
         </div>
       </Surface>
     {:else if hasFile && !track.upgrade}
@@ -209,23 +200,17 @@
         {/snippet}
         {#if !cutoff}
           <Spectrum spectrum={pictures.current.spectrum} height={64} loading={pictures.current.loading}
-            error={pictures.current.error} away={awayWords} />
+            error={pictures.current.error} away={track.file_state_text} />
         {/if}
         {#if track.path}
           <MiniPlayer url={track.audio_url} title={artistTitle(track.artist, track.title)} track_id={track.track_id}
             envelope={envelope(pictures.current.spectrum)} length_s={track.duration_s} start={onlisten} />
         {/if}
-        {#if track.format_line || track.source_full || track.source_url || qobuz}
+        {#if track.format_line || track.source_full || track.source_url || track.next_qobuz_check_text}
           <div class="facts">
             {#if track.format_line}<KeyValue keyWidth={76} k="Format" v={track.format_line} />{/if}
-            {#if track.source_full || track.source_url}
-              <!-- what the file was made from, and how it was found under it (sources round problems 4, 6), as in Library -->
-              <KeyValue keyWidth={76} k="Source" sub={sourceHowWords(track.source_how)}>
-                {#if track.source_url}<ExternalLink href={track.source_url} label={track.source_full ?? track.source_url} />
-                {:else}{track.source_full}{/if}{#if track.source_format_line}{' · '}<span class="fmt">{track.source_format_line}</span>{/if}
-              </KeyValue>
-            {/if}
-            {#if qobuz}<KeyValue keyWidth={76} k="Qobuz" v={qobuz} />{/if}
+            {#if track.source_full || track.source_url}<SourceFact {track} />{/if}
+            {#if track.next_qobuz_check_text}<KeyValue keyWidth={76} k="Qobuz" v={track.next_qobuz_check_text} />{/if}
           </div>
         {/if}
       </Surface>
@@ -243,7 +228,7 @@
                     <div class="fline"><Badge tone="accent" text="FREE" /><ExternalLink href={f.url}
                         label={f.direct ? 'Download on SoundCloud' : f.host} /></div>
                     <Hint text="{f.title}{f.uploader ? ` · from ${f.uploader}` : ''}" />
-                    <Hint text={freeHint([f])} />
+                    <Hint text={f.hint_text} />
                   </div>
                 {/each}
               </div>
@@ -296,8 +281,6 @@
 <Panel {head} {foot} />
 
 <style>
-  /* the format reads as one piece ("Opus · 135 kbps"): a narrow panel wraps before it, never inside it */
-  .fmt { white-space: nowrap; }
   .details { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .facts { display: flex; flex-direction: column; }
   .frees { display: flex; flex-direction: column; gap: var(--s-3); }

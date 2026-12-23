@@ -3,13 +3,14 @@ import type {
   DuplicateItem, DuplicatePair, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
+import { compareLines } from '$lib/bridge/fake/folders';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   canRetryAdd,
   dropDecision,
   FILTER_ORDER, isFilter, filterFrom, flatten, keepSelection, moveSelection,
-  freeHint, qobuzText, selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
-  NO_VALUE, compareLines, fileFolder, filePlace, linkService, queueRows,
+  selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
+  queueRows,
   findHeld, ghostOf, holdApplies, withHeldItem, allSelection, type TodoHold,
   batchListStep, checksPanelShows, coalesce, keepPinned, groupOf, headOf, pickedGroup, wholeGroup,
 } from './todoModel';
@@ -174,22 +175,6 @@ describe('the details of the selected song', () => {
   });
 });
 
-describe('freeHint', () => {
-  const f = { url: 'https://hypeddit.com/x', host: 'hypeddit.com', direct: false, title: 'T', uploader: 'U', hint_text: '' };
-  it('says what a gate asks for and what it usually gives', () => {
-    expect(freeHint([f])).toBe('For a follow, a like or an e-mail · usually WAV or 320 kbps MP3');
-    expect(freeHint([{ ...f, direct: true }])).toBe('The artist\'s own file · usually WAV or 320 kbps MP3');
-  });
-});
-
-describe('texts', () => {
-  it('says when Qobuz checks again', () => {
-    expect(qobuzText('2026-10-20')).toBe('not there yet · looks again on 20\u00A0Oct');
-    expect(qobuzText('next_sync')).toBe('not there yet · looks again at the next sync');
-    expect(qobuzText(null)).toBeNull();
-  });
-});
-
 describe('FileDropped decision', () => {
   // the target is the to-do item the window had open when the file came (`dropTarget`); the event names no track
   const ev = (more: Partial<{ path: string | null; readable: boolean; message: string }> = {}) =>
@@ -226,10 +211,11 @@ function side(file_id: number, extra: Partial<FileSide> = {}): FileSide {
     audio_url: `u${file_id}`, in_playlist: false, ...extra };
 }
 function question(song_key: string, own: number, extra: Partial<QuestionPair> = {}): QuestionItem {
-  const pair: QuestionPair = { id: `same:${song_key}~local:${own}`, song_key, own_key: `local:${own}`, why: 'artist', delta_s: null,
-    track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
+  const asked: Omit<QuestionPair, 'lines'> = { id: `same:${song_key}~local:${own}`, song_key, own_key: `local:${own}`,
+    why: 'artist', delta_s: null, track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
     file: side(own, { artist: 'Neonriot', title: 'Hands Up', duration_s: 194, quality: 'weak', quality_label: '16.0 kHz' }),
-    lines: [], ...extra };
+    ...extra };
+  const pair: QuestionPair = { ...asked, lines: compareLines(asked) };
   const row = item(song_key, 'same_song', { status: 'missing', quality: 'missing', quality_label: 'NOT FOUND', pair });
   return { ...row, group: 'same_song', pair };
 }
@@ -296,40 +282,8 @@ describe('the import groups on the strip and in navigation', () => {
 });
 
 describe('the import details', () => {
-  it('line the playlist song up with the file, the why\'s line marked', () => {
-    const lines = compareLines(question('q1', 101).pair);
-    expect(lines.map((l) => [l.key, l.song, l.file, l.differs])).toEqual([
-      ['title', 'Hands Up', 'Hands Up', false], ['artist', 'Neon Riot', 'Neonriot', true],
-      ['length', '3:14', '3:14', false], ['where', 'Hard_Bounce', 'Example Drive\u00A0› Music', false]]);
-    expect(lines[3].fileTitle).toBe('/Volumes/Example Drive/Music/A - x101.aiff');
-  });
-  it('mark the length for a length why and say "—" for what isn\'t there', () => {
-    const q = question('q1', 101, { why: 'no_length' }).pair;
-    const len = compareLines({ ...q, file: { ...q.file, duration_s: 0 } }).find((l) => l.key === 'length')!;
-    expect(len).toMatchObject({ song: '3:14', file: NO_VALUE, differs: true });
-    const noArtist = question('q2', 102, { why: 'no_artist' }).pair;
-    const a = compareLines({ ...noArtist, file: { ...noArtist.file, artist: '' } }).find((l) => l.key === 'artist')!;
-    expect(a).toMatchObject({ file: NO_VALUE, differs: true });
-    const t = compareLines({ ...noArtist, file: { ...noArtist.file, title: '' } })[0];
-    expect(t.file).toBe('A - x102.aiff');   // a file with no title tag: its name
-  });
-  it('give the folder a file is in, home as ~', () => {
-    expect(fileFolder('/Users/you/Music/Crates/A - x.aiff')).toBe('~/Music/Crates');
-    expect(fileFolder('Library/Hard_Bounce/A - x.aiff')).toBe('Library/Hard_Bounce');
-    expect(fileFolder('/x.aiff')).toBe('/');
-  });
-  it('names a file\'s place as the watched folders do', () => {
-    expect(filePlace('/Volumes/Example Drive/Music/Old/A - x.aiff')).toBe('Example Drive\u00A0› Music/Old');
-    expect(filePlace('/Volumes/Example Drive/A - x.aiff')).toBe('Example Drive');
-    expect(filePlace('/Users/you/Music/Crates/A - x.aiff')).toBe('~/Music/Crates');
-    expect(filePlace('Library/Hard_Bounce/A - x.aiff')).toBe('Library/Hard_Bounce');
+  it('name a file without its folders', () => {
     expect(fileName('/Volumes/Example Drive/Music/A - x.aiff')).toBe('A - x.aiff');
-  });
-  it('name the service of a song\'s link', () => {
-    expect(linkService('https://open.spotify.com/track/abc')).toBe('Spotify');
-    expect(linkService('https://open.qobuz.com/track/1')).toBe('Qobuz');
-    expect(linkService('https://example.com/x')).toBeNull();
-    expect(linkService(null)).toBeNull();
   });
   it('queue the playable files from the one pressed, each under its sent id', () => {
     const files = [side(1), side(2, { online: false }), side(3), side(4, { audio_url: null })];

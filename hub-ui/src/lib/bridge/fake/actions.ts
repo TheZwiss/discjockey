@@ -1,7 +1,7 @@
 // Fake mode only: the buttons an answer offers (`Action`), as discjockey/hub/actions.py builds them: the window's own
 // decision functions, moved here and joined into the one list.
 import type { Action, ActionId, Library, TodoGroupKey, TrackDetail } from '../types';
-import { FILE_STATE_WORDS } from '../../format';
+import { fileStateText } from './data';
 
 /** `shlex.quote`: a word the shell takes as typed. */
 const quote = (w: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'"'"'`)}'`);
@@ -90,8 +90,8 @@ export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, 
       { primary: free && !hasFile }));
     // the dialog's "None of these": the pages leave it out. A file that isn't there can't be moved
     if (hasFile) {
-      const away = detail.file_state === 'here' || detail.file_state === 'no_file' ? null : FILE_STATE_WORDS[detail.file_state];
-      offered.push(action('reject_current', 'None of these', typed('version reject', id), { blocked_text: away }));
+      offered.push(action('reject_current', 'None of these', typed('version reject', id),
+        { blocked_text: fileStateText(detail.file_state) }));
     }
   }
   if (wantsBoughtFile(detail)) {

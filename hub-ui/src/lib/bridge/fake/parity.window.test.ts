@@ -7,9 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FreeDownload, PlaylistService, ReadStatus, TrackAiff, TrackDetail, QuestionPair, Candidate } from '../types';
-import { artistTitle, duration, fileAwayWords, qualityWords } from '../../format';
-import { compareLines, freeHint } from '../../../pages/todo/todoModel';
+import type { PlaylistService, ReadStatus, TrackAiff, Candidate } from '../types';
+import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -115,7 +114,13 @@ const ENGINE_ONLY_FNS = new Set([
   // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
   'missing_none_line',
   // a duplicate group's file words (V6.3/V6.4, W3a4): the window reads `format_text`, `keep_text` and `keep_all_text`
-  'file_format', 'keep_file_text', 'keep_all']);
+  'file_format', 'keep_file_text', 'keep_all',
+  // the words of one song's details (V6.1/V6.3, E1a4, W3b3a): both panels read the sent `quality_text`, `file_state_text`
+  // and `source_how_text` (the last has its adapter for Sync's card)
+  'track_words',
+  // "Is this the same song?" line for line and the line under a free download (V6.3/V6.4, W3b3a): the panels draw
+  // `lines` and `hint_text`
+  'question_lines', 'free_hint']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -146,17 +151,8 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // why the AIFF button is off (V6.1, E1b2b)
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),
-  // the words of one song's details the window still makes, for To-do's panel (V6.1, E1a4; the Library reads the rest)
-  track_words: (t: Obj) => ({
-    source_how_text: sourceHowWords(t.source_how),
-    quality_text: qualityWords(t.quality, t.quality_label, t.sound_checked),
-    file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
-  }),
   source_how_text: sourceHowWords,
-  question_lines: (pair: QuestionPair) => compareLines(pair).map((l) =>
-    ({ key: l.key, song_text: l.song, file_text: l.file, differs: l.differs, tip_text: l.fileTitle ?? null })),
   song_length: duration,
-  free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
   same_track_short: sameTrackWhy,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,

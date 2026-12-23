@@ -1,14 +1,11 @@
 // To-do page logic (Task 67, spec §5.3; design system mockup design-system/todo.html): navigation order, selection
 // across re-fetches, the filter asked for, the list's sections and what a pick of several rows stands for.
 import type {
-  Action, FileSide, FreeDownload, QuestionPair, QuestionWhy, Todo, TodoFilter,
+  Action, FileSide, Todo, TodoFilter,
   BatchCheck, CountedGroup, Fail, MissingGroup, Res, TodoGroup, TodoGroupKey, TodoItem, TrackAnswer, TrackDetail,
 } from '$lib/bridge/types';
 import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
-import { dayMonth, duration } from '$lib/format';
-import { fileName } from '$lib/decisions/decisionModel';
 import { heldRow, putAt } from '$lib/decisions/hold';
-import { fitPath } from '$lib/components/fitPath';
 import { NONE, keep as keepSelected, type Selection } from '$lib/components/selectionModel';
 
 /** The filters in the contract's group order (= the list's section order), All first. The strip's segments come with
@@ -259,49 +256,6 @@ export function filesOf(i: TodoItem): FileSide[] {
   return isQuestion(i) ? [i.pair.file] : isDuplicate(i) ? i.pair.files : [];
 }
 
-/** The folder a file is in, home as "~" ("/Volumes/Example Drive/Music/Old", "Library/Hard_Bounce"). */
-export function fileFolder(path: string): string {
-  const dir = path.replace(/\/+$/, '').split('/').slice(0, -1).join('/');
-  return dir.replace(/^\/Users\/[^/]+(?=\/|$)/, '~') || '/';
-}
-/** `fileFolder` as the watched folders read in Settings: a folder on another drive is "Example Drive › Music/Old" (the
- *  drive's name first, as it is what tells which one to connect), any other stays as `fileFolder` has it. Whole, for
- *  a place that wraps (nothing is cut). */
-export function filePlace(path: string): string {
-  const { head, tail } = fitPath(fileFolder(path), () => true);
-  // the blank after "›" is a plain one: a line may break after the "›", never before it (fitPath keeps that one tight)
-  return head.replace(/\u00A0$/, ' ') + tail;
-}
-
-/** One line of "Is this the same song?": the playlist song's value beside the file's; `differs` marks the line the
- *  why is about (the artist for `artist` / `no_artist`, the length for `length` / `no_length`). */
-export type CompareLine = { key: 'title' | 'artist' | 'length' | 'where'; song: string; file: string;
-  differs: boolean; fileTitle?: string };
-/** Stands for a value that isn't there (no artist in the file, a length that couldn't be read). */
-export const NO_VALUE = '—';
-const DIFFERS: Record<QuestionWhy, CompareLine['key']> = {
-  artist: 'artist', no_artist: 'artist', length: 'length', no_length: 'length' };
-
-export function compareLines(p: QuestionPair): CompareLine[] {
-  const d = DIFFERS[p.why];
-  const len = (s: number) => (s > 0 ? duration(s) : NO_VALUE);
-  return [
-    { key: 'title', song: p.track.title, file: p.file.title || fileName(p.file.path), differs: false },
-    { key: 'artist', song: p.track.artist || NO_VALUE, file: p.file.artist || NO_VALUE, differs: d === 'artist' },
-    { key: 'length', song: len(p.track.duration_s), file: p.why === 'no_length' ? NO_VALUE : len(p.file.duration_s),
-      differs: d === 'length' },
-    { key: 'where', song: p.track.folder, file: filePlace(p.file.path), differs: false, fileTitle: p.file.path },
-  ];
-}
-
-/** The playlist service a song's link opens ("Open in Spotify"); null for a link of no known service. */
-export function linkService(link: string | null): string | null {
-  if (!link) return null;
-  if (/^https:\/\/open\.spotify\.com\//.test(link)) return 'Spotify';
-  if (/^https:\/\/([a-z]+\.)?qobuz\.com\//.test(link)) return 'Qobuz';
-  return null;
-}
-
 // ---------- details panel ----------
 /** What the panel holds of the selected song: its last details and why its last read failed. */
 export type DetailRead = { id: string | null; track: TrackDetail | null; error: Fail | null };
@@ -312,20 +266,6 @@ export function detailStep(prev: DetailRead, id: string | null, answer: Res<Trac
   const at = id === prev.id ? prev : { ...NO_DETAILS, id };
   if (!answer) return at;
   return answer.ok ? { id, track: answer.track, error: null } : { ...at, error: answer };
-}
-
-/** Under an artist's free download: what the user does there and what they usually get. */
-export function freeHint(fs: FreeDownload[]): string {
-  return fs.every((f) => f.direct) ? 'The artist\'s own file · usually WAV or 320 kbps MP3'
-    : 'For a follow, a like or an e-mail · usually WAV or 320 kbps MP3';
-}
-
-/** The "Qobuz" fact from `next_qobuz_check`: ISO date → "not there yet · looks again on 20 Oct", null → nothing. */
-export function qobuzText(next: string | null): string | null {
-  if (!next) return null;
-  if (next === 'next_sync') return 'not there yet · looks again at the next sync';
-  const day = dayMonth(next);
-  return day ? `not there yet · looks again on ${day}` : null;
 }
 
 // ---------- bought file (part B) ----------

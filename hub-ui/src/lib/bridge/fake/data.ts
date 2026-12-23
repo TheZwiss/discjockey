@@ -395,6 +395,15 @@ export function todoFilters(chips: Todo['chips'], asked: readonly TodoFilter[]):
   return (Object.keys(TODO_STRIP) as TodoFilter[]).filter((k) => k === 'all' || asked.includes(k) || chips[k] > 0)
     .map((key) => ({ key, label: TODO_STRIP[key][0], count: chips[key], dot: TODO_STRIP[key][1] }));
 }
+/** words.FILE_STATE_TEXT: why a song's file isn't there (a watched folder's state line says the same of an away drive). */
+export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
+  offline: 'Offline: connect the drive',
+  folder_missing: 'Folder not found',
+  file_missing: "This file isn't there any more.",
+};
+/** words.file_state_text: null when the file is there, and for a song without a file. */
+export const fileStateText = (state: FileState | 'no_file'): string | null =>
+  (state === 'here' || state === 'no_file' ? null : FILE_STATE_WORDS[state]);
 /** words.free_hint: under an artist's free download. */
 export function freeHint(direct: boolean): string {
   return `${direct ? "The artist's own file" : 'For a follow, a like or an e-mail'} · usually WAV or 320 kbps MP3`;

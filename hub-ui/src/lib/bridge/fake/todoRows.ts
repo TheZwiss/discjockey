@@ -1,7 +1,8 @@
 // Fake mode only: a To-do item's row words and marks as discjockey says them (views.todo_row, todo_row_state, away_mark;
 // words.song_name, row_sub, batch_tip_text and row_dim_text): the window's own functions, moved here.
 import type { TodoGroupKey, TodoItem } from '../types';
-import { artistTitle, FILE_STATE_WORDS } from '../../format';
+import { artistTitle } from '../../format';
+import { FILE_STATE_WORDS } from './data';
 import { aiffBlockedText } from './actions';
 
 /** words.MIXED: the badge of a batch whose tracks differ in quality */
