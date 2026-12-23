@@ -615,7 +615,7 @@ otherwise (the import's "Imported 3 files."). A job that crashed has `result` nu
 Stop (`stop()` → `{"stopped": bool}`, not a job) stops the current write job safely: what was done is saved, the job ends
 `stopped` and still carries its result so far. The batch jobs (`upgrade_batch`, `upgrade_add_new`, `upgrade_discard`,
 `aiff_batch`, `batch_resume`) carry their result however they end, with `end` (`BatchEnd`: how it ended, as a page says
-it); one that fails before its batch began, a crash included, carries the empty batch (`batch` null, `total` 0, no rows),
+it, with a list of the songs skipped or failed and one of the songs not reached); one that fails before its batch began, a crash included, carries the empty batch (`batch` null, `total` 0, no rows),
 and the command line prints no page for it. `stop(job_id)` does the same for any job of this support folder, the Terminal's too (it writes the job's stop file, as `job stop`
 does; only "Stop safely"): `{"stopped": true}` for a queued, running or stopping job, `false` for one that has ended, `bad_args` `unknown_id` for an id
 the registry has no folder for. The result of each job kind is its shape: `RESULTS` in

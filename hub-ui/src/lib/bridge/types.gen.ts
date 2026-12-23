@@ -1709,9 +1709,34 @@ export type ItemResult = {
   /** What was written in rekordbox, or null. */
   rekordbox: ItemResultRekordbox | null;
 };
+/** One song a batch skipped, failed or did not reach, as a list of its end shows it. */
+export type BatchEndRow = {
+  /** The song's key. */
+  track_id: string;
+  /** The song's name, "Artist – Title"; its key for a song the records no longer have. */
+  name: string;
+  /** The playlist folder its file is in, as `TrackRow.folder`. */
+  folder: string;
+  /** As `TrackRow.cover_url`. */
+  cover_url: string | null;
+  /**
+   * The row's mark: `warn` for a skipped song, `problem` for a failed one; null for one the batch did not
+   * reach.
+   */
+  tone: MarkTone | null;
+  /** Why it did not go; null for one the batch did not reach. */
+  text: string | null;
+};
+/** One list of a batch's end. */
+export type BatchEndList = {
+  /** Over its songs, with their number: "2 not upgraded", "3 left". */
+  title_text: string;
+  /** Its songs, in the batch's order. */
+  rows: BatchEndRow[];
+};
 /**
  * How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it,
- * and one note for why it ended early.
+ * one note for why it ended early, and the songs that need the person's eye.
  */
 export type BatchEnd = {
   /**
@@ -1726,6 +1751,11 @@ export type BatchEnd = {
   note_text: string | null;
   /** `info` when the person pressed Stop, `warn` for the rest; null without a note. */
   note_tone: 'info' | 'warn' | null;
+  /**
+   * The songs skipped or failed, then the songs not reached; a list with no song is left out. A done song is
+   * only counted (`results` has each).
+   */
+  lists: BatchEndList[];
 };
 /**
  * The result of `upgrade` (Same track, New track, Discard), `upgrade_all`, `batch_resume` and, in stage D,

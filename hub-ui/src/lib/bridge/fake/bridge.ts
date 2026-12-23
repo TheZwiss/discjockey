@@ -244,6 +244,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const networkBlock = (): Fail | null => syncRunning() ? fail('sync_running', MSG.sync_running)
     : s.offline ? fail('offline', MSG.offline) : null;
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
+  /** what a batch's end says of a song (`api._end`) */
+  const endSong = (id: string) => {
+    const t = track(id);
+    return t && { name: songName(t), folder: t.folder, cover_url: coverUri(t.cover) };
+  };
   /** setup_account / account_sign_in saving a login with its profile and check (as HubApi._account_result) */
   function saveAccount(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: EngineCheck) {
     const old = s.accounts[service];
@@ -308,7 +313,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       // a batch job says how it ended however it ends: one that failed before its batch began carries the empty one
       const failed = BATCH_JOBS.includes(kind)
-        ? res ?? batchBody(null, 'done', null, [], [], { kind: problem ?? 'failed', message })
+        ? res ?? batchBody(endSong, null, 'done', null, [], [], { kind: problem ?? 'failed', message })
         : ['stopped', 'rekordbox_open', 'busy', 'refused', 'changed'].includes(problem ?? '') ? res ?? null : null;
       emit(jobFinished({ job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
         result: good ? (res ?? {}) : failed, service }));
@@ -513,7 +518,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const end = (state: AiffBatch['state'], reason: AiffBatch['stop_reason'],
         problem: 'stopped' | 'rekordbox_open' | 'refused' | null, message = '') => {
         b.state = state; b.stop_reason = reason; batchStop = null;
-        finish(!problem, batchBody(b.id, state, reason, b.items, b.left, problem ? { kind: problem, message } : null),
+        finish(!problem, batchBody(endSong, b.id, state, reason, b.items, b.left, problem ? { kind: problem, message } : null),
           problem, message);
       };
       const next = () => {
@@ -594,7 +599,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     if (!plan.items.length) {
       const words = nothing ?? (left.length === 1 ? left[0].message! : NONE_CHANGEABLE);
       return startJob('aiff_batch', track_id, (finish) => setTimeout(() => finish(false,
-        batchBody(null, 'done', null, [], left, { kind: 'refused', message: words }), 'refused', words), 200 / speed), 'convert');
+        batchBody(endSong, null, 'done', null, [], left, { kind: 'refused', message: words }), 'refused', words), 200 / speed), 'convert');
     }
     return runAiff(started_by, [], null, { actions: plan.items.map((i) => [i.track, i.action]), scope: batchScope, left,
       quick: alone, track_id });
@@ -1635,13 +1640,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             for (const id of ids.slice(n)) results.push({ track: id, action: mode, state: 'planned', reason: null, message: null,
               path: null, rekordbox: null });
             const message = `Stopped after ${count(n)} of ${count(ids.length)}.`;
-            return finish(false, batchBody(null, 'stopped', 'stop', results, [], { kind: 'stopped', message }), 'stopped', message);
+            return finish(false, batchBody(endSong, null, 'stopped', 'stop', results, [], { kind: 'stopped', message }), 'stopped', message);
           }
           if (n >= ids.length) {
             batchStop = null;
             emit({ type: 'BatchProgress', batch_id: 0, done: ids.length, total: ids.length, track_id: null, name: null,
               ...batchProgress([mode], ids.length, ids.length) } as HubEvent);
-            return finish(true, batchBody(null, 'done', null, results));
+            return finish(true, batchBody(endSong, null, 'done', null, results));
           }
           const t = track(ids[n++]);
           if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: itemText('no_upgrade', mode),

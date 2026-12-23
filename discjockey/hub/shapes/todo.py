@@ -8,8 +8,8 @@ and batches", "Auto-upgrade", "Missing files").
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import (Action, AwayMark, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
-                     TextPart, TodoFilter, TrackRow, WaitMark)
+from .common import (Action, AwayMark, Confirm, EmptyKind, FailNext, FailPersonStep, MarkTone, Outcome, PlaylistService,
+                     Quality, Result, SourceHow, TextPart, TodoFilter, TrackRow, WaitMark)
 from .kernel import F, alias, shape, values
 
 TodoGroupKey = alias(
@@ -919,9 +919,28 @@ class ItemResult(TypedDict):
 
 
 @shape
+class BatchEndRow(TypedDict):
+    """One song a batch skipped, failed or did not reach, as a list of its end shows it."""
+    track_id: Annotated[str, F("The song's key.", shown=False)]
+    name: Annotated[str, F("The song's name, \"Artist – Title\"; its key for a song the records no longer have.")]
+    folder: Annotated[str, F("The playlist folder its file is in, as `TrackRow.folder`.")]
+    cover_url: Annotated[str | None, F("As `TrackRow.cover_url`.", shown=False)]
+    tone: Annotated[MarkTone | None, F("The row's mark: `warn` for a skipped song, `problem` for a failed one; null for "
+                                       "one the batch did not reach.")]
+    text: Annotated[str | None, F("Why it did not go; null for one the batch did not reach.")]
+
+
+@shape
+class BatchEndList(TypedDict):
+    """One list of a batch's end."""
+    title_text: Annotated[str, F("Over its songs, with their number: \"2 not upgraded\", \"3 left\".")]
+    rows: Annotated[list[BatchEndRow], F("Its songs, in the batch's order.")]
+
+
+@shape
 class BatchEnd(TypedDict):
-    """How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, and one
-    note for why it ended early."""
+    """How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, one
+    note for why it ended early, and the songs that need the person's eye."""
     done_text: Annotated[str | None, F("What became of the songs done, behind their number and `unit_text`: \"upgraded, "
                                        "your cues stayed\". Null when the number would add nothing: the batch holds no "
                                        "song, nothing was done in a run that ended early, or `note_text` counts "
@@ -931,6 +950,8 @@ class BatchEnd(TypedDict):
     note_text: Annotated[str | None, F("Why it ended early: the job's own message. Null for a batch that went through.")]
     note_tone: Annotated[Literal["info", "warn"] | None, F("`info` when the person pressed Stop, `warn` for the rest; "
                                                            "null without a note.")]
+    lists: Annotated[list[BatchEndList], F("The songs skipped or failed, then the songs not reached; a list with no "
+                                           "song is left out. A done song is only counted (`results` has each).")]
 
 
 @shape

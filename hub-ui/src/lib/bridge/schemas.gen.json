@@ -2508,7 +2508,7 @@
     },
     "BatchEnd": {
       "additionalProperties": false,
-      "description": "How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, and one note for why it ended early.",
+      "description": "How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, one note for why it ended early, and the songs that need the person's eye.",
       "properties": {
         "done_text": {
           "anyOf": [
@@ -2520,6 +2520,14 @@
             }
           ],
           "description": "What became of the songs done, behind their number and `unit_text`: \"upgraded, your cues stayed\". Null when the number would add nothing: the batch holds no song, nothing was done in a run that ended early, or `note_text` counts already.",
+          "x-shown": true
+        },
+        "lists": {
+          "description": "The songs skipped or failed, then the songs not reached; a list with no song is left out. A done song is only counted (`results` has each).",
+          "items": {
+            "$ref": "#/$defs/BatchEndList"
+          },
+          "type": "array",
           "x-shown": true
         },
         "note_text": {
@@ -2566,7 +2574,98 @@
         "done_text",
         "unit_text",
         "note_text",
-        "note_tone"
+        "note_tone",
+        "lists"
+      ],
+      "type": "object"
+    },
+    "BatchEndList": {
+      "additionalProperties": false,
+      "description": "One list of a batch's end.",
+      "properties": {
+        "rows": {
+          "description": "Its songs, in the batch's order.",
+          "items": {
+            "$ref": "#/$defs/BatchEndRow"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "Over its songs, with their number: \"2 not upgraded\", \"3 left\".",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "title_text",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "BatchEndRow": {
+      "additionalProperties": false,
+      "description": "One song a batch skipped, failed or did not reach, as a list of its end shows it.",
+      "properties": {
+        "cover_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "As `TrackRow.cover_url`.",
+          "x-shown": false
+        },
+        "folder": {
+          "description": "The playlist folder its file is in, as `TrackRow.folder`.",
+          "type": "string",
+          "x-shown": true
+        },
+        "name": {
+          "description": "The song's name, \"Artist – Title\"; its key for a song the records no longer have.",
+          "type": "string",
+          "x-shown": true
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it did not go; null for one the batch did not reach.",
+          "x-shown": true
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MarkTone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The row's mark: `warn` for a skipped song, `problem` for a failed one; null for one the batch did not reach.",
+          "x-shown": true
+        },
+        "track_id": {
+          "description": "The song's key.",
+          "type": "string",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "track_id",
+        "name",
+        "folder",
+        "cover_url",
+        "tone",
+        "text"
       ],
       "type": "object"
     },

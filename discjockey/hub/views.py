@@ -3025,14 +3025,40 @@ def batch_card(tracks: Sequence[Mapping]) -> dict | None:
 
 
 def batch_end(result: Mapping, problem: Mapping | None) -> dict:
-    """How a batch ended (`AiffBatchResult.end`, shape `BatchEnd`): `result` as built, `problem` the failed job's
-    `{kind, message}`, None for a batch that went through. The number of songs done has no words where it would say
-    nothing: the batch holds no song, nothing was done in a run that ended early, or the note counts already."""
+    """The number and the note of how a batch ended (`AiffBatchResult.end`, shape `BatchEnd`, whose `lists` are
+    `batch_end_lists`'): `result` as built, `problem` the failed job's `{kind, message}`, None for a batch that went
+    through. The number of songs done has no words where it would say nothing: the batch holds no song, nothing was done
+    in a run that ended early, or the note counts already."""
     done = result["done"]
     counted = result["results"] and (problem is None or (done and problem["kind"] not in ("stopped", "rekordbox_open")))
     unit, text = words.batch_done_words(result["results"]) if counted else (None, None)
     tone, note = words.batch_note(problem) or (None, None)
     return {"done_text": text, "unit_text": unit, "note_text": note, "note_tone": tone}
+
+
+_END_NOT_DONE = ("skipped", "failed")  # a batch row's states listed under `words.not_done_title`
+_END_LEFT = ("planned",)  # ... and under `words.left_title`; a `done` or `undone` row is in neither list
+
+
+def batch_end_songs(results: Sequence[Mapping]) -> list[str]:
+    """The keys of the songs `batch_end_lists` lists, and so has to be told about."""
+    return [r["track"] for r in results if r["state"] in _END_NOT_DONE + _END_LEFT]
+
+
+def batch_end_lists(results: Sequence[Mapping], songs: Mapping[str, Mapping]) -> list[dict]:
+    """The lists of a batch's end (`BatchEnd.lists`): the songs it skipped or failed, then the songs it did not reach,
+    each in the batch's order under the title the Terminal prints too; a list with no song is left out. `songs`: per key
+    of `batch_end_songs`, `{name, folder, cover_url}` as the records say them now; a song they no longer have is missing
+    there and is named by its key."""
+    def row(r: Mapping, tone: str | None, text: str | None) -> dict:
+        song = songs.get(r["track"]) or {"name": r["track"], "folder": "", "cover_url": None}
+        return {"track_id": r["track"], **song, "tone": tone, "text": text}
+
+    not_done = [row(r, "warn" if r["state"] == "skipped" else "problem", r["message"])
+                for r in results if r["state"] in _END_NOT_DONE]
+    left = [row(r, None, None) for r in results if r["state"] in _END_LEFT]
+    return [{"title_text": title, "rows": rows} for title, rows in
+            ((words.not_done_title(results), not_done), (words.left_title(results), left)) if rows]
 
 
 def batch_how(started_by: str | None, kind: str | None, actions: Collection[str]) -> str | None:

@@ -32,7 +32,7 @@ import { candidateWords } from './candidateWords';
 import { batchCard, batchProgress, checkButtons, checkCard, checkReplaced, dayText, itemText, keptText, notUndoneText, onDay, rekordboxNote }
   from './checks';
 import { undoneWords } from './convert';
-import { batchEnd, batchLine } from './batchEnd';
+import { batchEnd, batchEndLists, batchLine } from './batchEnd';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -82,6 +82,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // how a batch ended, in a page's words (V6.5/V6.6, E5b3a)
   batch_end: batchEnd,
   batch_line: batchLine,
+  // the two lists of an end (V6.5/V6.6, E5b4)
+  batch_end_lists: batchEndLists,
   // Done and Undo of one check, a batch or several, and why none can be undone (V6.5/V6.6, E5a3)
   check_buttons: checkButtons,
   undo_why_text: undoWhyText,

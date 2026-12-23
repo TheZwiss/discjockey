@@ -8,15 +8,17 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind } from '../types';
+  ProblemKind, ItemResult } from '../types';
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import { aiffEndNote, madeWords } from '../../decisions/aiffBatchModel';
 import {
-  batchCheckCard, batchEnd, checkCard, endNote, endNoteSaysCount, endWords, checkRow, doneLabel, isOwnCheck, keptLine,
-  replacedCard, sameTrackWhy, sinceText, undoFoot, undoProblem, undoProblemLine, undoTitle,
+  batchCheckCard, batchEnd, checkCard, endGroups, endNote, endNoteSaysCount, endRows, endWords, checkRow, doneLabel,
+  isOwnCheck, keptLine, leftTitle, notDoneTitle, replacedCard, sameTrackWhy, sinceText, undoFoot, undoProblem,
+  undoProblemLine, undoTitle,
 } from '../../decisions/decisionModel';
+import type { EndSong } from './batchEnd';
 import { CARD_PLACED, cardSummary, type UndoFacts } from './checks';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -163,7 +165,9 @@ const ENGINE_ONLY_IDS = new Set([
   'short_no_upgrade', 'short_other_library',
   // the window words a batch that did several things, or placed songs, as one kind, and counts "0 of 0" where Stop came
   // before the batch
-  'end_converted_and_renamed', 'end_mixed', 'end_mixed_none_done', 'end_placed', 'end_stopped_before_start']);
+  'end_converted_and_renamed', 'end_mixed', 'end_mixed_none_done', 'end_placed', 'end_stopped_before_start',
+  // the window lists a resumed batch's undone song as left; its AIFF panel titles the lists without their number
+  'lists_none', 'lists_files']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -218,6 +222,18 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const shown = (e.done || e.kind === 'done') && !endNoteSaysCount(e);
     return { done_text: shown ? words.label : null, unit_text: shown ? words.unit : null,
       note_text: note?.text ?? null, note_tone: note?.tone ?? null };
+  },
+  // the two lists of an end, as the Upgrade panel still works them out (V6.5/V6.6, E5b4): `endRows` over the rows the
+  // panel started with, their folder its second line, the mark by the row's state
+  batch_end_lists: (results: ItemResult[], songs: Record<string, EndSong>) => {
+    const started = results.filter((r) => songs[r.track]).map((r) => ({ track_id: r.track, name: songs[r.track].name,
+      sub: songs[r.track].folder, cover_url: songs[r.track].cover_url, state: 'waiting' as const, text: null }));
+    const { notDone, left } = endGroups(endRows(started, results));
+    const mode = results.some((r) => r.action === 'discard') ? 'discard' : 'same_track';
+    const list = (title_text: string, rows: typeof notDone) => (rows.length ? [{ title_text,
+      rows: rows.map((r) => ({ track_id: r.track_id, name: r.name, folder: r.sub, cover_url: r.cover_url,
+        tone: r.state === 'skipped' ? 'warn' : r.state === 'failed' ? 'problem' : null, text: r.text })) }] : []);
+    return [...list(notDoneTitle(notDone.length, mode), notDone), ...list(leftTitle(left.length), left)];
   },
   // the line under the foot's buttons after an undo, as `undoProblem` and `undoProblemLine` still make it (V6.5/V6.6, E5a4b)
   not_undone_text: (names: string[]) => {

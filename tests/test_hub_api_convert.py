@@ -27,9 +27,16 @@ KINDS = ["mp3", "mp3_free", "clean", "clean_free", "named", "chain"]
 NOTHING = "Nothing to change: these are clean AIFFs already."
 
 
-def ended(done_text=None, unit_text=None, note_text=None, note_tone=None):
-    """`AiffBatchResult.end`."""
-    return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone}
+def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=()):
+    """`AiffBatchResult.end`; `lists`: `(title, [(song key, tone, text)])`, compared as `listed` gives them."""
+    return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone,
+            "lists": list(lists)}
+
+
+def listed(end):
+    """An end with each list cut to what these tests look at (the rest of a row is `views.batch_end_lists`' own)."""
+    return {**end, "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
+                             for x in end["lists"]]}
 
 
 class Box:
@@ -199,7 +206,8 @@ def test_convert_runs_one_aiff_batch_and_lists_what_it_left_as_it_is(hub):
     assert [(i["track"], i["state"], i["reason"]) for i in r["results"]] == [
         (lib.tracks[0], "done", None), (lib.tracks[2], "done", None), (lib.tracks[4], "skipped", "named_already")]
     assert r["results"][2]["message"] == "A clean AIFF with its clean name already." and r["backup"]
-    assert r["end"] == ended("1 made AIFF, 1 given its clean name", "files")
+    assert listed(r["end"]) == ended("1 made AIFF, 1 given its clean name", "files", lists=[
+        ("1 left as it is", [(lib.tracks[4], "warn", r["results"][2]["message"])])])
     row = batch_row(lib, r["batch"])
     assert (row.kind, row.started_by, row.scope) == ("convert", "user", "library:selection")
     assert [i.action for i in row.items] == ["convert", "rename"]
@@ -233,7 +241,8 @@ def test_a_selection_with_nothing_to_change_is_refused_with_the_engines_words(hu
     assert (f.ok, f.problem, f.kind) == (False, "refused", "aiff_batch")
     assert f.message == "A clean AIFF with its clean name already."
     assert f.result["batch"] is None and [i["reason"] for i in f.result["results"]] == ["named_already"]
-    assert f.result["end"] == ended(note_text=f.message, note_tone="warn")
+    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="warn",
+                                            lists=[("1 left as it is", [(lib.tracks[4], "warn", f.message)])])
     f = wait_job(api, rec, api.rename([lib.tracks[4], lib.tracks[0]]))     # two songs, none to do
     assert f.message == batches.NOTHING_FILE_ELIGIBLE and f.message != "None of these can be upgraded right now."
     f = wait_job(api, rec, api.rename([lib.tracks[0]]))
@@ -270,7 +279,9 @@ def test_a_convert_that_ends_early_says_why(hub, monkeypatch, how):
         monkeypatch.setattr(batches, "run", crash)
     f = wait_job(api, rec, api.convert([lib.tracks[0], lib.tracks[2]]))
     assert (f.ok, f.problem) == (False, how) and "secret" not in f.message
-    assert f.result["end"] == ended(note_text=f.message, note_tone="info" if how == "stopped" else "warn")
+    left = [] if how == "crashed" else [("2 still to do", [(k, None, None) for k in (lib.tracks[0], lib.tracks[2])])]
+    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="info" if how == "stopped" else "warn",
+                                            lists=left)
 
 
 def test_a_plan_of_no_songs_ends_done_with_nothing_to_count(hub):

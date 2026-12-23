@@ -1,12 +1,14 @@
 // Fake mode only: a batch job's result and how it ended, as discjockey/words.py (batch_done_words, batch_note,
-// batch_line and the lists' titles) and views.batch_end say it: the window's own endWords, endNote and madeWords,
-// moved here with the engine's rules.
+// batch_line and the lists' titles), views.batch_end and views.batch_end_lists say it: the window's own endWords,
+// endNote, madeWords, endRows and endGroups, moved here with the engine's rules.
 import { count } from '../../format';
-import type { AiffBatchResult, BatchEnd, ItemResult } from '../types';
+import type { AiffBatchResult, BatchEnd, BatchEndList, BatchEndRow, ItemResult } from '../types';
 import { BATCH_ACTIONS } from './checks';
 
 /** How a job failed: its problem's kind and message. */
 export type Ended = { kind: string; message: string };
+/** What a row of an end's list says of its song. */
+export type EndSong = Pick<BatchEndRow, 'name' | 'folder' | 'cover_url'>;
 
 /** `words.batch_done_words`: what became of the songs a batch did, said behind their number; `results` are not empty */
 export function batchDoneWords(results: Pick<ItemResult, 'action' | 'state'>[]): { unit: string; text: string } {
@@ -57,9 +59,22 @@ export function batchLine({ results }: { results: Row[] }): string | null {
   return said.map((part) => `${part}.`).join(' ') || null;
 }
 
-/** `views.batch_end`: `problem` is null for a batch that went through */
+/** `views.batch_end_lists`: `songs` by key; a song that isn't there is named by its key */
+export function batchEndLists(results: Pick<ItemResult, 'track' | 'action' | 'state' | 'message'>[],
+  songs: Record<string, EndSong>): BatchEndList[] {
+  const row = (r: Pick<ItemResult, 'track'>, tone: BatchEndRow['tone'], text: string | null): BatchEndRow =>
+    ({ track_id: r.track, ...(songs[r.track] ?? { name: r.track, folder: '', cover_url: null }), tone, text });
+  const notDone = results.filter((r) => r.state === 'skipped' || r.state === 'failed')
+    .map((r) => row(r, r.state === 'skipped' ? 'warn' : 'problem', r.message));
+  const left = results.filter((r) => r.state === 'planned').map((r) => row(r, null, null));
+  const lists: [string | null, BatchEndRow[]][] = [[notDoneTitle(results), notDone], [leftTitle(results), left]];
+  return lists.flatMap(([title_text, rows]) => (title_text ? [{ title_text, rows }] : []));
+}
+
+/** `views.batch_end`, the number and the note (the lists are `batchEndLists`'): `problem` is null for a batch that went
+ *  through */
 export function batchEnd(result: { done: number; results: Pick<ItemResult, 'action' | 'state'>[] },
-  problem: Ended | null): BatchEnd {
+  problem: Ended | null): Omit<BatchEnd, 'lists'> {
   const counted = result.results.length > 0
     && (!problem || (result.done > 0 && problem.kind !== 'stopped' && problem.kind !== 'rekordbox_open'));
   const words = counted ? batchDoneWords(result.results) : null;
@@ -67,13 +82,19 @@ export function batchEnd(result: { done: number; results: Pick<ItemResult, 'acti
     note_tone: problem ? (problem.kind === 'stopped' ? 'info' : 'warn') : null };
 }
 
-/** A batch job's result (`AiffBatchResult`): `left` are the songs a plan left out, listed as skipped. With no `items`
- *  and no `left` it is the empty one of a job that failed before its batch began. */
-export function batchBody(id: number | null, state: AiffBatchResult['state'], stop_reason: AiffBatchResult['stop_reason'],
-  items: ItemResult[], left: ItemResult[] = [], problem: Ended | null = null): AiffBatchResult {
+/** A batch job's result (`AiffBatchResult`): `songOf` is what the records say of a song now, `left` are the songs a
+ *  plan left out, listed as skipped. With no `items` and no `left` it is the empty one of a job that failed before its
+ *  batch began. */
+export function batchBody(songOf: (track_id: string) => EndSong | undefined, id: number | null,
+  state: AiffBatchResult['state'], stop_reason: AiffBatchResult['stop_reason'], items: ItemResult[],
+  left: ItemResult[] = [], problem: Ended | null = null): AiffBatchResult {
   const results = [...items, ...left];
   const n = (s: ItemResult['state']) => results.filter((r) => r.state === s).length;
   const body = { batch: id, state, stop_reason, total: results.length, done: n('done'), skipped: n('skipped'),
     failed: n('failed'), results, backup: id ? '20261108T120000Z' : null, recovered: [] };
-  return { ...body, end: batchEnd(body, problem) };
+  const songs = Object.fromEntries(results.flatMap((r) => {
+    const song = songOf(r.track);
+    return song ? [[r.track, song]] : [];
+  }));
+  return { ...body, end: { ...batchEnd(body, problem), lists: batchEndLists(results, songs) } };
 }

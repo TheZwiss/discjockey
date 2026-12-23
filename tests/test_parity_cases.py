@@ -259,6 +259,8 @@ REGISTRY = {
     # how a batch ended, in a page's words (V6.5/V6.6, E5b3a)
     "batch_end": views.batch_end,
     "batch_line": words.batch_line,
+    # the two lists of an end (V6.5/V6.6, E5b4)
+    "batch_end_lists": views.batch_end_lists,
 }
 
 

@@ -3681,9 +3681,23 @@ class HubApi:
             return body
         return self._with_end(work)
 
+    def _end(self, body: Mapping, problem: Mapping | None) -> dict:
+        """`AiffBatchResult.end` of a batch job's result: `views.batch_end`'s number and note and
+        `views.batch_end_lists`' songs, named from the records as they are after the job. The records are read once, and
+        only when there is a song to list (a job that failed before its batch began lists none)."""
+        results = body["results"]
+        keys = views.batch_end_songs(results)
+        songs = {}
+        if keys:
+            tracks = self._state()["tracks"]
+            cover = self._cover(self._images(self._plan()))
+            songs = {k: {"name": engine_words.song_name(e), "folder": e["folder"] or "", "cover_url": cover(k, e)}
+                     for k in keys if (e := tracks.get(k))}
+        return {**views.batch_end(body, problem), "lists": views.batch_end_lists(results, songs)}
+
     def _with_end(self, inner):
         """`inner`, the work of a batch job (`_batch_work`, `_aiff_work`, `_aiff_nothing`, `_each_work`), now saying how
-        it ended (`AiffBatchResult.end`, `views.batch_end`): beside the answer, and beside what a failed job leaves
+        it ended (`AiffBatchResult.end`, `_end`): beside the answer, and beside what a failed job leaves
         (`ctx.failed_result`; the empty result when it failed before there was one). The one place that builds `end`."""
         def ended(ctx) -> dict:
             try:
@@ -3691,9 +3705,9 @@ class HubApi:
             except BaseException as e:  # whatever ends a job, `Jobs` turns into its JobFinished
                 kind, message = problem_of(e)
                 body = ctx.failed_result or _unbatched((), [])
-                ctx.failed_result = {**body, "end": views.batch_end(body, {"kind": kind, "message": message})}
+                ctx.failed_result = {**body, "end": self._end(body, {"kind": kind, "message": message})}
                 raise
-            return {**body, "end": views.batch_end(body, None)}
+            return {**body, "end": self._end(body, None)}
         return ended
 
     def _undo_work(self, target: list[str] | int):
