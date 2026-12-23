@@ -432,7 +432,7 @@
     <SummaryStrip summary={null} onupgrades={() => {}} ontodo={() => {}} />
     <Surface kind="card"><Skeleton lines={8} height={18} gap={14} /></Surface>
   {:else}
-    {#if libError}<ProblemCard compact kind={libError.kind} said={libError.said} />{/if}
+    {#if libError}<ProblemCard compact kind={libError.kind} said={libError.said} onretry={bumpData} />{/if}
     <!-- the strip and the filter count the files the collection holds: none, nothing to sum up or to filter -->
     {#if lib.has_files}
       <SummaryStrip summary={lib.summary} songs={lib.songs}

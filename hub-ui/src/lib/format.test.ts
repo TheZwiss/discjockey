@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileState } from './bridge/types';
-import { FILE_STATE_TAG, OFFLINE_WORDS, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, dateShort, dayMonth, duration, estimate, estimateText, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
+import { FILE_STATE_TAG, fileAway, fileAwayWords, ago, artistTitle, keepDots, lengthText, rowAway, titleLines, clock, count, dateShort, dayMonth, duration, estimate, estimateText, formatWords, fitMiddle, foldText, khz, megabytes, minutesLong, noteParts, secondsLeft, percent, noun, plural, signed, sizeWords,
   qualityWords, runIdFromReport, runWhen, upgradeLabel, headLine, orDash, withCount } from './format';
 
 describe('format', () => {
@@ -131,7 +131,6 @@ describe('qualityWords', () => {
     expect(qualityWords('lossless', 'LOSSLESS', false)).toBe('sound not checked yet');
     expect(qualityWords('good_lossy', 'LOSSY', false)).toBe('sound not checked yet');
   });
-  it('OFFLINE_WORDS are the folder state line\'s words', () => expect(OFFLINE_WORDS).toBe('Offline: connect the drive'));
   it('says why a file isn\'t there, by the file state', () => {
     const t = (status: 'lossless' | 'missing', file_state: FileState | 'no_file') => ({ status, file_state });
     expect(fileAwayWords(t('lossless', 'here'))).toBeNull();
@@ -240,6 +239,7 @@ describe('withCount', () => {
   it('joins a label and its count with a dot, a count of 0 included', () => {
     expect(withCount('Weak', 7)).toBe('Weak · 7');
     expect(withCount('Fake', 0)).toBe('Fake · 0');
+    expect(withCount('All', 1240)).toBe('All · 1,240');
   });
   it('leaves the label alone when no count was sent', () => {
     expect(withCount('All', undefined)).toBe('All');
@@ -250,6 +250,7 @@ describe('withCount', () => {
 describe('orDash', () => {
   it('shows a sent value as it is, 0 included', () => {
     expect(orDash(0)).toBe('0');
+    expect(orDash(1240)).toBe('1,240');
     expect(orDash('74 %')).toBe('74 %');
   });
   it('shows a dash for a value that was not sent', () => {

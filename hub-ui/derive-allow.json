@@ -194,13 +194,6 @@
    "why": "§9.1 layout: the colours of a placeholder picture, picked from the seed; they say nothing"
   },
   {
-   "file": "src/lib/components/Cover.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "player",
-   "why": "§8.2 player: Play or Pause follows the player; the track's name is the one passed"
-  },
-  {
    "file": "src/lib/components/DeltaBar.svelte",
    "at": "pct",
    "count": 1,

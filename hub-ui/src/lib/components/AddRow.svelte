@@ -3,6 +3,7 @@
   // the field and the list (design system mockup design-system/playlists.html) → "Add to the list" appends the row.
   // The field and Add share one line (--h-btn); a note or a problem sits under it as a Hint or a compact ProblemCard
   // (a login the service needs: "Qobuz isn't connected." with Connect Qobuz →, unless the shell's banner says it already).
+  // The card gets no Try again: the link stays in the field, and Add above it reads it again.
   // A block (Playlists' list head, Setup's first playlist): `lines` is the list it adds to (the engine refuses a
   // playlist it lists already, and a folder name it can't use: `preview_playlist_change(lines, add)` answers the hint
   // and the line the add writes), `onadd` takes the found playlist and that line; the page decides what adding means
@@ -152,7 +153,7 @@
            already asking for ("Qobuz isn't connected." + Connect Qobuz →): the sentence alone, no second button -->
       <Hint tone="problem" wrap text={error.message} />
     {:else}
-      <ProblemCard alert compact kind={error.kind} said={error.said} onretry={add} />
+      <ProblemCard alert compact kind={error.kind} said={error.said} />
     {/if}
   </div>
 {/if}

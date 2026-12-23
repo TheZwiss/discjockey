@@ -1,5 +1,5 @@
 // All shared copy in one place: plain English, short, sentence case, "you" voice (plan Part C "Copy").
-import type { EmptyKind, PlanCounts, PlaylistService, ProblemWords, SourceHow } from './bridge/types';
+import type { EmptyKind, PlaylistService, ProblemWords, SourceHow } from './bridge/types';
 
 export type CopyAction = { label: string; href: string };
 
@@ -84,9 +84,6 @@ export const BANNER = {
   console_tail_setup: 'You can go on with setup when it has finished.',
 } as const;
 
-export const DROP_BLOCKED = "macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in "
-  + 'System Settings → Privacy & Security → Files and Folders.';
-
 /** A readable file dropped while no to-do item is open (the window's own selection, not an engine fact). */
 export const DROP_NO_TRACK = 'Select the track in the to-do list first, then drop the file on the window.';
 
@@ -94,10 +91,3 @@ export const STEP_LABEL: Record<string, string> = {
   search: 'Searching', download: 'Downloading', check: 'Checking', convert: 'Converting', analyse: 'Analysing',
   compare: 'Comparing',
 };
-
-/** The same plan counts on the Dashboard and in Sync's before-start counters: [key, one, many]. */
-export const PLAN_COUNT_WORDS: [keyof PlanCounts, string, string][] = [
-  ['new', 'new', 'new'], ['retries', 'retry', 'retries'], ['redownloads', 'download again', 'downloads again'],
-  ['bought', 'bought file', 'bought files'],
-  ['weekly_checks', 'weekly check', 'weekly checks'],
-];

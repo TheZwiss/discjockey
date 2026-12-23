@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { PLAN_COUNT_WORDS, PLAYLIST_SERVICE_NAMES } from './copy';
-
-describe('PLAN_COUNT_WORDS', () => {
-  it('names each plan count once, for the Dashboard and Sync', () => {
-    expect(PLAN_COUNT_WORDS.map(([k]) => k)).toEqual(['new', 'retries', 'redownloads', 'bought',
-      'weekly_checks']);
-  });
-});
+import { problemWords } from './bridge/fake/problemWords';
+import { NOT_WHILE_SYNC, PLAYLIST_SERVICE_NAMES, WRITE_BLOCKED } from './copy';
 
 describe('PLAYLIST_SERVICE_NAMES', () => {
   it('names all four services, once', () => {
     expect(PLAYLIST_SERVICE_NAMES).toEqual({ spotify: 'Spotify', qobuz: 'Qobuz', soundcloud: 'SoundCloud',
       youtube_music: 'YouTube Music' });
+  });
+});
+
+describe('why a change or a network read waits', () => {
+  it("says the engine's own headline for that refusal", () => {
+    const title = (kind: string) => problemWords(kind, null, null).title_text;
+    expect(NOT_WHILE_SYNC).toBe(title('sync_running'));
+    expect(WRITE_BLOCKED).toEqual({ busy: title('busy'), console: title('console') });
   });
 });

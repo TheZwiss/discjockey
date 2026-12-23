@@ -7,6 +7,7 @@
 import { folderCheckLine as folderCheckLine0, folderTexts as folderTexts0, importView as importView0 } from '../bridge/fake/importWords';
 import { signInOffer as signInOffer0, withOffers as withOffers0, withWords as withWords0 } from '../bridge/fake/accountWords';
 import { failed as failed0, readWords as readWords0 } from '../bridge/fake/problemWords';
+import { toDoWords as toDoWords0 } from '../bridge/fake/library';
 
 declare global {
   interface Window { __fakeBuilt?: unknown[] }
@@ -28,6 +29,7 @@ export const folderTexts = logged(folderTexts0);
 export const importView = logged(importView0);
 export const readWords = logged(readWords0);
 export const failed = logged(failed0);
+export const toDoWords = logged(toDoWords0);
 
 export type { DownloadsFacts } from '../bridge/fake/accountWords';
 export type { FolderFacts, UnreadableFacts } from '../bridge/fake/importWords';

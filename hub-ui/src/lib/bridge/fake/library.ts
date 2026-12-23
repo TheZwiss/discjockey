@@ -7,7 +7,7 @@ import type {
   PlaylistRow, PreviewAction, Quality, Sidebar, TodoGroupKey, TodoItem, TrackDecision, TrackDetail, TrackLink, WatchedEntry,
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
-import { count, fileAwayWords, qualityWords } from '../../format';
+import { count, FILE_STATE_WORDS, fileAwayWords, qualityWords } from '../../format';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
 import { fold, searchFold } from './names';
@@ -45,8 +45,6 @@ export const LIBRARY_FILTERS: readonly LibraryFilter[] = ['all', 'lossless', 'go
 /** more crates than this under one watched folder: the folder is one row and its crates start hidden (D8) */
 const CRATE_LIMIT = 25;
 const SWITCHED_OFF_TIP = 'Switched off: its files stay, nothing new downloads';   // words.SWITCHED_OFF_TIP
-const AWAY_WORDS: Record<Exclude<FolderState, 'here'>, string> = {
-  offline: 'Offline: connect the drive', folder_missing: 'Folder not found' };
 
 // ---------- paths and names ----------
 const nfc = (x: string): string => x.normalize('NFC');
@@ -285,7 +283,7 @@ function pathState(s: FakeState, t: FakeTrack): LibraryRow['file_state'] {
 // ---------- the sidebar (views.sidebar_rows, views.sidebar) ----------
 const SWITCHED_OFF_DIM = 'switched off';   // words.SWITCHED_OFF_DIM
 const songsCount = (n: number): string => (n === 1 ? '1 song' : `${count(n)} songs`);
-const awayLine = (state: FolderState): string => (state === 'here' ? '' : `\n${AWAY_WORDS[state]}`);
+const awayLine = (state: FolderState): string => (state === 'here' ? '' : `\n${FILE_STATE_WORDS[state]}`);
 const cratesTooMany = (crates: number): string =>
   `${count(crates)} folders with music, too many for the sidebar: choose which to show in Settings`;
 export function playlistTip(name: string, service: PlaylistService | null, songs: number | null, enabled: boolean): string {
@@ -339,7 +337,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
   const folder = (target: string, name: string, n: number, path: string, state: FolderState, tip: string,
     around: FolderRef[] = [], hidden = false): void => {
     targets.set(target, { kind: 'folder', name, service: null, enabled: true, count: n, path, state, tip_text: tip,
-      state_text: state === 'here' ? null : AWAY_WORDS[state], ...off(true), hidden,
+      state_text: state === 'here' ? null : FILE_STATE_WORDS[state], ...off(true), hidden,
       reveal_path: revealPath({ kind: 'folder', path, state }), around });
   };
   const playlists: Sidebar['playlists'] = bare.map((p) => {
@@ -358,7 +356,7 @@ export function sidebarRows(bare: readonly BarePlaylist[], folders: readonly Bar
   });
   const watched: WatchedEntry[] = folders.map((w) => {
     const target = `folder:${w.path}`;
-    const state_text = w.state === 'here' ? null : AWAY_WORDS[w.state];
+    const state_text = w.state === 'here' ? null : FILE_STATE_WORDS[w.state];
     const tip = watchedTip(w.place, w.files, w.crates.filter((c) => !c.hidden).length, w.crate_count, w.too_many, w.state);
     folder(target, w.name, w.files, w.path, w.state, tip);
     const crates = w.crates.map((c) => {
@@ -838,7 +836,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
     cratesBelow = folderKind === 'watched' ? sites.crateCounts.get(nkey) ?? 0
       : [...sites.crates.keys()].filter((c) => c.startsWith(`${nkey}/`)).length;
     const state = folderState(s, nkey);
-    const away = state !== 'here' ? [AWAY_WORDS[state]] : [];
+    const away = state !== 'here' ? [FILE_STATE_WORDS[state]] : [];
     for (const t of inside) {
       const path = nfc(pathOf(t)!);
       const between = path.slice(nkey.length + 1).split('/').slice(0, -1);   // the folders from the folder to the file

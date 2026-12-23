@@ -6,7 +6,6 @@ import { get } from 'svelte/store';
 import { installBridge } from '../client';
 import { CONTRACT_METHODS } from '../contract';
 import type { HubEvent } from '../events';
-import { DROP_BLOCKED } from '../../copy';
 import { dropTarget } from '../../stores/drag';
 import { consoleEvent, setConsole, type TerminalMode } from './console';
 import { freezeLine, type FreezeState } from './replay';
@@ -16,6 +15,9 @@ export { SCENARIOS, pageScenarios };
 export type FakeCall = { method: string; args: unknown; answer?: unknown };
 // credentials never reach the call log, neither sent nor answered
 const HIDDEN = new Set(['setup_qobuz_login', 'setup_save_client_id']);
+/** `ops.NO_ACCESS`: what a dropped file the engine can't read says */
+const NO_ACCESS = "macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in "
+  + 'System Settings → Privacy & Security → Files and Folders.';
 
 export type FakeControl = {
   scenario: string; speed: number; ctx: FakeContext;
@@ -79,7 +81,7 @@ export function installFake(scenario: string): FakeControl {
       const t = ctx.s.tracks.find((x) => x.track_id === get(dropTarget));
       const name = t ? `${t.artist} - ${t.title}.wav` : 'Some Artist - Some Track.wav';
       const path = `/Users/you/Downloads/${name}`;
-      emit({ type: 'FileDropped', name, path, readable, message: readable ? '' : DROP_BLOCKED });
+      emit({ type: 'FileDropped', name, path, readable, message: readable ? '' : NO_ACCESS });
     },
     consoleBusy(running: boolean, kind = 'sync', mode?: TerminalMode) {
       setConsole(ctx.s, running, kind);

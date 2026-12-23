@@ -7,8 +7,7 @@
   import { markReady } from '../ready';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { toDoWords } from '../bridge/fake/library';
-  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, toDoWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -1077,7 +1076,7 @@
   </section>
 
   <section data-test="gallery-problemcard">
-    {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box and tells its detail as a tooltip (§11)')}
+    {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box, tells its detail as a tooltip and keeps the button (§11)')}
     <div class="grid2">
       {#each PROBLEM_KINDS as k (k)}
         <ProblemCard kind={k} said={failed(k, "The backend's message, shown verbatim.").said}
@@ -1089,6 +1088,11 @@
       <ProblemCard kind="not_set_up" said={failed('not_set_up', 'Connect Qobuz first.', 'qobuz').said} />
       <Surface label="service, compact (the add row)"><ProblemCard kind="not_set_up"
         said={failed('not_set_up', 'Connect Spotify first.', 'spotify').said} compact /></Surface>
+      <Surface label="compact with Try again, in a narrow panel"><div class="w260"><ProblemCard kind="busy"
+        said={failed('busy', 'Another Discjockey job is working on your music folder.').said} compact
+        onretry={() => toasts.show({ tone: 'info', title: 'Retry' })} /></div></Surface>
+      <ProblemCard kind="login_expired" said={failed('login_expired', '').said}
+        hint="Bouncy isn't read until you connect Spotify again. Your other playlists sync as usual." />
     </div>
   </section>
 

@@ -49,10 +49,21 @@ describe('ProblemCard', () => {
     expect(draw({ said })).toContain('class="message');
   });
 
-  it('is one line when compact: no box, no Try again of its own, the detail for screen readers only', () => {
-    const body = draw({ compact: true, onretry: () => {} });
+  it('is one line when compact: no box, the detail for screen readers only', () => {
+    const body = draw({ compact: true });
     expect(body).toContain('problem compact');
     expect(buttons(body)).toEqual([]);
     expect(body).toMatch(/<p class="message[^"]*sr-only[^"]*">Why it failed.<\/p>/);
+  });
+
+  it('offers the way on in both forms: Try again for a caller that can, else only what the engine names', () => {
+    for (const compact of [false, true]) {
+      expect(buttons(draw({ compact, onretry: () => {} }))).toEqual(['Try again']);
+      expect(buttons(draw({ compact, said: words({ label: 'Retry', goto: 'retry' }), onretry: () => {} }))).toEqual(['Retry']);
+      expect(buttons(draw({ compact, said: words({ label: 'Open setup →', goto: 'setup' }), onretry: () => {} })))
+        .toEqual(['Open setup →']);
+      expect(buttons(draw({ compact }))).toEqual([]);
+    }
+    expect(draw({ compact: true, said: words(null, 'Try again.'), onretry: () => {} })).not.toContain('class="message');
   });
 });

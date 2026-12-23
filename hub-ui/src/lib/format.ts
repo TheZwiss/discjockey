@@ -118,12 +118,16 @@ export function clock(iso: string | null | undefined): string {
 }
 /** A label with its count or its signal in words, "Weak · 7", "To-do · 5 to look at"; one that wasn't sent leaves the
  *  label alone (Segmented's More menu, the rail's tooltips). */
-export function withCount(label: string, count: number | string | null | undefined): string {
-  return count === null || count === undefined ? label : `${label} · ${count}`;
+export function withCount(label: string, signal: number | string | null | undefined): string {
+  return signal === null || signal === undefined ? label : `${label} · ${asShown(signal)}`;
 }
 /** A value as a card shows it: "—" for one that wasn't sent (null or an empty text). */
 export function orDash(value: string | number | null | undefined): string {
-  return value === null || value === undefined || value === '' ? NONE : String(value);
+  return value === null || value === undefined || value === '' ? NONE : asShown(value);
+}
+/** A number is a count and gets its separators; words stay as sent. */
+function asShown(value: string | number): string {
+  return typeof value === 'number' ? count(value) : value;
 }
 /** A count with thousands separators: 5318 → "5,318" (the app's numbers are English). */
 export function count(n: number): string {
@@ -259,11 +263,10 @@ export function fitMiddle(text: string, fits: (text: string) => boolean, sep?: s
   return cut(lo);
 }
 
-/** What a watched folder's state line and a file's picture say when its drive is away (library stage 4, W3). */
-export const OFFLINE_WORDS = 'Offline: connect the drive';
-/** What a file's picture says in the Library and To-do panels when the file isn't there, by why. */
+/** What a file's picture says in the Library and To-do panels when the file isn't there, by why (a watched folder's
+ *  state line says the same of a drive that is away). */
 export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
-  offline: OFFLINE_WORDS,
+  offline: 'Offline: connect the drive',
   folder_missing: 'Folder not found',
   file_missing: "This file isn't there any more.",
 };

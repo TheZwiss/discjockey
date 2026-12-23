@@ -3,7 +3,7 @@
 // used to work out; tests/fixtures/parity/settings.json holds the cases both sides run.
 import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, RemovalPreview, SettingsRowLine, UnreadableFile, WatchedFolderRow,
   WatchedFolders } from '../types';
-import { OFFLINE_WORDS } from '../../format';
+import { FILE_STATE_WORDS } from '../../format';
 import { fold } from './names';
 import { shortPath } from './settingsWords';
 
@@ -122,7 +122,7 @@ function folderLine(kind: WatchedFolderRow['kind'], state: WatchedFolderRow['sta
   if (kind === 'library') return 'Always watched';
   switch (state) {
     case 'online': return 'Online';
-    case 'offline': return OFFLINE_WORDS;
+    case 'offline': return FILE_STATE_WORDS.offline;
     case 'missing': return FOLDER_NOT_FOUND_LINE;
     case 'scanning': return 'Checking for new files';
     case 'importing':

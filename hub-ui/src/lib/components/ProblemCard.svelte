@@ -7,7 +7,10 @@
   // long. `compact` is the one-line form that sits inside another control or row (ReadStatus in the page header,
   // a playlist row, a dialog's search): no box of its own, since a box inside a row would be a container in a
   // container (§4), but still marked `data-note`. It has room for the headline only, so the detail is the headline's
-  // tooltip, and VoiceOver reads it where it stands. A caller's own control for the problem stands beside the compact card (ReadStatus's Read playlists).
+  // tooltip, and VoiceOver reads it where it stands.
+  // A card given `onretry` offers it in both forms ("Try again", or the engine's own words for a retry), unless the
+  // engine names another way on. A caller whose own control beside the card does the same passes none (ReadStatus's
+  // Read playlists, the add row's Add).
   import type { ProblemKind, ProblemWords } from '../bridge/types';
   import { api } from '../bridge/client';
   import { gotoLink } from './problemGoto';
@@ -27,7 +30,7 @@
   const retry = $derived(said.action?.goto === 'retry' && onretry ? said.action.label : null);
   const openReport = $derived(said.action?.goto === 'report' && report ? { label: said.action.label, run_id: report.run_id } : null);
   // the detail line, minus a lone "Try again." next to a Try again button
-  const button = $derived(link?.label ?? retry ?? openReport?.label ?? (onretry && !compact ? 'Try again' : ''));
+  const button = $derived(link?.label ?? retry ?? openReport?.label ?? (onretry ? 'Try again' : ''));
   const detail = $derived.by(() => {
     const d = said.detail_text ?? '';
     const norm = (x: string) => x.trim().replace(/[.…]+$/, '').toLowerCase();
@@ -62,8 +65,9 @@
 <style>
   .problem { display: flex; gap: var(--s-3); align-items: flex-start; min-width: 0; }
   .compact { align-items: center; }
-  /* holds the compact detail's `.sr-only` box, which would otherwise be placed against the page */
-  .compact .text { position: relative; }
+  /* one line: the button follows the headline, not the far edge of a wide page. `relative` holds the detail's
+     `.sr-only` box, which would otherwise be placed against the page */
+  .compact .text { flex: 0 1 auto; position: relative; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .title { color: var(--q-weak); font-weight: var(--fw-semi); }
   .compact .title { font-size: var(--fs-small); }
