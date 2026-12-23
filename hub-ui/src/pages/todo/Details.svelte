@@ -1,7 +1,8 @@
 <script lang="ts">
   // The selected to-do in the panel (spec §5.3, design system mockup design-system/todo.html), as a Panel: the head
-  // holds the track card (cover, name, quality, or for a song waiting for a download what it waits for (`wait_mark`),
-  // Hide at the title's end for every kind), what this to-do needs (the
+  // holds, after a failed read of the song on screen, a compact card that says why (what stands under it is from
+  // before), then the track card (cover, name, quality, or for a song waiting for a download what it waits for
+  // (`wait_mark`), Hide at the title's end when the song offers it), what this to-do needs (the
   // rekordbox check's cards, the Other note, the upgrade decision, or what is still being looked for), the cutoff as
   // a number over the spectrum, the current file (player, facts, Wrong song?; not for an upgrade decision, whose Now
   // column says it) and the song's bought file (the artist's free download, buy links, the drop zone, in a card titled
@@ -24,7 +25,7 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { dropTarget } from '$lib/stores/drag';
-  import type { TodoItem, TrackDetail } from '$lib/bridge/types';
+  import type { Fail, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { api, runJob } from '$lib/bridge/client';
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { onEvent } from '$lib/bridge/events';
@@ -32,27 +33,31 @@
   import { NOT_WHILE_SYNC, sourceHowWords } from '$lib/copy';
   import { artistTitle, fileAway, fileAwayWords, qualityWords } from '$lib/format';
   import {
-    Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, QualityBadge, Spectrum, StatCard, Surface,
-    TrackHead, WriteButton, envelope,
+    Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Spectrum,
+    StatCard, Surface, TrackHead, WriteButton, envelope,
   } from '$lib/components';
   import {
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
-    canSwap,
+    canSwap, upgradeWays,
   } from '$lib/decisions';
   import { missingFoot, missingNote, type MissingFootButton } from '$lib/decisions/missingModel';
   import { fileName } from '$lib/decisions/decisionModel';
   import { Panel } from '$lib/frames';
-  import { dropDecision, freeHint, qobuzText, upgradeWays } from './todoModel';
+  import { dropDecision, freeHint, qobuzText } from './todoModel';
   import BoughtFile from './BoughtFile.svelte';
 
-  let { track, item, onhidden, onversions, onlisten, onacted }: {
+  let { track, item, error = null, onretry, onhidden, onversions, onlisten, onacted }: {
     track: TrackDetail; item: TodoItem | null;
+    /** why the last read of this song failed: `track` is then what an earlier one answered */
+    error?: Fail | null;
+    /** read the song again */
+    onretry: () => void;
     /** ▶ in the player: start the to-do list (its rows with a file, in the order shown) from this track */
     onlisten?: () => void;
     /** a decision's job starts here (Replace, Discard, Done, Undo): the page keeps this item in the list and selected */
     onacted?: () => void;
-    /** after "Hide" finished */
-    onhidden: () => void;
+    /** after "Hide" of the song `track_id` finished */
+    onhidden: (track_id: string) => void;
     /** "Wrong song?" / "Find a version" (part B opens the dialog) */
     onversions: (track: TrackDetail) => void;
   } = $props();
@@ -98,11 +103,13 @@
   const way = $derived(flow.way(track.upgrade ? upgradeWays(track.upgrade, swap) : null));
 
   async function hide() {
-    const hiding = !track.hidden;   // read before the job: the details fetched after it say the song is hidden
+    // both read before the job: the details fetched after it say the song is hidden, and may be another song's
+    const id = track.track_id;
+    const hiding = !track.hidden;
     flow.busy = 'hide';
-    const r = await runJob(api.hide([track.track_id], hiding, track.rev));
+    const r = await runJob(api.hide([id], hiding, track.rev));
     flow.busy = null;
-    if (r.ok && hiding) onhidden();
+    if (r.ok && hiding) onhidden(id);
   }
   // A track without a drop zone (e.g. lossless): BoughtFile isn't there and the shell skips To-do, so an
   // unreadable drop on it would show nothing. Toast macOS's message like the shell does on other pages.
@@ -129,10 +136,9 @@
   const offline = $derived($networkReadsAllowed ? undefined : NOT_WHILE_SYNC);
 </script>
 
-<!-- a song with an open check is not hidden from here (the check comes first); a hidden one can still be unhidden -->
 {#snippet hideLink()}
   {#each track.actions as a (a.id)}
-    {#if a.id === 'hide' && (!item?.check || track.hidden)}
+    {#if a.id === 'hide'}
       <WriteButton variant="link" muted size="sm" busy={flow.busy === 'hide'} onclick={hide} data-test="hide">
         {a.label}</WriteButton>
     {/if}
@@ -141,6 +147,7 @@
 
 {#snippet head()}
   <div class="details" data-test="details" data-track={track.track_id}>
+    {#if error}<ProblemCard kind={error.kind} said={error.said} compact {onretry} />{/if}
     <Surface kind="card">
       <TrackHead {track} place={track.folder} action={hideLink} link={track.track_link} wait={track.wait_mark}
         word={qualityWords(track.quality, track.quality_label)}>

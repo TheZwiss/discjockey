@@ -2239,6 +2239,11 @@ def crates_too_many_note(crates: int) -> str:
     return f"{_too_many_for_the_sidebar(crates)}: switch on the ones you want there."
 
 
+def bought_target(folder: str, stem: str) -> str:
+    """Where a file the user buys goes, as the drop zone shows it: "Library/Techno/Artist – Title"."""
+    return f"{folder}/{stem.replace(' - ', ' – ', 1)}"
+
+
 # --- Browser and sidebar (phase 6, V6.2) ---
 SWITCHED_OFF_DIM = "switched off"  # why a switched-off playlist's row is dimmed
 NO_PLAYLIST_USES_IT = "no playlist uses it"  # a Library folder no playlist downloads into

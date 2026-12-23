@@ -495,6 +495,9 @@ class TrackDetail(TrackRow):
     free_downloads: Annotated[list[FreeDownload], F("The artists' free downloads found on SoundCloud while the track "
                                                     "is not lossless.")]
     bought_name: Annotated[str, F("The path a bought file would be dropped at.", shown=False)]
+    bought_name_text: Annotated[str, F("`bought_name` as the drop zone words it: its folder as the app words folders "
+                                       "(the home folder as ~, another drive as \"Drive › folders\"), without "
+                                       "\".wav\".")]
     audio_url: Annotated[str | None, F("The media URL of the file; null for every `file_state` but `here`.",
                                        shown=False)]
     upgrade: Annotated[Upgrade | None, F("The parked better version, or null.")]

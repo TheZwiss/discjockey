@@ -1126,6 +1126,11 @@ export type TrackDetail = TrackRow & {
   free_downloads: FreeDownload[];
   /** The path a bought file would be dropped at. */
   bought_name: string;
+  /**
+   * `bought_name` as the drop zone words it: its folder as the app words folders (the home folder as ~,
+   * another drive as "Drive › folders"), without ".wav".
+   */
+  bought_name_text: string;
   /** The media URL of the file; null for every `file_state` but `here`. */
   audio_url: string | null;
   /** The parked better version, or null. */

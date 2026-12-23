@@ -37,7 +37,7 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
                      SPOTIFY_STATE_NO_NAME, SWITCHED_OFF_DIM, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
-                     account_title, add_headline, also_text, backlog_line, backlog_unit, browser_label, card_status_text,
+                     account_title, add_headline, also_text, backlog_line, backlog_unit, bought_target, browser_label, card_status_text,
                      check_downloads, checklist_text, clears_text, count as count_words, cutoff_label,
                      cutoff_text as cutoff_phrase, crate_tip, crates_too_many, crates_too_many_note, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
@@ -1560,6 +1560,12 @@ def bought_name(e: Mapping) -> str:
     return str(PurePosixPath(replacement_dir(e, "lossless")) / name)
 
 
+def bought_name_text(e: Mapping) -> str:
+    """`bought_name` as the drop zone words it: its folder as the app words folders (`place`), without ".wav"."""
+    target = PurePosixPath(bought_name(e))
+    return bought_target(place(str(target.parent)), target.stem)
+
+
 def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url | None = None,
                  media: Url | None = None, away: Mapping[str, str] | None = None, exists: bool = True,
                  place: str | None = None, rb: RekordboxStatus | None = None, auto_on: bool = True,
@@ -1609,7 +1615,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
            "next_qobuz_check": due, "next_qobuz_check_text": next_try_text(due, today_iso),
            "rejected_sources": list(e.get("rejected_sources") or []),
            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
-           "bought_name": bought_name(e),
+           "bought_name": bought_name(e), "bought_name_text": bought_name_text(e),
            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
            "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
            "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today)}

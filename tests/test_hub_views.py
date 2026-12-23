@@ -520,7 +520,7 @@ def test_track_detail():
     assert d["quality_line"] == "YouTube OPUS · cutoff 16.0 kHz"
     assert d["source_url"] == "https://www.youtube.com/watch?v=abcdefghijk"
     assert d["next_qobuz_check"] == "2026-10-24" and d["audio_url"] == "media:Library/A/not_lossless/x.aiff"
-    assert d["bought_name"] == "Library/A/Artist - Song.wav"
+    assert d["bought_name"] == "Library/A/Artist - Song.wav" and d["bought_name_text"] == "Library/A/Artist – Song"
     assert d["buy_links"]["beatport"] == "https://www.beatport.com/search?q=Artist+Song"
     assert d["upgrade"] is None and "spotify_url" not in d
     assert d["track_link"] == {"url": "https://open.spotify.com/track/t1", "label": "Open in Spotify", "service": "spotify"}

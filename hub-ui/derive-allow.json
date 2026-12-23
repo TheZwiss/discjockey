@@ -5190,14 +5190,6 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
-   "at": "loadTrack",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
    "at": "missingRun",
    "count": 1,
    "reason": "debt",
@@ -5434,6 +5426,13 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
+   "at": "detailStep",
+   "count": 1,
+   "reason": "loading",
+   "why": "which of the read answers the selected song's panel shows while it is read again (design §8.4 loading)"
+  },
+  {
+   "file": "src/pages/todo/todoModel.ts",
    "at": "dropDecision",
    "count": 1,
    "reason": "selection",
@@ -5453,14 +5452,6 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "filedAs",
-   "count": 3,
-   "reason": "debt",
-   "row": 23,
    "group": "V6.3/V6.4"
   },
   {

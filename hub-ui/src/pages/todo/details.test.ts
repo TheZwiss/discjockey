@@ -6,7 +6,7 @@ import { render } from 'svelte/server';
 import Details from './Details.svelte';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { missingSet } from '$lib/bridge/fake/missingFiles';
-import type { Action, ActionId, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
+import type { Action, ActionId, Fail, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
 
 // the compare player stops its animation when it goes, which the server render does at once
 beforeAll(() => { vi.stubGlobal('cancelAnimationFrame', () => {}); });
@@ -36,9 +36,9 @@ const offer = (id: ActionId, label: string, primary = false): Action =>
 
 const testIds = (html: string): string[] => [...html.matchAll(/data-test="([^"]*)"/g)].map((m) => m[1]);
 /** the panel's html, the `data-test`s of its body and of its foot in the order drawn */
-function draw(track: TrackDetail, item: TodoItem | null) {
+function draw(track: TrackDetail, item: TodoItem | null, more: { error?: Fail } = {}) {
   const none = () => {};
-  const { body } = render(Details, { props: { track, item, onhidden: none, onversions: none } });
+  const { body } = render(Details, { props: { track, item, onhidden: none, onversions: none, onretry: none, ...more } });
   const at = body.indexOf('data-panel-foot');
   const foot = at < 0 ? '' : body.slice(at);
   return { body, tests: testIds(body), foot: testIds(foot), footHtml: foot };
@@ -51,9 +51,23 @@ describe("an open rekordbox check comes first", () => {
     expect(d.foot).toContain('rekordbox-done');
     expect(d.tests).not.toContain('hide');
     expect(d.tests).not.toContain('aiff-card');
-    // a song already hidden can still be unhidden
-    const hidden = { ...track, hidden: true, actions: [...track.actions.filter((a) => a.id !== 'hide'), offer('hide', 'Unhide')] };
+    // a song already hidden can still be unhidden: the engine offers it, and the panel draws what it is offered
+    const hidden = { ...track, hidden: true, actions: [...track.actions, offer('hide', 'Unhide')] };
     expect(draw(hidden, item).tests).toContain('hide');
+  });
+});
+
+describe('a failed re-read of the song on screen', () => {
+  it('says so in a compact card above the details, which stay', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    const error = { ok: false as const, kind: 'error' as const, message: 'x',
+      said: { headline: 'Something went wrong.', detail: null, way: null } } as unknown as Fail;
+    const d = draw(track, item, { error });
+    const card = d.body.indexOf('data-note="problem"');
+    expect(card).toBeGreaterThan(-1);
+    expect(card).toBeLessThan(d.body.indexOf('data-test="head-line"'));
+    expect(d.tests).toContain('current-file');
+    expect(draw(track, item).body).not.toContain('data-note="problem"');
   });
 });
 

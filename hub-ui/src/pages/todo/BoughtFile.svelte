@@ -9,7 +9,7 @@
   import { Button, DropZone } from '$lib/components';
   import { get } from 'svelte/store';
   import { dragging, dropTarget } from '$lib/stores/drag';
-  import { canRetryAdd, dropDecision, filedAs } from './todoModel';
+  import { canRetryAdd, dropDecision } from './todoModel';
 
   let { track }: { track: TrackDetail } = $props();
   let busy = $state(false);
@@ -37,7 +37,7 @@
 </script>
 
 <div class="bought" data-test="bought-file" data-state={zone}>
-  <DropZone trackName={artistTitle(track.artist, track.title)} expectedName={filedAs(track.bought_name)}
+  <DropZone trackName={artistTitle(track.artist, track.title)} expectedName={track.bought_name_text}
     {busy} {error} {fileName} />
   {#if canRetry && error && !busy}
     <Button size="sm" onclick={add} data-test="add-again">Add {fileName ?? 'the file'} again</Button>

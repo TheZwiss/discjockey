@@ -429,10 +429,12 @@ export async function startServer() {
 // Everything a shot shows as text, collected in the page for the rendered-strings check (trace.mjs) and the wording
 // review (strings.mjs). Pure page code (exported for its test, like freezeAudioClock): it must stay self-contained,
 // since it is injected by `page.evaluate`. Returns
-//   texts: { text, from, item, where, main }[]   `from` is 'text' (a text node), the attribute name (title,
+//   texts: { text, from, item, where, main, whole? }[]   `from` is 'text' (a text node), the attribute name (title,
 //          aria-label, placeholder, alt) or '::before' / '::after' (a quoted CSS `content`); `item` the `data-item` of
 //          the row it sits in, `where` the rule of rules-page.js (the nearest data-test, else the tag), `main` whether
-//          it is inside <main>; whitespace normalised, empty ones dropped, nothing else filtered: consumers filter
+//          it is inside <main>; `whole` only on a text node inside `[data-whole]`, a block that cuts one string into
+//          elements (PathText): the text of that element; whitespace normalised, empty ones dropped, nothing else
+//          filtered: consumers filter
 //   attrs: { name, value, item, where, sites }[]  data-tone, data-dim, data-badge as `tone`, `dim`, `badge`; `sites` from
 //          Svelte's dev metadata (`el.__svelte_meta`): [`<file>:<line>:<col>` of the element, then for every
 //          `component` entry of its render stack, nearest first, `<componentTag>@<file>:<line>:<col>`]; [] without meta
@@ -459,9 +461,13 @@ export function collectInPage() {
     return sites;
   };
   const res = { texts: [], attrs: [], lists: [] };
+  const normalised = (raw) => raw.replace(/\s+/g, ' ').trim();
   const addText = (el, from, raw) => {
-    const text = raw.replace(/\s+/g, ' ').trim();
-    if (text) res.texts.push({ text, from, item: itemOf(el), where: where(el), main: !!el.closest('main') });
+    const text = normalised(raw);
+    if (!text) return;
+    const whole = from === 'text' ? el.closest('[data-whole]') : null;
+    res.texts.push({ text, from, item: itemOf(el), where: where(el), main: !!el.closest('main'),
+      ...(whole ? { whole: normalised(whole.textContent) } : {}) });
   };
 
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

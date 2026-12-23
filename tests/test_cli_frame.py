@@ -732,6 +732,17 @@ def test_a_check_that_leaves_no_step_shows_its_own_instruction():
     assert [line.split(None, 1) for line in page["Waiting for you"]][1] == ["Do", "Look at it."]
 
 
+def test_the_track_page_says_where_a_bought_file_goes_only_beside_its_button():
+    song = {**SONG, "bought_name": "/x/Song.wav", "bought_name_text": "Library/A/Artist – Song"}
+    action = {"id": "add_bought_file", "label": "Get a lossless file", "command": "discjockey version add-file t1 PATH"}
+    offered = _track_page({**song, "actions": [action]})["Current file"]
+    assert any(line.split("  ")[0] == "A bought file goes to" and line.endswith("Library/A/Artist – Song")
+               for line in offered)
+    assert not any("bought file goes" in line for line in _track_page(song)["Current file"])
+    from discjockey.cli.render import layout, track
+    assert "Library/A/Artist – Song" in layout.render(track.page({"track": song}, verbose=True))  # every fact
+
+
 def test_the_track_page_shows_what_convert_makes_only_beside_its_button_and_what_the_cdjs_refuse_always():
     aiff = {"action": "convert", "why_not": None, "kind": "flac", "from": "FLAC", "to": "AIFF · 16-bit",
             "name_now": "a.flac", "new_name": "b.aiff", "bytes": 1, "lossy": False,

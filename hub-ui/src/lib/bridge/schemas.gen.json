@@ -20440,6 +20440,11 @@
           "type": "string",
           "x-shown": false
         },
+        "bought_name_text": {
+          "description": "`bought_name` as the drop zone words it: its folder as the app words folders (the home folder as ~, another drive as \"Drive › folders\"), without \".wav\".",
+          "type": "string",
+          "x-shown": true
+        },
         "buy_links": {
           "$ref": "#/$defs/TrackBuyLinks",
           "description": "Search links to buy the song.",
@@ -20960,6 +20965,7 @@
         "buy_links",
         "free_downloads",
         "bought_name",
+        "bought_name_text",
         "audio_url",
         "upgrade",
         "decision",

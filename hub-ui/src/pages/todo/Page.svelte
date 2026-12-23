@@ -49,8 +49,8 @@
     FILTER_MAX, segOptions, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, itemKey, keepSelection,
     batchListStep, cdjGroup, checksPanelShows, coalesce, heldChecks, keepPinned, missingAllKeys,
     missingGroup, multiCdj, multiChecks, multiMissing, multiScope, openCount, queueRows, rowAwayTag, rowBadge, rowDim, rowSub,
-    selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem,
-    type CheckHold, type TodoHold,
+    selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
+    type CheckHold, type DetailRead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
   import QuestionDetails from './QuestionDetails.svelte';
@@ -277,9 +277,10 @@
     }
   });
 
-  // details: track() on selection, again after every finished job (the old one stays while re-fetching)
-  let track = $state<TrackDetail | null>(null);
-  let trackError = $state<Fail | null>(null);
+  // details: track() on selection, again after every finished job (the old one stays while re-fetching, and after a
+  // re-read that fails: todoModel detailStep)
+  let read = $state.raw<DetailRead>(NO_DETAILS);
+  const track = $derived(read.track);
   let tseq = 0;
   // the import's items have their panel from the item itself: no track() for them, and no track to select
   const selId = $derived(selected && !selected.pair && !isBatch(selected) ? selected.track_id : null);
@@ -293,11 +294,10 @@
   });
   async function loadTrack(id: string | null) {
     const my = ++tseq;
-    if (!id) { track = null; trackError = null; return; }
-    if (track && track.track_id !== id) track = null;
+    read = detailStep(read, id);
+    if (!id) return;
     const r = await api.track(id);
-    if (my !== tseq) return;
-    if (r.ok) { track = r.track; trackError = null; } else trackError = r;
+    if (my === tseq) read = detailStep(read, id, r);
   }
 
   function pick(f: TodoFilter) {
@@ -336,8 +336,10 @@
       picked(escapeSelection(sel));
     }
   }
-  function hidden() {
-    if (!showHidden && selKey) pickOne(selectAfterHide(items, selKey));
+  function hidden(track_id: string) {
+    if (showHidden) return;
+    const move = selectAfterHide(items, selKey, track_id);
+    if (move) pickOne(move.to);
   }
 
   /** "Upgrade all · n" / "Convert all · n": the songs the engine names (`all.ids`) selected, the first one the anchor;
@@ -519,7 +521,7 @@
 
 {#snippet waiting()}<Skeleton lines={6} height={18} gap={10} />{/snippet}
 {#snippet failed()}
-  {#if trackError}<ProblemCard kind={trackError.kind} said={trackError.said} compact onretry={() => loadTrack(selId)} />{/if}
+  {#if read.error}<ProblemCard kind={read.error.kind} said={read.error.said} compact onretry={() => loadTrack(selId)} />{/if}
 {/snippet}
 
 {#snippet panel()}
@@ -550,9 +552,9 @@
     {#key selected.pair.group_id}<DuplicateDetails item={selected} onacted={acted} />{/key}
   {:else if track}
     <Details {track} item={selected?.track_id === track.track_id && !hold?.ghost ? selected : null} onhidden={hidden}
-      onversions={openVersions} onlisten={() => track && listenFrom(track)} onacted={() => acted(null)} />
+      error={read.error} onretry={() => loadTrack(selId)} onversions={openVersions} onlisten={() => track && listenFrom(track)} onacted={() => acted(null)} />
   {:else}
-    <Panel head={trackError ? failed : waiting} />
+    <Panel head={read.error ? failed : waiting} />
   {/if}
 {/snippet}
 

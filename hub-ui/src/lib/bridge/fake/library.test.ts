@@ -125,7 +125,7 @@ describe('library:crates', () => {
       expect(w.files).toBe(await len('folder', w.path));
       for (const c of w.crates) expect(c.files).toBe(await len('folder', c.path));
     }
-  });
+  }, 20_000);  // one read per view of the browser: 2.5 s alone, past the default 5 s beside the whole suite
   it('has four Favourites in the stored order, resolved', async () => {
     const side = must(await f.sidebar());
     expect(side.favourites.map((x) => [x.kind, x.name, x.state])).toEqual([

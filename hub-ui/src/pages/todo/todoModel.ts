@@ -3,7 +3,7 @@
 import type { SegOption } from '$lib/components/segmentedModel';
 import type {
   FileSide, FreeDownload, Quality, QuestionPair, QuestionWhy, Todo, TodoFilter,
-  BatchCheck, CountedGroup, MissingGroup, TodoGroup, TodoGroupKey, TodoItem,
+  BatchCheck, CountedGroup, Fail, MissingGroup, Res, TodoGroup, TodoGroupKey, TodoItem, TrackAnswer, TrackDetail,
 } from '$lib/bridge/types';
 import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
 import { dayMonth, duration, rowAway } from '$lib/format';
@@ -266,13 +266,15 @@ export function selectFromTrack(items: TodoItem[], track_id: string | null): str
   return i ? itemKey(i) : null;
 }
 
-/** After "Good enough, hide": the next item that is not this track (the previous one at the end). */
-export function selectAfterHide(items: TodoItem[], key: string): string | null {
+/** After "Hide" of the song `hidden`: where the selection `key` moves, to the next item that is another song (at the
+ *  end the previous one; `to` null when there is none). Null: it stays. It moves on only while `key` is still on that
+ *  song: a pick made while the job ran, or the move the list's fresh answer already made, stands. */
+export function selectAfterHide(items: TodoItem[], key: string | null, hidden: string): { to: string | null } | null {
   const pos = items.findIndex((i) => itemKey(i) === key);
-  const id = items[pos]?.track_id;
-  const next = items.slice(pos + 1).find((i) => i.track_id !== id)
-    ?? items.slice(0, Math.max(0, pos)).reverse().find((i) => i.track_id !== id);
-  return next ? itemKey(next) : null;
+  if (items[pos]?.track_id !== hidden) return null;
+  const next = items.slice(pos + 1).find((i) => i.track_id !== hidden)
+    ?? items.slice(0, pos).reverse().find((i) => i.track_id !== hidden);
+  return { to: next ? itemKey(next) : null };
 }
 
 /** Whether a row is dimmed ("not in your playlists", for the older kinds). A same-song question and a duplicate
@@ -367,6 +369,17 @@ export function linkService(link: string | null): string | null {
 }
 
 // ---------- details panel ----------
+/** What the panel holds of the selected song: its last details and why its last read failed. */
+export type DetailRead = { id: string | null; track: TrackDetail | null; error: Fail | null };
+export const NO_DETAILS: DetailRead = { id: null, track: null, error: null };
+/** The details after asking for the song `id` (`answer` null: just asked). Another song starts clean; a failed read of
+ *  the same one keeps what is shown and says why; a good one replaces both. */
+export function detailStep(prev: DetailRead, id: string | null, answer: Res<TrackAnswer> | null = null): DetailRead {
+  const at = id === prev.id ? prev : { ...NO_DETAILS, id };
+  if (!answer) return at;
+  return answer.ok ? { id, track: answer.track, error: null } : { ...at, error: answer };
+}
+
 /** Under an artist's free download: what the user does there and what they usually get. */
 export function freeHint(fs: FreeDownload[]): string {
   return fs.every((f) => f.direct) ? 'The artist\'s own file · usually WAV or 320 kbps MP3'
@@ -379,16 +392,6 @@ export function qobuzText(next: string | null): string | null {
   if (next === 'next_sync') return 'not there yet · looks again at the next sync';
   const day = dayMonth(next);
   return day ? `not there yet · looks again on ${day}` : null;
-}
-
-export { cueTone, foundText } from '$lib/format';
-
-/** "will be filed as Library/Hard_Bounce/Armin Hermann – Get Naughty" (bought_name without the extension). */
-export function filedAs(bought_name: string): string {
-  const slash = bought_name.lastIndexOf('/');
-  const dir = bought_name.slice(0, slash + 1);
-  const name = bought_name.slice(slash + 1).replace(/\.[^.]+$/, '').replace(' - ', ' – ');
-  return `${dir}${name}`;
 }
 
 // ---------- bought file (part B) ----------
@@ -412,13 +415,3 @@ export function dropDecision(e: DroppedFile, target: string | null, selectedId: 
 export function canRetryAdd(o: { job_id: string | null; kind: string }): boolean {
   return o.job_id === null && (o.kind === 'busy' || o.kind === 'console');
 }
-
-// ---------- the decisions (shared with the Library, lib/decisions) ----------
-export {
-  KEPT_FILE, QUIT_REKORDBOX, SUPERSEDED_NOT_DELETED, canSwap, checkCard, editLine, fileFormat, fileName, fileQueue,
-  fileQueueId, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay, replaceLabel, replacedCard,
-  sinceText, upgradeWays,
-} from '$lib/decisions/decisionModel';
-export type {
-  CheckCard, CheckStep, DuplicatePick, ReplacedCard, ReplacedRow, UpgradeWays, Way, WayOption,
-} from '$lib/decisions/decisionModel';

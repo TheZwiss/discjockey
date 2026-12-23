@@ -130,6 +130,11 @@ export function boughtName(e: { path: string | null; folder: string | null; arti
     : ['Library', e.folder].filter(Boolean).join('/');
   return `${dir}/${e.artist} - ${e.title}.wav`;
 }
+/** views.bought_name_text: the same as the drop zone words it (the folder by `placeWords`, without ".wav") */
+export function boughtNameText(e: Parameters<typeof boughtName>[0]): string {
+  const target = boughtName(e);
+  return `${placeWords(parent(target))}/${base(target).replace(/\.wav$/, '').replace(' - ', ' – ')}`;
+}
 /** song key -> the names of the playlists whose read holds it, in playlists.txt order */
 function holders(s: FakeState): Map<string, string[]> {
   const out = new Map<string, string[]>();

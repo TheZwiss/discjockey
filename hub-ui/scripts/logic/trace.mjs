@@ -5,7 +5,7 @@
 // string: wording or a number the window made up, which the redesign rules forbid (the engine writes words).
 //
 //     trace(input) → Problem[]
-//       input   { texts: { text, item, where }[], attrs: { name, value, item, where }[],
+//       input   { texts: { text, item, where, whole? }[], attrs: { name, value, item, where }[],
 //                 lists: { where, items, sortView }[], pool: unknown[], fixed: <fixedText's result>,
 //                 fmtAtoms: <fmtAtoms' result> }       (extra keys, `from` and `main` of a text, are ignored)
 //       Problem { kind: 'string' | 'attr' | 'list', where, detail } + `name`, `value` on an attr, `items` on a list
@@ -24,10 +24,12 @@
 // all in scope), or matches a pattern over its WHOLE text: literal parts match with each whitespace run as `\s*`, a
 // `value` hole takes '' (Svelte prints null as nothing), any fixed literal or an atom in scope, a `view` hole takes
 // anything; every split is tried. A text with no letter or digit (separators) is skipped; numbers are kept, a
-// computed "3" is what this check exists for. An attribute (`data-tone`, `data-dim`, `data-badge`) passes when its
-// value is a scalar of its scope (rules.mjs runs attr-site.mjs first: an attribute a static site wrote never reaches
-// this check, and it judges only what the site pass left to the payload). A list passes when some payload array holds
-// every shown id in the shown order (skipped: fewer than two rows, or a list whose own sort the user picks, `sortView`).
+// computed "3" is what this check exists for. A text with a `whole` (a block cut one string into elements, e.g. a path
+// at its slashes) also passes when that whole string does, judged the same way. An attribute (`data-tone`, `data-dim`,
+// `data-badge`) passes when its value is a scalar of its scope (rules.mjs runs attr-site.mjs first: an attribute a
+// static site wrote never reaches this check, and it judges only what the site pass left to the payload). A list passes
+// when some payload array holds every shown id in the shown order (skipped: fewer than two rows, or a list whose own
+// sort the user picks, `sortView`).
 //
 // Known limits (the plan's design, not bugs): a small number may pass by coincidence, since outside a row every
 // scalar of the pool is in scope and inside one the page-level scalars are ("3 tracks" counted from an array passes
@@ -147,7 +149,8 @@ export function trace(input) {
   for (const t of texts) {
     const text = norm(t.text);
     if (!/[\p{L}\p{N}]/u.test(text)) continue;
-    if (!passes(text, scopeOf(t.item))) add({ kind: 'string', where: t.where, detail: text });
+    const scope = scopeOf(t.item);
+    if (!passes(text, scope) && !(t.whole && passes(norm(t.whole), scope))) add({ kind: 'string', where: t.where, detail: text });
   }
 
   for (const a of attrs) {

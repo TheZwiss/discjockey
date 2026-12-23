@@ -21,7 +21,7 @@ import {
 import { cutoffOf, cutoffText, type FakeTrack } from './data';
 import {
   alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
-  noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, shortUrl, trackDecision, trackWords, waitMark,
+  noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
 import { fold, searchFold } from './names';
@@ -63,6 +63,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   folder_crates: folderCrates,
   row_wait: rowWait,
   bought_name: boughtName,
+  bought_name_text: boughtNameText,
   crate_labels: (files: string[], watched: string) => cratesOf(files, [watched], {})[watched].crates.map((c) => c.label),
   library_target: libraryTarget,
   // what a song waits for (V6.1, E1b1a): views.track_decision's arguments, handed to the fake's function as the items

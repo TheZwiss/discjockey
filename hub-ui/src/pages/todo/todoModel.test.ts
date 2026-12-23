@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  DuplicateItem, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
+  DuplicateItem, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import {
   canRetryAdd,
   dropDecision,
   FILTER_ORDER, isFilter, segOptions, filterFrom, flatten, itemKey, keepSelection, moveSelection, rowDim, rowOff,
-  freeHint, qobuzText, selectAfterHide, selectFromTrack,
-  NO_VALUE, compareLines, fileFolder, filePlace, fileName, fileQueue, fileState, keepLabel, linkService, queueRows, rowBadge,
-  checkCard, editLine, fileFormat, fileWords, keepWords, lastFolder, localDay, replaceLabel, replacedCard,
-  sinceText, upgradeWays, findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
+  freeHint, qobuzText, selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
+  NO_VALUE, compareLines, fileFolder, filePlace, linkService, queueRows, rowBadge,
+  findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
   batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, multiCdj, wholeGroup,
 } from './todoModel';
+import {
+  checkCard, editLine, fileFormat, fileName, fileQueue, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay,
+  replaceLabel, replacedCard, sinceText, upgradeWays,
+} from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
 import { cueTone, rowAway } from '$lib/format';
@@ -100,8 +103,36 @@ describe('selection helpers', () => {
     expect(selectFromTrack(flat, 'nope')).toBeNull();
   });
   it('selects the next item after hiding (the previous one at the end)', () => {
-    expect(selectAfterHide(flat, 'weak/t4')).toBe('weak/t5');
-    expect(selectAfterHide(flat, 'weak/t5')).toBe('weak/t4');
+    expect(selectAfterHide(flat, 'weak/t4', 't4')).toEqual({ to: 'weak/t5' });
+    expect(selectAfterHide(flat, 'weak/t5', 't5')).toEqual({ to: 'weak/t4' });
+    expect(selectAfterHide(flat.filter((i) => i.track_id === 't5'), 'weak/t5', 't5')).toEqual({ to: null });
+  });
+  it('moves on only from the song that was hidden, not from what is selected when the job ends', () => {
+    expect(selectAfterHide(flat, 'weak/t5', 't4')).toBeNull();   // the person, or the fresh list, moved on
+    expect(selectAfterHide(flat, null, 't4')).toBeNull();        // several rows were picked meanwhile
+  });
+});
+
+describe('the details of the selected song', () => {
+  const a = { track_id: 'a' } as TrackDetail;
+  const newer = { track_id: 'a', title: 'newer' } as TrackDetail;
+  const failed = { ok: false, kind: 'changed', message: 'Something changed.' } as Fail;
+  const read = (track: TrackDetail) => ({ ok: true as const, track });
+
+  it('a failed re-read of the song on screen keeps its details and says why; the next good answer clears it', () => {
+    const shown = detailStep(NO_DETAILS, 'a', read(a));
+    const asked = detailStep(shown, 'a', null);   // after a job: what is shown stays while it is asked again
+    expect(asked).toBe(shown);
+    const after = detailStep(asked, 'a', failed);
+    expect(after).toEqual({ id: 'a', track: a, error: failed });
+    expect(detailStep(after, 'a', read(newer))).toEqual({ id: 'a', track: newer, error: null });
+  });
+  it('another song starts clean: neither the old details nor the old error', () => {
+    const bad = detailStep(NO_DETAILS, 'a', failed);
+    expect(bad).toEqual({ id: 'a', track: null, error: failed });
+    expect(detailStep(bad, 'b', null)).toEqual({ id: 'b', track: null, error: null });
+    expect(detailStep(detailStep(NO_DETAILS, 'a', read(a)), 'b', null)).toEqual({ id: 'b', track: null, error: null });
+    expect(detailStep(bad, null, null)).toEqual(NO_DETAILS);
   });
 });
 

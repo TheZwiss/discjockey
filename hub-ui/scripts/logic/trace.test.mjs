@@ -237,3 +237,20 @@ describe('injection', () => {
     expect(rebuild(trace)(input)).toEqual(got);
   });
 });
+
+describe('a string a block cuts into pieces (PathText: `whole`)', () => {
+  const pool = [{ target: 'Example Drive › Music/Sets/Alpha – Beta' }];
+  const fixed = { literals: ['→'], patterns: [pat(value, value)] };
+  const pieces = (texts, whole) => trace({
+    texts: texts.map((text) => ({ text, item: null, where: 'w', whole })), attrs: [], lists: [], pool,
+    fixed: { ...fixedBase, ...fixed }, fmtAtoms: [],
+  }).map((p) => p.detail);
+
+  it('passes every piece of a whole that traces', () => {
+    expect(pieces(['→ Example Drive ›', 'Music/', 'Sets/'], '→ Example Drive › Music/Sets/Alpha – Beta')).toEqual([]);
+  });
+
+  it('judges the pieces one by one where the whole does not trace', () => {
+    expect(pieces(['Example Drive › Music/Sets/Alpha – Beta', 'Made up/'], '→ Somewhere else/Made up/')).toEqual(['Made up/']);
+  });
+});

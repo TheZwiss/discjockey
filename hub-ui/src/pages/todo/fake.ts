@@ -4,12 +4,16 @@ import type { FakeState } from '$lib/bridge/fake/data';
 import { dateOnly, makeUpgrade, pathOf, qualityOf, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
 import { markRefused, markWaiting, seedUpgrades, toLossy } from '$lib/bridge/fake/auto';
 import { sameAudio, sameSong } from '$lib/bridge/fake/folders';
+import { CRASHED_MESSAGE } from '$lib/copy';
 import { aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
 import type { Candidate } from '$lib/bridge/types';
 
 // Wrong song? search variants per fake state (scenarios run once per state; the override reads the mode back).
 type SearchMode = 'long' | 'slow' | 'none';
 const searchMode = new WeakMap<FakeState, SearchMode>();
+
+/** States whose song details can be read once and then crash (scenario `reread-fails`); the value: it has answered. */
+const rereadFails = new WeakMap<FakeState, boolean>();
 
 const LONG = ['Extended Club Mix – Remastered 2024 Edition', 'Official Music Video (HD) [Full Length Version]',
   'Radio Edit · Recorded Live at Ruhr in Love Festival', 'Original Mix', 'Bootleg Remix by Someone With A Long Name',
@@ -226,6 +230,9 @@ const fake: PageFake = {
     'check-renamed'(s) { aiffSet(s); seedBatch(s, 'todo:selection', 'done', ['own:7'], []); },
     // A Convert all of three files (#/todo?filter=rekordbox_check): "3 tracks", "{day} · Made AIFF", the card lists each with its new name.
     'check-convert-batch'(s) { aiffSet(s); seedBatch(s, 'todo:cdj', 'done', ['own:13', 'own:14', 'own:17'], [], 'cdj_all'); },
+    // The next read of the song's details fails (open #/todo?track=t17, then `__fake.drive(true)`): the details on screen
+    // stay, under a compact card that says so.
+    'reread-fails'(s) { rereadFails.set(s, false); },
     // Wrong song?: 12 candidates with long titles.
     'long-candidates'(s) { searchMode.set(s, 'long'); },
     // Wrong song?: the search takes 6 s.
@@ -234,6 +241,11 @@ const fake: PageFake = {
     'no-candidates'(s) { searchMode.set(s, 'none'); },
   },
   overrides: {
+    track: (ctx, base) => async (track_id: string) => {
+      if (rereadFails.get(ctx.s)) return ctx.fail('crashed', CRASHED_MESSAGE);
+      if (rereadFails.has(ctx.s)) rereadFails.set(ctx.s, true);
+      return base(track_id);
+    },
     search_candidates: (ctx, base) => async (track_id: string) => {
       const mode = searchMode.get(ctx.s);
       if (mode === 'slow') await ctx.later(5100, () => null);   // + the base's 0.9 s

@@ -280,6 +280,7 @@ describe('collectText', () => {
   <ul data-list data-sort-view="name" data-test="sorted"><li data-item="s1">S1</li><li data-item="s2">S2</li></ul>
   <input placeholder="Search songs">
   <p class="ghost">Ghost text</p>
+  <p data-test="path"><span data-whole><span>&rarr; Drive &rsaquo; </span><wbr><span>Name</span></span></p>
   <p id="pseudo">pseudo</p><p id="quote">quote</p><p id="plain">plain</p>
   <script>window.x = "script text"</script>
 </main>
@@ -302,6 +303,8 @@ describe('collectText', () => {
       const find = (text, from = 'text') => r.texts.find((t) => t.text === text && t.from === from);
 
       expect(find('Title here')).toEqual({ text: 'Title here', from: 'text', item: null, where: 'page', main: true });
+      // a piece of a string cut into elements also carries the string
+      expect(find('Name')).toMatchObject({ where: 'path', whole: '→ Drive › Name' });
       expect(find('Alpha')).toMatchObject({ item: 'a', where: 'row-a', main: true });
       expect(find('Menu')).toMatchObject({ item: null, where: 'rail', main: false });
       expect(find('Rail tip', 'title')).toMatchObject({ where: 'rail', main: false });

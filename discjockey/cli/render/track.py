@@ -16,7 +16,8 @@ from .todo import second_button
 # facts the page prints as its own rows
 WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff", "cutoff_text",
           "format_line", "source_full", "source_format_line", "source_how_text", "playlists", "added", "duration_s",
-          "isrc", "place", "path", "file_state_text", "next_qobuz_check_text", "rejected_sources", "in_todo", "actions"}
+          "isrc", "place", "path", "file_state_text", "next_qobuz_check_text", "rejected_sources", "in_todo", "actions",
+          "bought_name_text"}
 # facts the words on the page stand for, and what only the window draws with: `--verbose`
 RAW = {"cutoff_hz", "quality", "status", "source", "source_name", "source_how", "file_state", "rev", "place_text",
        "playlists_text", "file_name", "source_url", "source_url_text", "folder", "cover_url", "audio_url",
@@ -52,6 +53,9 @@ def _current(track: Mapping, verbose: bool) -> Section | None:
                          ("duration_s", "Length in seconds"), ("isrc", "ISRC"), ("place", "Folder"), ("path", "File"),
                          ("file_state_text", "File state"), ("next_qobuz_check_text", "Next Qobuz check"),
                          ("rejected_sources", "Rejected sources"), ("in_todo", "In To-do")))
+    # the drop zone's target, where the window shows one
+    if verbose or any(a["id"] == "add_bought_file" for a in track.get("actions") or []):
+        rows += _rows(shown, (("bought_name_text", "A bought file goes to"),))
     if track.get("hidden"):
         rows.append(Row("Hidden", generic.scalar(True)))
     return Section("Current file" if track.get("path") else "Song", rows) if rows else None
