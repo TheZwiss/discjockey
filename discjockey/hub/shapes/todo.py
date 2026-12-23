@@ -9,7 +9,7 @@ maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
 from .common import (Action, AwayMark, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
-                     TrackRow, WaitMark)
+                     TodoFilter, TrackRow, WaitMark)
 from .kernel import F, alias, shape, values
 
 TodoGroupKey = alias(
@@ -141,6 +141,8 @@ class FreeDownload(TypedDict):
     direct: Annotated[bool, F("SoundCloud's own download button, not a gate page.")]
     title: Annotated[str, F("The title of the upload.")]
     uploader: Annotated[str, F("Who uploaded it.")]
+    hint_text: Annotated[str, F("What it asks for and usually gives: \"The artist's own file · …\" when `direct`, "
+                                "\"For a follow, a like or an e-mail · …\" for a gate page.")]
 
 
 @shape
@@ -691,12 +693,23 @@ TodoGroup = alias("TodoGroup", MissingGroup | CountedGroup, doc="One group of th
 
 
 @shape
+class TodoFilterChip(TypedDict):
+    """One segment of To-do's filter strip."""
+    key: Annotated[TodoFilter, F("The filter `todo` takes.", shown=False)]
+    label: Annotated[str, F("The segment's words.")]
+    count: Annotated[int, F("The items it holds (`chips`).")]
+    dot: Annotated[Quality | None, F("Its quality dot; null where the filter is no quality.", shown=False)]
+
+
+@shape
 class Todo(TypedDict):
     """The To-do page (`todo`): the groups always in the order of `TodoFilter` (the import adds `same_song` and
     `duplicate` after the first; issue 43 `missing_file` second). `chips` counts exclude hidden items."""
     chips: Annotated[dict[str, int], F("How many items each filter holds, a key for every `TodoFilter` (hidden ones "
                                        "left out; `chips.all` counts each song once; `rekordbox_check` counts items, "
                                        "a batch is one).")]
+    filters: Annotated[list[TodoFilterChip], F("The filter strip in its order: All, each filter that counts "
+                                               "something, and the ones asked for (at zero too).")]
     check_tracks: Annotated[int, F("The tracks with an open check in rekordbox whatever the filter (a batch counts "
                                    "its `size`): the page header's number.")]
     hidden_count: Annotated[int, F("How many hidden items there are, for \"Show hidden (N)\".")]

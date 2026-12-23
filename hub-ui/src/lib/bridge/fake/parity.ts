@@ -18,7 +18,7 @@ import {
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
-import { cutoffOf, cutoffText, type FakeTrack } from './data';
+import { cutoffOf, cutoffText, freeHint, todoFilters, todoSub, type FakeTrack } from './data';
 import {
   alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
@@ -58,6 +58,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // "Is this the same song?" line for line, and a song's length as shown (V6.3/V6.4, E3c3)
   question_lines: compareLines,
   song_length: duration,
+  // the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
+  todo_filters: todoFilters,
+  free_hint: freeHint,
+  todo_sub: todoSub,
   // the Library's row fields (V6.1, E1a1)
   row_state: rowState,
   row_place: rowPlace,

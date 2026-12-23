@@ -772,6 +772,17 @@ def test_the_track_page_leaves_empty_fields_to_verbose_and_prints_a_field_it_has
     assert not [line for block in page.values() for line in block if line.startswith(("ISRC", "Length"))]
 
 
+def test_a_free_download_says_what_it_is_once_on_the_track_page():
+    from discjockey import words
+    found = {"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False, "title": "Song (Free DL)",
+             "uploader": "Artist", "hint_text": words.free_hint(False)}
+    plain, = [b for k, b in _track_page({**SONG, "free_downloads": [found]}).items() if k.endswith("Free downloads")]
+    assert plain[0].split() == ["Url", "Host", "Title", "Uploader", "About"] and words.free_hint(False) in plain[1]
+    verbose, = [b for k, b in _track_page({**SONG, "free_downloads": [found]}, verbose=True).items()
+                if k.endswith("Free downloads")]
+    assert "Direct" in verbose[0].split() and "no" in verbose[1].split()
+
+
 def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     from discjockey.cli.render import generic, layout
     payload = {"rev": "0123456789", "artist": "A",

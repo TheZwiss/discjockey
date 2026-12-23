@@ -584,7 +584,10 @@ def test_track_detail_shows_bitrate_and_the_artists_free_downloads():
     assert d["format_line"] == "AIFF · 16-bit" and d["source_format_line"] == "Opus · 135 kbps"
     assert d["source_full"] == "YouTube Music"
     assert d["free_downloads"] == [{"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False,
-                                    "title": "Song (Free DL)", "uploader": "Artist"}]
+                                    "title": "Song (Free DL)", "uploader": "Artist",
+                                    "hint_text": "For a follow, a like or an e-mail · usually WAV or 320 kbps MP3"}]
+    direct = views.track_detail("t1", e("not_lossless", free_downloads=[{**GATE, "direct": True}]), [], TODAY)
+    assert direct["free_downloads"][0]["hint_text"] == "The artist's own file · usually WAV or 320 kbps MP3"
     assert views.track_detail("t1", e("lossless", free_downloads=[GATE]), [], TODAY)["free_downloads"] == []
     assert views.track_detail("t1", e("missing"), [], TODAY)["free_downloads"] == []  # never looked
 
@@ -643,6 +646,15 @@ def test_todo_rows_say_when_a_free_download_exists():
     rows = {i["track_id"]: i for g in views.todo(s, None, False, {}, TODAY)["groups"] for i in g["items"]}
     assert rows["t1"]["free"] and rows["t2"]["free"] and not rows["t3"]["free"]
     assert rows["t1"]["detail"] == "SoundCloud · 160 kbps"  # the kHz is the badge
+
+
+def test_the_todo_strip_keeps_every_group_asked_for():
+    s = state(t1=e("not_lossless", cutoff=16000), t2=e("missing", title="Gone"))
+    out = views.todo(s, ["fake", "cdj"], False, {}, TODAY)
+    strip = [(f["key"], f["count"]) for f in out["filters"]]
+    assert strip == [("all", 2), ("cdj", 0), ("not_found", 1), ("weak", 1), ("fake", 0)]
+    assert all(f["count"] == out["chips"][f["key"]] for f in out["filters"])
+    assert [f["key"] for f in views.todo(s, None, False, {}, TODAY)["filters"]] == ["all", "not_found", "weak"]
 
 
 def test_track_detail_with_a_parked_upgrade():

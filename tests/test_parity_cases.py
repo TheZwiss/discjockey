@@ -179,6 +179,10 @@ REGISTRY = {
     # "Is this the same song?" line for line, and a song's length as shown (V6.3/V6.4, E3c3)
     "question_lines": views.question_lines,
     "song_length": words.song_length,
+    # the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
+    "todo_filters": views.todo_filters,
+    "free_hint": words.free_hint,
+    "todo_sub": words.todo_sub,
     "batch_tip_text": words.batch_tip_text,
     "library_actions": actions.library_actions,
     # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)

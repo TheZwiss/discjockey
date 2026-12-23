@@ -10,7 +10,7 @@ import {
   missingSet, missingView, reasonWords, shortDay, summary, whyNot, NO_SONG,
 } from './missingFiles';
 import { AUTO_REFUSED_WORDS, markRefused } from './auto';
-import { TODO_SUB_WORDS, todoGroup, todoSub } from './data';
+import { todoGroup, todoSub } from './data';
 import type { HubEvent } from '../events';
 import type { Fail, Library, LibraryRow, MissingPreview, MissingResult, Todo, TodoItem, TrackDetail } from '../types';
 
@@ -519,33 +519,8 @@ describe('the Sync plan after Download again (acquire reason redownload)', () =>
 
 // ---------- issue 43 FC: what the engine now sends (missing.py, views.py) ----------
 
-const views = readFileSync(fileURLToPath(new URL('../../../../../discjockey/hub/views.py', import.meta.url)), 'utf8');
-
-describe('the To-do header\'s second line (views.todo_sub)', () => {
-  it('the words are views.py\'s', () => {
-    const pair = (name: string) => strings(new RegExp(`^TODO_SUB_${name} = \\((.*)\\)$`, 'm').exec(views)![1]);
-    expect(strings(/^TODO_SUB_NOTHING = (.*)$/m.exec(views)![1])).toEqual([TODO_SUB_WORDS.nothing]);
-    expect(pair('TRACKS')).toEqual([...TODO_SUB_WORDS.tracks]);
-    expect(pair('QUESTIONS')).toEqual([...TODO_SUB_WORDS.questions]);
-    expect(pair('CHECKS')).toEqual([...TODO_SUB_WORDS.checks]);
-    expect(pair('CDJ')).toEqual([...TODO_SUB_WORDS.cdj]);
-    expect(pair('MISSING')).toEqual([...TODO_SUB_WORDS.missing]);
-  });
-  it('the parts, in order and with their singulars, as tests/test_missing_views.py pins them', () => {
-    const none = { all: 0, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 0, not_found: 0, weak: 0,
-      good_lossy: 0, fake: 0, other: 0 };
-    const sub = (chips: Partial<typeof none>, check = 0) => todoSub({ ...none, ...chips }, check);
-    expect(sub({})).toEqual(['Nothing to do']);
-    expect(sub({ weak: 4, good_lossy: 6, fake: 3, not_found: 3, upgrade_ready: 2, other: 1 })).toEqual(['19 tracks are not lossless yet']);
-    expect(sub({ fake: 1 })).toEqual(['1 track is not lossless yet']);
-    expect(sub({ weak: 16, same_song: 1, duplicate: 1 })).toEqual(['16 tracks are not lossless yet', '2 questions about your files']);
-    expect(sub({ rekordbox_check: 2 }, 5)).toEqual(['5 tracks to check in rekordbox']);
-    expect(sub({ cdj: 1, weak: 2 })).toEqual(['2 tracks are not lossless yet', "1 file won't play well on CDJs"]);
-    expect(sub({ missing_file: 1 })).toEqual(['1 song is missing its file']);
-    expect(sub({ missing_file: 3, weak: 2 })).toEqual(['2 tracks are not lossless yet', '3 songs are missing their file']);
-    expect(sub({ missing_file: 1, cdj: 2, rekordbox_check: 1, same_song: 1, weak: 1 }, 1)).toEqual(['1 track is not lossless yet',
-      '1 question about your files', '1 track to check in rekordbox', "2 files won't play well on CDJs", '1 song is missing its file']);
-  });
+// the parts themselves are the `sub_*` parity cases
+describe('the To-do header\'s second line (words.todo_sub)', () => {
   it('the To-do answer carries it', async () => {
     const { todo } = await setup();
     const t = await todo();

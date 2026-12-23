@@ -7574,6 +7574,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "hint_text": {
+          "description": "What it asks for and usually gives: \"The artist's own file · …\" when `direct`, \"For a follow, a like or an e-mail · …\" for a gate page.",
+          "type": "string",
+          "x-shown": true
+        },
         "host": {
           "description": "The gate page's host (hypeddit.com).",
           "type": "string",
@@ -7600,7 +7605,8 @@
         "host",
         "direct",
         "title",
-        "uploader"
+        "uploader",
+        "hint_text"
       ],
       "type": "object"
     },
@@ -19668,6 +19674,14 @@
           "description": "`empty`'s words for the command line (\"Everything is lossless.\"); for a listing of one group with nothing in it, that group's own (\"No questions are waiting.\"); null for no state or one the engine has no words for.",
           "x-shown": true
         },
+        "filters": {
+          "description": "The filter strip in its order: All, each filter that counts something, and the ones asked for (at zero too).",
+          "items": {
+            "$ref": "#/$defs/TodoFilterChip"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "groups": {
           "description": "The groups with items, in order.",
           "items": {
@@ -19697,6 +19711,7 @@
       },
       "required": [
         "chips",
+        "filters",
         "check_tracks",
         "hidden_count",
         "show_hidden",
@@ -19744,6 +19759,46 @@
         "fake",
         "other"
       ]
+    },
+    "TodoFilterChip": {
+      "additionalProperties": false,
+      "description": "One segment of To-do's filter strip.",
+      "properties": {
+        "count": {
+          "description": "The items it holds (`chips`).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "dot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its quality dot; null where the filter is no quality.",
+          "x-shown": false
+        },
+        "key": {
+          "$ref": "#/$defs/TodoFilter",
+          "description": "The filter `todo` takes.",
+          "x-shown": false
+        },
+        "label": {
+          "description": "The segment's words.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "count",
+        "dot"
+      ],
+      "type": "object"
     },
     "TodoGroup": {
       "anyOf": [

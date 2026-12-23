@@ -2,7 +2,7 @@
 import type {
   AppUpdate, FileState, LibraryRow,
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
-  DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
+  DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, Todo, TodoFilter, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
   PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
   RekordboxCheckView, Cutoff,
 } from '../types';
@@ -362,7 +362,7 @@ export function qualityLine(t: FakeTrack): string {
  *  asked (`fileGone`) and no refusal of the placement holds. The Library's `in_missing_files` is the same rule. */
 export const inMissingGroup = (t: FakeTrack): boolean => !t.fileGone || !!t.upgrade?.auto_refused?.message;
 
-/** views.TODO_SUB_*: the header's sentence parts, [one, many ({n})] (fake/data.test.ts pins them against views.py) */
+/** words.TODO_SUB_*: the header's sentence parts, [one, many ({n})] (pinned by the `sub_*` parity cases) */
 export const TODO_SUB_WORDS = {
   nothing: 'Nothing to do',
   tracks: ['1 track is not lossless yet', '{n} tracks are not lossless yet'],
@@ -371,7 +371,7 @@ export const TODO_SUB_WORDS = {
   cdj: ["1 file won't play well on CDJs", "{n} files won't play well on CDJs"],
   missing: ['1 song is missing its file', '{n} songs are missing their file'],
 } as const;
-/** views.todo_sub: the To-do page's second line as parts in order of importance. Every number counts tracks: "not
+/** words.todo_sub: the To-do page's second line as parts in order of importance. Every number counts tracks: "not
  *  lossless yet" sums the chips of the groups below lossless (not `all`, which counts a track once however many groups it
  *  is in), the checks are `check_tracks` (`rekordbox_check` counts items), the CDJ files and the songs whose file is
  *  missing come last. Nothing in any of them: ["Nothing to do"]. */
@@ -382,6 +382,21 @@ export function todoSub(chips: Record<string, number>, checkTracks: number): str
     [checkTracks, TODO_SUB_WORDS.checks], [c('cdj'), TODO_SUB_WORDS.cdj], [c('missing_file'), TODO_SUB_WORDS.missing]] as const)
     .filter(([n]) => n).map(([n, [one, many]]) => (n === 1 ? one : many.replace('{n}', String(n))));
   return parts.length ? parts : [TODO_SUB_WORDS.nothing];
+}
+/** words.TODO_FILTERS and views.TODO_FILTER_DOTS, in the strip's order (All, then the groups' own). */
+const TODO_STRIP: Record<TodoFilter, [label: string, dot: Quality | null]> = {
+  all: ['All', null], rekordbox_check: ['rekordbox', null], missing_file: ['Missing', null], same_song: ['Same song?', null],
+  duplicate: ['Duplicates', null], upgrade_ready: ['Upgrades', 'lossless'], cdj: ['CDJs', null], not_found: ['Not found', 'missing'],
+  weak: ['Weak', 'weak'], good_lossy: ['Good lossy', 'good_lossy'], fake: ['Fake lossless', 'fake'], other: ['Other', null],
+};
+/** views.todo_filters: To-do's filter strip: All, every filter that holds something, and the ones asked for. */
+export function todoFilters(chips: Todo['chips'], asked: readonly TodoFilter[]): Todo['filters'] {
+  return (Object.keys(TODO_STRIP) as TodoFilter[]).filter((k) => k === 'all' || asked.includes(k) || chips[k] > 0)
+    .map((key) => ({ key, label: TODO_STRIP[key][0], count: chips[key], dot: TODO_STRIP[key][1] }));
+}
+/** words.free_hint: under an artist's free download. */
+export function freeHint(direct: boolean): string {
+  return `${direct ? "The artist's own file" : 'For a follow, a like or an e-mail'} · usually WAV or 320 kbps MP3`;
 }
 /** views.todo_listed: whether To-do lists the song at all: it is in a playlist (or is the user's own file with a better
  *  version waiting, or waits as missing), has no open "same song" question (`asked`) and isn't a Never download song
@@ -638,7 +653,8 @@ function lossy(t: FakeTrack, source: Source, cutoff: number, codec: string): Fak
 /** An artist's free download behind a download gate (fake mode). */
 export function gate(t: FakeTrack, host = 'hypeddit.com'): FreeDownload {
   const slug = `${t.artist} ${t.title}`.toLowerCase().replace(/[^a-z0-9]+/g, '');
-  return { url: `https://${host}/${slug}`, host, direct: false, title: `${t.title} [FREE DL]`, uploader: t.artist };
+  return { url: `https://${host}/${slug}`, host, direct: false, title: `${t.title} [FREE DL]`, uploader: t.artist,
+    hint_text: freeHint(false) };
 }
 
 /** Six named tracks (contract examples + fixture tracks) and about 35 more. */

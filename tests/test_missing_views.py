@@ -247,31 +247,6 @@ def test_library_rows_say_whether_to_do_lists_a_missing_song():
     assert {r["track_id"]: r["in_missing_files"] for r in away["rows"]}["c"] is True      # an offline drive: still in the group
 
 
-def test_todo_sub_is_the_headers_second_line_in_parts():
-    # W1: the sentence parts were the window's; same parts, order and words
-    none = dict.fromkeys(views.TODO_GROUP_KEYS, 0)
-    sub = lambda chips, check_tracks=0: views.todo_sub({**none, **chips}, check_tracks)
-    assert sub({}) == ["Nothing to do"]
-    assert sub({"weak": 4, "good_lossy": 6, "fake": 3, "not_found": 3, "upgrade_ready": 2, "other": 1}) == [
-        "19 tracks are not lossless yet"]
-    assert sub({"fake": 1}) == ["1 track is not lossless yet"]
-    assert sub({"weak": 16, "same_song": 1, "duplicate": 1}) == ["16 tracks are not lossless yet",
-                                                                 "2 questions about your files"]
-    assert sub({"weak": 1, "same_song": 1}) == ["1 track is not lossless yet", "1 question about your files"]
-    assert sub({"rekordbox_check": 2}, 5) == ["5 tracks to check in rekordbox"]   # tracks, not the 2 items
-    assert sub({"rekordbox_check": 1}, 1) == ["1 track to check in rekordbox"]
-    assert sub({"rekordbox_check": 1, "weak": 1}, 1) == ["1 track is not lossless yet", "1 track to check in rekordbox"]
-    assert sub({"weak": 14, "upgrade_ready": 2, "same_song": 1, "duplicate": 1}, 5) == [
-        "16 tracks are not lossless yet", "2 questions about your files", "5 tracks to check in rekordbox"]
-    assert sub({"cdj": 6}) == ["6 files won't play well on CDJs"]
-    assert sub({"cdj": 1, "weak": 2}) == ["2 tracks are not lossless yet", "1 file won't play well on CDJs"]
-    assert sub({"missing_file": 1}) == ["1 song is missing its file"]
-    assert sub({"missing_file": 3, "weak": 2}) == ["2 tracks are not lossless yet", "3 songs are missing their file"]
-    assert sub({"missing_file": 1, "cdj": 2, "rekordbox_check": 1, "same_song": 1, "weak": 1}, 1) == [
-        "1 track is not lossless yet", "1 question about your files", "1 track to check in rekordbox",
-        "2 files won't play well on CDJs", "1 song is missing its file"]
-
-
 def test_the_todo_answer_carries_the_sub():
     out = views.todo(state(t=gone(), u=e("not_lossless", cutoff_hz=16000, title="U")), None, False, {}, TODAY, place=place)
     assert out["sub"] == ["1 track is not lossless yet", "1 song is missing its file"]

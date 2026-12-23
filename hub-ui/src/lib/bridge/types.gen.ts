@@ -685,6 +685,11 @@ export type FreeDownload = {
   title: string;
   /** Who uploaded it. */
   uploader: string;
+  /**
+   * What it asks for and usually gives: "The artist's own file · …" when `direct`, "For a follow, a like or an
+   * e-mail · …" for a gate page.
+   */
+  hint_text: string;
 };
 /** The track's page on the service it was read from. */
 export type TrackLink = {
@@ -1393,6 +1398,17 @@ export type CountedGroup = TodoGroupHead & {
 };
 /** One group of the To-do page. */
 export type TodoGroup = MissingGroup | CountedGroup;
+/** One segment of To-do's filter strip. */
+export type TodoFilterChip = {
+  /** The filter `todo` takes. */
+  key: TodoFilter;
+  /** The segment's words. */
+  label: string;
+  /** The items it holds (`chips`). */
+  count: number;
+  /** Its quality dot; null where the filter is no quality. */
+  dot: Quality | null;
+};
 /**
  * The To-do page (`todo`): the groups always in the order of `TodoFilter` (the import adds `same_song` and
  * `duplicate` after the first; issue 43 `missing_file` second). `chips` counts exclude hidden items.
@@ -1403,6 +1419,11 @@ export type Todo = {
    * each song once; `rekordbox_check` counts items, a batch is one).
    */
   chips: Record<string, number>;
+  /**
+   * The filter strip in its order: All, each filter that counts something, and the ones asked for (at zero
+   * too).
+   */
+  filters: TodoFilterChip[];
   /**
    * The tracks with an open check in rekordbox whatever the filter (a batch counts its `size`): the page
    * header's number.

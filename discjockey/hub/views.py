@@ -1271,11 +1271,12 @@ def cutoff_text(card: dict | None) -> str | None:
 
 def free_downloads(e: dict) -> list[dict]:
     """The artists' free downloads found on SoundCloud (a gate page or SoundCloud's own button), while the track
-    is not lossless."""
+    is not lossless, each with what it asks for and usually gives (`words.free_hint`)."""
     if e["status"] == "lossless":
         return []
     keys = ("url", "host", "direct", "title", "uploader")
-    return [{k: f.get(k) for k in keys} for f in e.get("free_downloads") or [] if f.get("url")]
+    return [{**{k: f.get(k) for k in keys}, "hint_text": words.free_hint(bool(f.get("direct")))}
+            for f in e.get("free_downloads") or [] if f.get("url")]
 
 
 def link_finder(fetched: list) -> Callable[[str, dict], dict | None]:
@@ -1992,6 +1993,9 @@ def row_wait(row: Mapping, off: bool, today: str, held: bool) -> dict:
 
 LIBRARY_FILTER_DOTS = {"all": None, "lossless": "lossless", "good_lossy": "good_lossy", "weak": "weak", "fake": "fake",
                        "upgrade_ready": "lossless"}
+# To-do's strip: the dot of a filter that is a quality
+TODO_FILTER_DOTS = {"upgrade_ready": "lossless", "not_found": "missing", "weak": "weak", "good_lossy": "good_lossy",
+                    "fake": "fake"}
 
 
 def library_filters(chips: Mapping[str, int], chosen: str) -> list[dict]:
@@ -1999,6 +2003,13 @@ def library_filters(chips: Mapping[str, int], chosen: str) -> list[dict]:
     there are fake files or it is the filter chosen."""
     return [{"key": f, "label": LIBRARY_FILTER_LABELS[f], "count": chips[f], "dot": LIBRARY_FILTER_DOTS[f]} for f in LIBRARY_FILTERS
             if f != "fake" or chips[f] or chosen == f]
+
+
+def todo_filters(chips: Mapping[str, int], asked: Collection[str]) -> list[dict]:
+    """To-do's filter strip in its order (All, then the groups as `TODO_GROUP_KEYS`), each with its count and quality
+    dot: All, every filter that holds something, and the ones asked for (kept at zero)."""
+    return [{"key": f, "label": words.TODO_FILTERS[f], "count": chips[f], "dot": TODO_FILTER_DOTS.get(f)}
+            for f in ("all", *TODO_GROUP_KEYS) if f == "all" or f in asked or chips[f]]
 
 
 def header_subtitle(subtitle: Sequence[str], songs: Mapping | None, strip: bool) -> list[str]:
@@ -2731,32 +2742,6 @@ def _group(e: dict) -> str | None:
     return {"missing": "not_found", "weak": "weak", "good_lossy": "good_lossy", "fake": "fake"}.get(quality_class(e))
 
 
-# The page header's sentence parts, in order of importance (`todo_sub`): one with 1 song, one for the rest ({n}).
-TODO_SUB_NOTHING = "Nothing to do"
-TODO_SUB_TRACKS = ("1 track is not lossless yet", "{n} tracks are not lossless yet")
-TODO_SUB_QUESTIONS = ("1 question about your files", "{n} questions about your files")
-TODO_SUB_CHECKS = ("1 track to check in rekordbox", "{n} tracks to check in rekordbox")
-TODO_SUB_CDJ = ("1 file won't play well on CDJs", "{n} files won't play well on CDJs")
-TODO_SUB_MISSING = ("1 song is missing its file", "{n} songs are missing their file")
-
-
-def todo_sub(chips: Mapping[str, int], check_tracks: int) -> list[str]:
-    """The To-do page's second line as parts in order of importance (the window drops whole parts where they don't fit;
-    issue 43 FC: it was the window's). Every number counts tracks, as its words say:
-    "not lossless yet" is the sum of the chips of the groups of tracks below lossless (Upgrade ready, Not found, Weak,
-    Good lossy, Fake lossless, Other: not `chips["all"]` minus the rest, which counts a track once however many groups
-    it is in); the questions (Same song, Duplicates) are about the user's own files; the checks are `check_tracks`
-    (`chips["rekordbox_check"]` counts items, a batch is one); the CDJ group's files are named after them (they can be
-    lossless, so no part of "not lossless yet"); the songs whose file went missing (`chips["missing_file"]`) last.
-    Nothing in any of them: ["Nothing to do"]."""
-    tracks = sum(chips[g] for g in ("upgrade_ready", "not_found", "weak", "good_lossy", "fake", "other"))
-    questions = chips["same_song"] + chips["duplicate"]
-    parts = [plural(n, *words) for n, words in ((tracks, TODO_SUB_TRACKS), (questions, TODO_SUB_QUESTIONS),
-                                                 (check_tracks, TODO_SUB_CHECKS), (chips["cdj"], TODO_SUB_CDJ),
-                                                 (chips["missing_file"], TODO_SUB_MISSING)) if n]
-    return parts or [TODO_SUB_NOTHING]
-
-
 def todo_listed(k: str, e: dict, held: Collection[str], never: Mapping[str, object]) -> bool:
     """Whether To-do lists the song at all: it is in a playlist (or is the user's own file with a better version
     waiting, or any song whose file waits as missing: issue 43 D8), isn't waiting for an answer to "Is this the same
@@ -3368,7 +3353,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     item, a `BatchCheckItem` (`key` `batch:<id>`, `batch: {id, size, started, tracks}`), which counts as one in
     `chips`; one open check of a batch stays a plain item. `check_tracks` is the tracks with an open check (a batch
     counts its `size`, hidden tracks too, whatever the filter): the page header counts tracks, `chips` counts items;
-    `sub` is that header's second line (`todo_sub`).
+    `sub` is that header's second line (`words.todo_sub`); `filters` is the filter strip (`todo_filters`).
 
     Stage C (plan §3, §4): `auto_on` is Settings' Auto-upgrade switch and `started_by` the AIFF batches' starters, batch
     id -> `aiff_batches.started_by` (the api reads the batches the open checks belong to). An Upgrade ready row's
@@ -3494,7 +3479,8 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         empty = "nothing_here"
     # the page header's count of checks is tracks (a batch is one item in `chips` but holds `size` tracks)
     check_tracks = sum(1 for e in state["tracks"].values() if e.get("rekordbox_check"))
-    return {"chips": chips, "check_tracks": check_tracks, "sub": todo_sub(chips, check_tracks),
+    return {"chips": chips, "check_tracks": check_tracks, "sub": words.todo_sub(chips, check_tracks),
+            "filters": todo_filters(chips, filt or ()),
             "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups, "empty": empty,
             "empty_text": _todo_empty_text(empty, filt, hidden_in, groups)}
 

@@ -767,6 +767,44 @@ TODO_GROUP_EMPTY = {
 }
 
 
+# To-do's filter strip: short, so it holds five segments and More on one line at 1100 (the section heads carry the full
+# names)
+TODO_FILTERS = {"all": "All", "rekordbox_check": "rekordbox", "missing_file": "Missing", "same_song": "Same song?",
+                "duplicate": "Duplicates", "upgrade_ready": "Upgrades", "cdj": "CDJs", "not_found": "Not found",
+                "weak": "Weak", "good_lossy": "Good lossy", "fake": "Fake lossless", "other": "Other"}
+
+# The To-do page header's sentence parts, in order of importance (`todo_sub`): one with 1 song, one for the rest ({n}).
+TODO_SUB_NOTHING = "Nothing to do"
+TODO_SUB_TRACKS = ("1 track is not lossless yet", "{n} tracks are not lossless yet")
+TODO_SUB_QUESTIONS = ("1 question about your files", "{n} questions about your files")
+TODO_SUB_CHECKS = ("1 track to check in rekordbox", "{n} tracks to check in rekordbox")
+TODO_SUB_CDJ = ("1 file won't play well on CDJs", "{n} files won't play well on CDJs")
+TODO_SUB_MISSING = ("1 song is missing its file", "{n} songs are missing their file")
+
+
+def todo_sub(chips: Mapping[str, int], check_tracks: int) -> list[str]:
+    """The To-do page's second line as parts in order of importance (the window drops whole parts where they don't fit).
+    Every number counts tracks, as its words say: "not lossless yet" is the sum of the chips of the groups of tracks
+    below lossless (Upgrade ready, Not found, Weak, Good lossy, Fake lossless, Other: not `chips["all"]` minus the rest,
+    which counts a track once however many groups it is in); the questions (Same song, Duplicates) are about the user's
+    own files; the checks are `check_tracks` (`chips["rekordbox_check"]` counts items, a batch is one); the CDJ group's
+    files are named after them (they can be lossless, so no part of "not lossless yet"); the songs whose file went
+    missing (`chips["missing_file"]`) last. Nothing in any of them: ["Nothing to do"]."""
+    tracks = sum(chips[g] for g in ("upgrade_ready", "not_found", "weak", "good_lossy", "fake", "other"))
+    questions = chips["same_song"] + chips["duplicate"]
+    parts = [plural(n, *words) for n, words in ((tracks, TODO_SUB_TRACKS), (questions, TODO_SUB_QUESTIONS),
+                                                 (check_tracks, TODO_SUB_CHECKS), (chips["cdj"], TODO_SUB_CDJ),
+                                                 (chips["missing_file"], TODO_SUB_MISSING)) if n]
+    return parts or [TODO_SUB_NOTHING]
+
+
+def free_hint(direct: bool) -> str:
+    """Under an artist's free download: what the user does there (SoundCloud's own button gives the artist's file, a
+    gate page asks for something first) and what they usually get."""
+    first = "The artist's own file" if direct else "For a follow, a like or an e-mail"
+    return f"{first} · usually WAV or 320 kbps MP3"
+
+
 TIMING_WORDS = {
     "no_rekordbox": "no rekordbox library on this Mac, so nothing to line up with",
     "not_in_rekordbox": "not in your rekordbox collection",

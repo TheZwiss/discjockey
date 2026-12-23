@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action
-from ...hub.shapes.todo import CompareLine, FileSide, QuestionPair, QuestionPairTrack, TrackLink
+from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
@@ -34,11 +34,12 @@ TEXT = "_text"
 # words are among these prints itself. A To-do group's head button (`head_action`) is null in most groups; the To-do page
 # prints it under Actions. And a row's dimming (`dim`, `dim_text`): it says again what `enabled`,
 # `in_playlists` and `file_state` say. And the words of a duplicate group's buttons (`keep_text` of a file,
-# `keep_all_text` and its hint): the command line takes `duplicate keep`, and they restate the files' own facts
+# `keep_all_text` and its hint): the command line takes `duplicate keep`, and they restate the files' own facts. And the
+# filter strips of To-do and the Library (`filters`): their counts are under Chips, the rest is drawing
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
                           "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
                           "by_quality_text", "also_count_text", "dim", "dim_text", "head_action", "keep_text",
-                          "keep_all_text", "keep_all_hint_text",
+                          "keep_all_text", "keep_all_hint_text", "filters",
                           # a dry run's and a result's own words, again: the ids are the items that will run, `why_text`
                           # their rows' words and `none_text` the line, `n_skipped` counts `skipped`
                           "ids", "none_text", "why_text", "n_skipped"})
@@ -67,6 +68,10 @@ ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # a row's away mark says its `file_state` again (a Library row, a To-do item; a count of rekordbox's `away` tracks does
 # not stand beside a `file_state`)
 AWAY_REPEATS = frozenset({"away"})
+# a free download (`FreeDownload`): whether it is SoundCloud's own button is said by its hint
+FREE_KEYS = frozenset(FreeDownload.__annotations__)
+FREE_REPEATS = frozenset({"direct"})
+FREE_HEADERS = {"hint_text": "About"}
 # a To-do group's count is the number of rows listed under it (known by its `items` and `hint`)
 GROUP_REPEATS = frozenset({"n"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
@@ -148,6 +153,7 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (QUESTION_FILE_REPEATS if keys == FILE_KEYS else frozenset())
             | (PAIR_REPEATS if keys == PAIR_KEYS else frozenset())
             | (SONG_REPEATS if keys == SONG_KEYS else frozenset())
+            | (FREE_REPEATS if keys == FREE_KEYS else frozenset())
             | (AWAY_REPEATS if "file_state" in keys else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 
@@ -192,7 +198,8 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
                                             and k.split(".")[0] not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
-    headers = {} if verbose else BUTTON_HEADERS if buttons else LINE_HEADERS if frozenset(keys) == LINE_KEYS else {}
+    by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS}
+    headers = {} if verbose else BUTTON_HEADERS if buttons else by_shape.get(frozenset(keys), {})
     return [(k, headers[k] if k in headers else
              label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]

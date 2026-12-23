@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade,
+import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail, Upgrade,
   MissingAction, MissingPreview, QuestionPair, TodoItem } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
-import { compareLines, itemKey, rowAwayTag, rowBadge, rowDim, rowSub } from '../../../pages/todo/todoModel';
+import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -104,7 +104,9 @@ const ENGINE_ONLY_FNS = new Set([
   // the one reason a selection with nothing to undo shares (V6.3, E3b1a): the window reads `why_text`
   'skipped_why',
   // a batch row's tooltip (V6.3/V6.4, E3c1): the window joins the names inline in the page's template
-  'batch_tip_text']);
+  'batch_tip_text',
+  // the header's second line: the window shows the engine's `sub`
+  'todo_sub']);
 
 // Cases of a function the window has that its copy does not know the rule of: the window's `selectionWays` and
 // `beforeLine` have no Mac without rekordbox (V6.3, E3b1b): the engine and the fake have these.
@@ -115,6 +117,8 @@ const ENGINE_ONLY_IDS = new Set([
   // the window's own keep words put a badge ("FAKE · 16.0 kHz", "LOSSY") into the button, and tell two fake files
   // apart by their badges, where the engine says the plain words for both and so goes on to the folder
   'keep_fake', 'keep_lossy', 'keep_two_fakes',
+  // the window's strip keeps the one chosen filter at zero; the engine keeps every one asked for (`todo list --group`)
+  'filters_two_asked',
   // the window dims an own song under Upgrade ready; the engine's rule (never an own file) wins, as no playlist is
   // expected to hold it
   'state_off_own']);
@@ -158,6 +162,9 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   question_lines: (pair: QuestionPair) => compareLines(pair).map((l) =>
     ({ key: l.key, song_text: l.song, file_text: l.file, differs: l.differs, tip_text: l.fileTitle ?? null })),
   song_length: duration,
+  // the filter strip (V6.3/V6.4, E3c3): the window knows one chosen filter, the engine takes several
+  todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
+  free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
   upgrade_ways: (up: Upgrade) => {
     const w = upgradeWays(up, canSwap(up));
     const way = (key: 'swap' | 'add_new') => (key === 'swap' ? 'same_track' : 'new_track');
