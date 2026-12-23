@@ -25,7 +25,7 @@
   import { untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { dropTarget } from '$lib/stores/drag';
-  import type { Fail, TodoItem, TrackDetail } from '$lib/bridge/types';
+  import type { Fail, MissingAlso, MissingView, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { api, runJob } from '$lib/bridge/client';
   import { networkReadsAllowed } from '$lib/stores/hub';
   import { onEvent } from '$lib/bridge/events';
@@ -39,7 +39,7 @@
   import {
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
   } from '$lib/decisions';
-  import { missingFoot, missingNote, type MissingFootButton } from '$lib/decisions/missingModel';
+  import { missingNote } from '$lib/decisions/missingModel';
   import { fileName } from '$lib/decisions/decisionModel';
   import { Panel } from '$lib/frames';
   import { dropDecision, freeHint, qobuzText } from './todoModel';
@@ -62,10 +62,9 @@
   } = $props();
 
   const qobuz = $derived(qobuzText(track.next_qobuz_check));
-  // a song whose file waits as missing: its note and foot; its parked better version is no decision here (there is no
-  // file to swap: Download again puts it in), and there is no file to measure
+  // a song whose file waits as missing: its note and foot (`missing`); its parked better version is no decision here
+  // (there is no file to swap: Download again puts it in), and there is no file to measure
   const note = $derived(missingNote(track));
-  const gone = $derived(missingFoot(track));
   const cutoff = $derived(track.upgrade || note ? null : track.cutoff);
   const hasFile = $derived(track.status !== 'missing');
   // the file isn't there (drive away, folder or file not found): no spectrum to ask for, the pictures say why, the
@@ -122,8 +121,8 @@
   // Download again / Don't want it… for this song; the pressed button spins, and only for the song it was pressed for
   const missingFlow = new MissingFlow();
   let missingFor = $state<string | null>(null);
-  async function missingAct(b: MissingFootButton) {
-    if (b.disabled || missingFlow.busy) return;
+  async function missingAct(b: MissingView | MissingAlso) {
+    if (b.why_not !== null || missingFlow.busy) return;
     const id = track.track_id;
     missingFor = id;
     await (b.action === 'dont_want' ? missingFlow.dontWant([id]) : missingFlow.downloadAgain([id]));
@@ -262,19 +261,20 @@
   </div>
 {/snippet}
 
-<!-- one of the missing song's buttons with its reason under it; while one runs the other waits -->
-{#snippet missingButton(b: MissingFootButton, test: string, whyTest: string)}
-  <WriteButton variant={b.variant} wide busy={missingBusy === b.action} disabled={b.disabled || (!!missingBusy && missingBusy !== b.action)}
-    title={b.tip ?? undefined} onclick={() => missingAct(b)} data-test={test} data-action={b.action}>{b.label}</WriteButton>
-  {#if b.hint}<div class="reason"><Hint text={b.hint} wrap data-test={whyTest} /></div>{/if}
+<!-- one of the missing song's buttons as sent (`missing` or `missing.also`), its `foot_note` as its tip and under it;
+     while one runs the other waits -->
+{#snippet missingButton(b: MissingView | MissingAlso, test: string, whyTest: string)}
+  <WriteButton variant={b.tone} wide busy={missingBusy === b.action} disabled={b.why_not !== null || (!!missingBusy && missingBusy !== b.action)}
+    title={b.foot_note ?? undefined} onclick={() => missingAct(b)} data-test={test} data-action={b.action}>{b.label}</WriteButton>
+  {#if b.foot_note}<div class="reason"><Hint text={b.foot_note} wrap data-test={whyTest} /></div>{/if}
 {/snippet}
 
 {#snippet foot()}
   {#if item?.check}
     <CheckFoot {item} {flow} />
-  {:else if gone}
-    {@render missingButton(gone, 'missing-action', 'missing-why')}
-    {#if gone.also}{@render missingButton(gone.also, 'missing-also', 'missing-also-why')}{/if}
+  {:else if track.missing}
+    {@render missingButton(track.missing, 'missing-action', 'missing-why')}
+    {#if track.missing.also}{@render missingButton(track.missing.also, 'missing-also', 'missing-also-why')}{/if}
   {:else if track.upgrade}
     <UpgradeFoot track_id={track.track_id} rev={track.rev} upgrade={track.upgrade} {flow} />
   {:else}

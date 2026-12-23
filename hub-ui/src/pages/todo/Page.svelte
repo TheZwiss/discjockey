@@ -117,7 +117,7 @@
   const missingG = $derived(missingGroup(data));
   const multiMissingSel = $derived(multiMissing(selItems));
   let missingPinned = $state(false);
-  const missingFlow = new MissingFlow({ onact: () => (missingPinned = true), name: (id) => known.get(id)?.name ?? id });
+  const missingFlow = new MissingFlow({ onact: () => (missingPinned = true) });
   const missingRun = $derived(missingPinned && (!!missingFlow.busy || !!missingFlow.ended));
   // a batch's panel with its progress or result, kept until the next pick: it comes before the checks' panel, which the
   // finished batch's own check row (another group, picked by position) would otherwise put in its place

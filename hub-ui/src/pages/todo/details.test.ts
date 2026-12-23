@@ -95,6 +95,36 @@ describe('a song whose file waits as missing', () => {
     expect(d.tests).not.toContain('wrong-song');
     expect(d.body).not.toContain('data-test="upgrade-');
   });
+  /** one foot button as drawn: its words, variant, whether it is off and its tooltip; and the line under it */
+  const button = (html: string, test: string) => {
+    const found = html.match(new RegExp(`<button([^>]*data-test="${test}"[^>]*)>([\\s\\S]*?)</button>`));
+    if (!found) return null;
+    const [, attrs, inner] = found;
+    return { label: inner.replace(/<!--.*?-->|<[^>]*>/g, '').trim(), variant: attrs.match(/class="btn (\w+)/)?.[1],
+      off: attrs.includes('aria-disabled="true"'), tip: attrs.match(/ title="([^"]*)"/)?.[1] ?? null };
+  };
+
+  it('its buttons are the sent ones: label, tone, off while `why_not` is set, the note under it from `foot_note`', async () => {
+    const { item, track } = await picked('missing_files', 'missing_file', ids().plain);
+    const m = track.missing!;
+    const sent = (over: Partial<typeof m>) => draw({ ...track, missing: { ...m, ...over } }, item).footHtml;
+    const free = sent({ label: 'L!', tone: 'filled', why_not: null, foot_note: null, also: { ...m.also!, label: 'A!', why_not: null, foot_note: null } });
+    expect(button(free, 'missing-action')).toEqual({ label: 'L!', variant: 'filled', off: false, tip: null });
+    expect(button(free, 'missing-also')).toEqual({ label: 'A!', variant: 'danger', off: false, tip: null });
+    expect(free).not.toContain('data-test="missing-why"');
+    const held = sent({ tone: 'danger', why_not: 'check_open', foot_note: 'N!', also: { ...m.also!, why_not: 'check_open', foot_note: 'ALSO!' } });
+    expect(button(held, 'missing-action')).toMatchObject({ variant: 'danger', off: true, tip: 'N!' });
+    expect(button(held, 'missing-also')).toMatchObject({ off: true, tip: 'ALSO!' });
+    expect(held).toContain('N!');
+    expect(held).toContain('data-test="missing-why"');
+    expect(held).toContain('data-test="missing-also-why"');
+    // found in several places: the note above says why, so the buttons are off with nothing under them
+    const said = sent({ why_not: 'found_twice', foot_note: null, also: null });
+    expect(button(said, 'missing-action')).toMatchObject({ off: true, tip: null });
+    expect(button(said, 'missing-also')).toBeNull();
+    expect(said).not.toContain('data-test="missing-why"');
+  });
+
   it('a lossless one takes no bought file; an own one is not downloaded again', async () => {
     const plain = await picked('missing_files', 'missing_file', ids().plain);
     expect(draw(plain.track, plain.item).tests).not.toContain('get-better');

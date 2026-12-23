@@ -4,11 +4,11 @@
   // - decide: the selected songs as rows (fill: the one list of unknown length, scrolling in place), each with the
   //   engine's words for what its action does, or why it can't run now (dimmed: the press skips it), × to leave one out;
   //   the foot has one button per action the engine says can run for any of them (the flow reads `missing_files_preview`
-  //   once per action over the selection: its `button` words and the songs whose `will` is true): "Download again · n"
+  //   once per action over the selection: its `button` words and the `ids` a press sends): "Download again · n"
   //   (the panel's one filled button) and "Don't want it · m…" (danger; it confirms first, with the engine's
-  //   `confirm`). No song can run: no button, the engine's own line says so. One job per press.
-  // - ended (until Done or the next pick): the job's own words as the head, and the songs it skipped with the engine's
-  //   reason each (StatusMark warn, as UpgradeSelection's "not upgraded" rows); Done is the filled button. There is no
+  //   `confirm`). No song can run: no button, the engine's `none_text` says so. One job per press.
+  // - ended (until Done or the next pick): the job's own words as the head, and the rows of its result it skipped, each
+  //   with its `name` and the engine's reason (StatusMark warn, as UpgradeSelection's "not upgraded" rows); Done is the filled button. There is no
   //   batch, so no Resume and no Stop.
   // The flow (MissingFlow) is the page's, so its end survives the list fetching again as the songs leave the group.
   import type { TodoItem } from '$lib/bridge/types';
@@ -19,7 +19,7 @@
   import { focusAfterDrop } from './decisionModel';
   import { refocus } from './focus';
   import type { MissingFlow } from './flows.svelte';
-  import { missingButtons, missingRowWords, missingSelectedTitle } from './missingModel';
+  import { missingRowWords, missingSelectedTitle } from './missingModel';
 
   let { items, flow, nameOf, coverOf, ondrop, ondone }: {
     /** the selected songs, in list order */
@@ -44,7 +44,8 @@
   const asked = $derived(items.map((i) => i.track_id).join('\n'));
   // the answer counts only for the songs selected now: after the selection changed its buttons would act on others
   const current = $derived(flow.previews.of(items.map((i) => i.track_id)));
-  const buttons = $derived(missingButtons(current, items.flatMap((i) => (i.missing ? [i.missing.action] : []))));
+  const download = $derived(current?.download_again ?? null);
+  const dontWant = $derived(current?.dont_want ?? null);
   $effect(() => {
     const now = asked;
     if (flow.busy || flow.ended || !now) return;
@@ -60,8 +61,8 @@
     await run();
     pressed = null;
   }
-  function download() { const b = buttons.download; if (b) void press(() => flow.downloadAgain(b.ids, { panel: true })); }
-  function dontWant() { const b = buttons.dontWant; if (b) void press(() => flow.dontWant(b.ids, { panel: true, confirm: b.confirm })); }
+  function pressDownload() { const a = download; if (a) void press(() => flow.downloadAgain(a.ids, { panel: true })); }
+  function pressDontWant() { const a = dontWant; if (a) void press(() => flow.dontWant(a.ids, { panel: true, confirm: a.confirm })); }
 
   // Focus follows the foot: the pressed button is gone at the end, so Done takes it (only when focus was lost).
   let root = $state<HTMLElement>();
@@ -90,15 +91,17 @@
 
 {#snippet fill()}
   {#if ended}
-    <Surface kind="list" label="Skipped" summary={String(ended.skipped.length)} style="--row-cols: 52px minmax(0, 1fr)"
+    <Surface kind="list" label="Skipped" summary={String(ended.n_skipped)} style="--row-cols: 52px minmax(0, 1fr)"
       grow={{ rows: ended.skipped.length, tall: true }} data-test="missing-skipped">
-      {#each ended.skipped as r (r.track_id)}
-        <ListRow item={r.track_id} wrap wrapName title={r.name} test="missing-skipped-row" data-track={r.track_id}>
-          {#snippet lead()}<span class="lead"><span class="mark" data-mark><StatusMark tone="warn" /></span><Cover
-            url={coverOf(r.track_id)} seed={r.track_id} size={28} /></span>{/snippet}
-          {#snippet name()}{r.name}{/snippet}
-          {#snippet sub()}<span class="warn">{r.text}</span>{/snippet}
-        </ListRow>
+      {#each ended.results as r (r.track_id)}
+        {#if r.state === 'skipped'}
+          <ListRow item={r.track_id} wrap wrapName title={r.name} test="missing-skipped-row" data-track={r.track_id}>
+            {#snippet lead()}<span class="lead"><span class="mark" data-mark><StatusMark tone="warn" /></span><Cover
+              url={coverOf(r.track_id)} seed={r.track_id} size={28} /></span>{/snippet}
+            {#snippet name()}{r.name}{/snippet}
+            {#snippet sub()}<span class="warn">{r.words}</span>{/snippet}
+          </ListRow>
+        {/if}
       {/each}
     </Surface>
   {:else}
@@ -126,26 +129,26 @@
   {#if ended}
     <Button variant="filled" wide onclick={ondone} data-test="missing-done">Done</Button>
   {:else}
-    {#if buttons.download}
+    {#if download?.button}
       <WriteButton variant="filled" wide busy={flow.busy === 'download_again'} disabled={flow.busy === 'dont_want' || reading}
-        onclick={download} data-test="missing-download">{buttons.download.label}</WriteButton>
+        onclick={pressDownload} data-test="missing-download">{download.button}</WriteButton>
     {/if}
-    {#if buttons.dontWant}
+    {#if dontWant?.button}
       <WriteButton variant="danger" wide busy={flow.busy === 'dont_want'} disabled={flow.busy === 'download_again' || reading}
-        onclick={dontWant} data-test="missing-dont-want">{buttons.dontWant.label}</WriteButton>
+        onclick={pressDontWant} data-test="missing-dont-want">{dontWant.button}</WriteButton>
     {/if}
     {#if blocked}
       <div class="centered"><Hint text={blocked} /></div>
-    {:else if flow.previews.value?.phase === 'error' && !buttons.download && !buttons.dontWant}
-      <div class="centered"><Hint text={flow.previews.value?.message ?? ''} wrap data-test="missing-none" /></div>
-    {:else if buttons.none}
-      <div class="centered"><Hint text={buttons.none} wrap data-test="missing-none" /></div>
+    {:else if current?.phase === 'error'}
+      <div class="centered"><Hint text={current.message} wrap data-test="missing-none" /></div>
+    {:else if download?.none_text}
+      <div class="centered"><Hint text={download.none_text} wrap data-test="missing-none" /></div>
     {/if}
   {/if}
 {/snippet}
 
 <div class="sel" bind:this={root} data-test="missing-selection" data-phase={ended ? 'ended' : flow.busy ? 'running' : 'decide'}>
-  <Panel head={ended ? head : undefined} fill={!ended || ended.skipped.length ? fill : undefined} {foot} />
+  <Panel head={ended ? head : undefined} fill={!ended || ended.n_skipped ? fill : undefined} {foot} />
 </div>
 
 <style>

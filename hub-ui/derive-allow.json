@@ -1143,65 +1143,50 @@
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "asked",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/MissingSelection.svelte",
-   "at": "buttons",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the songs selected now, as one key that changes with them"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "current",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§8.4 loading: the answer that is for the songs selected now"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "drop",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: after ✕ the next row's ✕ takes the focus"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "effect",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: at the end Done takes the focus the pressed button lost"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "reading",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§8.4 loading: the buttons wait for the answer about this selection"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "template",
    "count": 11,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: the selected songs' count, the lists' heights and which button's job runs; rows, words and buttons are sent"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
    "at": "wasEnded",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: whether the end was already showing when the panel opened"
   },
   {
    "file": "src/lib/decisions/UpgradeFoot.svelte",
@@ -1863,25 +1848,22 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "MissingFlow.#run",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: with no song selected a press does nothing"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "MissingFlow.dontWant",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: with no song selected a press does nothing"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "RemovalFlow.busy",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§8.4 loading: one of the row's removals is still running, so a second pick waits"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1936,14 +1918,6 @@
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
-   "at": "nothingToRun",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/flows.svelte.ts",
    "at": "resumeIsAiff",
    "count": 1,
    "reason": "loading",
@@ -1970,30 +1944,6 @@
    "count": 3,
    "reason": "selection",
    "why": "L D4: the acted-on track stays on the table (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
-   "at": "missingButtons",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
-   "at": "missingEnd",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/missingModel.ts",
-   "at": "missingFoot",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/picturesFlow.svelte.ts",

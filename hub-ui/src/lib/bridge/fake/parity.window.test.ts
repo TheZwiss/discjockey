@@ -8,7 +8,7 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
-  MissingAction, MissingPreview, QuestionPair, TodoItem, Candidate } from '../types';
+  QuestionPair, TodoItem, Candidate } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
 import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
@@ -16,8 +16,6 @@ import { aiffBlocked } from '../../decisions/aiffModel';
 import {
   fileFormat, keepLabel, keepWords, sameTrackWhy,
 } from '../../decisions/decisionModel';
-import { missingButtons } from '../../decisions/missingModel';
-import { summary } from './missingFiles';
 import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -110,7 +108,9 @@ const ENGINE_ONLY_FNS = new Set([
   // Undo's question (V6.3, E3b1a): the window reads `undo_upgrade_preview`'s `confirm`
   'upgrade_undo_confirm',
   // a group's head button (V6.4): the window draws `head_action`
-  'group_action']);
+  'group_action',
+  // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
+  'missing_none_line']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -184,14 +184,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   keep_all: (n: number) => ({ keep_all_text: keepLabel(n) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
-  // which of the two lines a selection with nothing to do says (V6.3/V6.4, E3b3): the window picks one of the two
-  // previews' `words` by the songs' main actions
-  missing_none_line: (songs: { main: MissingAction | null; runs: boolean }[]) => {
-    const preview = (action: MissingAction, runs: boolean) => ({ button: runs ? 'x' : null, items: [], confirm: null,
-      words: summary(action, { skipped: songs.length }) }) as unknown as MissingPreview;
-    return missingButtons({ download_again: preview('download_again', false),
-      dont_want: preview('dont_want', songs.some((x) => x.runs)) }, songs.flatMap((x) => (x.main ? [x.main] : []))).none;
-  },
 };
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not
