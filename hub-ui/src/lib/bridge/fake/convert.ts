@@ -238,7 +238,8 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
       return !!a && isLosslessCodec(a.codec);
     });
   }
-  const taken = new Set(s.tracks.map((t) => pathOf(t)).filter((p): p is string => !!p).map(fold));
+  const taken = new Set<string>();
+  for (const t of s.tracks) { const p = pathOf(t); if (p) taken.add(fold(p)); }
   const items: Judged['item'][] = []; const left: AiffLeft[] = []; const waits: Record<string, number> = {};
   for (const key of keys) {
     const t = s.tracks.find((x) => x.track_id === key);

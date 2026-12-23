@@ -50,6 +50,10 @@ describe('names compared as the engine compares them', () => {
     expect(fold('Cafe\u0301')).toBe(fold('Caf\u00e9'));
     expect(fold('Hard_Bounce')).toBe('hard_bounce');
   });
+  it("folds letter by letter as Python's casefold does, outside ASCII too", () => {
+    expect(fold('Straße ẞ ﬁx')).toBe('strasse ss fix');
+    expect(fold('ΟΔΟΣ ς ı K')).toBe('οδοσ σ ı k');   // no final sigma, the dotless ı stays
+  });
   it('counts a rename the window names in the decomposed spelling', () => {
     const items: SaveItem[] = [{ key: 'rename:Caf\u00e9', kind: 'rename', from: 'Caf\u00e9', to: 'Caf\u00e9_2026', file_id: null,
       from_path: null, ticked: true, by_rename: null, files: 4 }];
