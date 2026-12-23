@@ -1716,6 +1716,19 @@ def file_online(e: dict, away: Mapping[str, str] | None = None) -> bool:
     return file_state(e, away) == "here"
 
 
+def candidate_words(row: Mapping) -> dict:
+    """What a version of "Wrong song?" offers and says, from the row as built (`api.candidate_row`). A tone is the
+    engine's own answer (`length_ok`, `matches`), never a limit on the score; a fact that isn't known has none."""
+    def tone(ok: bool, known: object) -> str | None:
+        return None if known is None else "good" if ok else "warn"
+
+    return {"length_tone": tone(row["length_ok"], row["length_diff_s"]),
+            "match_tone": tone(row["matches"], row["score"]),
+            "can_use": not (row["current"] or row["rejected"]),
+            "no_preview_text": words.no_preview_text(row["source"]),
+            "line_text": words.version_line(row["artist"], row["current"], row["rejected"])}
+
+
 def bought_name(e: Mapping) -> str:
     """Where a file the user buys for the song is filed, as a WAV: where `ops.bought_dest` puts it, beside the
     current file or, without one, in the song's folder."""

@@ -80,8 +80,8 @@ ErrorKind = alias(
 
 ActionId = alias(
     "ActionId",
-    Literal["make_aiff", "batch_resume", "convert", "rename", "todo", "search_candidates", "add_bought_file",
-            "show_in_finder", "hide", "upgrade", "upgrade_all"],
+    Literal["make_aiff", "batch_resume", "convert", "rename", "todo", "search_candidates", "reject_current",
+            "add_bought_file", "show_in_finder", "hide", "upgrade", "upgrade_all"],
     doc="The catalogue method a button (`Action.id`) calls. The one list.")
 
 Tone = alias(

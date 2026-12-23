@@ -29,6 +29,7 @@ import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LI
 import { daysToLoad } from '../../days';
 import { minutesByDownloads } from './minutes';
 import { fakeSpectrum } from './spectrum';
+import { noPreviewText } from './candidateWords';
 import { toneUrl } from './audio';
 import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, TRACK_GONE, musicMissing, failed as fail, jobFinished,
@@ -1180,7 +1181,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async preview(_track_id: string, candidate: Candidate) {
       const block = networkBlock();
       if (block) return block;
-      if (candidate?.source === 'qobuz') return fail('refused', 'Qobuz versions have no preview.');
+      const noPreview = noPreviewText(candidate?.source);
+      if (noPreview) return fail('refused', noPreview);
       if (candidate?.id?.startsWith('drm')) return later(600, () => fail('protected', "SoundCloud marks this upload as "
         + "DRM-protected, so Discjockey can't play or use it. Pick another version."));
       return later(1200, () => ok({ url: toneUrl(30, 262 + (Math.abs(hash(candidate?.key ?? '')) % 5) * 30),

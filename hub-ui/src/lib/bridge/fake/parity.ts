@@ -28,6 +28,7 @@ import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays 
 import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
+import { candidateWords } from './candidateWords';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -58,6 +59,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // "Is this the same song?" line for line, and a song's length as shown (V6.3/V6.4, E3c3)
   question_lines: compareLines,
   song_length: duration,
+  // what a version of "Wrong song?" offers and says (V6.3/V6.4, E3c4)
+  candidate_words: candidateWords,
   // the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
   todo_filters: todoFilters,
   free_hint: freeHint,

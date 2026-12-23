@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from discjockey import models, words
+from discjockey import candidates, models, words
 from discjockey.hub import shapes
 
 
@@ -422,3 +422,14 @@ def test_every_file_state_that_has_a_line_has_a_short_tag_and_the_others_have_no
     assert set(words.AWAY_TAG) == set(words.FILE_STATE_TEXT)
     assert (words.away_tag("offline"), words.away_tag("here"), words.away_tag("no_file")) == ("Offline", None, None)
 
+
+
+def test_a_versions_second_line_is_its_artist_and_what_it_is_to_the_song():
+    assert words.version_line("Armin Hermann", False, False) == "Armin Hermann"
+    assert words.version_line("Armin Hermann", True, True) == "Armin Hermann · current version · rejected before"
+    assert words.version_line("", False, True) == "rejected before"
+
+
+def test_only_a_source_that_cannot_preview_says_why():
+    said = {source: words.no_preview_text(source) for source in candidates.SOURCE_RANK}
+    assert {s for s, why in said.items() if why is None} == set(candidates.FALLBACK)

@@ -9,6 +9,7 @@ import type {
 import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { notConnected, readWords } from './problemWords';
+import { candidateWords } from './candidateWords';
 import { undoText } from './questions';
 import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
@@ -893,18 +894,21 @@ export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {
 
 // ---------- candidates (Wrong song?) ----------
 export function sampleCandidates(t: FakeTrack): Candidate[] {
-  const c = (source: Source, id: string, title: string, duration_s: number | null, more: Partial<Candidate>): Candidate => ({
-    source, id, title, artist: t.artist, duration_s, url: source === 'qobuz' ? null : `https://example.org/${source}/${id}`,
-    isrc: null, album: null, label: null, image_url: null, key: `${source}:${id}`, cand_id: `cand:${source}:${id}`, source_name: SOURCE_NAMES[source],
-    length_diff_s: duration_s === null ? null : Math.round((duration_s - t.duration_s) * 10) / 10,
-    can_preview: source !== 'qobuz', score: null, matches: true, length_ok: true, current: false, rejected: false,
-    ...more,
-  });
+  const c = (source: Source, id: string, title: string, duration_s: number | null, more: Partial<Candidate>): Candidate => {
+    const row = {
+      source, id, title, artist: t.artist, duration_s, url: source === 'qobuz' ? null : `https://example.org/${source}/${id}`,
+      isrc: null, album: null, label: null, image_url: null, key: `${source}:${id}`, cand_id: `cand:${source}:${id}`, source_name: SOURCE_NAMES[source],
+      length_diff_s: duration_s === null ? null : Math.round((duration_s - t.duration_s) * 10) / 10,
+      can_preview: source !== 'qobuz', score: null, matches: true, length_ok: true, current: false, rejected: false,
+      ...more,
+    };
+    return { ...row, ...candidateWords(row) };
+  };
   return [
     c(t.source ?? 'youtube', 'cur1', t.title, t.duration_s + 41, { current: true, score: 62, length_ok: false,
       matches: false }),
     c('youtube_music', 'ytm2', t.title, t.duration_s + 1, { score: 96, album: 'Hard Bounce Vol. 3' }),
-    c('soundcloud', 'sc3', `${t.title} (Edit)`, t.duration_s - 18, { score: 71, length_ok: false }),
+    c('soundcloud', 'sc3', `${t.title} (Edit)`, t.duration_s - 18, { score: 71, length_ok: false, matches: false }),
     c('qobuz', '448812', t.title, t.duration_s, { score: 88, isrc: t.isrc, album: 'Hard Dance Essentials',
       label: 'Kontor' }),
     c('youtube', 'yt5', `${t.title} (Live)`, t.duration_s + 95, { score: 40, length_ok: false, matches: false,

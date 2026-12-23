@@ -150,7 +150,7 @@ def test_preview_of_a_qobuz_version_is_refused_before_any_job(lib, sources, caps
     candidates.remember(lib, [Candidate("qobuz", "q9", "Get Naughty", "Armin Hermann", 268.0)])
     before = jobs_of(lib)
     code, env = run_json(["version", "preview", LOSSY, "cand:qobuz:q9"], capsys)
-    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", candidates.NO_QOBUZ_PREVIEW)
+    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", engine_words.no_preview_text("qobuz"))
     assert jobs_of(lib) == before and sources.downloads == []
 
 
@@ -332,3 +332,15 @@ def test_golden_the_pages_of_the_four_commands(lib, tmp_path, capsys):
         code, page, _, _ = golden_page(line, tmp_path, capsys, also=SCRUB)
         assert code == OK, page
         check_golden(name, page)
+
+
+# --- None of these ---
+
+def test_the_command_of_none_of_these_runs_as_printed(lib, capsys):
+    _code, env = run_json(["track", "show", LOSSY], capsys)
+    offered = {a["id"]: a for a in env["data"]["track"]["actions"]}
+    command = shlex.split(offered["reject_current"]["command"])
+    before = unchanged(lib)
+    code, env = run_json([*command, "--dry-run"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok"), env
+    assert unchanged(lib) == before

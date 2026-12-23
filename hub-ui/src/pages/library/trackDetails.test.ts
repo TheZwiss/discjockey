@@ -66,6 +66,11 @@ describe('the foot of a song without a decision: its actions the Library has a p
     expect(draw({ ...t, actions: [todo, convert, ...others] }).tests).toEqual(['details-todo', 'aiff-run']);
     expect(draw({ ...t, actions: others }).tests).toEqual([]);
   });
+  it('None of these is the dialog\'s button: the panel draws it nowhere', async () => {
+    const t = await track('library:aiff-flac', 'own:1');
+    expect(t.actions.map((a) => a.id)).toContain('reject_current');
+    expect(draw(t).body).not.toContain('None of these');
+  });
   it('the AIFF card stands only while Convert or Rename is offered', async () => {
     const t = await track('library:aiff-flac', 'own:1');
     expect(draw(t).body).toContain('data-test="aiff-card"');

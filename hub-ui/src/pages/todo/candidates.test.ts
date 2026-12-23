@@ -6,6 +6,7 @@ const cand = (more: Partial<Candidate> = {}): Candidate => ({
   source: 'youtube_music', id: 'x', title: 'Get Naughty', artist: 'Armin Hermann', duration_s: 268, url: null,
   isrc: null, album: null, label: null, image_url: null, key: 'youtube_music:x', cand_id: 'cand:youtube_music:x', source_name: 'YT Music',
   length_diff_s: 0, can_preview: true, score: 90, matches: true, length_ok: true, current: false, rejected: false,
+  length_tone: 'good', match_tone: 'good', can_use: true, no_preview_text: null, line_text: 'Armin Hermann',
   ...more,
 });
 

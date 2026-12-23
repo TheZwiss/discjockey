@@ -460,7 +460,8 @@ def test_track_puts_a_song_in_the_group_to_do_lists_it_in_while_a_check_and_a_du
     with_question(api, monkeypatch, duplicates=[DuplicateGroup(f"dup:{ids[0]}-{ids[1]}", "same_song", tuple(ids))])
     assert listed_in(api, "t1") == ["rekordbox_check", "other"]  # its duplicate is the group's own item
     assert listed_in(api, f"dup:{ids[0]}-{ids[1]}") == ["duplicate"]
-    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "show_in_finder"]
+    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "reject_current",
+                                                                  "show_in_finder"]
 
 
 def test_every_song_offers_buttons_whose_commands_the_parser_takes(root):
@@ -474,13 +475,14 @@ def test_every_song_offers_buttons_whose_commands_the_parser_takes(root):
         for a in offered:
             line = parser.parse(shlex.split(a["command"]))
             assert a["id"] in {e.method for e in line.entries} and a["blocked"] == (a["blocked_text"] is not None)
-    assert [a["id"] for a in api.track("t2")["track"]["actions"]] == ["search_candidates", "hide"]
+    assert [a["id"] for a in api.track("t2")["track"]["actions"]] == ["search_candidates", "reject_current", "hide"]
     root.reports.mkdir(exist_ok=True, parents=True)
     report = {"results": [{"section": "conflicts", "track_id": "t1"}]}
     (root.reports / "2026-11-01_100000.json").write_text(json.dumps(report), encoding="utf-8")
     (root.reports / "2026-11-02_100000.json").write_text("{damaged", encoding="utf-8")  # read past
     api, _ = make_api(root)
-    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "show_in_finder", "hide"]
+    assert [a["id"] for a in api.track("t1")["track"]["actions"]] == ["search_candidates", "reject_current", "show_in_finder",
+                                                                  "hide"]
     assert next(g for g in api.todo("other", False)["groups"] if g["key"] == "other")["items"][0]["track_id"] == "t1"
 
 

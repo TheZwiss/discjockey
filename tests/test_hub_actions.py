@@ -148,6 +148,9 @@ def test_the_rules_hold_for_every_mix_of_facts():
             continue  # a song is missing exactly while it has no file
         offered = actions.track_actions(detail, group, "ready", True)
         check_list(offered)
+        none = [a for a in offered if a["id"] == "reject_current"]
+        assert bool(none) == (status != "missing" and not missing), detail  # beside "Wrong song?", a song with a file
+        assert all(a["blocked"] == (file_state != "here") and not a["primary"] for a in none), detail
         assert not decision or not {a["id"] for a in offered} & {"convert", "rename", "todo"}, detail
         assert not decision or not any(a["primary"] for a in offered), detail
 

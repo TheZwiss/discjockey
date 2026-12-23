@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action
+from ...hub.shapes.setup import Candidate
 from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
 
@@ -74,6 +75,10 @@ FREE_REPEATS = frozenset({"direct"})
 FREE_HEADERS = {"hint_text": "About"}
 # a To-do group's count is the number of rows listed under it (known by its `items` and `hint`)
 GROUP_REPEATS = frozenset({"n"})
+# a version of "Wrong song?" (`Candidate`): its tones are the window's colours of the columns Matches and Length ok;
+# Current and Rejected say whether it can be used and, beside Artist, the row's second line; Can preview says why ▶ is off
+CANDIDATE_KEYS = frozenset(Candidate.__annotations__)
+CANDIDATE_REPEATS = frozenset({"length_tone", "match_tone", "can_use", "no_preview_text", "line_text"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
 # under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
@@ -154,6 +159,7 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (PAIR_REPEATS if keys == PAIR_KEYS else frozenset())
             | (SONG_REPEATS if keys == SONG_KEYS else frozenset())
             | (FREE_REPEATS if keys == FREE_KEYS else frozenset())
+            | (CANDIDATE_REPEATS if keys == CANDIDATE_KEYS else frozenset())
             | (AWAY_REPEATS if "file_state" in keys else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 

@@ -147,6 +147,11 @@ describe("the song's actions, where no decision stands", () => {
     expect(d.tests).not.toContain('aiff-card');
     expect(draw({ ...track, actions: actions.slice(0, 2) }, other).foot).toEqual([]);
   });
+  it('None of these is the dialog\'s button: the panel draws it nowhere', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    expect(track.actions.map((a) => a.id)).toContain('reject_current');
+    expect(draw(track, item).body).not.toContain('None of these');
+  });
   it('a CDJ item: the AIFF card and Convert while the song offers it', async () => {
     const { item, track } = await picked('todo:cdj', 'cdj');
     expect(track.actions.map((a) => a.id)).toContain('convert');

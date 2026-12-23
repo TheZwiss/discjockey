@@ -534,6 +534,10 @@ def test_search_candidates_lists_the_current_version_first(root):
     rows = answer["candidates"]
     assert [(r["key"], r["current"]) for r in rows] == [("youtube:abcdefghijk", True), ("youtube_music:abc", False)]
     assert rows[1]["score"] == 100 and rows[1]["can_preview"] and rows[1]["length_diff_s"] == 0.0
+    words_of = ("length_tone", "match_tone", "can_use", "no_preview_text", "line_text")
+    # the version in the library, which the search didn't find: no length, no score, not to be used again
+    assert [rows[0][k] for k in words_of] == [None, None, False, None, "Armin Hermann · current version"]
+    assert [rows[1][k] for k in words_of] == ["good", "good", True, None, rows[1]["artist"]]
     assert answer["notes"] == ["Qobuz is not set up, so only YouTube Music, SoundCloud and YouTube were searched."]
 
 
@@ -3027,7 +3031,7 @@ def test_the_prejob_checks_of_a_use_and_a_preview(root):
     assert api.prejob_use_link("t2", "https://youtu.be/zzzzzzzzzzz") == {"ok": True}
     assert api.prejob_preview("t2", row) == {"ok": True}
     qobuz = api.prejob_preview("t2", QOBUZ_ROW)
-    assert (qobuz["kind"], qobuz["message"]) == ("refused", candidates.NO_QOBUZ_PREVIEW)
+    assert (qobuz["kind"], qobuz["message"]) == ("refused", engine_words.no_preview_text("qobuz"))
     assert api.prejob_preview("nope", row)["kind"] == "changed"
     assert the_support_files(root) == before  # nothing was written
     (root.root / LOSSY).unlink()

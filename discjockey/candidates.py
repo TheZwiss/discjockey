@@ -29,7 +29,6 @@ PREVIEW_START_S = 60  # previews start a minute in (after the intro), or at the 
 SOURCE_RANK = {"qobuz": 0, "youtube_music": 1, "soundcloud": 2, "youtube": 3}
 FALLBACK = ("youtube_music", "soundcloud", "youtube")
 VERSIONS = "versions"  # in the cache: one file per version a search found (`remember`)
-NO_QOBUZ_PREVIEW = "Qobuz versions have no preview."
 REMEMBERED_FIELDS = ("source", "id", "title", "artist", "duration_s", "url", "isrc", "album", "label", "image_url")
 PROTECTED_FILE = "protected_sources.json"  # in .cache/: versions found to be DRM-protected, never offered again
 LINK_HELP = "Discjockey can use a link to a Qobuz track, a YouTube or YouTube Music video, or a SoundCloud track."
@@ -229,7 +228,8 @@ def preview(paths: Paths, cand: Candidate, fallback) -> Path:
     .cache/previews/, reused when it exists. Qobuz versions get no preview: fetching part of a Qobuz stream is the
     same request as a download, outside the pacing."""
     if cand.source not in FALLBACK:
-        raise ValueError(NO_QOBUZ_PREVIEW)
+        from .words import no_preview_text  # `words` reaches this module through `ops`
+        raise ValueError(no_preview_text(cand.source))
     folder = paths.cache / "previews"
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{cand.source}_{_safe(cand.id)}.aiff"

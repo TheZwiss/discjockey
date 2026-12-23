@@ -170,6 +170,7 @@ export type ActionId =
   | 'rename'
   | 'todo'
   | 'search_candidates'
+  | 'reject_current'
   | 'add_bought_file'
   | 'show_in_finder'
   | 'hide'
@@ -4940,6 +4941,16 @@ export type Candidate = {
   current: boolean;
   /** The user marked it as wrong. */
   rejected: boolean;
+  /** The length's colour: `good` when `length_ok`; null when the length isn't known. */
+  length_tone: 'good' | 'warn' | null;
+  /** The score's colour: `good` when `matches`; null when not scored. */
+  match_tone: 'good' | 'warn' | null;
+  /** Whether it can be used instead: not the version in the library, not one marked as wrong. */
+  can_use: boolean;
+  /** Why it can't be played, or null when `preview` can. */
+  no_preview_text: string | null;
+  /** The row's second line: the artist, and what the version is to this song. */
+  line_text: string;
 };
 /** `search_candidates(track_id)`: the versions the sources offer, the current one first. */
 export type Candidates = {

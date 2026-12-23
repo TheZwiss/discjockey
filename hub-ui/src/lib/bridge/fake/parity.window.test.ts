@@ -8,7 +8,7 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail, Upgrade,
-  MissingAction, MissingPreview, QuestionPair, TodoItem } from '../types';
+  MissingAction, MissingPreview, QuestionPair, TodoItem, Candidate } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
 import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
@@ -20,6 +20,7 @@ import {
 import { UpgradeFlow } from '../../decisions/flows.svelte';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
+import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
 import { answerConfirm, confirmRequest } from '../../components/confirm';
 import { get } from 'svelte/store';
 import type { UndoFacts } from './questions';
@@ -121,7 +122,11 @@ const ENGINE_ONLY_IDS = new Set([
   'filters_two_asked',
   // the window dims an own song under Upgrade ready; the engine's rule (never an own file) wins, as no playlist is
   // expected to hold it
-  'state_off_own']);
+  'state_off_own',
+  // the window's dialog colours the score from 80 up; the engine's `matches` decides. It calls the current version
+  // "marked as wrong" (a search marks nothing) and keeps the separator in front of a missing artist
+  'cand_high_score_no_match', 'cand_low_score_match', 'cand_no_score', 'cand_current', 'cand_current_rejected',
+  'cand_no_artist']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -140,6 +145,12 @@ const windowItem = (r: SelectionRow) => ({ same_track: r.same_track, path: r.aif
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // what a version of "Wrong song?" offers and says, as the dialog still works it out (V6.3/V6.4, E3c4)
+  candidate_words: (c: Candidate) => {
+    const tone = (t: 'ok' | 'warn' | 'none') => (t === 'ok' ? 'good' : t === 'none' ? null : t);
+    return { length_tone: tone(lengthTone(c)), match_tone: tone(matchTone(c)), can_use: canUse(c),
+      no_preview_text: previewOffer(c).title, line_text: secondLine(c) };
+  },
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
   // the engine's `login_block`
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,

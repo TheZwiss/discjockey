@@ -2190,6 +2190,17 @@ def file_state_text(state: str) -> str | None:
     return FILE_STATE_TEXT.get(state)
 
 
+def version_line(artist: str, current: bool, rejected: bool) -> str:
+    """The second line of a version in "Wrong song?": its artist, then what the version is to this song."""
+    notes = (artist, "current version" if current else "", "rejected before" if rejected else "")
+    return " · ".join(n for n in notes if n)
+
+
+def no_preview_text(source: str) -> str | None:
+    """Why a version of `source` has no ▶, and why `preview` refuses it; None for the sources that can preview."""
+    return "Qobuz versions have no preview." if source == "qobuz" else None
+
+
 def away_tag(state: str) -> str | None:
     """`file_state_text`, short, for a list row; None when the file is there, and for a song without a file."""
     return AWAY_TAG.get(state)
@@ -2476,6 +2487,7 @@ RENAME_LABEL = "Give it its clean name"
 OPEN_IN_TODO = "Open in To-do"
 FIND_A_VERSION = "Find a version"  # a song without a file
 WRONG_SONG = "Wrong song?"         # a song with one: the same search
+NONE_OF_THESE = "None of these"    # a song with one: turn its version down (`reject_current`), from that search
 GET_LOSSLESS_FILE = "Get a lossless file"
 PUT_FILE_BACK = "Put its file back"  # the same button for a song whose file is missing
 SHOW_IN_FINDER = "Show in Finder"

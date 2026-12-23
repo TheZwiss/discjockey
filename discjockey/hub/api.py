@@ -3458,7 +3458,7 @@ class HubApi:
         self._entry(self._state(), track_id)
         cand = to_candidate(candidate)
         if cand.source not in candidates.FALLBACK:
-            raise ValueError(candidates.NO_QOBUZ_PREVIEW)
+            raise ValueError(engine_words.no_preview_text(cand.source))
         return cand
 
     def _use_checked(self, track_id: str, candidate: dict | None, url: str | None,
@@ -5615,10 +5615,11 @@ CANDIDATE_FIELDS = ("source", "id", "title", "artist", "duration_s", "url", "isr
 def candidate_row(c: Candidate, track: SourceTrack, **scored) -> dict:
     """One row of the "Wrong song?" dialog. The page sends the row back as it is (use_candidate, preview). `cand_id` is
     the id the command line names the version by."""
-    return {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "cand_id": fmt_id("candidate", c.key),
-            "source_name": SOURCE_NAMES[c.source],
-            "length_diff_s": round(c.duration_s - track.duration_ms / 1000, 1) if c.duration_s else None,
-            "can_preview": c.source in candidates.FALLBACK, **scored}
+    row = {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "cand_id": fmt_id("candidate", c.key),
+           "source_name": SOURCE_NAMES[c.source],
+           "length_diff_s": round(c.duration_s - track.duration_ms / 1000, 1) if c.duration_s else None,
+           "can_preview": c.source in candidates.FALLBACK, **scored}
+    return {**row, **views.candidate_words(row)}
 
 
 def to_candidate(d: dict) -> Candidate:

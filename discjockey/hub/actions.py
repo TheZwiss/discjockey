@@ -115,6 +115,9 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
         has_file = detail["status"] != "missing"
         offered.append(_action("search_candidates", words.WRONG_SONG if has_file else words.FIND_A_VERSION,
                                catalog.typed("version search", key), primary=free and not has_file))
+        if has_file:  # the dialog's "None of these": the pages leave it out. A file that isn't there can't be moved
+            offered.append(_action("reject_current", words.NONE_OF_THESE, catalog.typed("version reject", key),
+                                   blocked_text=words.file_state_text(detail["file_state"])))
     if _wants_bought_file(detail):
         offered.append(_action("add_bought_file", words.PUT_FILE_BACK if missing else words.GET_LOSSLESS_FILE,
                                catalog.typed("version add-file", key, "PATH")))

@@ -29,7 +29,8 @@ const mapped = Object.keys(answers).filter((m) => contract.has(m));
 const CANDIDATE = {
   source: 'qobuz', id: 'q9', title: 'Get Naughty', artist: 'Armin Hermann', duration_s: 268, url: null, isrc: null, album: null,
   label: null, image_url: null, key: 'qobuz:q9', cand_id: 'cand:qobuz:q9', source_name: 'Qobuz', length_diff_s: 0, can_preview: false, score: 1,
-  matches: true, length_ok: true, current: false, rejected: false,
+  matches: true, length_ok: true, current: false, rejected: false, length_tone: 'good', match_tone: 'good', can_use: true,
+  no_preview_text: 'Qobuz versions have no preview.', line_text: 'Armin Hermann',
 };
 // The methods of one scenario share one fake, in this order: reads first, then the writes that keep the songs'
 // files, then the ones that replace or reject a file (a later call sees what an earlier one did).

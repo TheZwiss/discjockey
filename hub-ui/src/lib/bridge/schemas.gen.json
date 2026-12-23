@@ -276,6 +276,7 @@
         "rename",
         "todo",
         "search_candidates",
+        "reject_current",
         "add_bought_file",
         "show_in_finder",
         "hide",
@@ -3101,6 +3102,11 @@
           "type": "boolean",
           "x-shown": true
         },
+        "can_use": {
+          "description": "Whether it can be used instead: not the version in the library, not one marked as wrong.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "cand_id": {
           "description": "The version's id as the command line takes it, `cand:<source>:<id>` (the window ignores it).",
           "type": "string",
@@ -3186,9 +3192,56 @@
           "type": "boolean",
           "x-shown": true
         },
+        "length_tone": {
+          "anyOf": [
+            {
+              "enum": [
+                "good",
+                "warn"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length's colour: `good` when `length_ok`; null when the length isn't known.",
+          "x-shown": true
+        },
+        "line_text": {
+          "description": "The row's second line: the artist, and what the version is to this song.",
+          "type": "string",
+          "x-shown": true
+        },
+        "match_tone": {
+          "anyOf": [
+            {
+              "enum": [
+                "good",
+                "warn"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The score's colour: `good` when `matches`; null when not scored.",
+          "x-shown": true
+        },
         "matches": {
           "description": "Whether it matches the song.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "no_preview_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it can't be played, or null when `preview` can.",
           "x-shown": true
         },
         "rejected": {
@@ -3256,7 +3309,12 @@
         "matches",
         "length_ok",
         "current",
-        "rejected"
+        "rejected",
+        "length_tone",
+        "match_tone",
+        "can_use",
+        "no_preview_text",
+        "line_text"
       ],
       "type": "object"
     },

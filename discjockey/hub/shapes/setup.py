@@ -682,6 +682,14 @@ class Candidate(TypedDict):
     length_ok: Annotated[bool, F("Whether its length is close enough.")]
     current: Annotated[bool, F("The version in the library now (listed first).")]
     rejected: Annotated[bool, F("The user marked it as wrong.")]
+    length_tone: Annotated[Literal["good", "warn"] | None, F("The length's colour: `good` when `length_ok`; null when "
+                                                             "the length isn't known.")]
+    match_tone: Annotated[Literal["good", "warn"] | None, F("The score's colour: `good` when `matches`; null when not "
+                                                            "scored.")]
+    can_use: Annotated[bool, F("Whether it can be used instead: not the version in the library, not one marked as "
+                               "wrong.")]
+    no_preview_text: Annotated[str | None, F("Why it can't be played, or null when `preview` can.")]
+    line_text: Annotated[str, F("The row's second line: the artist, and what the version is to this song.")]
 
 
 @shape
