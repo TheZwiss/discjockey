@@ -41,18 +41,19 @@
   import { getPref, setPref } from '$lib/prefs';
   import { markReady } from '$lib/ready';
   import {
-    AwayTag, Badge, Button, Cover, EmptyState, ListRow, ListSection, PageHeader, ProblemCard, Segmented, Skeleton, Surface, WriteButton,
+    Button, EmptyState, ListSection, PageHeader, ProblemCard, Segmented, Skeleton, Surface, WriteButton,
   } from '$lib/components';
   import { ListPanelFrame, Panel } from '$lib/frames';
   import { artistTitle } from '$lib/format';
   import {
-    FILTER_MAX, segOptions, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, itemKey, keepSelection,
+    FILTER_MAX, segOptions, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, keepSelection,
     batchListStep, cdjGroup, checksPanelShows, coalesce, headOf, heldChecks, keepPinned, missingAllKeys,
-    missingGroup, multiCdj, multiChecks, multiMissing, multiScope, openCount, queueRows, rowAwayTag, rowBadge, rowDim, rowSub,
+    missingGroup, multiCdj, multiChecks, multiMissing, multiScope, openCount, queueRows,
     selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
     type CheckHold, type DetailRead, type GroupHead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
+  import TodoRow from './TodoRow.svelte';
   import QuestionDetails from './QuestionDetails.svelte';
   import DuplicateDetails from './DuplicateDetails.svelte';
   import { listen } from '$lib/listen';
@@ -71,12 +72,12 @@
   let seq = 0;
 
   const items = $derived(flatten(data));
-  const selected = $derived(items.find((i) => itemKey(i) === selKey) ?? null);
-  const order = $derived(items.map(itemKey));
+  const selected = $derived(items.find((i) => i.item_key === selKey) ?? null);
+  const order = $derived(items.map((i) => i.item_key));
   const scopeOf = $derived(multiScope(data?.groups ?? []));
   // two or more Upgrade ready items: the selection panel; a batch's panel also stays for its own tracks while it runs,
   // and after it until the next pick (`pinned`)
-  const selItems = $derived(items.filter((i) => isSelected(sel, itemKey(i))));
+  const selItems = $derived(items.filter((i) => isSelected(sel, i.item_key)));
   const multiUp = $derived(selItems.length > 1 && selItems.every((i) => i.group === 'upgrade_ready'));
   let pinned = $state(false);
   const batchShown = $derived(!!upgradeBatch.view && (pinned || multiUp
@@ -232,25 +233,27 @@
           held = live && all.ok ? findHeld(flatten(all), h) : null;
           put = !!held;
         }
-        const old = before.find((i) => itemKey(i) === h.key);
+        const old = before.find((i) => i.item_key === h.key);
         if (live && !held && !h.keep && old) { held = ghostOf(old); put = true; ghost = true; }
         if (held && put) {
           rest = withHeldItem(rest, held, data, h.key);
           after = flatten(rest);
         }
-        if (held) next = { ...h, key: itemKey(held), put: put || h.put, ghost };
+        if (held) next = { ...h, key: held.item_key, put: put || h.put, ghost };
       }
       data = rest;
-      extraKey = held && !fromQuery && put ? itemKey(held) : null;
+      extraKey = held && !fromQuery && put ? held.item_key : null;
       error = null;
       const was = sel.anchor;
       // the checks the panel acted on: the rows that still hold them stay selected; none left ends the hold
       const checks = !fromQuery && checkHold ? heldChecks(after, checkHold) : null;
       if (checkHold && !checks) checkHold = null;
-      sel = fromQuery ? selectOne(fromQuery) : (upgradeBatch.view && pinned) || aiffRun || missingRun ? keepPinned(sel, before.map(itemKey), after.map(itemKey))
-        : held ? selectOne(itemKey(held))
+      const beforeKeys = before.map((i) => i.item_key);
+      const afterKeys = after.map((i) => i.item_key);
+      sel = fromQuery ? selectOne(fromQuery) : (upgradeBatch.view && pinned) || aiffRun || missingRun ? keepPinned(sel, beforeKeys, afterKeys)
+        : held ? selectOne(held.item_key)
         : checks ? { keys: checks.keys, anchor: checks.keys[0] }
-        : keepSelected(sel, before.map(itemKey), after.map(itemKey), (a) => keepSelection(a, before, after));
+        : keepSelected(sel, beforeKeys, afterKeys, (a) => keepSelection(a, before, after));
       if (held && !fromQuery) hold = next;
       if (was !== null && sel.anchor !== was) void focusSelected();
     } else {
@@ -345,7 +348,7 @@
   /** "Upgrade all · n" / "Convert all · n": the songs the engine names (`all.ids`) selected, the first one the anchor;
    *  the panel then offers them. */
   function pickAll(group: CountedGroup | null) {
-    const keys = group?.all?.ids.map((id) => itemKey({ group: group.key, track_id: id })) ?? [];
+    const keys = group?.items.filter((i) => group.all?.ids.includes(i.track_id)).map((i) => i.item_key) ?? [];
     picked(keys.length ? { keys, anchor: keys[0] } : NO_SELECTION);
   }
   /** "Resume · k left": confirmed when the batch started, so it runs at once; its panel shows the progress. */
@@ -372,7 +375,7 @@
   function aiffDone() {
     aiffPinned = false;
     const first = cdjG?.items[0] ?? items[0];
-    pickOne(first ? itemKey(first) : null);
+    pickOne(first?.item_key ?? null);
   }
   /** The AIFF panel's Cancel: back to the item the selection started from. */
   function aiffCancel() {
@@ -389,13 +392,13 @@
     missingPinned = false;
     missingFlow.clear();
     const first = missingG?.items[0] ?? items[0];
-    pickOne(first ? itemKey(first) : null);
+    pickOne(first?.item_key ?? null);
   }
   /** The selection panel's Done: back to the group's first item (or the list's first one). */
   function batchDone() {
     pinned = false;
     const first = upGroup?.items[0] ?? items[0];
-    pickOne(first ? itemKey(first) : null);
+    pickOne(first?.item_key ?? null);
   }
   const upHead = $derived(headOf(upGroup,
     { phase: upgradeBatch.view?.phase, offers: batchShown ? upgradeBatch.view?.end?.resume?.batch_id : undefined }));
@@ -417,8 +420,7 @@
   const sections = $derived((data?.groups.length ?? 0) > 1);
   const only = $derived(!sections ? data?.groups[0] ?? null : null);
   const rowCount = $derived(items.length + (sections ? data?.groups.length ?? 0 : 0));
-  // cover · "Artist – Title" over "folder · detail" · quality badge (or the AwayTag of a file that is away), then a
-  // fixed slot for UPGRADE / FREE / HIDDEN, so every badge ends at one x down the whole list
+  // the cells of a `TodoRow`: cover, name, the badges
   const COLS = '--row-cols: 28px minmax(0, 1fr) auto';
 </script>
 
@@ -429,28 +431,6 @@
     <Button variant="link" muted size="sm" onclick={() => (showHidden = !showHidden)} data-test="show-hidden">
       {showHidden ? 'Hide hidden tracks' : `Show hidden · ${data.hidden_count}`}</Button>
   {/if}
-{/snippet}
-
-{#snippet row(i: TodoItem, multi: boolean)}
-  {@const key = itemKey(i)}
-  {@const batch = isBatch(i) ? i.batch : null}
-  <!-- a batch's row: the first track's cover, the engine's `name` over its `sub` -->
-  {#snippet lead()}<Cover url={i.cover_url} seed={batch?.tracks[0]?.track_id ?? i.track_id} size={28} />{/snippet}
-  {#snippet name()}{batch ? i.name : artistTitle(i.artist, i.title)}{/snippet}
-  {#snippet sub()}{batch ? i.sub : rowSub(i)}{/snippet}
-  {#snippet trailing()}
-    {@const b = rowBadge(i)}
-    {@const away = batch ? null : rowAwayTag(i)}
-    {#if away}<AwayTag state={away} test="todo-away" />{:else}<Badge tone={b.quality} text={b.label} />{/if}
-    <span class="act">{#if i.hidden}<Badge tone="muted" text="HIDDEN" />{:else if i.upgrade_ready}<Badge tone="lossless"
-      text="UPGRADE" />{:else if i.free}<span title="The artist gives it away for free"><Badge tone="accent"
-      text="FREE" /></span>{/if}</span>
-  {/snippet}
-  {@const on = isSelected(sel, key)}
-  <ListRow item={i.track_id} {lead} {name} {sub} {trailing} selected={on} {multi} reveal={on && key === sel.anchor} pick off={rowDim(i)}
-    onclick={(e) => choose(key, e)}
-    title={batch ? batch.tracks.map((t) => artistTitle(t.artist, t.title)).join('\n') : artistTitle(i.artist, i.title)}
-    test="todo-row" data-key={key} data-track={i.track_id} data-batch={batch?.id} />
 {/snippet}
 
 <!-- a group head's button (`headOf`): off with the write block's reason (WriteButton), else its own tip -->
@@ -506,7 +486,11 @@
         {#each data.groups as g (g.key)}
           {#if sections}<ListSection label={g.label} summary={String(openCount(g.items, extraKey))} hint={g.hint} wrap
             action={headAction(g.key)} test="todo-section" />{/if}
-          {#each g.items as i (itemKey(i))}{@render row(i, g.multi)}{/each}
+          {#each g.items as i (i.item_key)}
+            {@const on = isSelected(sel, i.item_key)}
+            <TodoRow item={i} selected={on} multi={g.multi} reveal={on && i.item_key === sel.anchor}
+              onclick={(e) => choose(i.item_key, e)} />
+          {/each}
         {/each}
       </Surface>
     {/if}
@@ -523,9 +507,9 @@
 {#snippet panel()}
   {#if missingRun || multiMissingSel}
     <MissingSelection items={selItems.filter((i) => i.group === 'missing_file')} flow={missingFlow}
-      nameOf={(i) => artistTitle(i.artist, i.title)} coverOf={(id) => known.get(id)?.cover_url ?? null}
+      nameOf={(i) => i.name} coverOf={(id) => known.get(id)?.cover_url ?? null}
       ondrop={(i) => {
-        picked(dropSelected(sel, itemKey(i)));
+        picked(dropSelected(sel, i.item_key));
         if (sel.keys.length < 2) void focusSelected();   // the selection panel gives way: focus the row left
       }}
       ondone={missingDone} />
@@ -533,17 +517,17 @@
     <AiffBatchPanel scope={aiffScope} origin="todo" known={(id) => known.get(id) ?? null} oncancel={aiffCancel}
       ondone={aiffDone} onact={aiffActed} />
   {:else if panelChecks && checksPanelShows(pinnedBatch, true)}
-    <BatchCheckCards tracks={panelChecks.tracks} batch={panelChecks.batch} selected={panelChecks.batch ? undefined : selItems.length || undefined} nameOf={(i) => artistTitle(i.artist, i.title)}
+    <BatchCheckCards tracks={panelChecks.tracks} batch={panelChecks.batch} selected={panelChecks.batch ? undefined : selItems.length || undefined} nameOf={(i) => i.name}
       flow={checksFlow} />
   {:else if selPanel}
     <UpgradeSelection items={selItems.filter((i) => i.group === 'upgrade_ready')} all={allUp}
-      nameOf={(i) => artistTitle(i.artist, i.title)} ondrop={(i) => {
-        picked(dropSelected(sel, itemKey(i)));
+      nameOf={(i) => i.name} ondrop={(i) => {
+        picked(dropSelected(sel, i.item_key));
         if (sel.keys.length < 2) void focusSelected();   // the selection panel gives way: focus the row left
       }}
       ondone={batchDone} onact={() => (pinned = true)} />
   {:else if selected && isQuestion(selected)}
-    {#key itemKey(selected)}<QuestionDetails item={selected} />{/key}
+    {#key selected.item_key}<QuestionDetails item={selected} />{/key}
   {:else if selected && isDuplicate(selected)}
     {#key selected.pair.group_id}<DuplicateDetails item={selected} onacted={acted} />{/key}
   {:else if track}
@@ -570,8 +554,6 @@
 {/if}
 
 <style>
-  /* the badge's slot after it: 64 px fits UPGRADE, the widest, so every quality badge ends at one x */
-  .act { display: inline-flex; justify-content: flex-end; min-width: var(--w-row-action); }
   .again { display: flex; justify-content: center; }
   .nothing { height: 100%; display: flex; align-items: center; justify-content: center; padding: 0 var(--s-5); }
 </style>

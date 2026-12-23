@@ -10,7 +10,7 @@ import { readBlockIn } from '../../stores/hub';
 import type { FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
   QuestionPair, TodoItem, Candidate } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
-import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
+import { compareLines, freeHint, rowAwayTag, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -98,8 +98,9 @@ const ENGINE_ONLY_FNS = new Set([
   'strip_words',
   // the one reason a selection with nothing to undo shares (V6.3, E3b1a): the window reads `why_text`
   'skipped_why',
-  // a batch row's tooltip (V6.3/V6.4, E3c1): the window joins the names inline in the page's template
-  'batch_tip_text',
+  // a To-do row's words, and a batch row's tooltip (V6.3/V6.4, E3c1): the window draws `item_key`, `name`, `sub`,
+  // `badge` and `batch.tip_text`
+  'todo_row', 'batch_tip_text',
   // the header's second line: the window shows the engine's `sub`
   'todo_sub',
   // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
@@ -118,9 +119,6 @@ const ENGINE_ONLY_FNS = new Set([
 const ENGINE_ONLY_IDS = new Set([
   // the window's strip keeps the one chosen filter at zero; the engine keeps every one asked for (`todo list --group`)
   'filters_two_asked',
-  // the window dims an own song under Upgrade ready; the engine's rule (never an own file) wins, as no playlist is
-  // expected to hold it
-  'state_off_own',
   // the window's dialog colours the score from 80 up; the engine's `matches` decides. It calls the current version
   // "marked as wrong" (a search marks nothing) and keeps the separator in front of a missing artist
   'cand_high_score_no_match', 'cand_low_score_match', 'cand_no_score', 'cand_current', 'cand_current_rejected',
@@ -165,17 +163,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
   free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
   same_track_short: sameTrackWhy,
-  // a To-do row's words (V6.3/V6.4, E3c1): the window joins the name in the page's template, and takes a batch's from
-  // the answer
-  todo_row: (i: TodoItem, name?: string, sub?: string) => {
-    const badge = rowBadge(i);
-    return { item_key: itemKey(i), name: name ?? artistTitle(i.artist, i.title), sub: sub ?? rowSub(i),
-      badge: { tone: badge.quality, text: badge.label } };
-  },
-  // a row's away mark and a To-do item's marks (V6.3/V6.4, E3c2): the window says the state in an `AwayTag` with the
-  // panel's line as its tooltip, and has no words for why a row is dimmed; a batch has neither
+  // a row's away mark (V6.3/V6.4, E3c2): the window says the state in an `AwayTag` with the panel's line as its
+  // tooltip; a batch has none
   away_mark: (state: TodoItem['file_state']) => windowMark(rowAway({ file_state: state })),
-  todo_row_state: (i: TodoItem) => ({ away: windowMark(i.batch ? null : rowAwayTag(i)), dim: rowDim(i) }),
+  todo_row_state: (i: TodoItem) => ({ away: windowMark(i.batch ? null : rowAwayTag(i)) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

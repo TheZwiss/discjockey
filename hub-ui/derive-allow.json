@@ -4969,7 +4969,7 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "load",
-   "count": 6,
+   "count": 7,
    "reason": "selection",
    "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
   },
@@ -5001,7 +5001,7 @@
    "at": "pickAll",
    "count": 1,
    "reason": "selection",
-   "why": "§8.2 selection: the engine's `all.ids` as the list's row keys, picked by the group's all button"
+   "why": "§9.3 U5: the listed rows of the songs the engine names in `all.ids`"
   },
   {
    "file": "src/pages/todo/Page.svelte",
@@ -5052,7 +5052,7 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "template",
-   "count": 14,
+   "count": 12,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -5286,7 +5286,7 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "heldChecks",
-   "count": 4,
+   "count": 5,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
   },
@@ -5306,16 +5306,8 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "itemKey",
-   "count": 5,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "keepSelection",
-   "count": 9,
+   "count": 10,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
   },
@@ -5415,46 +5407,6 @@
   },
   {
    "file": "src/pages/todo/todoModel.ts",
-   "at": "rowBadge",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowDim",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowOff",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowSub",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "rowWaits",
-   "count": 1,
-   "reason": "debt",
-   "row": 23,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
    "at": "segOptions",
    "count": 1,
    "reason": "debt",
@@ -5493,7 +5445,7 @@
   {
    "file": "src/pages/todo/todoModel.ts",
    "at": "withHeldItem",
-   "count": 7,
+   "count": 8,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
   }

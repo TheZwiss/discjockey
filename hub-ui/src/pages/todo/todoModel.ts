@@ -44,16 +44,7 @@ export function filterFrom(query: string | null, saved: string): TodoFilter {
 }
 
 // ---------- navigation ----------
-/** A track can be in two groups, so an item is "group/track_id". The import's items are named by what they are
- *  about: a question by its playlist song and the file of the user's own (one song can be asked about more than one
- *  file), a duplicate group by its id. */
-export function itemKey(i: Pick<TodoItem, 'group' | 'track_id' | 'pair'>): string {
-  const p = i.pair;
-  if (i.group === 'same_song' && p && 'own_key' in p) return `same_song/${p.song_key}/${p.own_key}`;
-  if (i.group === 'duplicate' && p && 'group_id' in p) return `duplicate/${p.group_id}`;
-  return `${i.group}/${i.track_id}`;
-}
-const find = (items: TodoItem[], key: string) => items.find((i) => itemKey(i) === key);
+const find = (items: TodoItem[], key: string) => items.find((i) => i.item_key === key);
 /** The file ids of a duplicate group's item (none for every other item). */
 const fileIds = (i: TodoItem | undefined): number[] => (i && isDuplicate(i) ? i.pair.files.map((f) => f.file_id) : []);
 
@@ -72,25 +63,25 @@ export function flatten(t: Todo | null): TodoItem[] {
  */
 export function keepSelection(key: string | null, before: TodoItem[], after: TodoItem[]): string | null {
   if (!after.length) return null;
-  if (key === null) return itemKey(after[0]);
-  if (after.some((i) => itemKey(i) === key)) return key;
+  if (key === null) return after[0].item_key;
+  if (after.some((i) => i.item_key === key)) return key;
   const old = find(before, key);
   const ids = fileIds(old);
   const rest = ids.length ? after.find((i) => fileIds(i).some((id) => ids.includes(id))) : undefined;
-  if (rest) return itemKey(rest);
+  if (rest) return rest.item_key;
   // an import item that is gone (answered, or kept) hands the selection to the next item of its own kind, so a
   // duplicate stays on a duplicate and a question on a question; only without one does the position decide
   if (old?.pair) {
     const kind = (list: TodoItem[]) => list.filter((i) => i.group === old.group);
-    const at = kind(before).findIndex((i) => itemKey(i) === key);
+    const at = kind(before).findIndex((i) => i.item_key === key);
     const peers = kind(after);
-    if (peers.length) return itemKey(peers[Math.min(Math.max(at, 0), peers.length - 1)]);
+    if (peers.length) return peers[Math.min(Math.max(at, 0), peers.length - 1)].item_key;
   }
   const same = old && !old.pair ? after.find((i) => !i.pair && i.track_id === old.track_id) : undefined;
-  if (same) return itemKey(same);
-  const pos = before.findIndex((i) => itemKey(i) === key);
-  if (pos < 0) return itemKey(after[0]);
-  return itemKey(after[Math.min(pos, after.length - 1)]);
+  if (same) return same.item_key;
+  const pos = before.findIndex((i) => i.item_key === key);
+  if (pos < 0) return after[0].item_key;
+  return after[Math.min(pos, after.length - 1)].item_key;
 }
 
 // ---------- multi-select (issue 33 stage B §6.1) ----------
@@ -106,11 +97,7 @@ export function missingGroup(t: Todo | null): MissingGroup | null {
 /** What "Select all" selects: the group's items that are not hidden (also with Show hidden on), in list order. A song
  *  that can't act now is selected too: the panel lists it dimmed with the reason's words and the buttons skip it. */
 export function missingAllKeys(group: { items: TodoItem[] } | null): string[] {
-  return group ? group.items.filter((i) => !i.hidden).map(itemKey) : [];
-}
-/** A list row's second line: "folder · detail" (the Missing files item's detail says since when and where it was). */
-export function rowSub(i: TodoItem): string {
-  return [i.folder, i.detail].filter(Boolean).join(' · ');
+  return group ? group.items.filter((i) => !i.hidden).map((i) => i.item_key) : [];
 }
 /** Two or more items selected, all of the CDJ group: the AIFF batch panel for them. */
 export function multiCdj(selected: TodoItem[]): boolean {
@@ -123,7 +110,7 @@ export function multiChecks(selected: TodoItem[]): boolean {
 /** selectionModel's scope of a key: its item's group where the section it is listed in allows several (the engine's
  *  `multi`), else null. */
 export function multiScope(groups: TodoGroup[]): (key: string) => string | null {
-  const scopes = new Map(groups.flatMap((g) => g.items.map((i) => [itemKey(i), g.multi ? i.group : null])));
+  const scopes = new Map(groups.flatMap((g) => g.items.map((i) => [i.item_key, g.multi ? i.group : null])));
   return (key) => scopes.get(key) ?? null;
 }
 /** Whether the picked rows are exactly the songs a group's "all" button selects (the engine's `all.ids`, which hold no
@@ -154,7 +141,7 @@ export function heldChecks(items: TodoItem[], h: CheckHold): { keys: string[]; t
     if (i.group !== 'rekordbox_check') continue;
     const mine = (isBatch(i) ? i.batch.tracks : [i]).filter((t) => h.ids.includes(t.track_id));
     if (!mine.length) continue;
-    keys.push(itemKey(i));
+    keys.push(i.item_key);
     tracks.push(...mine);
   }
   return tracks.length ? { keys, tracks } : null;
@@ -233,23 +220,25 @@ export function holdApplies(h: TodoHold | null, key: string | null, filter: Todo
 export function findHeld(items: TodoItem[], h: Pick<TodoHold, 'key' | 'id' | 'keep'>): TodoItem | null {
   return find(items, h.key) ?? heldRow(items.filter((i) => !i.pair), h);
 }
-/** A held item with no to-do left: the row as it was, minus what only a to-do has. */
+/** A held item with no to-do left: the row as it was, minus what only a to-do has, so its second line says the folder
+ *  alone (a batch's says when and how it was made, which stays). */
 export function ghostOf(old: TodoItem): TodoItem {
-  return { ...old, upgrade_ready: false, can_undo: false, check: undefined, detail: '' };
+  return { ...old, upgrade_ready: false, can_undo: false, check: undefined, detail: '',
+    sub: isBatch(old) ? old.sub : old.folder };
 }
 /** How many of a section's `items` are open to-dos: the item a load put back into the list (`extraKey`, the answer
  *  didn't list it) stays in view but is not one, so it is in neither the section's count nor the chip's. */
 export function openCount(items: TodoItem[], extraKey: string | null): number {
-  return extraKey === null ? items.length : items.filter((i) => itemKey(i) !== extraKey).length;
+  return extraKey === null ? items.length : items.filter((i) => i.item_key !== extraKey).length;
 }
 /** The answer with the held item put back where its place stood in `before` (the answer on screen; `was`: the held
  *  key there): in the section it stood in, at its position there; the section is made again when the answer has none
  *  left. An answer that lists the item already comes back as it is. */
 export function withHeldItem(view: Todo, item: TodoItem, before: Todo | null, was: string): Todo {
-  if (flatten(view).some((i) => itemKey(i) === itemKey(item))) return view;
-  const home = before?.groups.find((g) => g.items.some((i) => itemKey(i) === was));
+  if (flatten(view).some((i) => i.item_key === item.item_key)) return view;
+  const home = before?.groups.find((g) => g.items.some((i) => i.item_key === was));
   const key = home?.key ?? item.group;
-  const at = home ? home.items.findIndex((i) => itemKey(i) === was) : -1;
+  const at = home ? home.items.findIndex((i) => i.item_key === was) : -1;
   const there = view.groups.find((g) => g.key === key);
   if (there) {
     const groups = view.groups.map((g) => (g === there ? { ...g, items: putAt(g.items, item, at < 0 ? g.items.length : at) } : g));
@@ -267,9 +256,9 @@ export function withHeldItem(view: Todo, item: TodoItem, before: Todo | null, wa
 /** ↑ (-1) / ↓ (+1); stays at the ends. */
 export function moveSelection(items: TodoItem[], key: string | null, delta: number): string | null {
   if (!items.length) return null;
-  const pos = items.findIndex((i) => itemKey(i) === key);
-  if (pos < 0) return itemKey(items[0]);
-  return itemKey(items[Math.max(0, Math.min(items.length - 1, pos + delta))]);
+  const pos = items.findIndex((i) => i.item_key === key);
+  if (pos < 0) return items[0].item_key;
+  return items[Math.max(0, Math.min(items.length - 1, pos + delta))].item_key;
 }
 
 /** `?track=`: the first item of that track; `file:<id>` (a file of the import's items, playing in the foot: its
@@ -280,33 +269,19 @@ export function selectFromTrack(items: TodoItem[], track_id: string | null): str
     : track_id ? items.find((x) => x.track_id === track_id)
       // a track a batch upgraded is its batch's row (Sync's "Fix →", the Library's link)
       ?? items.find((x) => isBatch(x) && x.batch.tracks.some((t) => t.track_id === track_id)) : undefined;
-  return i ? itemKey(i) : null;
+  return i?.item_key ?? null;
 }
 
 /** After "Hide" of the song `hidden`: where the selection `key` moves, to the next item that is another song (at the
  *  end the previous one; `to` null when there is none). Null: it stays. It moves on only while `key` is still on that
  *  song: a pick made while the job ran, or the move the list's fresh answer already made, stands. */
 export function selectAfterHide(items: TodoItem[], key: string | null, hidden: string): { to: string | null } | null {
-  const pos = items.findIndex((i) => itemKey(i) === key);
+  const pos = items.findIndex((i) => i.item_key === key);
   if (items[pos]?.track_id !== hidden) return null;
   const next = items.slice(pos + 1).find((i) => i.track_id !== hidden)
     ?? items.slice(0, pos).reverse().find((i) => i.track_id !== hidden);
-  return { to: next ? itemKey(next) : null };
+  return { to: next?.item_key ?? null };
 }
-
-/** Whether a row is dimmed ("not in your playlists", for the older kinds). A same-song question and a duplicate
- *  group are never dimmed: they are about the user's own files, which no playlist holds. Neither are the files of the
- *  `cdj` and `rekordbox_check` groups: they are asked about because of the file or rekordbox's library, whichever
- *  playlists hold the track. Nor are the rows of Missing files, whose head already says why they are there (an own song
- *  is in no playlist by nature). */
-export const rowOff = (i: TodoItem): boolean => !i.pair && !i.in_playlists && i.group !== 'cdj' && i.group !== 'rekordbox_check'
-  && i.group !== 'missing_file';
-/** A CDJ row whose Convert can't run now (its `aiff` says why: its panel does): dimmed like a row that is away. */
-export const rowWaits = (i: TodoItem): boolean => i.group === 'cdj' && !!i.aiff;
-/** The row's lead is dimmed: a track no playlist holds (`rowOff`), a file that is away (`rowAway`: offline, its
- *  folder not found: what its tag says, `rowAwayTag`; the missing file of Missing files is no tag), or a CDJ file that waits (`rowWaits`). The trailing column tells the
- *  first two apart: the quality badge, or the `AwayTag` in its place, which says why the file can't play. */
-export const rowDim = (i: TodoItem): boolean => !isBatch(i) && (rowOff(i) || rowAwayTag(i) !== null || rowWaits(i));
 
 /** The rows ▶ in a track's details plays through as the to-do queue. The import's items are left out: a question's
  *  song has no file yet and a duplicate group is several files, so neither is a track the queue could ask for. */
@@ -321,19 +296,6 @@ export function queueRows(items: TodoItem[]): TodoItem[] {
 export function rowAwayTag(i: TodoItem): ReturnType<typeof rowAway> {
   const a = rowAway(i);
   return i.group === 'missing_file' && a === 'file_missing' ? null : a;
-}
-
-/** The badge a row shows: a question shows the quality of the user's file it asks about (the playlist song waits
- *  for the answer and has no file); every other row its track's. */
-export function rowBadge(i: TodoItem): { quality: Quality | 'muted'; label: string } {
-  // a batch's row: its tracks' quality when they share one (a Same track batch of lossless versions), else MIXED
-  if (isBatch(i)) {
-    const q = new Set(i.batch.tracks.map((t) => `${t.quality}|${t.quality_label}`));
-    return q.size === 1 ? { quality: i.batch.tracks[0].quality, label: i.batch.tracks[0].quality_label }
-      : { quality: 'muted', label: 'MIXED' };
-  }
-  return isQuestion(i) ? { quality: i.pair.file.quality, label: i.pair.file.quality_label }
-    : { quality: i.quality, label: i.quality_label };
 }
 
 // ---------- the import's details (plan library stage 4, W8) ----------
