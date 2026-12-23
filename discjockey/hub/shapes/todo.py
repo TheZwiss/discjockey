@@ -919,10 +919,25 @@ class ItemResult(TypedDict):
 
 
 @shape
+class BatchEnd(TypedDict):
+    """How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, and one
+    note for why it ended early."""
+    done_text: Annotated[str | None, F("What became of the songs done, behind their number and `unit_text`: \"upgraded, "
+                                       "your cues stayed\". Null when the number would add nothing: the batch holds no "
+                                       "song, nothing was done in a run that ended early, or `note_text` counts "
+                                       "already.")]
+    unit_text: Annotated[str | None, F("What that number counts: \"tracks\", \"files\", \"new version\". Null with "
+                                       "`done_text`.")]
+    note_text: Annotated[str | None, F("Why it ended early: the job's own message. Null for a batch that went through.")]
+    note_tone: Annotated[Literal["info", "warn"] | None, F("`info` when the person pressed Stop, `warn` for the rest; "
+                                                           "null without a note.")]
+
+
+@shape
 class AiffBatchResult(TypedDict):
     """The result of `upgrade` (Same track, New track, Discard), `upgrade_all`, `batch_resume` and, in stage D,
-    `convert`, `rename` and `make_aiff`. New track and Discard lists have the same shape with `batch` null; a job also
-    carries it when it ends `stopped`, `rekordbox_open`, `busy` or `refused`."""
+    `convert`, `rename` and `make_aiff`. New track and Discard lists have the same shape with `batch` null. A job carries
+    it however it ends; one that fails before its batch began carries an empty one."""
     batch: Annotated[int | None, F("The batch's id, null for a New track or Discard list.", shown=False)]
     state: Annotated[Literal["running", "stopped", "done"], F("How the batch ended.")]
     stop_reason: Annotated[Literal["stop", "rekordbox_open", "busy", "crash"] | None,
@@ -935,6 +950,8 @@ class AiffBatchResult(TypedDict):
     backup: Annotated[str | None, F("The id of the copy of rekordbox's library made for it, or null.")]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
                                                    "line.")]
+    end: Annotated[BatchEnd, F("How it ended, as a page says it: also on a job that failed, before its batch began "
+                               "included.", shown=False)]
     new_since_plan: NotRequired[Annotated[list[str], F("A run with a plan (`--plan`): the songs named that the plan "
                                                        "did not have, left out.", shown=False)]]
 

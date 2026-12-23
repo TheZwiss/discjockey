@@ -460,7 +460,7 @@
     },
     "AiffBatchResult": {
       "additionalProperties": false,
-      "description": "The result of `upgrade` (Same track, New track, Discard), `upgrade_all`, `batch_resume` and, in stage D, `convert`, `rename` and `make_aiff`. New track and Discard lists have the same shape with `batch` null; a job also carries it when it ends `stopped`, `rekordbox_open`, `busy` or `refused`.",
+      "description": "The result of `upgrade` (Same track, New track, Discard), `upgrade_all`, `batch_resume` and, in stage D, `convert`, `rename` and `make_aiff`. New track and Discard lists have the same shape with `batch` null. A job carries it however it ends; one that fails before its batch began carries an empty one.",
       "properties": {
         "backup": {
           "anyOf": [
@@ -490,6 +490,11 @@
           "description": "How many were done.",
           "type": "integer",
           "x-shown": true
+        },
+        "end": {
+          "$ref": "#/$defs/BatchEnd",
+          "description": "How it ended, as a page says it: also on a job that failed, before its batch began included.",
+          "x-shown": false
         },
         "failed": {
           "description": "How many failed.",
@@ -578,7 +583,8 @@
         "failed",
         "results",
         "backup",
-        "recovered"
+        "recovered",
+        "end"
       ],
       "type": "object"
     },
@@ -2497,6 +2503,70 @@
         "undone_by",
         "via",
         "scope"
+      ],
+      "type": "object"
+    },
+    "BatchEnd": {
+      "additionalProperties": false,
+      "description": "How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, and one note for why it ended early.",
+      "properties": {
+        "done_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What became of the songs done, behind their number and `unit_text`: \"upgraded, your cues stayed\". Null when the number would add nothing: the batch holds no song, nothing was done in a run that ended early, or `note_text` counts already.",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why it ended early: the job's own message. Null for a batch that went through.",
+          "x-shown": true
+        },
+        "note_tone": {
+          "anyOf": [
+            {
+              "enum": [
+                "info",
+                "warn"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`info` when the person pressed Stop, `warn` for the rest; null without a note.",
+          "x-shown": true
+        },
+        "unit_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What that number counts: \"tracks\", \"files\", \"new version\". Null with `done_text`.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "done_text",
+        "unit_text",
+        "note_text",
+        "note_tone"
       ],
       "type": "object"
     },
@@ -24029,6 +24099,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "end": {
+          "$ref": "#/$defs/BatchEnd",
+          "description": "How it ended, as a page says it: also on a job that failed, before its batch began included.",
+          "x-shown": false
+        },
         "failed": {
           "description": "How many failed.",
           "type": "integer",
@@ -24116,7 +24191,8 @@
         "failed",
         "results",
         "backup",
-        "recovered"
+        "recovered",
+        "end"
       ],
       "type": "object"
     },

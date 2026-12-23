@@ -611,9 +611,12 @@ Shape: `ChangePreview` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjo
 Every write method answers `{"job_id"}` at once and the job ends with exactly one `JobFinished`: `ok` true with its
 `result`, or a `problem` kind (the table above) with a `message`, and for some kinds a `result` that still carries what was
 done (`stopped`, `rekordbox_open`, `busy`, `refused`). A job's success can carry words in `JobFinished.message`, empty
-otherwise (the import's "Imported 3 files."). A job that crashed has `result` null, except a crashed sync (see below).
+otherwise (the import's "Imported 3 files."). A job that crashed has `result` null, except a batch job and a crashed sync (see below).
 Stop (`stop()` → `{"stopped": bool}`, not a job) stops the current write job safely: what was done is saved, the job ends
-`stopped` and still carries its result so far. `stop(job_id)` does the same for any job of this support folder, the Terminal's too (it writes the job's stop file, as `job stop`
+`stopped` and still carries its result so far. The batch jobs (`upgrade_batch`, `upgrade_add_new`, `upgrade_discard`,
+`aiff_batch`, `batch_resume`) carry their result however they end, with `end` (`BatchEnd`: how it ended, as a page says
+it); one that fails before its batch began, a crash included, carries the empty batch (`batch` null, `total` 0, no rows),
+and the command line prints no page for it. `stop(job_id)` does the same for any job of this support folder, the Terminal's too (it writes the job's stop file, as `job stop`
 does; only "Stop safely"): `{"stopped": true}` for a queued, running or stopping job, `false` for one that has ended, `bad_args` `unknown_id` for an id
 the registry has no folder for. The result of each job kind is its shape: `RESULTS` in
 `discjockey/hub/shapes/` maps the kind to it (`schemas.gen.json` `results`), and the method's own entry in `ANSWERS` names the

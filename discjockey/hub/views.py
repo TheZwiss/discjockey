@@ -3024,6 +3024,17 @@ def batch_card(tracks: Sequence[Mapping]) -> dict | None:
             "lead_text": words.batch_lead([t["check"] for t in tracks]), "steps": steps, "hint_text": None}
 
 
+def batch_end(result: Mapping, problem: Mapping | None) -> dict:
+    """How a batch ended (`AiffBatchResult.end`, shape `BatchEnd`): `result` as built, `problem` the failed job's
+    `{kind, message}`, None for a batch that went through. The number of songs done has no words where it would say
+    nothing: the batch holds no song, nothing was done in a run that ended early, or the note counts already."""
+    done = result["done"]
+    counted = result["results"] and (problem is None or (done and problem["kind"] not in ("stopped", "rekordbox_open")))
+    unit, text = words.batch_done_words(result["results"]) if counted else (None, None)
+    tone, note = words.batch_note(problem) or (None, None)
+    return {"done_text": text, "unit_text": unit, "note_text": note, "note_tone": tone}
+
+
 def batch_how(started_by: str | None, kind: str | None, actions: Collection[str]) -> str | None:
     """The words after the day on a batch, when it is one of three kinds: "Better versions put in during your sync" (it
     only placed: `actions` is `{"place"}`), "Upgraded during your sync" (the sync's last phase made it), "Clean name"

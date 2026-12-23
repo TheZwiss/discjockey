@@ -280,6 +280,16 @@ def _failed(kind: str, message: str, error: BaseException | None = None, *, serv
             **_problem_fields(kind, error, service)}
 
 
+def _never_began(rows: Sequence[batches.ItemResult]) -> batches.BatchResult:
+    """A batch that never began: no batch record and nothing run, `rows` the songs left as they are (skipped)."""
+    return batches.BatchResult(0, "done", None, len(rows), 0, len(rows), 0, list(rows), None)
+
+
+def _unbatched(rows: Sequence[batches.ItemResult], recovered: list, extra: Mapping | None = None) -> dict:
+    """The result of a job that made no batch (`_never_began`, `batch` null): what a recovery put right and `extra`."""
+    return {**_never_began(rows).to_dict(), "batch": None, "recovered": recovered, **(extra or {})}
+
+
 def _bad_args(message: str, reason: str, next: Iterable[Mapping] = ()) -> dict:
     """A typed id or word that names nothing: the command line's own answer, without `said`. The window sends one only
     when a place went away between its read of the sidebar and a press (`edit_favourites`), and then shows `message`, so
@@ -3507,7 +3517,7 @@ class HubApi:
                 raise OpProblem(NOT_STOPPED, "refused", reason="not_stopped")
             batch_id = resume if resume is not None else make()
             return self._run_batch(ctx, state, recovered, batch_id, resume is not None, alone, left, extra)
-        return work
+        return self._with_end(work)
 
     def _run_batch(self, ctx, state: dict, recovered: list, batch_id: int, resuming: bool, alone: bool,
                    left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None) -> dict:
@@ -3558,14 +3568,13 @@ class HubApi:
                        for s in found.skipped]
             skipped += left
             if not found.total:
-                empty = batches.BatchResult(0, "done", None, len(skipped), 0, len(skipped), 0, skipped, None)
-                ctx.failed_result = {**empty.to_dict(), "batch": None, "recovered": recovered, **(extra or {})}
-                raise OpProblem(str(batches.Refused(empty)) if scope["kind"] == "tracks" else plans.NOTHING_TO_CHANGE,
-                                "refused")
+                ctx.failed_result = _unbatched(skipped, recovered, extra)
+                raise OpProblem(str(batches.Refused(_never_began(skipped))) if scope["kind"] == "tracks"
+                                else plans.NOTHING_TO_CHANGE, "refused")
             batch_id = batches.start(self._paths, found.actions(), started_by=started_by, scope=batch_scope,
                                      via=self._via, now=self._svc.now)
             return self._run_batch(ctx, state, recovered, batch_id, False, alone, skipped, extra)
-        return work
+        return self._with_end(work)
 
     def _aiff_plan_run(self, plan_id: str, scope: dict, only: str | None) -> tuple[list[str], list[batches.ItemResult], dict]:
         """A run with a plan (design §7.1) for an AIFF scope: the songs of the plan that still stand as the dry run saw
@@ -3605,9 +3614,8 @@ class HubApi:
         """A run whose plan has nothing that stands: the job ends done, no batch, the changed songs skipped."""
         def work(ctx) -> dict:
             _, recovered = self._begin()
-            empty = batches.BatchResult(0, "done", None, len(left), 0, len(left), 0, list(left), None)
-            return {**empty.to_dict(), "batch": None, "recovered": recovered, **extra}
-        return work
+            return _unbatched(left, recovered, extra)
+        return self._with_end(work)
 
     def _each_work(self, ids: list[str], mode: str, *, left: Sequence[batches.ItemResult] = (),
                    extra: Mapping | None = None, expect: str | None = None):
@@ -3671,7 +3679,22 @@ class HubApi:
             ctx.emit(BatchProgress(0, len(ids), len(ids), None, None,
                                    *engine_words.batch_progress({mode}, len(ids), len(ids))))
             return body
-        return work
+        return self._with_end(work)
+
+    def _with_end(self, inner):
+        """`inner`, the work of a batch job (`_batch_work`, `_aiff_work`, `_aiff_nothing`, `_each_work`), now saying how
+        it ended (`AiffBatchResult.end`, `views.batch_end`): beside the answer, and beside what a failed job leaves
+        (`ctx.failed_result`; the empty result when it failed before there was one). The one place that builds `end`."""
+        def ended(ctx) -> dict:
+            try:
+                body = inner(ctx)
+            except BaseException as e:  # whatever ends a job, `Jobs` turns into its JobFinished
+                kind, message = problem_of(e)
+                body = ctx.failed_result or _unbatched((), [])
+                ctx.failed_result = {**body, "end": views.batch_end(body, {"kind": kind, "message": message})}
+                raise
+            return {**body, "end": views.batch_end(body, None)}
+        return ended
 
     def _undo_work(self, target: list[str] | int):
         """Undo of tracks (newest first) or of a whole batch, as one job. The result is an UndoResult dict (+

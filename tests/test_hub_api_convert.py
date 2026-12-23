@@ -15,6 +15,7 @@ from batch_helpers import make_lib, make_own_lib, needs_ffmpeg
 from convert_helpers import EXACT
 from discjockey import aiff_plan, audio, batches, db
 from discjockey.events import BatchProgress
+from discjockey.hub.api import CliApi
 from discjockey.rekordbox.lock import writer_lock
 from hub_helpers import make_api, wait_job
 
@@ -24,6 +25,11 @@ pytestmark = needs_ffmpeg
 # 4 named (a clean AIFF at its clean name), 5 chain (an AIFF 24/96 at its clean name, in rekordbox)
 KINDS = ["mp3", "mp3_free", "clean", "clean_free", "named", "chain"]
 NOTHING = "Nothing to change: these are clean AIFFs already."
+
+
+def ended(done_text=None, unit_text=None, note_text=None, note_tone=None):
+    """`AiffBatchResult.end`."""
+    return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone}
 
 
 class Box:
@@ -193,6 +199,7 @@ def test_convert_runs_one_aiff_batch_and_lists_what_it_left_as_it_is(hub):
     assert [(i["track"], i["state"], i["reason"]) for i in r["results"]] == [
         (lib.tracks[0], "done", None), (lib.tracks[2], "done", None), (lib.tracks[4], "skipped", "named_already")]
     assert r["results"][2]["message"] == "A clean AIFF with its clean name already." and r["backup"]
+    assert r["end"] == ended("1 made AIFF, 1 given its clean name", "files")
     row = batch_row(lib, r["batch"])
     assert (row.kind, row.started_by, row.scope) == ("convert", "user", "library:selection")
     assert [i.action for i in row.items] == ["convert", "rename"]
@@ -226,6 +233,7 @@ def test_a_selection_with_nothing_to_change_is_refused_with_the_engines_words(hu
     assert (f.ok, f.problem, f.kind) == (False, "refused", "aiff_batch")
     assert f.message == "A clean AIFF with its clean name already."
     assert f.result["batch"] is None and [i["reason"] for i in f.result["results"]] == ["named_already"]
+    assert f.result["end"] == ended(note_text=f.message, note_tone="warn")
     f = wait_job(api, rec, api.rename([lib.tracks[4], lib.tracks[0]]))     # two songs, none to do
     assert f.message == batches.NOTHING_FILE_ELIGIBLE and f.message != "None of these can be upgraded right now."
     f = wait_job(api, rec, api.rename([lib.tracks[0]]))
@@ -247,6 +255,32 @@ def test_make_aiff_runs_the_views_lossless_files_and_names_where_it_started(hub)
     f = wait_job(api, rec, api.make_aiff({"kind": "lossless", "view": "all"}))
     assert (f.ok, f.problem, f.message) == (False, "refused", NOTHING)
     assert f.result["batch"] is None and f.result["results"] == []
+    assert f.result["end"] == ended(note_text=NOTHING, note_tone="warn")
+
+
+@pytest.mark.parametrize("how", ["stopped", "crashed", "rekordbox_open"])
+def test_a_convert_that_ends_early_says_why(hub, monkeypatch, how):
+    lib, box, api, rec = hub(running=how == "rekordbox_open")
+    if how == "stopped":
+        real = batches.run
+        monkeypatch.setattr(batches, "run", lambda *a, **kw: api.stop() and None or real(*a, **kw))
+    if how == "crashed":
+        def crash(*args, **kw):
+            raise RuntimeError("secret detail")
+        monkeypatch.setattr(batches, "run", crash)
+    f = wait_job(api, rec, api.convert([lib.tracks[0], lib.tracks[2]]))
+    assert (f.ok, f.problem) == (False, how) and "secret" not in f.message
+    assert f.result["end"] == ended(note_text=f.message, note_tone="info" if how == "stopped" else "warn")
+
+
+def test_a_plan_of_no_songs_ends_done_with_nothing_to_count(hub):
+    lib, box, _, _ = hub()
+    api, rec = make_api(lib.paths, api_class=CliApi, **box.services())  # the command line's: it saves plans
+    scope = {"kind": "tracks", "tracks": [lib.tracks[4]]}  # a clean AIFF at its clean name: nothing to plan
+    plan_id = api.save_plan("aiff convert", api.aiff_plan(scope), "aiff convert")
+    f = wait_job(api, rec, api.convert([lib.tracks[4]], "library", plan_id))
+    assert f.ok and (f.result["batch"], f.result["total"]) == (None, 0)
+    assert f.result["end"] == ended()
 
 
 def test_make_aiff_for_a_folder_view_names_its_key_in_the_scope(hub):

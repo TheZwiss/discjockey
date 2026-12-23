@@ -1710,9 +1710,27 @@ export type ItemResult = {
   rekordbox: ItemResultRekordbox | null;
 };
 /**
+ * How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it,
+ * and one note for why it ended early.
+ */
+export type BatchEnd = {
+  /**
+   * What became of the songs done, behind their number and `unit_text`: "upgraded, your cues stayed". Null
+   * when the number would add nothing: the batch holds no song, nothing was done in a run that ended early, or
+   * `note_text` counts already.
+   */
+  done_text: string | null;
+  /** What that number counts: "tracks", "files", "new version". Null with `done_text`. */
+  unit_text: string | null;
+  /** Why it ended early: the job's own message. Null for a batch that went through. */
+  note_text: string | null;
+  /** `info` when the person pressed Stop, `warn` for the rest; null without a note. */
+  note_tone: 'info' | 'warn' | null;
+};
+/**
  * The result of `upgrade` (Same track, New track, Discard), `upgrade_all`, `batch_resume` and, in stage D,
- * `convert`, `rename` and `make_aiff`. New track and Discard lists have the same shape with `batch` null; a
- * job also carries it when it ends `stopped`, `rekordbox_open`, `busy` or `refused`.
+ * `convert`, `rename` and `make_aiff`. New track and Discard lists have the same shape with `batch` null. A
+ * job carries it however it ends; one that fails before its batch began carries an empty one.
  */
 export type AiffBatchResult = {
   /** The batch's id, null for a New track or Discard list. */
@@ -1735,6 +1753,8 @@ export type AiffBatchResult = {
   backup: string | null;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
+  /** How it ended, as a page says it: also on a job that failed, before its batch began included. */
+  end: BatchEnd;
   /** A run with a plan (`--plan`): the songs named that the plan did not have, left out. */
   new_since_plan?: string[];
 };

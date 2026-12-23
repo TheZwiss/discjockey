@@ -45,7 +45,9 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           # their rows' words and `none_text` the line, `n_skipped` counts `skipped`
                           "ids", "none_text", "why_text", "n_skipped",
                           # an undo's line for the songs that did not go back: the rows say each
-                          "not_undone_text"})
+                          "not_undone_text",
+                          # how a batch ended, as a page says it (`BatchEnd`): the message and the rows say it here
+                          "end"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere

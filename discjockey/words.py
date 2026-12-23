@@ -14,6 +14,7 @@ the step's `id` is the card's, its `say` the card's sentence with its note. The 
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import PurePosixPath
@@ -3278,20 +3279,24 @@ def on_day(started: str | None, today: date) -> str | None:
     return said if recent else f"on {said}"
 
 
-# --- what a running batch says (phase 6, V6.5/V6.6): `BatchProgress.lead` and `.count` ---
+# --- what a batch says, running (`BatchProgress.lead` and `.count`) and ended (`BatchEnd`): phase 6, V6.5/V6.6 ---
 class ActionWords(NamedTuple):
     lead: str  # what is going on
-    done: str  # how far it is, after "3 of 5"
+    done: str  # how far it is, after "3 of 5"; an end says it too, unless `after` or `alone` does
+    unit: str = "track"  # what an end counts (its plural adds "s")
+    after: tuple[str, str] | None = None  # an end's words after its number, for one song and for several
+    alone: str | None = None  # said instead when the batch did only this, and did something
 
 
 # by what a batch does: its items' `action`, else the job's own (New track, Discard, an undo, Move to Trash)
 BATCH_ACTIONS: dict[str, ActionWords] = {
-    "same_track": ActionWords("Upgrading", "upgraded"),
-    "place": ActionWords("Putting in better versions", "put in"),
-    "convert": ActionWords("Making AIFF", "made AIFF"),
-    "rename": ActionWords("Giving clean names", "given clean names"),
+    "same_track": ActionWords("Upgrading", "upgraded", alone="upgraded, your cues stayed"),
+    "place": ActionWords("Putting in better versions", "put in", after=("put in where the file was missing",) * 2),
+    "convert": ActionWords("Making AIFF", "made AIFF", unit="file"),
+    "rename": ActionWords("Giving clean names", "given clean names", unit="file",
+                          after=("given its clean name", "given their clean names")),
     "add_new": ActionWords("Adding as new tracks", "added as new"),
-    "discard": ActionWords("Discarding", "discarded"),
+    "discard": ActionWords("Discarding", "discarded", unit="new version"),
     "undo": ActionWords("Undoing", "undone"),
     "trash": ActionWords("Moving to the Trash", "moved"),
 }
@@ -3309,3 +3314,34 @@ def batch_progress(actions: Collection[str], done: int, total: int) -> tuple[str
     else:
         said = _CONVERT_AND_RENAME if kinds == {"convert", "rename"} else _MIXED
     return said.lead, f"{count(done)} of {count(total)} {said.done}"
+
+
+def batch_done_words(results: Sequence[Mapping]) -> tuple[str, str]:
+    """(`unit`, `text`) of what became of the songs a batch did, said behind their number: ("tracks", "upgraded, your
+    cues stayed"), ("files", "made AIFF"). The words come from what the done songs' items did (`action`), with none done
+    from every item's; a batch that did several things counts each ("2 made AIFF, 1 given its clean name"). `results`
+    are a batch's rows, at least one."""
+    done = Counter(r["action"] for r in results if r["state"] == "done")
+    total = done.total()
+    kinds = done or Counter(r["action"] for r in results)
+    units = {BATCH_ACTIONS[k].unit for k in kinds}
+    unit = units.pop() if len(units) == 1 else "track"  # files with a Same track or a placement among them: tracks
+    unit += "" if total == 1 else "s"
+
+    def after(kind: str, n: int) -> str:
+        said = BATCH_ACTIONS[kind]
+        return said.after[n != 1] if said.after else said.done
+
+    if len(kinds) > 1:
+        each = [f"{count(done[k])} {after(k, done[k])}" for k in BATCH_ACTIONS if done[k]]
+        return unit, ", ".join(each) or _MIXED.done
+    (kind,) = kinds
+    return unit, (total and BATCH_ACTIONS[kind].alone) or after(kind, total)
+
+
+def batch_note(problem: Mapping | None) -> tuple[str, str] | None:
+    """(`tone`, `text`) of why a batch ended early, from the failed job's `{kind, message}`: its own message, `info`
+    when the person pressed Stop and `warn` for the rest. None for a batch that went through."""
+    if problem is None:
+        return None
+    return "info" if problem["kind"] == "stopped" else "warn", problem["message"]

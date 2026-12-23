@@ -15,17 +15,29 @@ import sys
 import traceback
 
 from ..hub.outcomes import REASONS
+from ..hub.shapes.todo import AiffBatchResult
 from . import call, envelope, housekeeping, parser
 from .parser import APP_OPEN, HOUSEKEEPING, Flags, UsageError
 from . import render
 from .render import layout
 
 
+def _page_data(env: dict, verbose: bool) -> dict:
+    """What the page of `env` prints. A batch job that failed before its batch began carries the batch that never was
+    (`AiffBatchResult`, for the `end` the window reads): the message says all of it, so without `--verbose` its page
+    leaves those fields out."""
+    data = env["data"] or {}
+    if verbose or env["outcome"] == "ok" or "end" not in data or data.get("results") or data.get("recovered"):
+        return data
+    return {key: value for key, value in data.items() if key not in AiffBatchResult.__annotations__}
+
+
 def render_text(env: dict, flags: Flags, *, color: bool = False) -> str:
     """The text of an answer: its `data` as the command's page (a hand page, else the generic one), under the message
     when it worked (a problem's message goes to stderr)."""
-    page = render.page_for(env["command"], flags.dry_run)(env["data"] or {}, message=env["message"] if env["outcome"] == "ok" else None,
-                                           verbose=flags.verbose, limit=flags.limit, offset=flags.offset)
+    message = env["message"] if env["outcome"] == "ok" else None
+    page = render.page_for(env["command"], flags.dry_run)(_page_data(env, flags.verbose), message=message,
+                                                          verbose=flags.verbose, limit=flags.limit, offset=flags.offset)
     return layout.render(page, color=color)
 
 

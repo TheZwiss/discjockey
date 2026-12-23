@@ -8,13 +8,14 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
-  MissingAction, MissingPreview, QuestionPair, RekordboxCheckView, TodoItem, Candidate } from '../types';
+  MissingAction, MissingPreview, QuestionPair, RekordboxCheckView, TodoItem, Candidate, AiffBatchResult, ProblemKind } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
 import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
+import { aiffEndNote, madeWords } from '../../decisions/aiffBatchModel';
 import {
-  batchCheckCard, checkCard, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
+  batchCheckCard, batchEnd, checkCard, endNote, endNoteSaysCount, endWords, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
   sinceText, undoAsk, undoFoot, undoLabel, undoProblem, undoProblemLine, undoTitle,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
@@ -156,7 +157,10 @@ const ENGINE_ONLY_IDS = new Set([
   // the window asks about a placement for a missing file as about a replace, as if there were an old file to bring back
   'undo_placed', 'undo_placed_in_rekordbox', 'undo_many_placed', 'undo_placed_and_upgrade', 'undo_placed_and_converted',
   // the window's copy says "new version" for a song with no parked one and has no words for a library swapped meanwhile
-  'short_no_upgrade', 'short_other_library']);
+  'short_no_upgrade', 'short_other_library',
+  // the window words a batch that did several things, or placed songs, as one kind, and counts "0 of 0" where Stop came
+  // before the batch
+  'end_converted_and_renamed', 'end_mixed', 'end_mixed_none_done', 'end_placed', 'end_stopped_before_start']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -210,6 +214,20 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return c && { tone: 'warn', summary_text: c.summary, lead_text: c.lead ?? null, hint_text: c.hint,
       steps: c.steps.map((x) => ({ step_parts: joined(x.parts.map((p) => ({ text: p.text, strong: !!p.strong }))),
         note_text: x.note ?? null, songs: x.list ?? [] })) };
+  },
+  // how a batch ended, as the Upgrade and AIFF panels still work it out (V6.5/V6.6, E5b3a): each words what it did its
+  // own way, and the number goes where the panel hides it
+  batch_end: (result: AiffBatchResult, problem: { kind: ProblemKind; message: string } | null) => {
+    const actions = result.results.map((r) => r.action);
+    const aiff = actions.some((a) => a === 'convert' || a === 'rename');
+    const mode = actions.includes('add_new') ? 'new_track' : actions.includes('discard') ? 'discard' : 'same_track';
+    const e = batchEnd(mode, { ok: !problem, kind: problem?.kind, message: problem?.message, result });
+    const note = aiff ? aiffEndNote(e) : endNote(e);
+    // its "only clean names" is the button pressed: here, what the done songs were
+    const words = aiff ? madeWords(e.done, result.results.every((r) => r.state !== 'done' || r.action === 'rename')) : endWords(e);
+    const shown = (e.done || e.kind === 'done') && !endNoteSaysCount(e);
+    return { done_text: shown ? words.label : null, unit_text: shown ? words.unit : null,
+      note_text: note?.text ?? null, note_tone: note?.tone ?? null };
   },
   // the line under the foot's buttons after an undo, as `undoProblem` and `undoProblemLine` still make it (V6.5/V6.6, E5a4b)
   not_undone_text: (names: string[]) => {

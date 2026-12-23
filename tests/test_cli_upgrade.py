@@ -742,8 +742,15 @@ def test_a_stale_if_rev_is_refused_rev_changed_and_the_right_one_runs(lib, capsy
     current = env["data"]["rev"]
     assert current == models.rev(found.entry(0)) != "0000000000"
     assert env["next"][0]["run"] == cmd(f"track show {a}") and found.entry(0)["upgrade"]  # nothing was done
+    # the job failed before its batch began: `--json` says how it ended, the page holds only the message (on stderr)
+    assert (env["data"]["results"], env["data"]["end"]["note_text"]) == ([], env["message"])
+    code, out, err = run(["upgrade", "apply", a, *NEW, "--if-rev", "0000000000"], capsys)
+    assert (code, out) == (REFUSED, "") and env["message"] in err
     code, env = run_json(["upgrade", "apply", a, *NEW, "--if-rev", current], capsys)
     assert (code, env["outcome"]) == (OK, "ok") and not found.entry(0)["upgrade"]
+    assert env["data"]["end"]["done_text"] == "added as new"
+    code, out, _ = run(["upgrade", "discard", found.tracks[1], "--yes"], capsys)
+    assert code == OK and "added as new" not in out and "Done text" not in out and "End" not in out.split("\n")
 
 
 def test_if_rev_with_more_than_one_song_is_bad_args_and_help_lists_the_flag(lib, capsys):

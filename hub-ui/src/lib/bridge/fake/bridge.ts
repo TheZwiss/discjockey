@@ -19,6 +19,7 @@ import { batchWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, place
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
+import { batchBody } from './batchEnd';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
@@ -36,6 +37,7 @@ import { BROWSER_NAMES, defaultBrowsers } from './browsers';
 import { CHANGED, CHANGED_ELSEWHERE, LIKED_LISTED, NOT_CHOSEN, STILL_BUSY, STOPPED, TRACK_GONE, musicMissing, failed as fail, jobFinished,
   notConnected } from './problemWords';
 import { CRASHED_MESSAGE } from '../../copy';
+import { count } from '../../format';
 import { downloads, likedOnlyAfter, spotifyView } from './downloads';
 import { importView, musicCheck, musicStatus, phaseLine, phaseShare, type ImportJobFacts } from './importWords';
 import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
@@ -136,6 +138,7 @@ const ERROR_TURNS: [ProblemKind, string][] = [
   ['crashed', 'Something went wrong. Try again.'],
 ];
 const DOWNLOAD_KINDS = ['sync', 'use_candidate', 'use_link'];
+const BATCH_JOBS = ['upgrade_batch', 'aiff_batch', 'batch_resume', 'upgrade_add_new', 'upgrade_discard'];  // AiffBatchResult
 
 /** Page extensions: src/pages/<page>/fake.ts may add scenarios and override handlers. */
 const pageFakes = import.meta.glob<PageFake>('/src/pages/*/fake.ts', { eager: true });
@@ -303,8 +306,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const [k, m] = ERROR_TURNS[s.errorTurn++ % ERROR_TURNS.length];
         good = false; problem = k; message = m; res = null;
       }
+      // a batch job says how it ended however it ends: one that failed before its batch began carries the empty one
+      const failed = BATCH_JOBS.includes(kind)
+        ? res ?? batchBody(null, 'done', null, [], [], { kind: problem ?? 'failed', message })
+        : ['stopped', 'rekordbox_open', 'busy', 'refused', 'changed'].includes(problem ?? '') ? res ?? null : null;
       emit(jobFinished({ job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
-        result: good ? (res ?? {}) : (problem === 'stopped' || problem === 'rekordbox_open' || problem === 'busy' || problem === 'refused' || problem === 'changed' ? (res ?? null) : null), service }));
+        result: good ? (res ?? {}) : failed, service }));
       me.running = false;
     };
     setTimeout(() => {
@@ -449,13 +456,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     ? [...new Set(ids as string[])] : null;
   const itemOf = (t: FakeTrack, action: string, message: string): AiffItemResult => ({ track: t.track_id, action, state: 'done',
     reason: null, message, path: pathOf(t) ?? null, rekordbox: null });
-  const batchBody = (id: number | null, state: AiffBatchResult['state'], stop_reason: AiffBatchResult['stop_reason'],
-    items: AiffItemResult[], left: AiffItemResult[] = []): AiffBatchResult => {
-    const results = [...items, ...left];
-    return { batch: id, state, stop_reason, total: results.length, done: results.filter((r) => r.state === 'done').length,
-      skipped: results.filter((r) => r.state === 'skipped').length, failed: results.filter((r) => r.state === 'failed').length,
-      results, backup: id ? '20261108T120000Z' : null, recovered: [] };
-  };
   /** What a replace does to a fake track: the swap/add_new/Same track outcome, with its check and undo record. */
   function apply(t: FakeTrack, mode: 'swap' | 'add_new' | 'same_track', batch: number | null) {
     const measured = t.upgrade!.alignment;
@@ -510,25 +510,27 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const stop = batchStop = { stopped: false };
       const total = b.items.length + b.left.length;
       const left = () => b.items.filter((i) => i.state === 'planned');
-      const body = (state: AiffBatch['state'], reason: AiffBatch['stop_reason']) => batchBody(b.id, state, reason, b.items, b.left);
-      const end = (state: AiffBatch['state'], reason: AiffBatch['stop_reason'], problem: 'stopped' | 'rekordbox_open' | null,
-        message = '') => { b.state = state; b.stop_reason = reason; batchStop = null;
-        finish(!problem, body(state, reason), problem, message); };
+      const end = (state: AiffBatch['state'], reason: AiffBatch['stop_reason'],
+        problem: 'stopped' | 'rekordbox_open' | 'refused' | null, message = '') => {
+        b.state = state; b.stop_reason = reason; batchStop = null;
+        finish(!problem, batchBody(b.id, state, reason, b.items, b.left, problem ? { kind: problem, message } : null),
+          problem, message);
+      };
       const next = () => {
         const item = left()[0];
         if (!item) {
           emit({ type: 'BatchProgress', batch_id: b.id, done: total, total, track_id: null, name: null,
             ...batchProgress(b.items.map((i) => i.action), total, total) } as HubEvent);
-          if (b.items.every((i) => i.state === 'skipped')) { b.state = 'done'; batchStop = null;
+          if (b.items.every((i) => i.state === 'skipped')) {
             // one track: the item's own words (as the engine's Refused), else the general sentence
             const only = total === 1 ? b.items[0] : null;
-            return finish(false, body('done', null), 'refused',
-              only?.message
-              || (b.kind === 'upgrade' ? 'None of these can be upgraded right now.' : NONE_CHANGEABLE)); }
+            return end('done', null, 'refused',
+              only?.message || (b.kind === 'upgrade' ? 'None of these can be upgraded right now.' : NONE_CHANGEABLE));
+          }
           return end('done', null, null);
         }
         const done = b.items.length - left().length;
-        if (stop.stopped) return end('stopped', 'stop', 'stopped', `Stopped after ${done} of ${total}.`);
+        if (stop.stopped) return end('stopped', 'stop', 'stopped', `Stopped after ${count(done)} of ${count(total)}.`);
         const t = track(item.track);
         const converting = item.action !== 'same_track';
         // Same track writes rekordbox only for a new AIFF; Convert and Rename wherever rekordbox holds the file (at the start:
@@ -537,8 +539,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const blocked = converting ? (done === 0 ? left().some((i) => { const x = track(i.track); return !!x && heldInRekordbox(s, x); }) : needsWrite)
           : needsWrite || done > 0 || !quick;
         if (s.rekordbox_running && blocked) {
-          // `convert.REKORDBOX_OPEN`: what a batch of one that is closed unrun also says of its song (`close_unrun`)
-          const open = 'rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.';
+          // `batches.RekordboxOpen`'s words: `convert.REKORDBOX_OPEN` before anything ran (what a batch of one that is
+          // closed unrun also says of its song, `close_unrun`), `STOPPED_BY_REKORDBOX` midway
+          const open = done === 0
+            ? 'rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.'
+            : `rekordbox was opened, so Discjockey stopped after ${count(done)} of ${count(total)}. Quit rekordbox and press Resume.`;
           if (quick && done === 0) Object.assign(item, { state: 'skipped', reason: 'rekordbox_open', message: open });
           return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open', open);
         }
@@ -588,8 +593,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       message: l.message, path: null, rekordbox: null }));
     if (!plan.items.length) {
       const words = nothing ?? (left.length === 1 ? left[0].message! : NONE_CHANGEABLE);
-      return startJob('aiff_batch', track_id, (finish) => setTimeout(() => finish(false, batchBody(null, 'done', null, [], left),
-        'refused', words), 200 / speed), 'convert');
+      return startJob('aiff_batch', track_id, (finish) => setTimeout(() => finish(false,
+        batchBody(null, 'done', null, [], left, { kind: 'refused', message: words }), 'refused', words), 200 / speed), 'convert');
     }
     return runAiff(started_by, [], null, { actions: plan.items.map((i) => [i.track, i.action]), scope: batchScope, left,
       quick: alone, track_id });
@@ -1629,7 +1634,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             batchStop = null;
             for (const id of ids.slice(n)) results.push({ track: id, action: mode, state: 'planned', reason: null, message: null,
               path: null, rekordbox: null });
-            return finish(false, batchBody(null, 'stopped', 'stop', results), 'stopped', `Stopped after ${n} of ${ids.length}.`);
+            const message = `Stopped after ${count(n)} of ${count(ids.length)}.`;
+            return finish(false, batchBody(null, 'stopped', 'stop', results, [], { kind: 'stopped', message }), 'stopped', message);
           }
           if (n >= ids.length) {
             batchStop = null;
