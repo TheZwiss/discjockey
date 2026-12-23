@@ -3057,7 +3057,7 @@ def test_use_preview_says_what_the_job_does(root):
             dry["account"], dry["current"], dry["parked"]) == (
         "cand:youtube_music:abc", "Get Naughty", "Armin Hermann - Topic", 268.0, None, False, None, LOSSY, PARKED)
     assert dry["words"] == (
-        engine_words.USE_DRY.format(what="Armin Hermann - Topic - Get Naughty", source="YouTube Music") + " " +
+        engine_words.USE_DRY.format(what="Armin Hermann - Topic – Get Naughty", source="YouTube Music") + " " +
         engine_words.USE_DRY_CURRENT.format(current=LOSSY, to=dry["to"]) + " " +
         engine_words.DRY_PARKED.format(parked=PARKED))
     f = wait_job(api, rec, api.use_candidate("t2", row, dry["rev"]))

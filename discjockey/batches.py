@@ -67,7 +67,7 @@ from .rekordbox.preview import REASON_WORDS
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import same_track_short, way_label
+from .words import same_track_short, song_name, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -207,8 +207,9 @@ class Refused(Exception):
         self.result = result
 
 
-def _name(e: dict | None, track_id: str) -> str:
-    return f"{e.get('artist', '?')} – {e.get('title', track_id)}" if e else track_id
+def name_of(e: dict | None, track_id: str) -> str:
+    """The song of `track_id` for a line that names it (`words.song_name`); its id when the records don't have it."""
+    return song_name(e) if e else track_id
 
 
 # The reason a Convert or Rename item is skipped with when its answer changed under it (never switched to the other action)
@@ -593,7 +594,7 @@ def _item(paths, state: dict, session: Session, batch_id: int, item: AiffItemRow
     except Exception as err:  # noqa: BLE001 - one track's surprise must not stop the batch
         what = {"convert": "convert {name}", "rename": "give {name} its clean name",
                 "place": "put in the better version of {name}"}.get(action, "upgrade {name}")
-        message = f"Could not {what.format(name=_name(e, track))} ({type(err).__name__}: {err}). " \
+        message = f"Could not {what.format(name=name_of(e, track))} ({type(err).__name__}: {err}). " \
                   "Nothing more was changed."
         _record(paths, batch_id, item, "failed", None, message)
         log(track, e, "failed", message, operation)
@@ -653,7 +654,7 @@ def run(paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToken | None
                         stop = "rekordbox_open"
                         break
                     emit(BatchProgress(batch_id, handled, total, item.track,
-                                       _name(state["tracks"].get(item.track), item.track),
+                                       name_of(state["tracks"].get(item.track), item.track),
                                        *progress_words(actions, handled, total)))
                     stop = _item(paths, state, session, batch_id, item, compare, now, log)
                     if stop:
@@ -868,7 +869,7 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
                     break
                 e = state["tracks"].get(track)
                 if batch is not None:
-                    emit(BatchProgress(batch, n, len(tracks), track, _name(e, track)))
+                    emit(BatchProgress(batch, n, len(tracks), track, name_of(e, track)))
                     with db.connect(paths.db_file, read_only=True) as conn:
                         later = _later_batch(conn, track, batch)
                     if later:  # the track's newest step is a later batch's: undoing now would put that one back
@@ -883,7 +884,7 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
                 except UpgradeProblem as err:
                     results.append(UndoItem(track, "refused", None, str(err)))
                 except Exception as err:  # noqa: BLE001 - one track's surprise must not stop the others
-                    results.append(UndoItem(track, "failed", None, f"Could not undo {_name(e, track)} "
+                    results.append(UndoItem(track, "failed", None, f"Could not undo {name_of(e, track)} "
                                                                    f"({type(err).__name__}: {err})."))
                 else:
                     if kind == "rename" and _undo_kind(state["tracks"].get(track)) == "convert":
@@ -896,7 +897,7 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
                             half = (f"The clean name is back, but the conversion could not be undone: {err}"
                                     if isinstance(err, UpgradeProblem) else
                                     f"The clean name is back, but the conversion could not be undone for "
-                                    f"{_name(e, track)} ({type(err).__name__}: {err}).")
+                                    f"{name_of(e, track)} ({type(err).__name__}: {err}).")
                             results.append(UndoItem(track, "refused" if isinstance(err, UpgradeProblem) else "failed",
                                                     getattr(err, "reason", None), half))
                             continue

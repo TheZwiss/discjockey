@@ -6170,8 +6170,9 @@ class CliApi(HubApi):
         budgets = self._account_budgets(state)
         account = service if service in budgets and not budgets[service].exhausted() else None  # the job tries this login
         source_name = SOURCE_NAMES[source]
-        words = engine_words.USE_DRY.format(what=f"{cand.artist} - {cand.title}" if cand else engine_words.USE_DRY_LINK,
-                                            source=source_name)
+        what = (engine_words.song_name({"artist": cand.artist, "title": cand.title}) if cand
+                else engine_words.USE_DRY_LINK)
+        words = engine_words.USE_DRY.format(what=what, source=source_name)
         if current:
             words += " " + engine_words.USE_DRY_CURRENT.format(current=current, to=to)
         if parked:
@@ -7135,7 +7136,8 @@ class CliApi(HubApi):
                     raise BadId("unknown_id", f"There is no AIFF batch {found.value}.")
                 tracks = self._state()["tracks"]
                 result = batches.result_of(paths, found.value).to_dict()
-                items = [{**item, "name": self._track_name(tracks, item["track"])} for item in result["results"]]
+                items = [{**item, "name": batches.name_of(tracks.get(item["track"]), item["track"])}
+                         for item in result["results"]]
                 return {**views.aiff_batch_row(row), "results": items}
             row = db.batch(conn, found.value) if conn is not None else None
             if row is None:
@@ -7186,11 +7188,6 @@ class CliApi(HubApi):
             if isinstance(op, dict):
                 out.append((n, op))
         return out
-
-    @staticmethod
-    def _track_name(tracks: dict, key: str) -> str:
-        e = tracks.get(key)
-        return f"{e['artist']} - {e['title']}" if e else key
 
     def _read_is_old(self) -> bool:
         """Whether the last read of the playlists is older than a day or than playlists.txt's last change (or there was

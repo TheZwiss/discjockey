@@ -136,7 +136,7 @@ def test_batch_show_aiff_has_each_items_paths_and_rekordbox_part(lib, capsys):
     assert (data["id"], data["kind"], data["state"], data["backup"], data["total"]) == (
         "aiff:1", "aiff", "done", "20261110T090001Z", 2)
     done, skipped = data["results"]
-    assert done["path"] == "Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff" and done["name"] == "Vatoz Locoz - Gimme Gimme"
+    assert done["path"] == "Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff" and done["name"] == "Vatoz Locoz – Gimme Gimme"
     assert done["rekordbox"] == {"entries": ["4711"], "kept": ["title", "comment"]} and done["message"] == "Upgraded"
     assert (skipped["state"], skipped["reason"], skipped["path"], skipped["rekordbox"]) == (
         "skipped", "needs_choice", None, None)
