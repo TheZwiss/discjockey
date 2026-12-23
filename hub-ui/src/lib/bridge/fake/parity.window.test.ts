@@ -8,13 +8,13 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
-  MissingAction, MissingPreview, QuestionPair, TodoItem, Candidate } from '../types';
+  MissingAction, MissingPreview, QuestionPair, RekordboxCheckView, TodoItem, Candidate } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
 import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  fileFormat, keepLabel, keepWords, sameTrackWhy, undoAsk,
+  checkCard, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, sameTrackWhy, undoAsk,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
@@ -124,7 +124,10 @@ const ENGINE_ONLY_IDS = new Set([
   // the window's dialog colours the score from 80 up; the engine's `matches` decides. It calls the current version
   // "marked as wrong" (a search marks nothing) and keeps the separator in front of a missing artist
   'cand_high_score_no_match', 'cand_low_score_match', 'cand_no_score', 'cand_current', 'cand_current_rejected',
-  'cand_no_artist']);
+  'cand_no_artist',
+  // the window keeps the warning on a new AIFF rekordbox doesn't hold; nothing is left to do there, so the engine's
+  // card is a note
+  'card_repointed_not_in_rekordbox']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -152,6 +155,17 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const block = readBlockIn({ problem, problem_service, services } as ReadStatus);
     return { login_block: block ? problemWords(block.kind, null, block.service) : null };
   },
+  // one check's card, as the panel still works it out (V6.5, E5a1): a check without steps is the window's note
+  check_card: (v: RekordboxCheckView) => {
+    const c = checkCard(v);
+    if (!c) {
+      return { tone: isOwnCheck(v) ? 'info' : 'warn', summary_text: null, lead_text: v.text, steps: [], hint_text: null };
+    }
+    return { tone: 'warn', summary_text: c.summary, lead_text: c.lead ?? null, hint_text: c.hint,
+      steps: c.steps.map((s) => ({ step_parts: s.parts.map((p) => ({ text: p.text, strong: !!p.strong })),
+        note_text: s.note ?? null })) };
+  },
+  kept_text: (kept: string[]) => keptLine(kept) || null,
   // why the AIFF button is off (V6.1, E1b2b)
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),

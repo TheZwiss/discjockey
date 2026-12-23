@@ -3,6 +3,7 @@
 import { count } from '../../format';
 import { sentence } from './problemWords';
 import type { Confirm } from '../types';
+import { inRekordbox } from './checks';
 
 /** What Undo's question reads of one song's check (`views.undo_facts`). */
 export type UndoFacts = { reason: string | null; in_rekordbox: boolean };
@@ -14,7 +15,7 @@ const UNDO_ONE: Record<string, string> = { converted: 'Undo the conversion', ren
 export const undoText = (reason: string | null): string => UNDO_ONE[reason ?? ''] ?? 'Undo the replace';
 
 export const undoFacts = (check: { reason: string; rekordbox?: { entries: number } | null }): UndoFacts =>
-  ({ reason: check.reason, in_rekordbox: check.rekordbox ? check.rekordbox.entries > 0 : check.reason === 'swapped' });
+  ({ reason: check.reason, in_rekordbox: inRekordbox(check) });
 
 /** `views.discard_confirm` */
 export function discardConfirm(n: number): Confirm {

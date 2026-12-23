@@ -1146,12 +1146,12 @@ def cue_text(alignment: dict | None, can_swap: bool = True) -> str:
     (live test 2026-11-17), so the cues are set on the new entry."""
     a = alignment or {}
     result = a.get("result")
-    ms = abs(a.get("offset_ms") or 0)
+    ms = words.whole_ms(a.get("offset_ms"))
     if result in ("exact", "shifted") and not can_swap:
-        same = "same edit" if result == "exact" else f"same edit, {ms:.0f} ms apart"
+        same = "same edit" if result == "exact" else f"same edit, {ms} ms apart"
         return f"{same}, but a new rekordbox entry: set its cues there"
     if result == "shifted":
-        return f"aligned by {ms:.0f} ms, cues stay"
+        return f"aligned by {ms} ms, cues stay"
     return CUE_TEXT.get(result, CUE_TEXT["unknown"])
 
 
@@ -1419,7 +1419,8 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
     without it still asks for Reload Tag: True), `batch` ({id, size}: the AIFF batch that left it and how many checks
     of that batch are open, null for a check of no batch) and `rekordbox` ({entries: how many rekordbox tracks were
     pointed at the new file or had their text written, kept: the fields left as the user edited them}, null when
-    nothing was written in rekordbox).
+    nothing was written in rekordbox). `in_rekordbox`: whether rekordbox has the check's track: what was written there,
+    else a swap's track (a swap from before stage B left a check because rekordbox has it).
 
     Stage D (Convert, Give it its clean name): `old_path` is where the old file is now for a `converted` check too
     (Superseded/): the Convert's own undo record, which a Convert→Rename chain keeps nested in the rename's
@@ -1438,12 +1439,14 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
     else:
         old_path = None if undo.get("kind") == "rename" else undo.get("old")
     old_name = PurePosixPath(undo["old"]).name if c.get("reason") == "renamed" and undo.get("old") else None
+    written = {"entries": len(rb.get("entries") or []), "kept": list(rb.get("kept") or [])} if rb else None
     return {"reason": c.get("reason"), "since": c.get("since"), "match": c.get("match"),
             "offset_ms": c.get("offset_ms"), "moved": bool(c.get("moved")), "aligned": bool(c.get("aligned")),
             "relocate": c.get("relocate") is True,
             "reload_tag": c.get("reload_tag", True) is not False,
             "batch": {"id": c["batch"], "size": batch_size} if c.get("batch") else None,
-            "rekordbox": {"entries": len(rb.get("entries") or []), "kept": list(rb.get("kept") or [])} if rb else None,
+            "rekordbox": written,
+            "in_rekordbox": written["entries"] > 0 if written else c.get("reason") == "swapped",
             "text": check_text(c),
             "old_path": old_path, "old_name": old_name,
             "undo_text": words.undo_text(c.get("reason")),
@@ -1453,7 +1456,7 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
 def undo_facts(check: dict | None) -> dict:
     """What Undo's question reads of one song's `rekordbox_check`: `{reason, in_rekordbox}`."""
     view = check_view(check)
-    return {"reason": view["reason"], "in_rekordbox": _in_rekordbox(view)}
+    return {"reason": view["reason"], "in_rekordbox": view["in_rekordbox"]}
 
 
 def upgrade_undo_confirm(checks: Sequence[Mapping]) -> dict:
@@ -3003,7 +3006,7 @@ def recommend(files: Sequence[DupFile]) -> tuple[int | None, str | None]:
 
 SYNC_STARTERS = (batches.AUTO, batches.DOWNLOAD_AGAIN)  # `started_by` of a batch the sync's last phase made
 PLACED_CARD_SUMMARY = "better versions in"  # the summary of the "In rekordbox" card of a batch of placements only
-CARD_SUMMARY_ONE = "same track, cues kept"  # the summary of the card's steps for upgrades: one track in rekordbox ...
+CARD_SUMMARY_ONE = words.CHECK_SAME_TRACK  # the summary of the card's steps for upgrades: one track in rekordbox ...
 CARD_SUMMARY_MANY = "same tracks, cues kept"  # ... or several
 
 
@@ -3012,18 +3015,13 @@ def _placed(tracks: list[dict]) -> int:
     return sum(1 for t in tracks if t["check"]["reason"] == "placed_missing")
 
 
-def _in_rekordbox(check: dict) -> bool:
-    """Whether rekordbox has the check's track: what was written there (`check.rekordbox.entries`), else a swap's
-    track (the window's `inRekordbox`)."""
-    rb = check.get("rekordbox")
-    return rb["entries"] > 0 if rb else check["reason"] == "swapped"
-
-
 def _card_summary(tracks: list[dict]) -> str | None:
     """The summary of a batch's "In rekordbox" card: for the checks that are no placement, "same track, cues kept" /
-    "same tracks, cues kept" by how many have steps to do there (in rekordbox, no clean name); a Convert or a clean
-    name has none. Without those, "better versions in" when placements are there; None when the card has no steps."""
-    steps = [t for t in tracks if t["check"]["reason"] not in ("placed_missing", "renamed") and _in_rekordbox(t["check"])]
+    "same tracks, cues kept" by how many have steps to do there (in rekordbox, no clean name; a Convert
+    has the USB step). Without those, "better versions in" when placements are there; None when the card has no
+    steps."""
+    steps = [t for t in tracks
+             if t["check"]["reason"] not in ("placed_missing", "renamed") and t["check"]["in_rekordbox"]]
     if steps:
         return CARD_SUMMARY_MANY if len(steps) > 1 else CARD_SUMMARY_ONE
     return PLACED_CARD_SUMMARY if _placed(tracks) else None
@@ -3309,6 +3307,30 @@ def duplicate_items(duplicates: Sequence[DuplicateGroup], dup_files: Mapping[str
     return sorted((i for i in items if i is not None), key=_item_order)
 
 
+# the reasons that, with no step, leave nothing to do in rekordbox: a clean name, and a file rekordbox doesn't have
+_NOTHING_LEFT = ("converted", "renamed", "repointed")
+
+
+def check_card(check: Mapping) -> dict:
+    """What is left to do in rekordbox for one open check, as its panel draws it (`CheckCard`), over the check as
+    `check_view` built it: the numbered steps with their summary, or no step and the check's whole instruction as the
+    card's text. Under the steps stands what was kept as the person edited it in rekordbox, and for a swap with nothing
+    kept where a missing track is found."""
+    reason = check["reason"]
+    steps = words.check_steps(check)
+    if not steps:
+        return {"tone": "info" if reason in _NOTHING_LEFT else "warn", "summary_text": None,
+                "lead_text": check["text"], "steps": [], "hint_text": None}
+    kept = words.kept_text((check["rekordbox"] or {}).get("kept") or [])
+    hint = None
+    if reason in ("converted", "repointed"):
+        hint = kept
+    elif reason == "swapped" and not check["moved"]:
+        hint = kept or words.FOUND_BY_AUTO_RELOCATE
+    return {"tone": "warn", "summary_text": words.check_summary(reason),
+            "lead_text": check["text"] if reason == "converted" else None, "steps": steps, "hint_text": hint}
+
+
 def track_decision(track_id: str, e: Mapping, check_item: dict | None, duplicates: Sequence[dict],
                    upgrade: dict | None) -> dict | None:
     """What stands before anything else can be done with the song (`track().decision`), None when nothing does: its open
@@ -3316,7 +3338,8 @@ def track_decision(track_id: str, e: Mapping, check_item: dict | None, duplicate
     (`duplicates`: `duplicate_items`), then a better version waiting (`upgrade`: the panel's block; not while the song's
     file waits as missing, which has nothing to swap: Download again puts the parked version in)."""
     if check_item is not None:
-        return {"kind": "check", "item_id": check_item["track_id"], "item": check_item}
+        return {"kind": "check", "item_id": check_item["track_id"], "item": check_item,
+                "card": check_card(check_item["check"])}
     path = e.get("path")
     for item in duplicates:
         if any(f["song_key"] == track_id or (path and f["path"] == path) for f in item["pair"]["files"]):

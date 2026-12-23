@@ -14,7 +14,7 @@ from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, TRACKS, en
 
 from discjockey import db, playlist_words, words
 from discjockey.cli import parser
-from discjockey.hub import api as api_module, jobs, registry
+from discjockey.hub import api as api_module, jobs, registry, views
 from discjockey.hub.api import HubApi
 from discjockey.library import load_state, save_state
 from discjockey.models import DuplicateGroup, FileAudio, Question, SourceTrack
@@ -384,8 +384,8 @@ def test_library_track_and_todo(root):
 
 
 def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
-    """`track().decision`: the song's check as `todo` lists it, a song of a batch its own check (never the batch's),
-    else the parked upgrade."""
+    """`track().decision`: the song's check as `todo` lists it with its card, a song of a batch its own check (never the
+    batch's), else the parked upgrade."""
     state = load_state(root)
     state["tracks"]["t1"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-10-19", "batch": 7}
     state["tracks"]["t2"]["rekordbox_check"] = {"reason": "swapped", "since": "2026-10-19", "batch": 7}
@@ -396,7 +396,8 @@ def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
                                              if g["key"] == "rekordbox_check")["items"]}
     singles = {**listed, **{t["track_id"]: t for t in listed["batch:7"]["batch"]["tracks"]}}
     for key in ("t1", "t2", "t3"):
-        assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": singles[key]}
+        assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": singles[key],
+                                                       "card": views.check_card(singles[key]["check"])}
     state = load_state(root)
     for e in state["tracks"].values():
         e.pop("rekordbox_check", None)

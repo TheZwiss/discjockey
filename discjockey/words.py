@@ -1,6 +1,6 @@
 """The words the engine owns for the command line (issue 39, design §8.3): the steps only a person can do after a
-change that rekordbox does not notice by itself. The window still builds its own numbered steps from the same facts
-(`decisionModel.ts`); phase 6 splits these into numbered steps and takes that copy away. A later group adds the words
+change that rekordbox does not notice by itself. `check_steps` words the numbered steps of a check's card; the window still
+builds its own copy from the same facts (`decisionModel.ts`) until its phase 6 parts read the engine's. A later group adds the words
 of the other answers here.
 
 The module also holds the window's banner words for another process's job (`JOB_TITLES`, `job_title`, `holder_text`,
@@ -28,6 +28,7 @@ from .library import MUSIC_GONE_TITLE
 from .models import CONTAINER_NAMES
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox.preview import REASON_WORDS
+from .report import whole_ms
 
 
 # --- shared formatters (the counts, days and times every page says the same way) ---
@@ -2846,11 +2847,6 @@ DIFFERENT_EDIT = "A different edit"
 NOT_COMPARED = "Couldn't compare them"
 
 
-def whole_ms(offset_ms: float | None) -> int:
-    """A measured offset as whole milliseconds, half up, whatever its direction; 0 when it wasn't measured."""
-    return int(abs(offset_ms or 0) + 0.5)
-
-
 def edit_text(result: str, offset_ms: float | None) -> str:
     """Whether a parked version is the same edit as the user's file: "The same edit as yours", "The same edit, 12 ms
     apart" (an offset under half a ms is none), "A different edit" or, for a result that says neither, "Couldn't compare
@@ -2895,3 +2891,99 @@ def same_track_reason_text(why_not: str | None, result: str) -> str:
     if result not in ("exact", "shifted"):
         return MEASURED_MATCH_NEEDED
     return SAME_TRACK_NOT_NOW if why_not else AIFF_FILE_NEEDED
+
+
+# --- To-do checks and batches (phase 6, V6.5) ---
+CHECK_SAME_TRACK = "same track, cues kept"  # the summary of a check's steps: the rekordbox track is the old one ...
+CHECK_NEW_TRACK = "a new track"             # ... or a new entry (an added file)
+# the hint of a swap whose kept edits there are none of: what to do if rekordbox lost the file
+FOUND_BY_AUTO_RELOCATE = "Shows as missing? Auto Relocate finds it by its name, cues and all."
+
+
+def _parts(sentence: str, strong: str | None = None) -> list[TextPart]:
+    """`sentence` as pieces with `strong`, a part of it, set in bold."""
+    if not strong:
+        return [TextPart(text=sentence, strong=False)]
+    before, _, after = sentence.partition(strong)
+    pieces = ((before, False), (strong, True), (after, False))
+    return [TextPart(text=text, strong=bold) for text, bold in pieces if text]
+
+
+def _step(step_id: str, sentence: str, strong: str | None = None, note: str | None = None) -> dict:
+    return {"id": f"step:{step_id}", "step_parts": _parts(sentence, strong), "note_text": note}
+
+
+def _reload_tag() -> dict:
+    return _step("reload_tag", "Right-click the track › Reload Tag", "Reload Tag")
+
+
+def _analyse_again() -> dict:
+    return _step("analyse_again", "Analyse it again, so the waveform shows the full sound", note=report.BEATGRID)
+
+
+def _rebuild_usb() -> dict:
+    # the card's step has no full stop, unlike the sentence of the same step (`report.USB_STEP`)
+    return _step("rebuild_usb", report.USB_STEP.removesuffix("."), "Rebuild the stick")
+
+
+def _added_steps(check: Mapping) -> list[dict]:
+    """The steps for an added file. An added file is never found by Auto Relocate (its name or extension can differ, and
+    the old file sits in Superseded/), so the person points the old track at it by hand; rekordbox's Relocate takes only
+    a file of the same type (`relocate`: the old file is an AIFF too), else the new file is added as a new track. The
+    note after "Analyse it again" says what the measurement says about the cues."""
+    match = check["match"]
+    same_edit = match in ("exact", "shifted")
+    if check["aligned"] and same_edit:
+        analyse = _step("analyse_again", "Analyse it again", note="· your cues fit exactly")
+    elif match == "exact":
+        analyse = _step("analyse_again", "Analyse it again", note="· your cues fit")
+    elif match == "shifted":
+        ms = whole_ms(check["offset_ms"])
+        note = f"· your cues fit to within {count(ms)}\u00a0ms" if ms else "· your cues fit"
+        analyse = _step("analyse_again", "Analyse it again", note=note)
+    else:
+        analyse = _step("analyse_again", "Analyse it again and set the cues again", "set the cues again",
+                        "· a different edit" if match == "different" else "· it couldn't be compared")
+    if check["relocate"]:
+        return [_step("relocate_new", "Right-click your old track › Relocate › choose the new file", "Relocate"),
+                analyse]
+    return [_step("add_new_track", report.NO_RELOCATE)] if same_edit else [analyse]
+
+
+def check_steps(check: Mapping) -> list[dict]:
+    """The numbered steps one open check (`views.check_view`) leaves the person in rekordbox, in the order to do them:
+    each with its id, its sentence (the emphasis marked) and the quieter words after it. Empty when the check's text
+    says it all: a clean name, a wrong song, a placement for a missing file, and a Convert or a new AIFF that rekordbox
+    doesn't have. Reload Tag only where Discjockey couldn't write rekordbox's text itself (`reload_tag`): where it could,
+    Reload Tag would only overwrite the person's own edits."""
+    reason = check.get("reason")
+    if reason == "converted":
+        # the rekordbox track plays the new file with everything it had: only a USB stick still has the old one
+        return [_rebuild_usb()] if check["in_rekordbox"] else []
+    if reason == ADDED_REASON:
+        return _added_steps(check)
+    if reason not in ("repointed", "swapped"):
+        return []
+    reload = [_reload_tag()] if check["reload_tag"] else []
+    if reason == "repointed":
+        return [*reload, _analyse_again(), _rebuild_usb()] if check["in_rekordbox"] else []
+    if check["moved"]:  # the file moved up out of not_lossless/: rekordbox shows the track as missing first
+        relocate = _step("auto_relocate",
+                         "The track shows as missing: Auto Relocate finds it by its name, cues and all", "Auto Relocate")
+        return [relocate, *reload, _analyse_again()]
+    return [*reload, _analyse_again()]
+
+
+def check_summary(reason: str) -> str:
+    """What a check's steps come to, beside "In rekordbox": an added file is a new track, every other keeps the old
+    one."""
+    return CHECK_NEW_TRACK if reason == ADDED_REASON else CHECK_SAME_TRACK
+
+
+def kept_text(kept: Sequence[str]) -> str | None:
+    """"Kept your own title, artist and album in rekordbox": the fields a step left as the person edited them; None for
+    none."""
+    if not kept:
+        return None
+    listed = kept[0] if len(kept) == 1 else f"{', '.join(kept[:-1])} and {kept[-1]}"
+    return f"Kept your own {listed} in rekordbox"

@@ -235,6 +235,9 @@ REGISTRY = {
     "keep_all": lambda n: {"keep_all_text": words.keep_all_text(n), "keep_all_hint_text": words.keep_all_hint_text(n)},
     # what a version of "Wrong song?" offers and says (V6.3/V6.4, E3c4)
     "candidate_words": views.candidate_words,
+    # one check's card: its numbered steps, summary and note (V6.5, E5a1)
+    "check_card": views.check_card,
+    "kept_text": words.kept_text,
 }
 
 

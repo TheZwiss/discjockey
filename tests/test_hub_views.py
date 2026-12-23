@@ -1449,7 +1449,8 @@ def test_todo_check_in_rekordbox_group_also_for_lossless_and_hidden_tracks():
     assert by["h"]["detail"] == "analyse, set the cues again"
     assert by["h"]["check"] == {"reason": "added_as_new", "since": "2026-10-16", "match": None, "offset_ms": None,
                                 "moved": False, "aligned": False, "relocate": False,
-                                "reload_tag": True, "batch": None, "rekordbox": None, "old_path": None, "old_name": None, "undo_text": "Undo the replace",
+                                "reload_tag": True, "batch": None, "rekordbox": None, "in_rekordbox": False, "old_path": None, "old_name": None,
+                                    "undo_text": "Undo the replace",
                                 "text": "This is a different edit. In rekordbox: analyse it again and set the cues again.",
                                 "person_steps": [{"id": "step:relocate_new", "say": "This is a different edit. In rekordbox: analyse it again and set the cues again.", "then": "check done h"}]}
     assert out["chips"]["rekordbox_check"] == 2 and out["chips"]["all"] == 2 and out["hidden_count"] == 1
@@ -4309,4 +4310,25 @@ def test_a_checks_undo_button_says_what_its_question_confirms(reason):
     ({"reason": "swapped"}, True),  # a swap from before rekordbox was written is why it left a check
 ])
 def test_undo_reads_from_the_record_whether_rekordbox_has_the_track(record, in_rekordbox):
+    assert views.check_view(record)["in_rekordbox"] is in_rekordbox
     assert views.undo_facts(record) == {"reason": record["reason"], "in_rekordbox": in_rekordbox}
+
+
+@pytest.mark.parametrize("reason", ["wrong_song", "added_as_new", "swapped", "repointed", "converted", "renamed",
+                                    "placed_missing", "a_reason_from_later"])
+@pytest.mark.parametrize("rekordbox", [{"entries": [1], "kept": []}, None])
+def test_every_check_has_a_card_with_steps_or_with_its_whole_text(reason, rekordbox):
+    view = views.check_view({"reason": reason, "rekordbox": rekordbox})
+    card = views.check_card(view)
+    if card["steps"]:
+        assert card["tone"] == "warn" and card["summary_text"]
+    else:
+        assert card["summary_text"] is None and card["lead_text"] == view["text"] and card["hint_text"] is None
+
+
+def test_an_offset_on_the_half_millisecond_reads_the_same_in_the_step_and_in_the_text():
+    check = {"reason": "added_as_new", "match": "shifted", "offset_ms": -12.5, "relocate": True}
+    view = views.check_view(check)
+    assert "13 ms apart" in view["text"] and "within 13 ms" in view["text"]
+    assert views.check_card(view)["steps"][1]["note_text"] == "· your cues fit to within 13\u00a0ms"
+    assert views.cue_text({"result": "shifted", "offset_ms": -12.5}) == "aligned by 13 ms, cues stay"

@@ -4066,13 +4066,84 @@
       ],
       "type": "object"
     },
+    "CheckCard": {
+      "additionalProperties": false,
+      "description": "What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note.",
+      "properties": {
+        "hint_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line under the steps: what was kept as the person edited it, or where a missing track is found.",
+          "x-shown": true
+        },
+        "lead_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The paragraph over the steps, or the whole note of a card without steps.",
+          "x-shown": true
+        },
+        "steps": {
+          "description": "The steps in the order to do them; empty when the note says it all.",
+          "items": {
+            "$ref": "#/$defs/CheckStep"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "summary_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the steps come to (\"same track, cues kept\", \"a new track\"); null without steps.",
+          "x-shown": true
+        },
+        "tone": {
+          "description": "`warn`: something waits for the person; `info`: nothing is left to do.",
+          "enum": [
+            "warn",
+            "info"
+          ],
+          "x-shown": true
+        }
+      },
+      "required": [
+        "tone",
+        "summary_text",
+        "lead_text",
+        "steps",
+        "hint_text"
+      ],
+      "type": "object"
+    },
     "CheckDecision": {
       "additionalProperties": false,
       "description": "The song has an open check in rekordbox.",
       "properties": {
+        "card": {
+          "$ref": "#/$defs/CheckCard",
+          "description": "What the panel draws of the check: its steps or its note.",
+          "x-shown": true
+        },
         "item": {
           "$ref": "#/$defs/TodoItem",
-          "description": "The check as To-do lists it for this song (never a batch's item): the panel draws its steps.",
+          "description": "The check as To-do lists it for this song (never a batch's item).",
           "x-shown": true
         },
         "item_id": {
@@ -4089,7 +4160,8 @@
       "required": [
         "kind",
         "item_id",
-        "item"
+        "item",
+        "card"
       ],
       "type": "object"
     },
@@ -4245,6 +4317,43 @@
         "state",
         "reason",
         "message"
+      ],
+      "type": "object"
+    },
+    "CheckStep": {
+      "additionalProperties": false,
+      "description": "One numbered step in rekordbox.",
+      "properties": {
+        "id": {
+          "description": "`step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, `step:add_new_track` or `step:rebuild_usb`.",
+          "type": "string",
+          "x-shown": false
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quieter words after the sentence, or null.",
+          "x-shown": true
+        },
+        "step_parts": {
+          "description": "The step's sentence, its emphasis marked.",
+          "items": {
+            "$ref": "#/$defs/TextPart"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "id",
+        "step_parts",
+        "note_text"
       ],
       "type": "object"
     },
@@ -13737,6 +13846,11 @@
           "description": "The AIFF batch that left the check, null when none.",
           "x-shown": true
         },
+        "in_rekordbox": {
+          "description": "Whether rekordbox has the check's track: what was written there, else a swap's track.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "match": {
           "anyOf": [
             {
@@ -13863,6 +13977,7 @@
         "rekordbox",
         "old_name",
         "undo_text",
+        "in_rekordbox",
         "person_steps"
       ],
       "type": "object"

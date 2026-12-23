@@ -10,6 +10,7 @@ import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { notConnected, readWords } from './problemWords';
 import { candidateWords } from './candidateWords';
+import { inRekordbox, NO_RELOCATE } from './checks';
 import { undoText } from './questions';
 import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
@@ -496,12 +497,10 @@ export function checkStatus(c: RekordboxCheck | null): string {
 export function checkView(c: RekordboxCheck, batchSize = 1): RekordboxCheckView {
   return { reason: c.reason, since: c.since, match: c.match ?? null, offset_ms: c.offset_ms ?? null, moved: !!c.moved,
     aligned: !!c.aligned, relocate: c.relocate === true, reload_tag: c.reload_tag !== false, batch: c.batch ? { id: c.batch, size: batchSize } : null,
-    rekordbox: c.rekordbox ?? null, text: checkText(c), old_path: c.reason === 'renamed' ? null : c.old_path ?? null,
+    rekordbox: c.rekordbox ?? null, in_rekordbox: inRekordbox(c), text: checkText(c), old_path: c.reason === 'renamed' ? null : c.old_path ?? null,
     old_name: c.reason === 'renamed' ? c.oldName ?? null : null, undo_text: undoText(c.reason),
     person_steps: [] }; // the engine words them (words.person_steps) for the command line; the window ignores them
 }
-/** As report.NO_RELOCATE: rekordbox's Relocate offers only files of the same type. */
-const NO_RELOCATE = "rekordbox can't relocate a track to a file of another type. Add the new file to rekordbox as a new track and set its cues there; your old track keeps playing the old file in Superseded/.";
 /** As report.PLACED_*: the words of a placement for a missing file. */
 const PLACED_CHECK = 'Its file was missing, so its better version took its place.';
 /** As report.placed_check_text: pointed at the new file (lined up, or its timeline unknown), not pointed with the same
@@ -552,7 +551,7 @@ export function checkText(check: RekordboxCheck): string {
   }
   if (check.match === 'exact') return relocate ? 'This is the same edit. In rekordbox: relocate the old entry to the new file, its cues fit.' : `This is the same edit. ${NO_RELOCATE}`;
   if (check.match === 'shifted') {
-    const ms = Math.abs(Math.round(check.offset_ms ?? 0));
+    const ms = Math.round(Math.abs(check.offset_ms ?? 0));
     return relocate ? `This is the same edit, ${ms} ms apart. In rekordbox: relocate the old entry to the new file, its cues fit to within ${ms} ms.`
       : `This is the same edit, ${ms} ms apart. ${NO_RELOCATE}`;
   }

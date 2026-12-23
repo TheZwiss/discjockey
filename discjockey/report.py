@@ -67,10 +67,12 @@ SWAPPED_WRITTEN_CHECK = ("The lossless audio is in your file, so rekordbox keeps
 SWAPPED_MOVED_WRITTEN_CHECK = ("The lossless audio is in your file, which moved up out of not_lossless/, and "
                                "Discjockey updated its names in rekordbox. In rekordbox: Auto Relocate finds it by its "
                                "name with its cues, then analyse it again.")
+# the quieter words after "analyse it again" (the check's text, the numbered step's note)
+BEATGRID = "(lock the beatgrid first if you set it by hand)"
 # design §8 (binding): a Same track that made a new AIFF and pointed rekordbox's track at it
 REPOINTED_CHECK = ("The better audio is in a new AIFF with a clean name, and your rekordbox track plays it with its "
                    "cues, playlists and history. In rekordbox, analyse it again so the waveform shows the full sound "
-                   "(lock the beatgrid first if you set it by hand).")
+                   + BEATGRID + ".")
 REPOINTED_NO_TRACK_CHECK = ("The better audio is in a new AIFF with a clean name. This file isn't in your rekordbox "
                             "collection, so there was nothing to keep there.")
 # design §8 (binding): a Convert to AIFF; the sound is the same, so there is no analyse step
@@ -108,9 +110,9 @@ NO_RELOCATE = ("rekordbox can't relocate a track to a file of another type. Add 
 NO_RELOCATE_ALIGNED = ("This is the same edit, lined up with your old file to the sample, so cues set at the same "
                        "times land on the same beats. " + NO_RELOCATE)
 NO_RELOCATE_SAME = "This is the same edit. " + NO_RELOCATE
-NO_RELOCATE_SHIFTED = "This is the same edit, {ms:.0f} ms apart. " + NO_RELOCATE
-SHIFTED_EDIT_CHECK = ("This is the same edit, {ms:.0f} ms apart. In rekordbox: relocate the old entry to the new "
-                      "file, its cues fit to within {ms:.0f} ms.")
+NO_RELOCATE_SHIFTED = "This is the same edit, {ms} ms apart. " + NO_RELOCATE
+SHIFTED_EDIT_CHECK = ("This is the same edit, {ms} ms apart. In rekordbox: relocate the old entry to the new "
+                      "file, its cues fit to within {ms} ms.")
 STATUS_TEXT = {"not_lossless": "not lossless", "fake_lossless": "fake lossless", "missing": "not found"}
 PLAN_LABELS = [
     ("acquire:new", "Download (new)"),
@@ -237,6 +239,11 @@ def write_crash(paths: Paths, log: RunLog, at: datetime, step: str, error: BaseE
     return write_run(paths, log, at, 1, state)
 
 
+def whole_ms(offset_ms: float | None) -> int:
+    """A measured offset as whole milliseconds, half up, whatever its direction; 0 when it wasn't measured."""
+    return int(abs(offset_ms or 0) + 0.5)
+
+
 def check_text(check: dict) -> str:
     """What to do in rekordbox for an entry's `rekordbox_check` ({reason, since}; an added_as_new also has `match`, the
     measurement of the two files, `offset_ms` and `aligned`, whether the new file was lined up with rekordbox's
@@ -267,7 +274,7 @@ def check_text(check: dict) -> str:
             return SAME_EDIT_CHECK if relocate else NO_RELOCATE_SAME
         if check.get("match") == "shifted":
             return (SHIFTED_EDIT_CHECK if relocate else NO_RELOCATE_SHIFTED).format(
-                ms=abs(check.get("offset_ms") or 0))
+                ms=whole_ms(check.get("offset_ms")))
     return REKORDBOX_CHECK.get(check.get("reason"), "Check this track in rekordbox.")
 
 

@@ -5,6 +5,7 @@
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
 import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
+import { inRekordbox } from './checks';
 import { shortDay } from './missingFiles';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
@@ -37,8 +38,7 @@ export const BATCH_PLACED = 'Better versions put in during your sync';
  *  entries: nothing was written there, so a swap's track is the one rekordbox has). */
 const CARD_ONE = 'same track, cues kept', CARD_MANY = 'same tracks, cues kept', PLACED_SUMMARY = 'better versions in';
 export function cardSummary(checks: { reason: string; rekordbox: { entries: number } | null }[]): string | null {
-  const steps = checks.filter((c) => c.reason !== 'placed_missing' && c.reason !== 'renamed'
-    && (c.rekordbox ? c.rekordbox.entries > 0 : c.reason === 'swapped'));
+  const steps = checks.filter((c) => c.reason !== 'placed_missing' && c.reason !== 'renamed' && inRekordbox(c));
   if (steps.length) return steps.length > 1 ? CARD_MANY : CARD_ONE;
   return checks.some((c) => c.reason === 'placed_missing') ? PLACED_SUMMARY : null;
 }

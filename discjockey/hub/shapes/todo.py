@@ -9,7 +9,7 @@ maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
 from .common import (Action, AwayMark, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
-                     TodoFilter, TrackRow, WaitMark)
+                     TextPart, TodoFilter, TrackRow, WaitMark)
 from .kernel import F, alias, shape, values
 
 TodoGroupKey = alias(
@@ -295,6 +295,8 @@ class RekordboxCheckView(TypedDict):
                                       "every other check.")]
     undo_text: Annotated[str, F("What the check's undo button says (\"Undo the conversion\"; \"Undo the replace\" for "
                                 "a step that put in a better version).")]
+    in_rekordbox: Annotated[bool, F("Whether rekordbox has the check's track: what was written there, else a swap's "
+                                    "track.")]
     person_steps: Annotated[list[FailPersonStep], F("The steps only the person can do in rekordbox (the command "
                                                     "line's; the window words its own); empty for a check that "
                                                     "leaves nothing to do.")]
@@ -504,12 +506,33 @@ class BatchCheckItem(TodoItemBase):
 # --- what a song waits for: `track().decision` ---
 
 @shape
+class CheckStep(TypedDict):
+    """One numbered step in rekordbox."""
+    id: Annotated[str, F("`step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, "
+                         "`step:add_new_track` or `step:rebuild_usb`.", shown=False)]
+    step_parts: Annotated[list[TextPart], F("The step's sentence, its emphasis marked.")]
+    note_text: Annotated[str | None, F("The quieter words after the sentence, or null.")]
+
+
+@shape
+class CheckCard(TypedDict):
+    """What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note."""
+    tone: Annotated[Literal["warn", "info"], F("`warn`: something waits for the person; `info`: nothing is left to do.")]
+    summary_text: Annotated[str | None, F("What the steps come to (\"same track, cues kept\", \"a new track\"); null "
+                                          "without steps.")]
+    lead_text: Annotated[str | None, F("The paragraph over the steps, or the whole note of a card without steps.")]
+    steps: Annotated[list[CheckStep], F("The steps in the order to do them; empty when the note says it all.")]
+    hint_text: Annotated[str | None, F("The line under the steps: what was kept as the person edited it, or where a "
+                                       "missing track is found.")]
+
+
+@shape
 class CheckDecision(TypedDict):
     """The song has an open check in rekordbox."""
     kind: Annotated[Literal["check"], F("`check`.")]
     item_id: Annotated[str, F("The to-do item's id: the song's key.", shown=False)]
-    item: Annotated[TodoItem, F("The check as To-do lists it for this song (never a batch's item): the panel draws its "
-                                "steps.")]
+    item: Annotated[TodoItem, F("The check as To-do lists it for this song (never a batch's item).")]
+    card: Annotated[CheckCard, F("What the panel draws of the check: its steps or its note.")]
 
 
 @shape

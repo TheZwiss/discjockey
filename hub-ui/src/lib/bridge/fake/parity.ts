@@ -29,6 +29,7 @@ import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
+import { checkCard, keptText } from './checks';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -61,6 +62,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   song_length: duration,
   // what a version of "Wrong song?" offers and says (V6.3/V6.4, E3c4)
   candidate_words: candidateWords,
+  // one check's card: its numbered steps, summary and note (V6.5, E5a1)
+  check_card: checkCard,
+  kept_text: keptText,
   // the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
   todo_filters: todoFilters,
   free_hint: freeHint,

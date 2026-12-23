@@ -890,6 +890,8 @@ export type RekordboxCheckView = {
    * better version).
    */
   undo_text: string;
+  /** Whether rekordbox has the check's track: what was written there, else a swap's track. */
+  in_rekordbox: boolean;
   /**
    * The steps only the person can do in rekordbox (the command line's; the window words its own); empty for a
    * check that leaves nothing to do.
@@ -1160,14 +1162,43 @@ export type BatchCheckItem = TodoItemBase & {
   /** The batch. */
   batch: BatchCheck;
 };
+/** One numbered step in rekordbox. */
+export type CheckStep = {
+  /**
+   * `step:reload_tag`, `step:analyse_again`, `step:auto_relocate`, `step:relocate_new`, `step:add_new_track`
+   * or `step:rebuild_usb`.
+   */
+  id: string;
+  /** The step's sentence, its emphasis marked. */
+  step_parts: TextPart[];
+  /** The quieter words after the sentence, or null. */
+  note_text: string | null;
+};
+/**
+ * What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note.
+ */
+export type CheckCard = {
+  /** `warn`: something waits for the person; `info`: nothing is left to do. */
+  tone: 'warn' | 'info';
+  /** What the steps come to ("same track, cues kept", "a new track"); null without steps. */
+  summary_text: string | null;
+  /** The paragraph over the steps, or the whole note of a card without steps. */
+  lead_text: string | null;
+  /** The steps in the order to do them; empty when the note says it all. */
+  steps: CheckStep[];
+  /** The line under the steps: what was kept as the person edited it, or where a missing track is found. */
+  hint_text: string | null;
+};
 /** The song has an open check in rekordbox. */
 export type CheckDecision = {
   /** `check`. */
   kind: 'check';
   /** The to-do item's id: the song's key. */
   item_id: string;
-  /** The check as To-do lists it for this song (never a batch's item): the panel draws its steps. */
+  /** The check as To-do lists it for this song (never a batch's item). */
   item: TodoItem;
+  /** What the panel draws of the check: its steps or its note. */
+  card: CheckCard;
 };
 /** A duplicate group holds one of the song's files. */
 export type DuplicateDecision = {

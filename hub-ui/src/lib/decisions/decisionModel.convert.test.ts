@@ -11,7 +11,7 @@ import {
 const view = (extra: Partial<RekordboxCheckView> = {}): RekordboxCheckView => ({ reason: 'converted', since: '2026-11-14',
   match: null, offset_ms: null, moved: false, aligned: false, relocate: false, text: 'Your file is now an AIFF with a clean name and tags.',
   old_path: 'Superseded/Hard_Bounce/A - x.flac', reload_tag: true, batch: { id: 7, size: 3 }, rekordbox: { entries: 1, kept: [] },
-  old_name: null, undo_text: 'Undo the conversion', person_steps: [], ...extra });
+  in_rekordbox: true, old_name: null, undo_text: 'Undo the conversion', person_steps: [], ...extra });
 const check = (id: string, c: Partial<RekordboxCheckView> = {}): TodoItem => withRow({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'lossless', quality: 'lossless',
   quality_label: 'LOSSLESS', cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
