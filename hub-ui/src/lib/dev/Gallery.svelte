@@ -141,8 +141,6 @@
   };
   const GALLERY_SYNC_CRASH = failed('crashed',
     'The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.');
-  const GALLERY_SYNC_CRASH_UNFILED = failed('crashed',
-    'The sync stopped unexpectedly. No report could be written, but everything done up to then is saved.');
   const GALLERY_LONG_FAILURE = failed('failed', "Couldn't move /Users/dj/Music/Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock - Never Stop Raving.aiff because the disk is full.");
   const EMPTY_KINDS: EmptyKind[] = ['no_playlists', 'not_set_up', 'empty_library', 'no_preview', 'up_to_date', 'no_match',
     'all_lossless', 'all_hidden', 'nothing_here'];
@@ -536,6 +534,9 @@
       <PageHeader title="To-do" sub="18 tracks are not lossless yet · 5 questions about your files · 3 tracks to check in rekordbox · 2 upgrades are ready" readStatus readStatusState={sp({})} />
       <PageHeader title="Good morning" readStatus readStatusState={sp({ problem: 'login_expired', message: 'Your Spotify login has expired.' })} />
       <PageHeader title="Good morning" readStatus readStatusState={sp({ read_at: null, minutes_ago: null })} />
+      <!-- a stored read problem: its headline (the detail a tooltip) and way on, Read playlists kept beside them -->
+      <PageHeader title="Playlists" sub="33 tracks in your playlists" readStatus readStatusState={sp({
+        problem: 'playlist_unreadable', message: "Spotify won't show this playlist." })} />
       <!-- a used service without its login: Read playlists off, its reason names the service (the banner says it) -->
       <PageHeader title="Playlists" sub="33 tracks in your playlists" readStatus readStatusState={sp({
         services: [{ service: 'spotify', name: 'Spotify', connected: true }, { service: 'qobuz', name: 'Qobuz', connected: false }] })} />
@@ -1076,17 +1077,14 @@
   </section>
 
   <section data-test="gallery-problemcard">
-    {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box; the caller\'s recovery sits in its actions (§11)')}
+    {@render head('ProblemCard', 'A problem-tone Surface card marked data-note; compact keeps no box and tells its detail as a tooltip (§11)')}
     <div class="grid2">
       {#each PROBLEM_KINDS as k (k)}
         <ProblemCard kind={k} said={failed(k, "The backend's message, shown verbatim.").said}
           onretry={() => toasts.show({ tone: 'info', title: 'Retry' })}
           report={k === 'crashed' ? { run_id: '2026-10-16_141111' } : null} />
       {/each}
-      <ProblemCard kind="crashed" sync said={GALLERY_SYNC_CRASH.said} report={{ run_id: '2026-10-16_141111' }} />
-      <ProblemCard kind="crashed" sync said={GALLERY_SYNC_CRASH_UNFILED.said}>
-        {#snippet actions()}<Button size="sm" onclick={() => toasts.show({ tone: 'info', title: 'Show reports folder' })}>Show reports folder</Button>{/snippet}
-      </ProblemCard>
+      <ProblemCard kind="crashed" said={GALLERY_SYNC_CRASH.said} report={{ run_id: '2026-10-16_141111' }} />
       <Surface label="compact, inside a card"><ProblemCard kind="login_expired" said={failed('login_expired', '').said} compact /></Surface>
       <ProblemCard kind="not_set_up" said={failed('not_set_up', 'Connect Qobuz first.', 'qobuz').said} />
       <Surface label="service, compact (the add row)"><ProblemCard kind="not_set_up"

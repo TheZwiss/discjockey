@@ -12,7 +12,8 @@
   // - `readStatus`: the fixed slot at the right edge (the playlists' read status), used by
   //   the pages whose content comes from the last read (Dashboard, Sync, To-do, Playlists). `readStatusInBody`: the page
   //   shows the read in progress and its problems as cards in its body (Sync before the start), so the slot keeps
-  //   only its control and the state is said once.
+  //   only its control and the state is said once. A stored read problem makes the slot long (headline, way on,
+  //   Read playlists): where it doesn't fit beside the title it takes a line of its own, still at the right edge.
   // - `actions`: the page's own controls (search, Full report), left of the read-status slot.
   // - `readStatusState`: the gallery only, shows a given read state instead of the live one.
   // - `sub` as a list of parts (Library, plan library stage 5 N14, house rule 8): the parts in order of importance
@@ -87,4 +88,9 @@
   .part { white-space: pre; }
   .trail { flex: none; display: flex; align-items: center; gap: var(--s-4); }
   .actions { display: flex; align-items: center; gap: var(--s-2); }
+  /* the slot with a read problem: onto its own line when the title leaves it no room, under the page's actions when
+     they share it, and wrapping inside if even that line is too short (a list area beside a panel, smallest window) */
+  .ph:has(:global([data-read-status] [data-note='problem'])) { flex-wrap: wrap; row-gap: var(--s-2); }
+  .ph:has(:global([data-read-status] [data-note='problem'])) .trail { flex: 0 1 auto; min-width: 0; margin-left: auto;
+    flex-wrap: wrap; justify-content: flex-end; row-gap: var(--s-2); }
 </style>

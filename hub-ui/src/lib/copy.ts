@@ -3,8 +3,6 @@ import type { EmptyKind, PlanCounts, PlaylistService, ProblemWords, SourceHow } 
 
 export type CopyAction = { label: string; href: string };
 
-/** A crash that ended or refused a sync is headed as the sync's (ProblemCard `sync`). */
-export const SYNC_CRASHED = 'The sync stopped unexpectedly';
 export const CRASHED_MESSAGE = 'Something went wrong. Try again.';
 /** The toast of a switch that couldn't be stored; the engine's message goes under it. */
 export const COULDNT_SAVE = "Couldn't save that.";

@@ -81,6 +81,14 @@ describe('runJob', () => {
     expect(out).toEqual({ ok: false, job_id: null, kind: 'busy', message: 'Wait.', said: busy.said });
     expect(get(toasts)[0]).toMatchObject({ tone: 'problem', title: busy.said.title_text, body: 'Wait.' });
   });
+  it('a toast carries the engine\'s detail and way on, as the card does', async () => {
+    const no = failed('not_set_up', 'Connect Qobuz first.', 'qobuz');
+    fakeWindow({ hide: async () => no });
+    await runJob(api.hide(['t2'], true));
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: "Qobuz isn't connected.",
+      action: { label: 'Connect Qobuz →', href: '#/settings/qobuz' } }]);
+    expect(get(toasts)[0].body).toBeUndefined();   // the headline already says the whole message
+  });
   it('quiet suppresses the problem toast', async () => {
     fakeWindow({ hide: async () => ({ ok: true, job_id: 'job:00000009' }) });
     const p = runJob(api.hide(['t2'], true), { quiet: true });
@@ -95,7 +103,8 @@ describe('runJob', () => {
     await new Promise((r) => setTimeout(r, 0));
     dispatch(finished('job:0000000d', { ok: false, problem: 'failed', message: 'No.', result: null }));
     expect(await p).toMatchObject({ ok: false, said: WINDOW_CRASH });
-    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: WINDOW_CRASH.title_text, body: 'No.' }]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: WINDOW_CRASH.title_text,
+      body: WINDOW_CRASH.detail_text }]);
   });
   it('a job that ends with a problem still hands over its result (a stopped move batch)', async () => {
     fakeWindow({ tidy_up: async () => ({ ok: true, job_id: 'job:0000000b' }) });

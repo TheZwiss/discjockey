@@ -46,6 +46,33 @@
   ]
  },
  {
+  "name": "playlists-read-problem",
+  "route": "#/playlists",
+  "scenario": "playlists:read-problem",
+  "reads": [
+   "app_update",
+   "job_status",
+   "move_batches",
+   "playlists",
+   "setup_status",
+   "sidebar"
+  ],
+  "steps": [
+   {
+    "wait": "[data-test=row-Powertrance]"
+   },
+   {
+    "wait": "[data-read-status] [data-kind]"
+   },
+   {
+    "eval": "(async () => { const slot = document.querySelector('[data-page-header] [data-read-status]'); const card = slot.querySelector('[data-kind=qobuz_login_failed]'); const read = slot.querySelector('[data-test=read-read]'); const link = card && card.querySelector('a'); if (!link || !read || read.getAttribute('aria-disabled') === 'true') throw new Error('a stored read problem keeps its way on and Read playlists: ' + slot.textContent); const header = slot.closest('[data-page-header]').getBoundingClientRect(); const title = card.querySelector('p'); if (title.scrollWidth > title.clientWidth + 1 || read.getBoundingClientRect().right > header.right + 0.5) throw new Error('the slot is cut or runs out of the header'); title.dispatchEvent(new PointerEvent('pointerenter')); await new Promise((r) => setTimeout(r, 700)); const told = document.querySelector('.dj-tip'); if (!told || told.textContent !== 'Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.') throw new Error('the headline tells its detail as a tooltip: ' + (told && told.textContent)); title.dispatchEvent(new PointerEvent('pointerleave')); })()"
+   },
+   {
+    "sleep": 300
+   }
+  ]
+ },
+ {
   "name": "playlists-rename",
   "route": "#/playlists",
   "scenario": "normal",

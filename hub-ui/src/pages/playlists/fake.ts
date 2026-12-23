@@ -43,6 +43,9 @@ const fake: PageFake = {
       s.qobuz = { ...s.qobuz, signals: [] };
     },
     'changed-elsewhere': (s) => { changedElsewhere.add(s); },
+    // the last read stored a problem that the header slot says itself (the widest one: headline and two buttons)
+    'read-problem': (s) => { s.read_status = { ...s.read_status, problem: 'qobuz_login_failed', problem_service: 'qobuz',
+      message: 'Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.' }; },
     'preview-problem': (s) => { previewProblem.add(s); },
     'slow-preview': (s) => { slowPreview.add(s); },
     // many tracks in several playlists: moving 03_06_2026 to the top moves tracks out of three folders (the panel's

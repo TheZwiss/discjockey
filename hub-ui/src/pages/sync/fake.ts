@@ -11,6 +11,7 @@
 //   sync:up-to-date  Spotify read, nothing to do (2 "never download" tracks)
 //   sync:crashed           a sync already running crashes; its crash note is filed as the run's report
 //   sync:stop-refused  a sync already running (as sync:converting) whose Stop safely fails
+//   sync:start-refused  Start is refused (the plan is too old): the card above the button says why
 //   sync:no-qobuz    the long plan for a colleague without Qobuz: YouTube Premium 30/day (26 used), SoundCloud Go+ 60/day
 //   sync:up-to-date-console  up to date while a tidy-up runs in the Terminal: no Start, so the shell's banner says it (a
 //                    Terminal sync shows its live view instead: console:sync-*)
@@ -185,6 +186,7 @@ export const scenarios: PageFake['scenarios'] = {
   'up-to-date-answers': (s) => { s.scenario = 'sync:up-to-date'; s.imp.questions = sampleQuestions().slice(0, 2); },
   'crashed': (s) => { s.scenario = 'sync:crashed'; },
   'stop-refused': (s) => { s.scenario = 'sync:stop-refused'; },
+  'start-refused': (s) => { s.scenario = 'sync:start-refused'; },
 };
 
 export const overrides: PageFake['overrides'] = {
@@ -193,6 +195,9 @@ export const overrides: PageFake['overrides'] = {
   stop: (ctx, base) => async (job_id) => ctx.s.scenario === 'sync:stop-refused'
     ? failed('refused', "The sync didn't answer. It is still running; try again in a moment.")
     : base(job_id),
+  start_sync: (ctx, base) => async (plan_id, selected, how_many) => ctx.s.scenario === 'sync:start-refused'
+    ? failed('refused', 'That plan is more than a day old. Make a new one.')
+    : base(plan_id, selected, how_many),
   run: (ctx, base) => async (run_id) => {
     if (ctx.s.scenario === 'sync:up-to-date-wait') await new Promise((r) => setTimeout(r, 60_000));
     return base(run_id);

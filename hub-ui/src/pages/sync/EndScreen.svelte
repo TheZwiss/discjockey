@@ -108,8 +108,6 @@
   {@render header()}
   {#if failed && $run.job_finished}
     <div data-test="sync-failed" data-problem={problem}>
-      <!-- no `sync`: under "Sync didn't finish" a crash is "Something went wrong", the sync's own headline would say
-           the title again -->
       <ProblemCard kind={problem} said={$run.job_finished.said ?? WINDOW_CRASH} report={run_id ? { run_id } : null} />
     </div>
   {:else if loadError}

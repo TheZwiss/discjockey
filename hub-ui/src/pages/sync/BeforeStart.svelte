@@ -337,6 +337,8 @@
     <!-- the missing songs' better versions wait for rekordbox as the upgrades do: the same warn note, above Start -->
     <NoteCard tone="warn" data-test="sync-place-open">{note.text}</NoteCard>
   {/if}
+  <!-- why the last Start was refused, whole (the reason is in the detail): above Start as the notes are -->
+  {#if startProblem}<ProblemCard kind={startProblem.kind} said={startProblem.said} alert />{/if}
   <WriteButton variant="filled" wide onclick={start} busy={starting} busyLabel="Starting…"
     disabled={chosen.length === 0 || nothingToday || $hub.console_running} title={startTitle} data-test="start-sync">
     {startLabel(chosen.length, totals.downloads, totals.uses)}</WriteButton>
@@ -347,7 +349,6 @@
   {:else if note?.kind === 'place'}<Hint text={note.text} wrap balance={false} data-test="sync-place" />
   {:else if note?.kind === 'rekordbox-open' || note?.kind === 'place-open'}<span class="slot" aria-hidden="true"></span>
   {/if}
-  {#if startProblem}<ProblemCard kind={startProblem.kind} said={startProblem.said} sync compact alert />{/if}
 {/snippet}
 
 {#snippet panel()}

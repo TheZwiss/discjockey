@@ -588,6 +588,13 @@
    "why": "§9.1 layout: a summary is a string or a snippet; it renders whichever it was given"
   },
   {
+   "file": "src/lib/components/Toast.svelte",
+   "at": "template",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the toast's button runs the callback the window gave it (Undo); a toast with an address is a link"
+  },
+  {
    "file": "src/lib/components/ToggleGroup.svelte",
    "at": "noneOn",
    "count": 1,
@@ -2155,6 +2162,13 @@
    "count": 1,
    "reason": "timer",
    "why": "§9.1 timer: request ids drop the answer to an older request"
+  },
+  {
+   "file": "src/lib/readPlaylists.ts",
+   "at": "readPlaylists",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: a failure the read status already shows (the stored problem) is not said again in a toast"
   },
   {
    "file": "src/lib/router.ts",
