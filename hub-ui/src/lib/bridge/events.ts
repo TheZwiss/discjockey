@@ -34,9 +34,9 @@ export type HubEvent =
       job_done: number; job_total: number;
       /** what happened to the move just handled (the `job_done`th of the job): it moved, was skipped (changed since the list was shown, not found, name taken, ... at its turn or already at planning) or failed (the disk refused it) */
       outcome: MoveOutcome }
-  /** an AIFF batch (Same track, Upgrade all): `done` of `total` handled; `track_id`/`name` the one in work (null after the last); `batch_id` 0 for a New track / Discard list (no batch record) */
+  /** a running batch (AIFF, the sync's last phase, a New track / Discard list, a batch's undo, Move to Trash): `done` of `total` handled; `track_id`/`name` the one in work (null after the last); `batch_id` 0 where there is no batch record (New track, Discard, Trash) */
   | { type: 'BatchProgress'; batch_id: number; done: number; total: number; track_id: string | null; name: string | null;
-      /** the phase's words (batches.progress_words): "Upgrading" / "3 of 5 upgraded", "Putting in better versions" / "3 of 5 put in"; empty for a list that has no batch record */
+      /** what is going on and how far it is, in the batch's own word (words.batch_progress): "Making AIFF" / "3 of 5 made AIFF", "Discarding" / "3 of 5 discarded"; never empty */
       lead: string; count: string }
   | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number; text: string; share: number | null }
   | { type: 'JobStarted'; job_id: string; kind: string; track_id: string | null; batch_kind: 'upgrade' | 'convert' | 'mixed' | null }

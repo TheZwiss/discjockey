@@ -16,7 +16,7 @@ export function activityText(s: RunState, now: number): ActivityText {
   const qobuz = s.qobuz ? `Qobuz ${s.qobuz.used} of ${s.qobuz.allowance} today` : null;
   if (s.phase === 'stopping') return { lead: 'Stopping…', track: null, tail: null, pause: null, qobuz };
   if (s.phase === 'upgrading' && s.upgrade) {   // the sync's last phase: its Auto-upgrade batch
-    const { lead, count } = s.upgrade;   // the engine's words (batches.progress_words)
+    const { lead, count } = s.upgrade;   // the engine's words (words.batch_progress)
     return s.upgrade.name
       ? { lead: `${lead} · `, track: s.upgrade.name, tail: ` · ${count}`, pause: null, qobuz }
       : { lead: `${lead} · ${count}`, track: null, tail: null, pause: null, qobuz };

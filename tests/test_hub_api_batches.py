@@ -244,6 +244,17 @@ def test_new_track_and_discard_name_the_song_with_the_house_dash(hub):
     assert [e.name for e in rec.events if isinstance(e, BatchProgress) and e.name] == ["Artist – Song - Radio Edit"] * 2
 
 
+def test_every_event_of_a_new_track_and_a_discard_list_has_its_words(hub):
+    lib, rb, api, rec = hub(["mp3", "mp3", "mp3", "mp3"])
+    said = lambda: [(e.lead, e.count) for e in rec.events if isinstance(e, BatchProgress)]
+    wait_job(api, rec, api.upgrade(lib.tracks[:2], "discard"))
+    assert said() == [("Discarding", f"{n} of 2 discarded") for n in (0, 1, 2)]
+    rec.events.clear()
+    api.todo()
+    wait_job(api, rec, api.upgrade(lib.tracks[2:], "new_track"))
+    assert said() == [("Adding as new tracks", f"{n} of 2 added as new") for n in (0, 1, 2)]
+
+
 def test_new_track_and_discard_run_a_list_one_after_the_other(hub):
     lib, rb, api, rec = hub(["mp3", "mp3", "mp3"])
     f = wait_job(api, rec, api.upgrade([*lib.tracks[:2], "nope"], "discard"))

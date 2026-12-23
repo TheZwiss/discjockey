@@ -15,7 +15,7 @@ import { addedWords, applyOp, changeFolders, checklistText, foldersChange, liste
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { groupAction, libraryActions, trackActions } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS, round4 } from './library';
-import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
+import { batchWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
@@ -23,7 +23,7 @@ import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
-import { batchCard, checkButtons, itemText, notUndoneText, onDay, undoFacts } from './checks';
+import { batchCard, batchProgress, checkButtons, itemText, notUndoneText, onDay, undoFacts } from './checks';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -518,7 +518,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const item = left()[0];
         if (!item) {
           emit({ type: 'BatchProgress', batch_id: b.id, done: total, total, track_id: null, name: null,
-            ...progressWords(b.items.map((i) => i.action), total, total) } as HubEvent);
+            ...batchProgress(b.items.map((i) => i.action), total, total) } as HubEvent);
           if (b.items.every((i) => i.state === 'skipped')) { b.state = 'done'; batchStop = null;
             // one track: the item's own words (as the engine's Refused), else the general sentence
             const only = total === 1 ? b.items[0] : null;
@@ -543,7 +543,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open', open);
         }
         emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} \u2013 ${t.title}` : item.track,
-          ...progressWords(b.items.map((i) => i.action), done, total) } as HubEvent);
+          ...batchProgress(b.items.map((i) => i.action), done, total) } as HubEvent);
         setTimeout(() => {
           const late = s.batchSkip?.[item.track];
           if (converting) {
@@ -1633,14 +1633,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           }
           if (n >= ids.length) {
             batchStop = null;
-            emit({ type: 'BatchProgress', batch_id: 0, done: ids.length, total: ids.length, track_id: null, name: null, lead: '', count: '' } as HubEvent);
+            emit({ type: 'BatchProgress', batch_id: 0, done: ids.length, total: ids.length, track_id: null, name: null,
+              ...batchProgress([mode], ids.length, ids.length) } as HubEvent);
             return finish(true, batchBody(null, 'done', null, results));
           }
           const t = track(ids[n++]);
           if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: itemText('no_upgrade', mode),
             path: null, rekordbox: null });
           else {
-            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`, lead: '', count: '' } as HubEvent);
+            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`,
+              ...batchProgress([mode], n - 1, ids.length) } as HubEvent);
             if (mode === 'discard') { t.upgrade = null; results.push(itemOf(t, mode, 'upgrade discarded')); }
             else { apply(t, 'add_new', null); results.push(itemOf(t, mode, 'added as a new file, the old one is in Superseded')); }
           }

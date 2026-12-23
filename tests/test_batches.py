@@ -89,13 +89,6 @@ def test_a_mixed_batch_uses_one_session_and_one_backup(tmp_path, monkeypatch):
     assert lib.paths.not_lossless_md.exists()
 
 
-def test_progress_words_follow_what_the_items_do():
-    assert batches.progress_words({"same_track"}, 1, 4) == ("Upgrading", "1 of 4 upgraded")
-    assert batches.progress_words({"place"}, 2, 4) == ("Putting in better versions", "2 of 4 put in")
-    assert batches.progress_words({"place", "same_track"}, 3, 4) == ("Upgrading", "3 of 4 done")
-    assert batches.progress_words({"convert"}, 0, 2) == ("Upgrading", "0 of 2 done")
-
-
 def test_a_batch_of_one(tmp_path, monkeypatch):
     lib = make_lib(tmp_path, monkeypatch, ["mp3"])
     result = go(lib, start(lib))

@@ -119,7 +119,10 @@ const ENGINE_ONLY_FNS = new Set([
   // what an undo says of the songs that went back (V6.5/V6.6): the window's toast only counts them
   'undone_words',
   // the sentence of a song a batch skipped (V6.5/V6.6): the window shows the answer's `message` as it comes
-  'item_text']);
+  'item_text',
+  // a running batch's words (V6.5/V6.6): the window's `runLabel` / `aiffRunLabel` say the lead alone and count in the
+  // panels' templates
+  'batch_progress']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([

@@ -254,6 +254,8 @@ REGISTRY = {
     "not_undone_text": words.not_undone_text,
     "undone_words": words.undone_words,
     "item_text": batches.words,
+    # what a running batch says on each BatchProgress (V6.5/V6.6, E5b2)
+    "batch_progress": lambda did, done, total: dict(zip(("lead", "count"), words.batch_progress(did, done, total))),
 }
 
 

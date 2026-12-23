@@ -91,6 +91,26 @@ export function itemText(reason: string, action = 'same_track'): string {
   return `${head}. Nothing was changed.`;
 }
 
+/** `words.BATCH_ACTIONS` */
+const BATCH_ACTIONS: Record<string, { lead: string; done: string }> = {
+  same_track: { lead: 'Upgrading', done: 'upgraded' },
+  place: { lead: 'Putting in better versions', done: 'put in' },
+  convert: { lead: 'Making AIFF', done: 'made AIFF' },
+  rename: { lead: 'Giving clean names', done: 'given clean names' },
+  add_new: { lead: 'Adding as new tracks', done: 'added as new' },
+  discard: { lead: 'Discarding', done: 'discarded' },
+  undo: { lead: 'Undoing', done: 'undone' },
+  trash: { lead: 'Moving to the Trash', done: 'moved' },
+};
+
+/** `words.batch_progress`: a BatchProgress's words, from the actions of the whole batch */
+export function batchProgress(actions: string[], done: number, total: number): { lead: string; count: string } {
+  const kinds = [...new Set(actions)].sort();
+  const said = kinds.length === 1 ? BATCH_ACTIONS[kinds[0]]
+    : { lead: kinds.join() === 'convert,rename' ? 'Making AIFF' : 'Upgrading', done: 'done' };
+  return { lead: said.lead, count: `${count(done)} of ${count(total)} ${said.done}` };
+}
+
 /** `report.BEATGRID` */
 const BEATGRID = '(lock the beatgrid first if you set it by hand)';
 /** `report.NO_RELOCATE`: rekordbox's Relocate offers only files of the same type. */

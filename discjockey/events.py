@@ -223,11 +223,11 @@ class MovesProgress:
 
 @dataclass(frozen=True)
 class BatchProgress:
-    """How far an AIFF batch is (batches.run, plan rekordbox stage B §1.11): `done` of `total` items handled (done,
-    skipped or failed; earlier runs of a resumed batch count); `track_id` / `name` the item now in work, both None
-    after the last one. `lead` / `count`: the words the window shows for the phase ("Upgrading", "3 of 5 upgraded";
-    "Putting in better versions", "3 of 5 put in"), made by `batches.progress_words` from what the batch's items do;
-    empty where the event isn't the sync's phase (undo, add as new, discard)."""
+    """How far a running batch is (an AIFF batch, the sync's last phase, a New track or Discard list, a batch's undo,
+    Move to Trash): `done` of `total` items handled (done, skipped or failed; earlier runs of a resumed batch count);
+    `track_id` / `name` the item now in work, both None after the last one. `lead` / `count`: what is going on and how
+    far it is, in the batch's own word ("Making AIFF", "3 of 5 made AIFF"), made by `words.batch_progress`; never
+    empty as sent (the defaults read a line written before every batch had words)."""
     batch_id: int
     done: int
     total: int

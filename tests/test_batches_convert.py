@@ -110,6 +110,16 @@ def test_a_batch_of_converts_and_renames_uses_one_session_and_one_backup(tmp_pat
     assert lib.paths.not_lossless_md.exists()
 
 
+def test_a_convert_batch_says_making_aiff_from_its_first_event_to_its_last_and_names_the_file(tmp_path, monkeypatch):
+    lib = make_own_lib(tmp_path, monkeypatch, ["mp3_free", "mp3_free"])
+    events = []
+    go(lib, start(lib, [(0, "convert"), (1, "convert")]), events=events)
+    assert [(e.lead, e.count, e.name) for e in events] == [
+        ("Making AIFF", "0 of 2 made AIFF", "Artist – Song 0"),
+        ("Making AIFF", "1 of 2 made AIFF", "Artist – Song 1"),
+        ("Making AIFF", "2 of 2 made AIFF", None)]
+
+
 def test_a_batch_of_files_rekordbox_does_not_have_runs_while_rekordbox_is_open(tmp_path, monkeypatch):
     lib = make_own_lib(tmp_path, monkeypatch, ["mp3_free", "clean_free"])
     batch_id = start(lib, [(0, "convert"), (1, "rename")])
@@ -281,7 +291,9 @@ def test_stop_between_items_then_resume_asks_again(tmp_path, monkeypatch):
     state = load_state(lib.paths)
     state["tracks"][lib.tracks[1]]["source"] = "qobuz"
     save_state(lib.paths, state)
-    done = go(lib, batch_id, resume=True)
+    events = []
+    done = go(lib, batch_id, resume=True, events=events)
+    assert [(e.lead, e.count) for e in events] == [("Making AIFF", f"{n} of 3 done") for n in (1, 2, 3)]
     assert (done.state, done.done, done.skipped) == ("done", 2, 1)
     assert [i.state for i in done.results] == ["done", "skipped", "done"] and done.results[1].reason == "downloaded"
     assert lib.entry(0) == first and lib.entry(1)["path"] == lib.olds[1]
@@ -324,6 +336,7 @@ def test_batch_undo_goes_newest_first_across_kinds_chain_item_included(tmp_path,
     assert [lib.row(i)["FolderPath"] for i in range(3)] == [str(lib.paths.root / p) for p in lib.olds[:3]]
     assert all(not lib.entry(i)["rekordbox_check"] for i in range(4))
     assert [(e.done, e.total) for e in events] == [(n, 4) for n in range(5)]
+    assert [(e.lead, e.count) for e in events] == [("Undoing", f"{n} of 4 undone") for n in range(5)]
     log = lib.paths.operations_log.read_text()
     assert (log.count('"operation": "undo_convert"'), log.count('"operation": "undo_rename"')) == (3, 2)   # a chain's two undos log twice
     assert "upgrade" not in " ".join(r.message for r in result.results).lower()

@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import functools
 import json
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -66,7 +66,7 @@ from .rekordbox.eligible import Skip
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import NOTHING_CHANGED, SKIPPED_UNKNOWN, same_track_short, song_name, way_label
+from .words import NOTHING_CHANGED, SKIPPED_UNKNOWN, batch_progress, same_track_short, song_name, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -605,16 +605,6 @@ def _item(paths, state: dict, session: Session, batch_id: int, item: AiffItemRow
     return None
 
 
-def progress_words(actions: Collection[str], done: int, total: int) -> tuple[str, str]:
-    """The phase's words for a `BatchProgress` (the window prints them as they are): (lead, count). Only Same track
-    items: "Upgrading", "{done} of {total} upgraded"; only placements of missing songs: "Putting in better versions",
-    "{done} of {total} put in"; any other mix: "Upgrading", "{done} of {total} done"."""
-    kinds = set(actions)
-    if kinds == {"place"}:
-        return "Putting in better versions", f"{done} of {total} put in"
-    return "Upgrading", f"{done} of {total} {'upgraded' if kinds == {'same_track'} else 'done'}"
-
-
 def run(paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToken | None = None,
         compare: upgrades.Compare = align.compare_files, now: Callable[[], datetime] = datetime.now,
         running: Callable[[], bool] | None = None, place=_DEFAULT, state: dict | None = None,
@@ -657,7 +647,7 @@ def run(paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToken | None
                         break
                     emit(BatchProgress(batch_id, handled, total, item.track,
                                        name_of(state["tracks"].get(item.track), item.track),
-                                       *progress_words(actions, handled, total)))
+                                       *batch_progress(actions, handled, total)))
                     stop = _item(paths, state, session, batch_id, item, compare, now, log)
                     if stop:
                         break
@@ -688,7 +678,7 @@ def run(paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToken | None
         raise Stopped(result)
     if stop == "rekordbox_open":
         raise RekordboxOpen(result)
-    emit(BatchProgress(batch_id, total, total, None, None, *progress_words(actions, total, total)))
+    emit(BatchProgress(batch_id, total, total, None, None, *batch_progress(actions, total, total)))
     if not result.done and not result.failed and result.skipped:
         raise Refused(result)
     return result
@@ -871,7 +861,8 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
                     break
                 e = state["tracks"].get(track)
                 if batch is not None:
-                    emit(BatchProgress(batch, n, len(tracks), track, name_of(e, track)))
+                    emit(BatchProgress(batch, n, len(tracks), track, name_of(e, track),
+                                       *batch_progress({"undo"}, n, len(tracks))))
                     with db.connect(paths.db_file, read_only=True) as conn:
                         later = _later_batch(conn, track, batch)
                     if later:  # the track's newest step is a later batch's: undoing now would put that one back
@@ -917,7 +908,8 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
     if stop:
         raise UndoStopped(result())
     if batch is not None:
-        emit(BatchProgress(batch, len(tracks), len(tracks), None, None))
+        emit(BatchProgress(batch, len(tracks), len(tracks), None, None,
+                           *batch_progress({"undo"}, len(tracks), len(tracks))))
     return result()
 
 

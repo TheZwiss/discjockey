@@ -97,3 +97,10 @@ def test_the_upgrade_phase_prints_one_line_per_track_and_none_for_the_end():
     p(BatchProgress(3, 11, 12, "t12", "Other - Song"))
     p(BatchProgress(3, 12, 12, None, None))
     assert out.getvalue() == "Upgrading 1 of 12: Artist - Title\nUpgrading 12 of 12: Other - Song\n"
+
+
+def test_a_batch_prints_in_its_own_words():
+    p, out = printer()
+    p(BatchProgress(3, 0, 2, "t1", "Artist - Title", "Making AIFF", "0 of 2 made AIFF"))
+    p(BatchProgress(0, 1, 2, "t2", "Other - Song", "Adding as new tracks", "1 of 2 added as new"))
+    assert out.getvalue() == "Making AIFF 1 of 2: Artist - Title\nAdding as new tracks 2 of 2: Other - Song\n"

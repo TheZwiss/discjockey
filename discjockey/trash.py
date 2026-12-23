@@ -318,14 +318,15 @@ def run(paths: Paths, keys: Sequence[str], *, now: Callable[[], datetime], state
         library.journal_op(paths, state, op)
         sent: dict[str, str] = {}
         never = {k: forget.goes_on_never(k, state["tracks"][k]) for k in going}
-        from .words import song_name  # at call time: words imports the outcome words, which import this module
+        # imported at call time: words imports the outcome words, which import this module
+        from .words import batch_progress, song_name
         names = {k: song_name(state["tracks"][k]) for k in going}
         try:
             for n, key in enumerate(going):
                 if cancel.cancelled:
                     results.update({k: _skip(k, STOPPED) for k in going[n:]})
                     break
-                emit(BatchProgress(0, n, len(going), key, names[key]))
+                emit(BatchProgress(0, n, len(going), key, names[key], *batch_progress({"trash"}, n, len(going))))
                 try:
                     where = macos_trash.send(paths.root / state["tracks"][key]["path"])
                 except macos_trash.TrashRefused as refused:
@@ -338,7 +339,7 @@ def run(paths: Paths, keys: Sequence[str], *, now: Callable[[], datetime], state
                 results[key] = ItemResult(key, "done", None, will_words(never[key]), where, never[key])
         finally:
             _finish(paths, state, op, sent, when)
-        emit(BatchProgress(0, len(going), len(going), None, None))
+        emit(BatchProgress(0, len(going), len(going), None, None, *batch_progress({"trash"}, len(going), len(going))))
     return [results[k] for k in dict.fromkeys(keys)]
 
 

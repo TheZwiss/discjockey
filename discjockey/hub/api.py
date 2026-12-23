@@ -3638,7 +3638,8 @@ class HubApi:
                     results.append(batches.ItemResult(key, mode, "skipped", "no_upgrade",
                                                       batches.words("no_upgrade", mode), None, None))
                     continue
-                ctx.emit(BatchProgress(0, n, len(ids), key, engine_words.song_name(e)))
+                ctx.emit(BatchProgress(0, n, len(ids), key, engine_words.song_name(e),
+                                       *engine_words.batch_progress({mode}, n, len(ids))))
                 up = dict(e["upgrade"])
                 try:
                     done = (upgrades.add_new(self._paths, state, key, up, self._svc.compare,
@@ -3667,7 +3668,8 @@ class HubApi:
                 ctx.failed_result = body
                 raise batches.Stopped(batches.BatchResult(0, "stopped", "stop", body["total"], body["done"],
                                                           body["skipped"], body["failed"], results, None))
-            ctx.emit(BatchProgress(0, len(ids), len(ids), None, None))
+            ctx.emit(BatchProgress(0, len(ids), len(ids), None, None,
+                                   *engine_words.batch_progress({mode}, len(ids), len(ids))))
             return body
         return work
 

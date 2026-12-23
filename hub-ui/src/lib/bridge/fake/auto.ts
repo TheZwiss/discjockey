@@ -5,7 +5,7 @@
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
 import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
-import { CARD_PLACED, cardSummary, dayText } from './checks';
+import { batchProgress, CARD_PLACED, cardSummary, dayText } from './checks';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
@@ -51,12 +51,6 @@ export function batchWords(checks: Pick<RekordboxCheckView, 'reason' | 'in_rekor
   const day = dayText(started, dateOnly(now));
   return { how, name, sub: day ? `${day} · ${how}` : how, list_title, card_summary: cardSummary(checks),
     placed_summary: placed ? CARD_PLACED : null };
-}
-/** batches.progress_words: the phase's words for a BatchProgress, from the actions of the batch's items. */
-export function progressWords(actions: string[], done: number, total: number): { lead: string; count: string } {
-  const kinds = new Set(actions);
-  if (kinds.size === 1 && kinds.has('place')) return { lead: 'Putting in better versions', count: `${done} of ${total} put in` };
-  return { lead: 'Upgrading', count: `${done} of ${total} ${kinds.size === 1 && kinds.has('same_track') ? 'upgraded' : 'done'}` };
 }
 /** The engine's words for a refusal, recorded on the parked upgrade by the sync: design §8 (convert.REFUSED), and
  *  upgrades.COULD_NOT_COMPARE for `needs_choice` (the two files could not be compared at all). */
@@ -247,7 +241,7 @@ export function phaseEvents(plan: PhasePlan): HubEvent[] {
   }
   const n = plan.order.length;
   const places = plan.rows.filter(isPlace).length;
-  const words = (done: number) => progressWords(plan.rows.map((r) => r.action ?? 'same_track'), done, n);
+  const words = (done: number) => batchProgress(plan.rows.map((r) => r.action ?? 'same_track'), done, n);
   const stopsAt = plan.rows.findIndex((r) => r.reason === 'rekordbox_open');
   const reached = stopsAt < 0 ? n : stopsAt;
   const out: HubEvent[] = [];

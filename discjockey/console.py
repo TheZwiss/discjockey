@@ -71,8 +71,8 @@ class ConsolePrinter:
             self._show_progress(event)
         elif isinstance(event, Waiting):
             self._clear()
-        elif isinstance(event, BatchProgress):  # the sync's Auto-upgrade phase: one line per track
-            if event.track_id:
+        elif isinstance(event, BatchProgress):  # one line per track, in the batch's own words
+            if event.track_id:  # `lead` is "" only in a job's log from before every batch had words (`job follow`)
                 self._line(f"{event.lead or 'Upgrading'} {event.done + 1} of {event.total}: {event.name}")
         elif isinstance(event, Message):
             if event.level == "info":

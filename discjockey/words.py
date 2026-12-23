@@ -14,7 +14,7 @@ the step's `id` is the card's, its `say` the card's sentence with its note. The 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from pathlib import PurePosixPath
 from typing import NamedTuple
@@ -3276,3 +3276,36 @@ def on_day(started: str | None, today: date) -> str | None:
     said = day_text(started, today)
     recent = date.fromisoformat(started[:10]) in (today, today - timedelta(days=1))
     return said if recent else f"on {said}"
+
+
+# --- what a running batch says (phase 6, V6.5/V6.6): `BatchProgress.lead` and `.count` ---
+class ActionWords(NamedTuple):
+    lead: str  # what is going on
+    done: str  # how far it is, after "3 of 5"
+
+
+# by what a batch does: its items' `action`, else the job's own (New track, Discard, an undo, Move to Trash)
+BATCH_ACTIONS: dict[str, ActionWords] = {
+    "same_track": ActionWords("Upgrading", "upgraded"),
+    "place": ActionWords("Putting in better versions", "put in"),
+    "convert": ActionWords("Making AIFF", "made AIFF"),
+    "rename": ActionWords("Giving clean names", "given clean names"),
+    "add_new": ActionWords("Adding as new tracks", "added as new"),
+    "discard": ActionWords("Discarding", "discarded"),
+    "undo": ActionWords("Undoing", "undone"),
+    "trash": ActionWords("Moving to the Trash", "moved"),
+}
+# a batch of several actions: Convert with clean names makes AIFF, any other mix upgrades
+_CONVERT_AND_RENAME = ActionWords("Making AIFF", "done")
+_MIXED = ActionWords("Upgrading", "done")
+
+
+def batch_progress(actions: Collection[str], done: int, total: int) -> tuple[str, str]:
+    """(`lead`, `count`) of a `BatchProgress`, printed as they are: ("Making AIFF", "3 of 5 made AIFF"). `actions` are
+    those of the whole batch, not of what is left, so a resumed batch keeps its words; `done` counts songs handled."""
+    kinds = set(actions)
+    if len(kinds) == 1:
+        said = BATCH_ACTIONS[next(iter(kinds))]
+    else:
+        said = _CONVERT_AND_RENAME if kinds == {"convert", "rename"} else _MIXED
+    return said.lead, f"{count(done)} of {count(total)} {said.done}"
