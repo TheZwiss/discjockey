@@ -565,7 +565,7 @@ def test_click_aac_with_fdkaac_encodes_with_it_at_420_and_tags_the_file(library_
     assert args[:2] == ["-b", "420000"] and args[2] == "-o" and args[4].endswith("click.wav")
     assert probe(made).codec == "aac" and artist_and_title(made) == ("Click Test", "Click aac 120 BPM (upgrade test)")
     out = capsys.readouterr().out
-    assert "the AAC is 420 kbit/s (fdkaac)" in out and "225" not in out
+    assert "the AAC is 420 kbit/s (fdkaac)" in out and "only about" not in out  # not "225": pytest paths hold numbers
     assert not (library_only.tmp / "upgrade-test").exists()
 
 
