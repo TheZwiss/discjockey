@@ -91,16 +91,16 @@ export function itemText(reason: string, action = 'same_track'): string {
   return `${head}. Nothing was changed.`;
 }
 
-/** `words.BATCH_ACTIONS`: `unit`, `after` (one song, several) and `alone` are an end's (`batchEnd.ts`) */
+/** `words.BATCH_ACTIONS`: `unit`, `after` (one song, several), `alone` and `skipped` are an end's (`batchEnd.ts`) */
 export const BATCH_ACTIONS: Record<string, { lead: string; done: string; unit?: string; after?: [string, string];
-  alone?: string }> = {
+  alone?: string; skipped?: string }> = {
   same_track: { lead: 'Upgrading', done: 'upgraded', alone: 'upgraded, your cues stayed' },
   place: { lead: 'Putting in better versions', done: 'put in',
     after: ['put in where the file was missing', 'put in where the file was missing'] },
   convert: { lead: 'Making AIFF', done: 'made AIFF', unit: 'file' },
   rename: { lead: 'Giving clean names', done: 'given clean names', unit: 'file',
     after: ['given its clean name', 'given their clean names'] },
-  add_new: { lead: 'Adding as new tracks', done: 'added as new' },
+  add_new: { lead: 'Adding as new tracks', done: 'added as new', skipped: 'added' },
   discard: { lead: 'Discarding', done: 'discarded', unit: 'new version' },
   undo: { lead: 'Undoing', done: 'undone' },
   trash: { lead: 'Moving to the Trash', done: 'moved' },

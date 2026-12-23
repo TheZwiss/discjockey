@@ -474,3 +474,46 @@ def test_a_placements_write_refusal_does_not_offer_new_track():
 def test_a_reason_the_list_no_longer_knows_says_the_general_sentence():
     for action in ITEM_ACTIONS:
         assert batches.words("a_reason_of_an_older_batch", action) == words.SKIPPED_UNKNOWN
+
+
+def rows(*pairs):
+    return [{"action": action, "state": state} for action, state in pairs]
+
+
+@pytest.mark.parametrize("did, not_done, left", [
+    ("same_track", "2 not upgraded", "1 left"),
+    ("add_new", "2 not added", "1 left"),
+    ("discard", "2 not discarded", "1 left"),
+    ("place", "2 not put in", "1 left"),
+    ("convert", "2 left as they are", "1 still to do"),
+    ("rename", "2 left as they are", "1 still to do"),
+])
+def test_the_titles_of_a_batchs_lists_say_what_it_did_not_do(did, not_done, left):
+    results = rows((did, "done"), (did, "skipped"), (did, "failed"), (did, "planned"))
+    assert (words.not_done_title(results), words.left_title(results)) == (not_done, left)
+    assert (words.not_done_title(results[:1]), words.left_title(results[:1])) == (None, None)
+
+
+def test_a_batch_of_several_things_is_one_of_files_only_without_a_same_track():
+    files = rows(("convert", "failed"), ("rename", "planned"))
+    assert (words.not_done_title(files), words.left_title(files)) == ("1 left as it is", "1 still to do")
+    mixed = rows(("same_track", "failed"), ("convert", "planned"))
+    assert (words.not_done_title(mixed), words.left_title(mixed)) == ("1 not upgraded", "1 left")
+    many = rows(*[("discard", "skipped")] * 1200)
+    assert words.not_done_title(many) == "1,200 not discarded"
+
+
+@pytest.mark.parametrize("results, line", [
+    (rows(("add_new", "done"), ("add_new", "done")), "2 tracks added as new."),
+    (rows(("discard", "done")), "1 new version discarded."),
+    (rows(("convert", "done"), ("rename", "done")), "2 files: 1 made AIFF, 1 given its clean name."),
+    (rows(("same_track", "done"), ("same_track", "done"), ("convert", "done")),
+     "3 tracks: 2 upgraded, 1 made AIFF."),
+    (rows(("convert", "done"), ("rename", "failed")), "1 file made AIFF. 1 left as it is."),
+    (rows(("convert", "skipped")), "1 left as it is."),
+    (rows(("same_track", "failed"), ("convert", "skipped")), "2 not upgraded."),
+    (rows(("same_track", "done"), ("same_track", "planned")), "1 track upgraded, your cues stayed. 1 left."),
+    ([], None),
+])
+def test_the_line_of_a_finished_batch(results, line):
+    assert words.batch_line({"results": results}) == line

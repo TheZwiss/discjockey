@@ -834,7 +834,7 @@ def test_convert_songs_is_one_batch_started_by_the_user(world, capsys):
     assert (data["batch"], data["batch_id"], data["state"], data["total"], data["done"]) == (1, "aiff:1", "done", 3, 3)
     assert [(r["track"], r["action"], r["state"]) for r in data["results"]] == [
         (found.tracks[0], "convert", "done"), (found.tracks[1], "convert", "done"), (found.tracks[2], "rename", "done")]
-    assert env["message"] == "Made 2 files AIFF, gave 1 file its clean name." and [n["run"] for n in env["next"]][0] == cmd("batch show aiff:1")
+    assert env["message"] == "3 files: 2 made AIFF, 1 given its clean name." and [n["run"] for n in env["next"]][0] == cmd("batch show aiff:1")
     assert data["results"][0]["rekordbox"] == {"entries": ["1"], "kept": []} and data["backup"]
     assert [b.id for b in rbbackup.backups(found.paths)] == [data["backup"]]
     for i in range(3):
@@ -859,7 +859,7 @@ def test_the_page_of_a_run_is_the_batch_and_what_to_do_in_rekordbox(world, capsy
     check_golden("aiff_convert", unstamped(out))
     # rekordbox's text is written and the sound is the same: the USB stick only, and nothing to "have a look" at
     assert "step:rebuild_usb" in out and "step:look" not in out and "step:reload_tag" not in out
-    assert "Made 1 file AIFF, gave 1 file its clean name." in out + err and f"Next: {cmd('batch show aiff:1')}" in err
+    assert "2 files: 1 made AIFF, 1 given its clean name." in out + err and f"Next: {cmd('batch show aiff:1')}" in err
     assert "Your turn: " in err and f"Then: {cmd('check done')}" in err  # the step of a convert
 
 
@@ -1211,15 +1211,6 @@ def test_aiff_plan_takes_only_rename_or_nothing(world):
     assert [i["action"] for i in plan["items"]] == ["rename"] and [s["reason"] for s in plan["skipped"]] == ["needs_convert"]
     bad = api.aiff_plan(scope, "convert")
     assert (bad["ok"], bad["kind"], bad["message"]) == (False, "refused", "`only` is rename, or left out.")
-
-
-def test_the_summary_line_of_a_run_is_the_engines_and_counts_what_was_left(world):
-    from discjockey import words
-    results = [{"state": "done", "action": "convert"}, {"state": "done", "action": "convert"}, {"state": "done", "action": "rename"},
-               {"state": "skipped", "action": "convert"}]
-    assert words.aiff_summary(results, 3, 1) == "Made 2 files AIFF, gave 1 file its clean name. 1 left as they are."
-    assert words.aiff_summary(results[2:3], 1, 0) == "Gave 1 file its clean name."
-    assert words.aiff_summary(results[3:], 0, 1) == "1 left as they are."
 
 
 def test_call_reaches_the_same_entries_and_its_dry_run_is_the_plan(world, capsys):

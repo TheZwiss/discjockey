@@ -258,6 +258,7 @@ REGISTRY = {
     "batch_progress": lambda did, done, total: dict(zip(("lead", "count"), words.batch_progress(did, done, total))),
     # how a batch ended, in a page's words (V6.5/V6.6, E5b3a)
     "batch_end": views.batch_end,
+    "batch_line": words.batch_line,
 }
 
 

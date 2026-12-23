@@ -1,4 +1,4 @@
-Made 1 file AIFF, gave 1 file its clean name.
+2 files: 1 made AIFF, 1 given its clean name.
 
 Batch        1
 State        done

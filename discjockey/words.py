@@ -691,23 +691,6 @@ def removal_words(files: int, redownload: int) -> str:
     return " ".join(out)
 
 
-# what a Convert / Rename run says it did (the console's words, `aiff convert` and `aiff rename`)
-AIFF_LEFT = "{n} left as they are."
-
-
-def aiff_summary(results: list[dict], done: int, not_done: int) -> str:
-    """The one line of an AIFF batch's result: "Made 2 files AIFF, gave 1 file its clean name." for the items that went
-    through, "N left as they are." for the ones that did not (a song a plan or the run left as it is, a failed one)."""
-    made = sum(1 for r in results if r.get("state") == "done" and r.get("action") == "convert")
-    named = sum(1 for r in results if r.get("state") == "done" and r.get("action") == "rename")
-    plural = lambda n: f"{n} file{'s' if n != 1 else ''}"  # noqa: E731
-    parts = ([f"made {plural(made)} AIFF"] if made else []) + (
-        [f"gave {plural(named)} {'its' if named == 1 else 'their'} clean name"] if named else [])
-    lines = [f"{parts[0][:1].upper()}{parts[0][1:]}{''.join(', ' + p for p in parts[1:])}."] if parts else (
-        [f"{done} done."] if done else [])
-    return " ".join([*lines, *([AIFF_LEFT.format(n=not_done)] if not_done else [])])
-
-
 ADDED_REASON = "added_as_new"                          # a new file: the old rekordbox track is pointed at it by hand
 PLACED_REASON = "placed_missing"                       # Download again put the parked version in for a missing file
 
@@ -3286,6 +3269,7 @@ class ActionWords(NamedTuple):
     unit: str = "track"  # what an end counts (its plural adds "s")
     after: tuple[str, str] | None = None  # an end's words after its number, for one song and for several
     alone: str | None = None  # said instead when the batch did only this, and did something
+    skipped: str | None = None  # a list of songs it did not do, after "2 not ", when that isn't `done`
 
 
 # by what a batch does: its items' `action`, else the job's own (New track, Discard, an undo, Move to Trash)
@@ -3295,7 +3279,7 @@ BATCH_ACTIONS: dict[str, ActionWords] = {
     "convert": ActionWords("Making AIFF", "made AIFF", unit="file"),
     "rename": ActionWords("Giving clean names", "given clean names", unit="file",
                           after=("given its clean name", "given their clean names")),
-    "add_new": ActionWords("Adding as new tracks", "added as new"),
+    "add_new": ActionWords("Adding as new tracks", "added as new", skipped="added"),
     "discard": ActionWords("Discarding", "discarded", unit="new version"),
     "undo": ActionWords("Undoing", "undone"),
     "trash": ActionWords("Moving to the Trash", "moved"),
@@ -3337,6 +3321,47 @@ def batch_done_words(results: Sequence[Mapping]) -> tuple[str, str]:
         return unit, ", ".join(each) or _MIXED.done
     (kind,) = kinds
     return unit, (total and BATCH_ACTIONS[kind].alone) or after(kind, total)
+
+
+def _of_files(results: Sequence[Mapping]) -> bool:
+    """Whether a batch worked on files only (a Convert, clean names): a Same track or a placement makes them tracks."""
+    return all(BATCH_ACTIONS[r["action"]].unit == "file" for r in results)
+
+
+def not_done_title(results: Sequence[Mapping]) -> str | None:
+    """Over the songs a batch skipped or failed: "2 not upgraded", "1 not discarded", "1 not added"; of files "1 left
+    as it is". `results` are a batch's rows; None with none such."""
+    n = sum(r["state"] in ("skipped", "failed") for r in results)
+    if not n:
+        return None
+    if _of_files(results):
+        return f"{count(n)} left as {'it is' if n == 1 else 'they are'}"
+    kinds = {r["action"] for r in results}
+    said = BATCH_ACTIONS[kinds.pop() if len(kinds) == 1 else "same_track"]
+    return f"{count(n)} not {said.skipped or said.done}"
+
+
+def left_title(results: Sequence[Mapping]) -> str | None:
+    """Over the songs a batch did not reach: "2 left", of files "2 still to do"; None with none."""
+    n = sum(r["state"] == "planned" for r in results)
+    if not n:
+        return None
+    return f"{count(n)} {'still to do' if _of_files(results) else 'left'}"
+
+
+def batch_line(result: Mapping) -> str | None:
+    """The one line a command prints over a finished batch: what was done ("2 tracks upgraded, your cues stayed.",
+    "2 files: 1 made AIFF, 1 given its clean name."), then the two lists' titles ("1 not upgraded."). Nothing done:
+    the titles alone. None for a batch without rows."""
+    results = result["results"]
+    done = [r for r in results if r["state"] == "done"]
+    said = []
+    if done:
+        unit, text = batch_done_words(results)
+        colon = ":" if len({r["action"] for r in done}) > 1 else ""
+        said.append(f"{count(len(done))} {unit}{colon} {text}")
+    said += [t for t in (not_done_title(results), left_title(results)) if t]
+    return " ".join(f"{part}." for part in said) or None
 
 
 def batch_note(problem: Mapping | None) -> tuple[str, str] | None:

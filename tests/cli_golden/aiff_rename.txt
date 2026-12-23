@@ -1,4 +1,4 @@
-Gave 2 files their clean name.
+2 files given their clean names.
 
 Batch        1
 State        done

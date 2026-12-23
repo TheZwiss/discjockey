@@ -53,7 +53,7 @@ def test_a_stopped_batch_resumes_its_planned_items_and_names_what_is_left_to_do(
     data = env["data"]
     assert (data["batch_id"], data["state"], data["total"], data["done"]) == ("aiff:1", "done", 3, 3)
     assert [r["state"] for r in data["results"]] == ["done"] * 3
-    assert env["message"] == "3 of 3 songs done."
+    assert env["message"] == "3 tracks upgraded, your cues stayed."
     assert [n["run"] for n in env["next"]] == [cmd("batch show aiff:1"), cmd("check list")]
     assert [s["id"] for s in env["person_steps"]] == ["step:analyse_again", "step:rebuild_usb"]
     assert {s["then"] for s in env["person_steps"]} == {cmd("check done --batch aiff:1")}

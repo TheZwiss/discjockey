@@ -274,7 +274,7 @@ def test_a_batch_with_a_skip_is_partial_exit_6_never_ok_with_exit_1(lib, capsys)
     code, env = run_json(["upgrade", "apply", "--all"], capsys)
     assert code == PARTIAL == 6 and env["outcome"] == "partial" and env["reason"] is None
     assert (env["data"]["done"], env["data"]["skipped"], env["data"]["failed"]) == (2, 1, 0)
-    assert env["message"] == "2 of 3 songs done, 1 skipped."
+    assert env["message"] == "2 tracks upgraded, your cues stayed. 1 not upgraded."
     assert found.entry(1)["upgrade"]  # the skipped one stays parked
 
 
@@ -461,7 +461,7 @@ def test_discard_with_yes_throws_the_new_versions_away_and_keeps_the_current_fil
     assert not found.entry(0)["upgrade"] and not found.entry(1)["upgrade"] and found.entry(2)["upgrade"]
     assert (found.paths.root / found.olds[0]).is_file()  # the current file stays
     code, env = run_json(["upgrade", "discard", found.tracks[2], "--yes"], capsys)
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", "1 of 1 song done.")
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", "1 new version discarded.")
 
 
 def test_discard_has_no_plan_and_one_song_with_nothing_to_discard_is_refused(lib, stale_keys, capsys):

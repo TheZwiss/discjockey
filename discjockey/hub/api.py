@@ -5222,8 +5222,8 @@ class HubApi:
 
     def _upgrade_words(self, result: dict, aiff: bool = False) -> dict:
         """The words of an upgrade's batch, a resumed one and (`aiff`) a Convert, Rename or Make all lossless files AIFF
-        run: its `batch_id`, what to run next, the steps for the person and the one line that says what was done (an
-        AIFF run says it in its own words; it points at `check list` only when a step is left in rekordbox)."""
+        run: its `batch_id`, what to run next, the steps for the person and the one line that says what was done
+        (`words.batch_line`; an AIFF run points at `check list` only when a step is left in rekordbox)."""
         out: dict = {}
         results = result["results"]
         if isinstance(result.get("batch"), int):
@@ -5235,13 +5235,8 @@ class HubApi:
             if result.get("done"):
                 out["next"] = [*out.get("next", ()), {"run": f"batch show {batch}", "why": "every song of this batch"},
                                *([] if aiff else [{"run": "check list", "why": "what is left to do in rekordbox"}])]
-        if aiff:
-            out["message"] = engine_words.aiff_summary(results, result["done"], result["skipped"] + result["failed"])
-        else:
-            parts = [f"{result['done']} of {result['total']} {'song' if result['total'] == 1 else 'songs'} done"]
-            parts += [f"{n} {word}" for word, n in (("skipped", result.get("skipped")), ("failed", result.get("failed")))
-                      if n]
-            out["message"] = ", ".join(parts) + "."
+        if line := engine_words.batch_line(result):
+            out["message"] = line
         tracks = library.load_state(self._paths)["tracks"] if self._paths and any(
             r.get("state") == "done" and r.get("action") != "discard" for r in results) else {}
         steps, songs, rows = [], [], []

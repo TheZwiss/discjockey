@@ -817,7 +817,7 @@ def test_a_window_job_carries_the_same_words_a_workers_does(hub, monkeypatch):
     env = files.result()
     assert env["outcome"] == "ok" and env["command"] == "upgrade apply"
     assert env["next"] == words["next"] and env["person_steps"] == words.get("person_steps", [])
-    assert env["data"]["batch_id"] == "aiff:5" and env["message"] == "1 of 1 song done."
+    assert env["data"]["batch_id"] == "aiff:5" and env["message"] == "1 track upgraded, your cues stayed."
 
 
 # --- other processes' jobs, from the registry (issue 39 phase 2, V2.1b) ---

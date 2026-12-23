@@ -126,6 +126,8 @@ const ENGINE_ONLY_FNS = new Set([
   // a running batch's words (V6.5/V6.6): the window's `runLabel` / `aiffRunLabel` say the lead alone and count in the
   // panels' templates
   'batch_progress',
+  // the one line a command prints over a finished batch: the window shows the number and words of `end`
+  'batch_line',
   // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
   'missing_none_line',
   // a duplicate group's file words (V6.3/V6.4, W3a4): the window reads `format_text`, `keep_text` and `keep_all_text`
