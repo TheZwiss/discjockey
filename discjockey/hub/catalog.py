@@ -69,6 +69,7 @@ class Entry:
     kind: Kind
     locks: frozenset[str] = frozenset()
     needs_yes: bool = False
+    confirm: str | None = None          # what the window asks before it does a `needs_yes` command, and says under the question: a line run without `--yes` answers `refused`, `needs_yes` with it as `message` (None: the reason's own words)
     dry_run: str | None = None          # the method that answers the command's --dry-run
     partial: frozenset[str] = frozenset()  # per-item states that make a run `partial` (filled by group 1.11)
     answers: frozenset[str] = frozenset()  # reasons the method answers with on its own rules, which no column above says (`cli/housekeeping.reasons_of` adds them)
@@ -92,32 +93,6 @@ DROPPED = frozenset(("media_url", "select", "setup_check_account"))
 # The `job` words read the registry directly (`cli/follow.py`); the window's job methods below have no command of their own.
 HOUSEKEEPING = (("help",), ("where",), ("app", "open"), ("app", "install-command"), ("call",), ("job", "list"),
                 ("job", "show"), ("job", "follow"), ("job", "wait"), ("job", "stop"))
-
-# What the window asks before it does a `needs_yes` command, and says under the question: `<command> -> words`. A
-# command line that is run without `--yes` answers `refused`, `needs_yes` with these words as `message`; a command
-# without a row says the reason's own words. The group that builds a `needs_yes` command adds its row (phase 6 moves
-# the words into the entry's own `confirm`).
-CONFIRM: dict[str, str] = {
-    "upgrade discard": "Throw away the new versions? Your current files stay. These versions are not offered again.",
-    "track undo": "Undo the last step of these tracks? Your old files go back where they were.",
-    "batch undo": "Undo every step this batch did? Your old files go back where they were.",
-    "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
-    "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.",
-    "missing dont-want": f"Don't want these songs? {missing_rule.FORGETS_MANY} Playlist songs are never downloaded again; "
-                         "to get one back, say `track download <track>`.",
-    "track trash": "Move these files to the Trash? Discjockey forgets their songs, and playlist songs are never "
-                   "downloaded again. Finder's Put Back returns a file; Discjockey then adds it as a song of your own.",
-    "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
-                   "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
-                   "folder.",
-    "tools rollback": "Go back to the yt-dlp from before the last update? Use this when downloads got worse after it.",
-    "login sign-out": "Sign out? Discjockey forgets which browser holds the login. Downloads use the free streams until "
-                      "you sign in again; your browser stays signed in.",
-    "login sign-out spotify": "Sign out of Spotify? Discjockey stops reading your playlists until you connect again.",
-    "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
-                         "since is dropped. Your library as it is now is saved first.",
-}
-
 
 # The verb's own "all" (design §7.3): what `--all` of a command selects, `<command> -> verb` as `select.VERB_ALL` names it.
 # A bulk command without a row has no `--all` (the parser does not offer it). The groups that build the other verbs add
@@ -278,12 +253,8 @@ def dry_pages(entry: "Entry") -> "Entry | None":
 
 
 def confirm_words(entry: "Entry") -> str | None:
-    """The window's question for `entry`'s command, or None when no row names it (the reason's own words say it). A row
-    that names its service (`login sign-out spotify`) has its own question first, else the command's."""
-    command = " ".join(entry.command) or entry.method
-    if entry.match and (own := CONFIRM.get(f"{command} {' '.join(entry.match.values())}")):
-        return own
-    return CONFIRM.get(command)
+    """The window's question for `entry`'s command, or None when the entry has none (the reason's own words say it)."""
+    return entry.confirm
 
 
 # --- the service word of a `login` command (`Entry.match`): which of the command's rows a typed word picks ---
@@ -352,6 +323,7 @@ def match_params(entries: "list[Entry]", signature: inspect.Signature) -> dict[s
 
 def _e(method: str, command: str, kind: Kind, example: str = "", *, params: Mapping[str, Arg] | None = None,
        fixed: Mapping[str, object] | None = None, without: Iterable[str] = (), needs_yes: bool = False,
+       confirm: str | None = None,
        dry_run: str | None = None, cli_first: bool = False, built: bool = False, locks: Iterable[str] = (),
        partial: Iterable[str] = (), match: Mapping[str, str] | None = None, planned: str | None = None, pages: str | None = None,
        answers: Iterable[str] = (), never: Iterable[str] = ()) -> Entry:
@@ -362,7 +334,8 @@ def _e(method: str, command: str, kind: Kind, example: str = "", *, params: Mapp
     method's own refusals are checked against them by tests/test_cli_reasons.py)."""
     if not built and kind not in ("W", "dropped") and not planned:
         raise ValueError(f"{method} {command!r}: a row that is not built needs the group that builds it (planned=)")
-    return Entry(method=method, command=tuple(command.split()), kind=kind, needs_yes=needs_yes, dry_run=dry_run,
+    return Entry(method=method, command=tuple(command.split()), kind=kind, needs_yes=needs_yes, confirm=confirm,
+                 dry_run=dry_run,
                  params=params or {}, fixed=fixed or {}, without=tuple(without), cli_first=cli_first,
                  locks=frozenset(locks), partial=frozenset(partial), answers=frozenset(answers), never=frozenset(never),
                  match=match or {},
@@ -381,6 +354,8 @@ def _derived(resolve: str, type: str = "str") -> Arg:
 
 TRACKS = _positional("track", many=True)
 TRACK = _positional("track")
+# the two entries of `batch undo` (an AIFF batch, a move batch) ask one question
+_UNDO_BATCH = "Undo every step this batch did? Your old files go back where they were."
 NEVER_TRACKS = _positional("plan_track", many=True)  # a song of the records or of the sync plan (a planned download has no record yet)
 SCOPE = {"scope": _derived("aiff_scope", "dict")}
 GUARDS = {"loaded_version": Arg("--if-version", resolve="playlist_version"),
@@ -553,7 +528,9 @@ ENTRIES: tuple[Entry, ...] = (
     _e("setup_check_account", "", "dropped"),
     _e("setup_forget_account", "login sign-out", "J", "login sign-out youtube --yes",
        params={"service": Arg(positional=True, word="youtube|soundcloud|spotify")}, needs_yes=True, built=True,
-       locks={"library", "support"}, answers=("config_invalid",)),
+       locks={"library", "support"}, answers=("config_invalid",),
+       confirm="Sign out? Discjockey forgets which browser holds the login. Downloads use the free streams until "
+               "you sign in again; your browser stays signed in."),
     _e("qobuz_check_login", "login check", "J", "login check qobuz", match={"service": "qobuz"}, built=True,
        locks={"library", "support"}, answers=("config_invalid", "not_set_up", "qobuz_login_failed", "offline", "sync_running")),
     _e("setup_qobuz_login", "login qobuz", "J", "login qobuz --email dj@example.com --password-stdin", params={
@@ -566,7 +543,8 @@ ENTRIES: tuple[Entry, ...] = (
     _e("setup_spotify_login", "login sign-in", "J", "login sign-in spotify", match={"service": "spotify"}, built=True,
        locks={"library", "support"}, answers=("not_set_up", "login_failed", "offline", "config_invalid", "refused")),
     _e("spotify_sign_out", "login sign-out", "J", "login sign-out spotify --yes", needs_yes=True, match={"service": "spotify"},
-       built=True, locks={"support"}),
+       built=True, locks={"support"},
+       confirm="Sign out of Spotify? Discjockey stops reading your playlists until you connect again."),
     _e("setup_skip_spotify", "login skip", "J", "login skip spotify", match={"service": "spotify"}, built=True,
        locks={"library", "support"}, answers=("config_invalid",)),
     _e("set_auto_upgrade", "settings set auto-upgrade", "J", "settings set auto-upgrade off",
@@ -580,14 +558,18 @@ ENTRIES: tuple[Entry, ...] = (
     _e("update_tools", "tools update", "J", "tools update", built=True, locks={"support"},
        answers=("library_lock", "offline")),
     _e("rollback_tools", "tools rollback", "J", "tools rollback --yes", needs_yes=True, built=True, locks={"support"},
-       answers=("library_lock", "refused")),
+       answers=("library_lock", "refused"),
+       confirm="Go back to the yt-dlp from before the last update? Use this when downloads got worse after it."),
     _e("open_licenses", "open licences", "R", "open licences --print", params={"print_only": Arg("--print", type="bool")}, built=True, answers=("refused",)),
     *_favourite_entries(),
     *_crate_entries(),
     _e("pick_folder", "", "W"),
     _e("check_music_folder", "", "R", params={"path": _positional()}, built=True),  # `setup music --dry-run`
     _e("set_music_folder", "setup music", "B", "setup music /Music/Discjockey --dry-run", params={"path": _positional("local_path")},
-       needs_yes=True, dry_run="check_music_folder", built=True, locks={"library", "support"}, answers=("refused",)),
+       needs_yes=True, dry_run="check_music_folder", built=True, locks={"library", "support"}, answers=("refused",),
+       confirm="Use this folder as your music folder? Discjockey adds its folders next to any other files in it, "
+               "and your music stays where it is: to move it, move the folder in Finder first, then name the moved "
+               "folder."),
     # the window's Try again on the missing-folder screen (it can bind the folder and start watchers and a playlists read,
     # which no read does); a command resolves the folder fresh every time, so `setup status` answers (design §5.2)
     _e("retry_music_folder", "", "W"),
@@ -598,7 +580,8 @@ ENTRIES: tuple[Entry, ...] = (
     _e("start_import", "import run", "J", "import run", built=True, locks={"library"}),
     _e("remove_watched_folder", "folder remove", "J", "folder remove folder:/Music/Crate --dry-run",
        params={"folder_id": _positional("folder", type="int")}, needs_yes=True, dry_run="removal_preview", built=True,
-       locks={"library"}),
+       locks={"library"},
+       confirm="Stop watching this folder? Discjockey forgets its files; the files stay where they are."),
     # --- questions, duplicates, AIFF, upgrades, rekordbox check
     _e("answer_same_song", "question answer", "J", "question answer same:t4~local:3 yes", params={
         "song_key": _positional("question"), "own_key": _derived("question"), "same": _positional("same_answer")},
@@ -631,18 +614,22 @@ ENTRIES: tuple[Entry, ...] = (
        built=True, locks={"library", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("changed", "not_stopped")),
     _e("batch_undo", "batch undo", "J", "batch undo aiff:1 --dry-run", params={"batch_id": _positional("aiff", type="int")},
        needs_yes=True, dry_run="batch_undo_preview", built=True, locks={"library", "rekordbox_w"},
-       partial=UNDO_PARTIAL, answers=("refused",)),
+       partial=UNDO_PARTIAL, answers=("refused",),
+       confirm=_UNDO_BATCH),
     _e("undo_moves", "batch undo", "J", "batch undo moves:1 --dry-run", params={"batch_id": _positional("moves", type="int")},
-       needs_yes=True, dry_run="undo_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL, answers=("refused",)),
+       needs_yes=True, dry_run="undo_preview", built=True, locks={"library"}, partial=MOVES_PARTIAL, answers=("refused",),
+       confirm=_UNDO_BATCH),
     _e("undo_upgrade", "track undo", "J", 'track undo "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS}, needs_yes=True,
-       dry_run="undo_upgrade_preview", built=True, locks={"library", "rekordbox_w"}, partial=UNDO_PARTIAL, answers=("refused",)),
+       dry_run="undo_upgrade_preview", built=True, locks={"library", "rekordbox_w"}, partial=UNDO_PARTIAL, answers=("refused",),
+       confirm="Undo the last step of these tracks? Your old files go back where they were."),
     _e("upgrade", "upgrade apply", "J",
        "upgrade apply \"Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff\" --way same-track --dry-run",
        params={"track_ids": TRACKS, "mode": Arg("--way", resolve="upgrade_way")}, dry_run="upgrade_preview", built=True,
        locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("not_stopped",)),
     _e("upgrade", "upgrade discard", "J", 'upgrade discard "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_ids": TRACKS},
        fixed={"mode": "discard"}, without=("plan_id",), needs_yes=True, dry_run="upgrade_preview", built=True, locks={"library"},
-       partial=UPGRADE_PARTIAL, answers=("not_stopped",)),
+       partial=UPGRADE_PARTIAL, answers=("not_stopped",),
+       confirm="Throw away the new versions? Your current files stay. These versions are not offered again."),
     _e("upgrade_all", "upgrade apply", "J", "upgrade apply --all --dry-run", built=True,
        locks={"library", "rekordbox_r", "rekordbox_w"}, partial=UPGRADE_PARTIAL, answers=("refused",)),
     _e("rekordbox_checked", "check done", "J", "check done --batch aiff:1",
@@ -656,14 +643,18 @@ ENTRIES: tuple[Entry, ...] = (
        partial=MISSING_PARTIAL, answers=("changed",)),
     _e("missing_files", "missing dont-want", "J", "missing dont-want --all --dry-run", params={"track_ids": TRACKS},
        fixed={"action": "dont_want"}, needs_yes=True, dry_run="missing_files_preview", built=True, locks={"library"},
-       partial=MISSING_PARTIAL, answers=("changed",)),
+       partial=MISSING_PARTIAL, answers=("changed",),
+       confirm=f"Don't want these songs? {missing_rule.FORGETS_MANY} Playlist songs are never downloaded again; to "
+               "get one back, say `track download <track>`."),
     # issue 51: Move to Trash for songs whose file is there (its files go to the macOS Trash, never a permanent delete);
     # `move_to_trash_preview` is its dry run and has no command of its own. No `--all`: the window has no "trash all"
     # button (`ALL_OF` has no row), so the songs are named or chosen with `--rows`
     _e("move_to_trash_preview", "", "R", built=True, locks={"rekordbox_r"}),
     _e("move_to_trash", "track trash", "J", 'track trash "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run',
        params={"track_ids": TRACKS}, needs_yes=True, dry_run="move_to_trash_preview", built=True, locks={"library"},
-       partial=("skipped",), answers=("changed", "refused")),
+       partial=("skipped",), answers=("changed", "refused"),
+       confirm="Move these files to the Trash? Discjockey forgets their songs, and playlist songs are never "
+               "downloaded again. Finder's Put Back returns a file; Discjockey then adds it as a song of your own."),
     _e("add_bought_file", "version add-file", "J", 'version add-file "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" "Downloads/Get Naughty (Extended).wav" --dry-run',
        params={"track_id": TRACK, "path": _positional("local_path")}, dry_run="add_file_preview", built=True,
        locks={"library"}, answers=("changed", "refused")),
@@ -683,7 +674,9 @@ ENTRIES: tuple[Entry, ...] = (
        params={"track_id": TRACK, "url": Arg("--link")}, dry_run="use_preview", built=True, locks={"library"},
        answers=("sync_running", "changed", "refused")),
     _e("reject_current", "version reject", "J", 'version reject "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_id": TRACK},
-       needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused")),
+       needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused"),
+       confirm="None of these? The current file moves to Superseded, and the next sync searches again. Your "
+               "playlists stay as they are."),
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)
     _e("freshness", "", "R", cli_first=True, built=True),
     _e("resolve", "", "R", cli_first=True, built=True),
@@ -722,7 +715,9 @@ ENTRIES: tuple[Entry, ...] = (
     _e("settings_view", "settings show", "R", "settings show", cli_first=True, built=True, answers=("config_invalid",)),
     _e("rekordbox_backups", "rekordbox backups", "R", "rekordbox backups", cli_first=True, built=True, never=("config_invalid",)),
     _e("rekordbox_restore", "rekordbox restore", "J", "rekordbox restore 20261110T090001Z --dry-run", cli_first=True,
-       needs_yes=True, dry_run="rekordbox_restore_preview", built=True, locks={"library", "rekordbox_w"}, answers=("refused",)),
+       needs_yes=True, dry_run="rekordbox_restore_preview", built=True, locks={"library", "rekordbox_w"}, answers=("refused",),
+       confirm="Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox since is "
+               "dropped. Your library as it is now is saved first."),
     _e("rekordbox_restore_preview", "", "R", cli_first=True, built=True, locks={"rekordbox_r"}),
 )
 

@@ -27,7 +27,7 @@ from convert_helpers import EXACT
 from discjockey import batches, db, library, models, upgrades
 from discjockey.cli import bind, call, parser, worker
 import discjockey.cli as cli
-from discjockey.hub import api as api_words, catalog, ids, select
+from discjockey.hub import api as api_words, catalog, ids, select, views
 from discjockey.rekordbox import backup as rbbackup, process
 from discjockey.rekordbox import session as rbsession
 
@@ -421,7 +421,7 @@ def test_discard_and_undo_without_yes_are_refused_with_the_dry_run_and_change_no
     before = untouched(found)
     code, env = run_json(["upgrade", "discard", found.tracks[1], "nope"], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.CONFIRM["upgrade discard"] and env["job"] is None
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("upgrade", "upgrade discard")) and env["job"] is None
     data = env["data"]
     assert (data["mode"], data["total"], data["planned"], data["skipped"]) == ("discard", 2, 1, 1)
     first = data["items"][0]
@@ -430,13 +430,16 @@ def test_discard_and_undo_without_yes_are_refused_with_the_dry_run_and_change_no
         str(found.paths.root / found.entry(1)["upgrade"]["file"]))
     assert (data["items"][1]["state"], data["items"][1]["reason"]) == ("skipped", "no_upgrade")
     assert "plan_id" not in data  # Discard has no plan to run
+    assert data["confirm"] == views.discard_confirm(1)  # the window's question, with the dry run it belongs to
     code, env = run_json(["track", "undo", found.tracks[0]], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.CONFIRM["track undo"]
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("undo_upgrade", "track undo"))
     [row] = env["data"]["items"]
     assert (row["key"], row["state"], row["reason"], row["step"]) == (found.tracks[0], "planned", None, "add_new")
     assert env["data"]["rekordbox"] == {"running": False, "needs_rekordbox_closed": False}
     assert "plan_id" not in env["data"]
+    dry = run_json(["track", "undo", found.tracks[0], "--dry-run"], capsys)[1]["data"]
+    assert env["data"]["confirm"] == dry["confirm"] and dry["confirm"]["title"] and dry["confirm"]["confirm_label"]
     assert untouched(found) == before
     assert not (found.paths.support / "plans").exists()
 

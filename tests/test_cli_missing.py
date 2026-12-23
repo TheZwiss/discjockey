@@ -244,7 +244,7 @@ def test_dont_want_without_yes_is_refused_with_the_question_and_the_preview_and_
     before, state = tree(lib), tracks(lib)
     code, env = run_json(["missing", "dont-want", "t4"], capsys)
     assert code == REFUSED and (env["outcome"], env["reason"]) == ("refused", "needs_yes"), env
-    assert env["message"] == catalog.CONFIRM["missing dont-want"]
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("missing_files", "missing dont-want"))
     assert [(i["track_id"], i["will"], i["upgrade_waiting"], i["never"]) for i in env["data"]["items"]] == [
         ("t4", True, True, False)]
     assert env["job"] is None and tree(lib) == before and tracks(lib) == state

@@ -416,13 +416,6 @@ def test_the_preview_sends_the_button_and_the_confirm_for_the_songs_that_run_onl
     assert api.missing_files_preview(["t4"], "download_again")["button"] is None
 
 
-def test_the_command_lines_question_names_the_forgetting_and_the_way_back():
-    from discjockey.hub import catalog
-    assert catalog.CONFIRM["missing dont-want"] == (
-        "Don't want these songs? Discjockey forgets these songs, your answers about them and any better version "
-        "waiting for them. Playlist songs are never downloaded again; to get one back, say `track download <track>`.")
-
-
 def test_the_preview_refuses_an_unknown_action_and_an_empty_list(lib):
     api, rec, paths = lib
     bad = api.missing_files_preview(["t1"], "forget")

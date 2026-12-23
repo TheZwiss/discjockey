@@ -160,7 +160,7 @@ def test_undo_without_yes_is_refused_with_the_dry_run_and_changes_nothing(lib, c
     before = untouched(found)
     code, env = run_json(["batch", "undo", "aiff:1"], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.CONFIRM["batch undo"] and env["job"] is None
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("batch_undo", "batch undo")) and env["job"] is None
     data = env["data"]
     assert (data["batch"], data["total"], data["planned"], data["skipped"]) == ("aiff:1", 2, 2, 0)
     assert "plan_id" not in data
@@ -485,7 +485,7 @@ def test_restore_without_yes_is_refused_with_what_it_would_leave_missing_and_cha
     before = kept(found)
     code, env = run_json(["rekordbox", "restore", backup], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes") and env["job"] is None
-    assert env["message"] == catalog.CONFIRM["rekordbox restore"]
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("rekordbox_restore", "rekordbox restore"))
     assert [m["id"] for m in env["data"]["missing_after"]] == ["1", "2"] and "saved_current" not in env["data"]
     assert kept(found) == before
 

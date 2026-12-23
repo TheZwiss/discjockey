@@ -510,6 +510,49 @@ def test_no_needs_yes_dry_run_stores_a_plan_so_its_next_needs_no_plan_flag():
     assert stores == []
 
 
+# What a `needs_yes` command asks before it does anything (`Entry.confirm`): the sentences, pinned here once; the tests of
+# the commands compare their refusal with `confirm_words` of the entry. A service's `login sign-out` is its own command.
+QUESTIONS = {
+    "login sign-out": "Sign out? Discjockey forgets which browser holds the login. Downloads use the free streams until "
+                      "you sign in again; your browser stays signed in.",
+    "login sign-out spotify": "Sign out of Spotify? Discjockey stops reading your playlists until you connect again.",
+    "tools rollback": "Go back to the yt-dlp from before the last update? Use this when downloads got worse after it.",
+    "setup music": "Use this folder as your music folder? Discjockey adds its folders next to any other files in it, and "
+                   "your music stays where it is: to move it, move the folder in Finder first, then name the moved "
+                   "folder.",
+    "folder remove": "Stop watching this folder? Discjockey forgets its files; the files stay where they are.",
+    "batch undo": "Undo every step this batch did? Your old files go back where they were.",
+    "track undo": "Undo the last step of these tracks? Your old files go back where they were.",
+    "upgrade discard": "Throw away the new versions? Your current files stay. These versions are not offered again.",
+    "missing dont-want": "Don't want these songs? Discjockey forgets these songs, your answers about them and any better "
+                         "version waiting for them. Playlist songs are never downloaded again; to get one back, say "
+                         "`track download <track>`.",
+    "track trash": "Move these files to the Trash? Discjockey forgets their songs, and playlist songs are never "
+                   "downloaded again. Finder's Put Back returns a file; Discjockey then adds it as a song of your own.",
+    "version reject": "None of these? The current file moves to Superseded, and the next sync searches again. Your "
+                      "playlists stay as they are.",
+    "rekordbox restore": "Put rekordbox's whole library back as this backup holds it? Every change made in rekordbox "
+                         "since is dropped. Your library as it is now is saved first.",
+}
+# The `needs_yes` commands that have no question of their own and say the reason's own words. None today: a new one
+# either writes its `confirm` or is named here.
+SAYS_THE_REASONS_OWN_WORDS = frozenset()
+
+
+def test_every_needs_yes_command_has_its_own_question():
+    asked = {}
+    for entry in catalog.ENTRIES:
+        if not entry.needs_yes:
+            assert entry.confirm is None, entry.command  # a question nothing asks would never be read
+            continue
+        command = " ".join([*entry.command, *entry.match.values()])
+        if command not in SAYS_THE_REASONS_OWN_WORDS:
+            assert entry.confirm, f"{command} needs a `confirm`, or a place in SAYS_THE_REASONS_OWN_WORDS"
+            assert asked.setdefault(command, entry.confirm) == entry.confirm, command  # both `batch undo` entries ask it
+        assert catalog.confirm_words(entry) == entry.confirm, command
+    assert asked == QUESTIONS
+
+
 def test_every_needs_yes_command_names_a_line_that_parses_back():
     """The `next` of a `needs_yes` refusal is the typed line plus `--yes`: for every built `needs_yes` command, the line
     its example gives must come back as that same command with `--yes` on (a line the person can paste and run)."""

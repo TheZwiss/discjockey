@@ -339,7 +339,7 @@ def test_another_folder_than_the_one_in_use_needs_yes_and_shows_the_check(lib, t
     before = library.read_music_folder(lib.support)
     code, env = run_json(["setup", "music", str(elsewhere(tmp_path))], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes"), env
-    assert env["message"] == catalog.CONFIRM["setup music"] and env["data"]["kind"] == "new"
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("set_music_folder", "setup music")) and env["data"]["kind"] == "new"
     assert library.read_music_folder(lib.support) == before and not elsewhere(tmp_path).exists()
 
 
@@ -393,7 +393,7 @@ def test_with_no_folder_chosen_a_new_folder_asks_nothing_and_one_with_files_asks
     stuff.mkdir()
     (stuff / "notes.txt").write_text("mine")
     code, env = run_json(["setup", "music", str(stuff)], capsys)
-    assert (code, env["reason"], env["message"]) == (REFUSED, "needs_yes", catalog.CONFIRM["setup music"]), env
+    assert (code, env["reason"], env["message"]) == (REFUSED, "needs_yes", catalog.confirm_words(catalog.entry_of("set_music_folder", "setup music"))), env
     before = threading.active_count()
     code, env = run_json(["setup", "music", str(tmp_path / "Fresh")], capsys)
     assert (code, env["outcome"], env["data"]["restart"]) == (OK, "ok", False), env

@@ -241,16 +241,15 @@ def test_a_plan_with_no_command_says_another_command(lib):
 
 # --- --yes ---
 
-def test_a_command_the_window_asks_about_is_refused_without_yes_and_shows_its_dry_run(lib, monkeypatch):
-    monkeypatch.setitem(catalog.CONFIRM, "demo write", "Undo these? Their files go back.")
-    env = go(entry(needs_yes=True), {"ids": ["a", "b"]})
+def test_a_command_the_window_asks_about_is_refused_without_yes_and_shows_its_dry_run(lib):
+    env = go(entry(needs_yes=True, confirm="Undo these? Their files go back."), {"ids": ["a", "b"]})
     assert (env["outcome"], env["reason"]) == ("refused", "needs_yes")
     assert env["message"] == "Undo these? Their files go back."
     assert [r["key"] for r in env["data"]["items"]] == ["a", "b"] and env["data"]["plan_id"].startswith("plan:")
     assert WRITTEN == []  # nothing was done
 
 
-def test_without_a_row_in_the_table_the_refusal_says_the_reasons_own_words(lib):
+def test_without_a_question_of_its_own_the_refusal_says_the_reasons_own_words(lib):
     env = go(entry(needs_yes=True), {"ids": ["a"]})
     assert env["reason"] == "needs_yes" and "needs --yes" in env["message"]
 

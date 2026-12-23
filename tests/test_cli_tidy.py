@@ -109,7 +109,7 @@ def test_the_guided_flow_from_a_bare_dry_run_to_a_plan_a_run_and_its_undo(lib, c
     assert run_json(["history"], capsys)[1]["data"]["entries"][0]["undo"].startswith(f"batch undo {batch}")
     code, env = run_json(["batch", "undo", batch], capsys)  # without --yes: the window's question and the dry run's data
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.CONFIRM["batch undo"] and env["data"]["moving"] == 2 and len(env["data"]["rows"]) == 2
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("undo_moves", "batch undo")) and env["data"]["moving"] == 2 and len(env["data"]["rows"]) == 2
     assert where(lib) == {"t1": False, "t2": False}
     code, env = run_json(["batch", "undo", batch, "--yes"], capsys)
     assert (code, env["outcome"], env["data"]["moved"]) == (OK, "ok", 2)

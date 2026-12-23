@@ -275,7 +275,7 @@ def cli_lib(tmp_path, monkeypatch, inline_workers):
 def test_track_trash_without_yes_is_refused_with_the_question_and_the_preview_and_moves_nothing(cli_lib, capsys):
     code, env = run_json(["track", "trash", "t1"], capsys)
     assert code == REFUSED and (env["outcome"], env["reason"]) == ("refused", "needs_yes"), env
-    assert env["message"] == catalog.CONFIRM["track trash"]
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("move_to_trash", "track trash"))
     assert [(i["track_id"], i["will"]) for i in env["data"]["items"]] == [("t1", True)]
     assert env["job"] is None and trashed() == [] and (cli_lib.root / LOSSLESS).exists()
 

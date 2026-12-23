@@ -303,7 +303,7 @@ def _with_words(env: dict, method: str, answer: Mapping, api) -> dict:
 
 def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=None, flags: Flags | None = None) -> dict:
     """`refused`, `needs_yes`: the window asks first and this command never asks. `message` is the window's question
-    (`catalog.CONFIRM`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too, a page of it with
+    (`Entry.confirm`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too, a page of it with
     `--json`) for a command that has one, so the person sees what `--yes` would do. Without `api` (a command with no dry
     run) nothing is looked at."""
     dry = _dry_run(entry, command, kwargs, api, flags) if entry.dry_run and api is not None else None

@@ -202,7 +202,7 @@ def test_reject_dry_run_names_where_the_file_goes_and_without_yes_it_is_the_ques
     assert to.startswith("Superseded/") and env["message"] == engine_words.REJECT_DRY.format(to=to)
     code, env = run_json(["version", "reject", LOSSY], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.CONFIRM["version reject"] and env["data"]["to"] == to
+    assert env["message"] == catalog.confirm_words(catalog.entry_of("reject_current", "version reject")) and env["data"]["to"] == to
     assert jobs_of(lib) == before and operations(lib) == log and (lib.root / LOSSY).is_file()
 
 
