@@ -201,9 +201,16 @@ async function advanceClock(ctx, ms) {
 // the freeze line is out, and the picture would be wherever the replay had got. The fake says so on <html data-fake-replay>:
 // "heading" until the line is out. Every shot waits for it to leave "heading" before it settles, so a frozen shot shows the
 // freeze line on every run. A page without the fake's marker (a built app, a shot of no replay) has nothing to wait for.
+// A replay with no freeze line says "live": a shot still reading one when it has settled would show wherever it had got,
+// so it fails (`refuseLiveReplay`); one that the shot's steps wait out to its end leaves no marker.
 export async function waitForFrozen(page, timeout = 10000) {
   await page.waitForFunction(() => document.documentElement.dataset.fakeReplay !== 'heading', null, { timeout })
     .catch((e) => { throw new Error(`the fake's replay did not reach its freeze line: ${e.message.split('\n')[0]}`); });
+}
+
+async function refuseLiveReplay(page) {
+  if (await page.evaluate(() => document.documentElement.dataset.fakeReplay !== 'live')) return;
+  throw new Error("the fake's replay is still running on its own clock, so the picture depends on the machine: give the shot a freeze line (query.freeze)");
 }
 
 // After the steps: pointer out of the way (no hover left over), every running finite animation and transition
@@ -219,6 +226,7 @@ export async function settle(page, ms = 250) {
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
   await page.waitForTimeout(ms);
+  await refuseLiveReplay(page);
 }
 
 // Opens the shot in a new page at `size`, runs its steps and settles. Console errors and uncaught page errors are

@@ -107,7 +107,9 @@
   .state { position: relative; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s-2);
     row-gap: var(--s-4); height: var(--h-badge-line); overflow: hidden; margin-top: var(--s-1); min-width: 0;
     --h-badge-line: 20px; }
-  .badge { flex: none; display: inline-flex; align-items: center; height: var(--h-badge-line); }
+  /* the badge sits in a line of the word's own font, so its text shares the word's baseline whatever it is handed: a
+     badge, one in a wrapper, or two side by side (a box that only centres it puts a bare badge a device pixel high) */
+  .badge { flex: none; height: var(--h-badge-line); font-size: var(--fs-small); line-height: var(--h-badge-line); }
   .word { flex: none; white-space: nowrap; font-size: var(--fs-small); color: var(--text-muted);
     line-height: var(--h-badge-line); }
   .extra { margin-top: var(--s-1); min-width: 0; }

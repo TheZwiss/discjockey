@@ -1,11 +1,14 @@
-// The panel's two pictures against the fake bridge, with reads held back: what each box says while it waits, after a
-// failure, and for another song.
+// The panel's two pictures against the fake bridge: what each box says while it waits, after a failure and for another
+// song (with reads held back), and that every way a song's file changes reads them again (with the fake's real jobs).
 import { beforeEach, describe, expect, it } from 'vitest';
-import { _resetBridge, installBridge } from '../bridge/client';
+import { _resetBridge, api, installBridge, runJob } from '../bridge/client';
+import { dispatch } from '../bridge/events';
 import { createFakeBridge } from '../bridge/fake/bridge';
 import { failed } from '../bridge/fake/problemWords';
-import type { Which } from '../bridge/types';
-import { PicturesFlow } from './picturesFlow.svelte';
+import type { Res, Which } from '../bridge/types';
+import { bumpData } from '../stores/hub';
+import { _resetJobs } from '../stores/jobs';
+import { NO_PICTURE, PicturesFlow } from './picturesFlow.svelte';
 
 /** until the calls on their way through the bridge client have got there */
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -72,13 +75,14 @@ describe('PicturesFlow', () => {
     expect(asked).toHaveLength(2);
     await answer(0);
     await answer(1);
-    await show(t, 1);
+    bumpData();
+    await show(t);
     expect(asked).toHaveLength(4);
     expect(flow.current.loading && flow.upgrade.loading).toBe(true);
     expect(flow.current.spectrum).not.toBeNull();
     expect(flow.upgrade.spectrum).not.toBeNull();
     // another parked version starts empty
-    await show({ ...t, upgrade: { ...t.upgrade!, audio_url: 'other' } }, 1);
+    await show({ ...t, upgrade: { ...t.upgrade!, audio_url: 'other' } });
     expect(flow.upgrade.spectrum).toBeNull();
   });
 
@@ -104,5 +108,92 @@ describe('PicturesFlow', () => {
     await show(await song('t1'));
     flow.clear();
     expect(flow.current).toEqual({ spectrum: null, loading: false, error: null });
+  });
+});
+
+/** A fake bridge whose jobs run and report to the window's stores, as in the app; `read` lists the pictures asked. */
+function running(scenario: string) {
+  _resetBridge();
+  _resetJobs();
+  const f = createFakeBridge(scenario, { speed: 1000, emit: dispatch });
+  const real = f.spectrum.bind(f);
+  const read: string[] = [];
+  f.spectrum = (id: string, which: Which) => { read.push(`${id} ${which}`); return real(id, which); };
+  installBridge(f);
+  const flow = new PicturesFlow();
+  /** ask for the song again, as a page does after a job, and wait for its pictures */
+  const look = async (id: string) => {
+    const r = await api.track(id);
+    if (!r.ok) throw new Error(r.message);
+    flow.show(r.track);
+    await until(() => !flow.current.loading && !flow.upgrade.loading);
+    return r.track;
+  };
+  const job = async (start: Promise<Res<{ job_id: string }>>) => {
+    const out = await runJob(start, { quiet: true, success: false });
+    if (!out.ok) throw new Error(out.message);
+  };
+  return { flow, read, look, job };
+}
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 1000 && !done(); i++) await new Promise((r) => setTimeout(r, 3));
+  if (!done()) throw new Error('the condition never held');
+};
+
+describe('PicturesFlow after a job changed the file', () => {
+  beforeEach(() => { (globalThis as any).window = new EventTarget(); });
+
+  it('a replace and its undo: the current picture is the file that is there now', async () => {
+    const { flow, read, look, job } = running('normal');
+    expect((await look('t2')).upgrade).not.toBeNull();
+    const cut = flow.current.spectrum!.cutoff_hz;
+    expect(cut).not.toBeNull();
+    await job(api.upgrade(['t2'], 'same_track', null));
+    await look('t2');
+    expect(flow.current.spectrum!.cutoff_hz).toBeNull();
+    expect(flow.upgrade.spectrum).toBeNull();
+    await job(api.undo_upgrade(['t2']));
+    await look('t2');
+    expect(flow.current.spectrum!.cutoff_hz).toBe(cut);
+    expect(flow.upgrade.spectrum).not.toBeNull();
+    expect(read.filter((x) => x === 't2 current')).toHaveLength(3);
+  });
+
+  it('a Convert: the picture of the new file is read', async () => {
+    const { read, look, job } = running('normal');
+    await look('own:1');
+    await job(api.convert(['own:1'], 'library'));
+    await look('own:1');
+    expect(read).toEqual(['own:1 current', 'own:1 current']);
+  });
+
+  it('a dropped bought file: the current picture is the bought file', async () => {
+    const { flow, look, job } = running('normal');
+    await look('t8');
+    expect(flow.current.spectrum!.cutoff_hz).not.toBeNull();
+    await job(api.add_bought_file('t8', '/Users/dj/Downloads/bought.wav'));
+    await look('t8');
+    expect(flow.current.spectrum!.cutoff_hz).toBeNull();
+  });
+
+  it('another version put in (Use this, a pasted link): the current picture is that version', async () => {
+    const { flow, look, job } = running('normal');
+    await look('t12');
+    expect(flow.current.spectrum!.cutoff_hz).toBe(16000);
+    await job(api.use_link('t12', 'https://music.youtube.com/watch?v=abcdefghijk'));
+    await look('t12');
+    expect(flow.current.spectrum!.cutoff_hz).toBe(20000);
+  });
+
+  it('Download again: the sync that brings the file back shows its picture', async () => {
+    const { flow, look, job } = running('missing_files');
+    await look('t14');
+    expect(flow.current).toEqual(NO_PICTURE);
+    await job(api.missing_files(['t14'], 'download_again'));
+    const plan = await api.sync_preview();
+    if (!plan.ok) throw new Error(plan.message);
+    await job(api.start_sync(plan.plan_id, [plan.groups[0].actions[0].id], null));   // the parked version goes in as it ends
+    expect((await look('t14')).audio_url).not.toBeNull();
+    expect(flow.current.spectrum).not.toBeNull();
   });
 });

@@ -76,7 +76,7 @@
   // the note already says the file is missing; only a drive or folder that is away has a picture of its own to add
   const goneAway = $derived(note && track.file_state !== 'file_missing' ? awayWords : null);
 
-  // the pictures: the file's own and the parked better version's, read again when a file changes (audio_url carries ?v=)
+  // the pictures: the file's own and the parked better version's (PicturesFlow reads them again when a file changes)
   const pictures = new PicturesFlow();
   $effect(() => {
     const t = track;

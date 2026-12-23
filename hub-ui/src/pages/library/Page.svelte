@@ -237,7 +237,7 @@
   $effect(() => {
     const id = selected;
     const skip = skipTrack;
-    const version = $filesVersion;
+    void $filesVersion;   // a change on disk asks the song again
     void trackRetry;
     const turn = ++trackTurn;
     untrack(() => {
@@ -245,12 +245,12 @@
       detailError = null;
       if (!id || skip) { detail = null; detailLoading = false; return; }
       if (detail?.track_id !== id) { detail = null; pictures.clear(); }
-      void loadTrack(id, turn, version);
+      void loadTrack(id, turn);
     });
   });
 
   /** `quiet`: the song shown is asked again as it stands, nothing dims (the focus re-ask of a Convert). */
-  async function loadTrack(id: string, turn: number, version: number, quiet = false) {
+  async function loadTrack(id: string, turn: number, quiet = false) {
     detailLoading = !quiet;
     const r = await api.track(id);
     if (turn !== trackTurn) return;
@@ -263,7 +263,7 @@
     const t = r.track;
     detail = t;
     detailError = null;   // a re-read that works takes the last one's card away
-    pictures.show(t, version);
+    pictures.show(t);
   }
 
   function setFilter(f: LibraryFilter) {
@@ -469,7 +469,7 @@
   {:else}
   <TrackDetails {detail} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError}
     current={pictures.current} upgrade={pictures.upgrade} onretry={() => { trackRetry++; }}
-    onrecheck={() => { if (selected) void loadTrack(selected, trackTurn, $filesVersion, true); }}
+    onrecheck={() => { if (selected) void loadTrack(selected, trackTurn, true); }}
     onfinder={() => detail && void finder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
     onlisten={() => detail && play(detail.track_id)} onacted={acted} />
   {/if}

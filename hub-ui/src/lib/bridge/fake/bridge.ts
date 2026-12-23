@@ -83,7 +83,7 @@ function accountCheck(service: 'youtube' | 'soundcloud', browser: Browser): Engi
 
 /** `prepare` (tests): sets data on the state after the scenario did, before the bridge reads it */
 export type FakeOptions = { speed?: number; freeze?: number | null; holdImport?: number | null; emit?: (e: HubEvent) => void; prepare?: (s: FakeState) => void;
-  /** where a replay with a freeze stands (see `ReplayOpts.onFreeze`): the window's dev page marks it for the screenshots */
+  /** where a replay stands (see `ReplayOpts.onFreeze`): the window's dev page marks it for the screenshots */
   onFreeze?: (state: FreezeState | null) => void };
 export type FakeContext = {
   s: FakeState;
@@ -196,7 +196,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       for (const e of lines) rec.record(e);
       afterSync(rid, rec);
     };
-    terminal = new TerminalJob({ s, speed, emit, mode, reportPath: reportPath(rid), onEnded, onFreeze: opts.onFreeze });
+    terminal = new TerminalJob({ s, speed, emit, mode, reportPath: reportPath(rid), onEnded, freeze: opts.freeze,
+      onFreeze: opts.onFreeze });
     // the newest sync of the folder is now the Terminal's, as the registry has it (any `via`): the plan it ran, every row ticked
     const p = preview();
     const plan = numberPlan(p, s.scope);

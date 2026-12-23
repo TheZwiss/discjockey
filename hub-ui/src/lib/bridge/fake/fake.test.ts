@@ -1272,19 +1272,20 @@ describe('freezeLine and a frozen replay', () => {
     expect(states).toEqual(['heading', 'frozen']);
   });
 
-  it('is frozen at once when it starts at its freeze line, and says nothing without a freeze', () => {
+  it('is frozen at once when it starts at its freeze line, and says "live" without one, until it ends', () => {
     vi.useFakeTimers();
     const states: (string | null)[] = [];
     new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1, freeze: SYNC_LINES.downloading,
       reportPath: '/r', emit: () => {}, onFreeze: (st) => states.push(st) }).start();
     expect(states).toEqual(['heading', 'frozen']);
-    const none: (string | null)[] = [];
+    const running: (string | null)[] = [];
     const free = new Replay({ events: STREAMS.sync, from: SYNC_LINES.downloading + 1, jobId: 'j1', speed: 1, reportPath: '/r',
-      emit: () => {}, onFreeze: (st) => none.push(st) });
+      emit: () => {}, onFreeze: (st) => running.push(st) });
     free.start();
     vi.advanceTimersByTime(5000);
+    expect(running).toEqual(['live']);
     free.cancel();
-    expect(none).toEqual([]);
+    expect(running).toEqual(['live', null]);
   });
 
   it('is no longer heading when it ends before its freeze line (Stop)', () => {

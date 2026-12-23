@@ -51,9 +51,9 @@ export function installFake(scenario: string): FakeControl {
   const events: HubEvent[] = (window.__fakeEvents = []);
   // every event of the fake goes through here: logged first, the page gets its own clone
   const emit = (e: HubEvent) => { events.push(clone(e)); window.dj?.onEvent(clone(e)); };
-  // a replay with a freeze line says where it stands on <html data-fake-replay>: "heading" until the line is out, "frozen"
-  // after; the attribute is gone for a replay that ended before. The screenshots wait for it (shot-lib `settle`), so a
-  // frozen picture is the one at the freeze line and not wherever the replay had got on its real timers.
+  // a replay says where it stands on <html data-fake-replay>: "heading" to its freeze line, "frozen" at it, "live" when it
+  // has none; the attribute is gone once it has ended. The screenshots wait out "heading" and refuse "live" (shot-lib
+  // `settle`), so a picture is the one at a freeze line and not wherever a replay had got on its real timers.
   const onFreeze = (state: FreezeState | null) => {
     if (state) document.documentElement.dataset.fakeReplay = state;
     else delete document.documentElement.dataset.fakeReplay;

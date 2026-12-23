@@ -382,6 +382,18 @@ describe('waitForFrozen (the settle of a shot with a frozen fake replay)', () =>
     }
   }, 60_000);
 
+  it('refuses a replay that still runs on its own clock after it settled, and takes one that ended meanwhile', async () => {
+    const browser = await webkit.launch();
+    try {
+      const page = await open(browser, '<!doctype html><html data-fake-replay="live"><body><p>x</p></body></html>');
+      await expect(settle(page, 10)).rejects.toThrow(/give the shot a freeze line/);
+      await page.evaluate(() => setTimeout(() => { delete document.documentElement.dataset.fakeReplay; }, 100));
+      await settle(page, 600);                                                  // over by the time the shot is taken
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
   it('fails with a message of its own when the replay never gets to its freeze line', async () => {
     const browser = await webkit.launch();
     try {
