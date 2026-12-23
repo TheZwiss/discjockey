@@ -2335,10 +2335,9 @@ def read_number(label: str) -> int:
 
 
 def _stored_link(t: SourceTrack) -> str | None:
-    """The track's page as stored. A private SoundCloud track's page link ends in its secret token (`.../s-<token>`):
-    that link is not stored (None: `SourceTrack` derives the player page from the id when loaded)."""
-    secret = t.secret()
-    return None if secret and t.link and secret in t.link else t.link
+    """The track's page as stored. A link that carries a private track's secret is not stored (None: `SourceTrack`
+    derives the player page from the id when loaded, which is what `public_link` shows)."""
+    return t.link if t.link == t.public_link() else None
 
 
 def _newest_sync_id(conn: sqlite3.Connection) -> int | None:

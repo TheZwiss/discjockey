@@ -2,16 +2,17 @@
 // engine's (folders.py, importer.py, jobs.py, views.py), verbatim; the import advances `ImportProgress` on a timer
 // and honours Stop. Paths: a folder named "Missing" is not there, one named "Locked" can't be read.
 import type {
-  DuplicateItem, Fail, FileSide, ImportFolderCheck, ImportFolderProblem, ImportPhase, ImportResult, JobStart,
-  QuestionItem, QuestionWhy, RemovalPreview, Result, TrackRow, WatchedFolders,
+  CompareLine, DuplicateItem, Fail, FileSide, ImportFolderCheck, ImportFolderProblem, ImportPhase, ImportResult, JobStart,
+  QuestionItem, QuestionPair, QuestionWhy, RemovalPreview, Result, TrackRow, WatchedFolders,
 } from '../types';
+import { duration } from '../../format';
 import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type FakeFolder, type FakeQuestion, type FakeState, type FakeTrack } from './data';
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
 import { fileNames, keepAllWords, keepFileText } from './duplicateWords';
 import { CHANGED, failed as fail } from './problemWords';
-import { cratesIn, listedCounts } from './library';
+import { cratesIn, listedCounts, placeWords } from './library';
 import { withRow } from './todoRows';
 import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
 
@@ -117,13 +118,33 @@ const row = (id: string, artist: string, title: string, folder: string, duration
 type Named = Pick<TrackRow, 'folder' | 'artist' | 'title'>;   // `TodoItemBase.own` is optional: sort by what the order reads
 const byName = (a: Named, b: Named) => `${a.folder}\u0000${a.artist}\u0000${a.title}`
   .localeCompare(`${b.folder}\u0000${b.artist}\u0000${b.title}`);
+/** Stands for a value that isn't there (`words.NO_VALUE`). */
+const NO_VALUE = '—';
+/** The folder a file is in ("/Volumes/Example Drive/Music/Old", "Library/Hard_Bounce"). */
+const fileFolder = (path: string): string => path.replace(/\/+$/, '').split('/').slice(0, -1).join('/') || '/';
+/** `fileFolder` as the watched folders read in Settings (`views.place`). */
+const filePlace = (path: string): string => placeWords(fileFolder(path));
+
+/** `views.question_lines`: the playlist song beside the user's file, the line of the why marked. */
+export function compareLines(p: Pick<QuestionPair, 'why' | 'track' | 'file'>): CompareLine[] {
+  const about = p.why === 'artist' || p.why === 'no_artist' ? 'artist' : 'length';
+  const length = (s: number) => (s > 0 ? duration(s) : null);
+  const lines: [CompareLine['key'], string | null, string | null, string | null][] = [
+    ['title', p.track.title, p.file.title || p.file.name, null],
+    ['artist', p.track.artist, p.file.artist, null],
+    ['length', length(p.track.duration_s), p.why === 'no_length' ? null : length(p.file.duration_s), null],
+    ['where', p.track.folder, filePlace(p.file.path), p.file.path]];
+  return lines.map(([key, song, file, tip_text]) => ({ key, song_text: song || NO_VALUE, file_text: file || NO_VALUE,
+    differs: key === about, tip_text }));
+}
+
 export function questionItems(s: FakeState): QuestionItem[] {
   return s.imp.questions.map((q): QuestionItem => withRow({
     ...row(q.song_key, q.track.artist, q.track.title, q.track.folder, q.track.duration_s, null, true),
     rev: recordRev('missing', null, null),
     group: 'same_song', detail: QUESTION_WORDS(q.why, q.delta_s), free: false, file_state: q.file.online ? 'here' : 'offline',
     pair: { id: `same:${q.song_key}~${q.own_key}`, song_key: q.song_key, own_key: q.own_key, why: q.why, delta_s: q.delta_s, track: { ...q.track },
-      file: { ...q.file } } })).sort(byName);
+      file: { ...q.file }, lines: compareLines(q) } })).sort(byName);
 }
 export function duplicateItems(s: FakeState): DuplicateItem[] {
   return s.imp.duplicates.map((g): DuplicateItem => {
@@ -316,7 +337,8 @@ const group = (why: FakeDuplicate['why'], files: FileSide[]): FakeDuplicate => (
   group_id: 'dup:' + files.map((f) => f.file_id).sort((a, b) => a - b).join('-'), why, files });
 const ask = (song_key: string, artist: string, title: string, folder: string, duration_s: number, why: QuestionWhy,
   delta_s: number | null, file: FileSide): FakeQuestion => ({ song_key, own_key: file.song_key!, why, delta_s,
-  track: { artist, title, duration_s, folder, link: `https://open.spotify.com/track/${song_key}` }, file });
+  track: { artist, title, duration_s, folder,
+    link: { url: `https://open.spotify.com/track/${song_key}`, label: 'Open in Spotify', service: 'spotify' } }, file });
 
 export const sampleQuestions = (): FakeQuestion[] => [
   ask('q1', 'Neon Riot', 'Hands Up Again', 'Hard_Bounce', 194, 'artist', null, own(101, 'Neonriot', 'Hands Up Again', 194)),

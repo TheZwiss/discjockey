@@ -394,13 +394,23 @@ class QuestionPairTrack(TypedDict):
     title: Annotated[str, F("The title.")]
     duration_s: Annotated[float, F("The length in seconds.")]
     folder: Annotated[str, F("The playlist folder.")]
-    link: Annotated[str | None, F("The song's link, or null.", shown=False)]
+    link: Annotated[TrackLink | None, F("The song's page (\"Open in Qobuz\"), or null.", shown=False)]
 
 
 QuestionWhy = alias("QuestionWhy", Literal["artist", "no_artist", "length", "no_length"],
                     doc="Why a question is asked: the artist matched, the file has no artist, the lengths differ, or one "
                         "has none.")
 DuplicateWhy = alias("DuplicateWhy", Literal["same_audio", "same_song"], doc="Why the files of a group are one group.")
+
+
+@shape
+class CompareLine(TypedDict):
+    """One line of \"Is this the same song?\": the playlist song beside the user's file."""
+    key: Annotated[Literal["title", "artist", "length", "where"], F("What the line compares.")]
+    song_text: Annotated[str, F("The playlist song's value as shown; \"—\" for one that isn't there.")]
+    file_text: Annotated[str, F("The file's value as shown; \"—\" for one that isn't there.")]
+    differs: Annotated[bool, F("The line the question's `why` is about.")]
+    tip_text: Annotated[str | None, F("The file's whole path on `where`, else null.")]
 
 
 @shape
@@ -414,6 +424,7 @@ class QuestionPair(TypedDict):
     delta_s: Annotated[int | None, F("The file's length minus the song's in whole seconds; null with `no_length`.")]
     track: Annotated[QuestionPairTrack, F("The playlist song.")]
     file: Annotated[FileSide, F("The user's own file.")]
+    lines: Annotated[list[CompareLine], F("The two side by side: title, artist, length, where.")]
 
 
 @shape

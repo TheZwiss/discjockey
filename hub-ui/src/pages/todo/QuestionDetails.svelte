@@ -18,7 +18,7 @@
 
   const p = $derived(item.pair);
   const lines = $derived(compareLines(p));
-  const service = $derived(linkService(p.track.link));
+  const service = $derived(linkService(p.track.link?.url ?? null));
   let busy = $state<'yes' | 'no' | null>(null);
 
   async function answer(same: boolean) {
@@ -45,7 +45,7 @@
           </div>
         {/each}
         <div class="line ends" role="row">
-          <span class="v" role="cell">{#if service && p.track.link}<ExternalLink href={p.track.link}
+          <span class="v" role="cell">{#if service && p.track.link}<ExternalLink href={p.track.link.url}
             label="Open in {service}" />{/if}</span>
           <span class="v file" role="cell"><QualityBadge quality={p.file.quality} label={p.file.quality_label} />
             <FilePlay files={[p.file]} file={p.file} test="question-play" /></span>

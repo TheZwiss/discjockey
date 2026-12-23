@@ -2452,7 +2452,10 @@ def test_a_question_is_a_todo_item_with_its_pair_and_its_why_in_words(why, delta
     pair = item["pair"]
     assert (pair["song_key"], pair["own_key"], pair["why"], pair["delta_s"]) == ("t1", "local:1", why, delta)
     assert pair["track"] == {"artist": "Example Artist", "title": "Song", "duration_s": 200.0, "folder": "A",
-                             "link": "https://open.spotify.com/track/t1"}
+                             "link": {"url": "https://open.spotify.com/track/t1", "label": "Open in Spotify",
+                                      "service": "spotify"}}
+    assert [line["key"] for line in pair["lines"]] == ["title", "artist", "length", "where"]
+    assert [line["key"] for line in pair["lines"] if line["differs"]] == ["artist" if "artist" in why else "length"]
     assert pair["id"] == "same:t1~local:1"
     assert pair["file"] == {"file_id": 7, "id": "file:7", "song_key": "local:1",
                             "path": "/Volumes/Example/Music/Example Artist - Song.aiff",
@@ -2460,6 +2463,32 @@ def test_a_question_is_a_todo_item_with_its_pair_and_its_why_in_words(why, delta
                             "artist": "Example Artist", "title": "Song", "duration_s": 180.0, "quality": "lossless",
                             "quality_label": "LOSSLESS", "online": True, "audio_url": None, "in_playlist": False}
     assert out["chips"]["same_song"] == 1 and out["chips"]["all"] == 1
+
+
+def question_track(st, track):
+    q = Question("t1", track, "A", "local:1", 7, "artist", None)
+    return views.todo(st, None, False, {}, TODAY, None, [q])["groups"][0]["items"][0]["pair"]["track"]
+
+
+@pytest.mark.parametrize("service,url,name", [
+    ("spotify", "https://open.spotify.com/track/900", "Spotify"),
+    ("qobuz", "https://open.qobuz.com/track/900", "Qobuz"),
+    ("soundcloud", "https://soundcloud.com/artist/song", "SoundCloud"),
+    ("youtube_music", "https://music.youtube.com/watch?v=900", "YouTube Music"),
+])
+def test_a_questions_song_links_to_its_page_on_each_service(service, url, name):
+    st = state(t1=e("missing", folder="A"), **{"local:1": own()})
+    track = SourceTrack("900", "Song", ("Artist",), "Al", None, 200000, None, service=service, link=url)
+    assert question_track(st, track)["link"] == {"url": url, "label": f"Open in {name}", "service": service}
+
+
+def test_a_questions_private_soundcloud_song_never_links_with_its_secret():
+    st = state(t1=e("missing", folder="A"), **{"local:1": own()})
+    track = SourceTrack("900", "Song", ("Artist",), "Al", None, 200000, None, service="soundcloud",
+                        link="https://soundcloud.com/artist/song/s-s3cr3t", secret_token="s-s3cr3t")
+    link = question_track(st, track)["link"]
+    assert link["url"] == "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/900"
+    assert "s3cr3t" not in str(link)
 
 
 def test_a_question_holds_its_song_back_from_not_found_and_a_song_without_an_entry_still_shows():

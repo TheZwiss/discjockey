@@ -176,6 +176,9 @@ REGISTRY = {
     # a row's away mark, and a To-do item's marks (V6.3/V6.4, E3c2)
     "away_mark": views.away_mark,
     "todo_row_state": views.todo_row_state,
+    # "Is this the same song?" line for line, and a song's length as shown (V6.3/V6.4, E3c3)
+    "question_lines": views.question_lines,
+    "song_length": words.song_length,
     "batch_tip_text": words.batch_tip_text,
     "library_actions": actions.library_actions,
     # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)

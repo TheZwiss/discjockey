@@ -1027,13 +1027,26 @@ export type QuestionPairTrack = {
   duration_s: number;
   /** The playlist folder. */
   folder: string;
-  /** The song's link, or null. */
-  link: string | null;
+  /** The song's page ("Open in Qobuz"), or null. */
+  link: TrackLink | null;
 };
 /** Why a question is asked: the artist matched, the file has no artist, the lengths differ, or one has none. */
 export type QuestionWhy = 'artist' | 'no_artist' | 'length' | 'no_length';
 /** Why the files of a group are one group. */
 export type DuplicateWhy = 'same_audio' | 'same_song';
+/** One line of "Is this the same song?": the playlist song beside the user's file. */
+export type CompareLine = {
+  /** What the line compares. */
+  key: 'title' | 'artist' | 'length' | 'where';
+  /** The playlist song's value as shown; "—" for one that isn't there. */
+  song_text: string;
+  /** The file's value as shown; "—" for one that isn't there. */
+  file_text: string;
+  /** The line the question's `why` is about. */
+  differs: boolean;
+  /** The file's whole path on `where`, else null. */
+  tip_text: string | null;
+};
 /** "Is this the same song?": a playlist song a file of the user's own might be. */
 export type QuestionPair = {
   /** The question's id as the command line takes it, `same:<song key>~<own key>` (the window ignores it). */
@@ -1050,6 +1063,8 @@ export type QuestionPair = {
   track: QuestionPairTrack;
   /** The user's own file. */
   file: FileSide;
+  /** The two side by side: title, artist, length, where. */
+  lines: CompareLine[];
 };
 /** A group of files that are the same audio or the same song: two or more, by file id. */
 export type DuplicatePair = {

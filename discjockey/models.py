@@ -139,6 +139,14 @@ class SourceTrack:
         """The secret link token a download of this track needs (SoundCloud), or None."""
         return self.__dict__.get("_secret")
 
+    def public_link(self) -> str | None:
+        """The track's page with no secret in it. A private SoundCloud track's page link ends in its secret token
+        (`.../s-<token>`), so its player page (`TRACK_LINKS`, which a stored read gives too) stands in."""
+        secret = self.secret()
+        if secret and self.link and secret in self.link:
+            return TRACK_LINKS[self.service].format(id=self.id)
+        return self.link
+
     def with_label(self, label: str | None) -> "SourceTrack":
         """A copy with another record label (None: none). A copy by `copy.copy`, not `dataclasses.replace`, which
         would drop both non-field attributes (the label and the secret token) because they are InitVars."""

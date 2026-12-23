@@ -8,9 +8,9 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade,
-  MissingAction, MissingPreview, TodoItem } from '../types';
-import { artistTitle, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
-import { itemKey, rowAwayTag, rowBadge, rowDim, rowSub } from '../../../pages/todo/todoModel';
+  MissingAction, MissingPreview, QuestionPair, TodoItem } from '../types';
+import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
+import { compareLines, itemKey, rowAwayTag, rowBadge, rowDim, rowSub } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -155,6 +155,9 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   source_how_text: sourceHowWords,
   // the ways of a parked better version (V6.3, E3a1): the window's card has `fixed` where there is no choice, and `swap` /
   // `add_new` for the engine's `same_track` / `new_track`; it has no `recommended` and no command
+  question_lines: (pair: QuestionPair) => compareLines(pair).map((l) =>
+    ({ key: l.key, song_text: l.song, file_text: l.file, differs: l.differs, tip_text: l.fileTitle ?? null })),
+  song_length: duration,
   upgrade_ways: (up: Upgrade) => {
     const w = upgradeWays(up, canSwap(up));
     const way = (key: 'swap' | 'add_new') => (key === 'swap' ? 'same_track' : 'new_track');

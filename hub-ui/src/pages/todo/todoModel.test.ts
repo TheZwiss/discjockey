@@ -218,7 +218,7 @@ function question(song_key: string, own: number, extra: Partial<QuestionPair> = 
   const pair: QuestionPair = { id: `same:${song_key}~local:${own}`, song_key, own_key: `local:${own}`, why: 'artist', delta_s: null,
     track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
     file: side(own, { artist: 'Neonriot', title: 'Hands Up', duration_s: 194, quality: 'weak', quality_label: '16.0 kHz' }),
-    ...extra };
+    lines: [], ...extra };
   const row = item(song_key, 'same_song', { status: 'missing', quality: 'missing', quality_label: 'NOT FOUND', pair });
   return { ...row, group: 'same_song', pair };
 }

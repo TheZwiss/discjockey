@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action
-from ...hub.shapes.todo import FileSide
+from ...hub.shapes.todo import CompareLine, FileSide, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
@@ -47,6 +47,20 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
 # things elsewhere
 FILE_KEYS = frozenset(FileSide.__annotations__)
 FILE_REPEATS = frozenset({"name", "folder_text", "format_text", "recommended"})
+# "Is this the same song?" (`QuestionPair`): its lines put the song beside the file, name by name, length by length and
+# place by place, and mark the line the why is about, so the pair's `why` and `delta_s`, the song's own fields and the
+# file's names and length are said by them (and the why in words by the item's detail). A question's file is the one
+# bare `FileSide`; a duplicate's files carry more keys
+PAIR_KEYS = frozenset(QuestionPair.__annotations__)
+PAIR_REPEATS = frozenset({"why", "delta_s"})
+SONG_KEYS = frozenset(QuestionPairTrack.__annotations__)
+SONG_REPEATS = frozenset({"artist", "title", "duration_s", "folder"})
+QUESTION_FILE_REPEATS = frozenset({"artist", "title", "duration_s"})
+# the columns of those lines, under the words the window heads them with
+LINE_KEYS = frozenset(CompareLine.__annotations__)
+LINE_HEADERS = {"key": "Line", "song_text": "Playlist song", "file_text": "Your file"}
+# a song's page (`TrackLink`): one row, its words and the address, as `track show` prints it
+LINK_KEYS = frozenset(TrackLink.__annotations__)
 # a To-do item (known by its `item_key`): the row's name, second line and badge are its artist, title, folder, detail and
 # quality again, and the key is how the window tells the rows apart
 ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
@@ -131,6 +145,9 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
         return frozenset()
     keys = frozenset(keys)
     return ((FILE_REPEATS if FILE_KEYS <= keys else frozenset()) | (ITEM_REPEATS if "item_key" in keys else frozenset())
+            | (QUESTION_FILE_REPEATS if keys == FILE_KEYS else frozenset())
+            | (PAIR_REPEATS if keys == PAIR_KEYS else frozenset())
+            | (SONG_REPEATS if keys == SONG_KEYS else frozenset())
             | (AWAY_REPEATS if "file_state" in keys else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 
@@ -175,7 +192,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
                                             and k.split(".")[0] not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
-    headers = BUTTON_HEADERS if buttons and not verbose else {}
+    headers = {} if verbose else BUTTON_HEADERS if buttons else LINE_HEADERS if frozenset(keys) == LINE_KEYS else {}
     return [(k, headers[k] if k in headers else
              label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
             for k in shown]
@@ -220,7 +237,12 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     out = []
     repeated = _repeats(payload, verbose)
     for key, value in payload.items():
-        if key in skip or key in repeated or isinstance(value, Mapping) or _is_object_list(value) or _hidden(key, verbose):
+        if key in skip or key in repeated or _hidden(key, verbose):
+            continue
+        if _one_row(value, verbose):
+            out.append(Row(value["label"], value["url"]))
+            continue
+        if isinstance(value, Mapping) or _is_object_list(value):
             continue
         if not verbose and not key.endswith(TEXT) and _worded(key, payload, verbose):
             continue  # its words stand for it
@@ -231,6 +253,11 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     return out
 
 
+def _one_row(value: object, verbose: bool) -> bool:
+    """A link to a song's page, printed as one row among its object's scalars (`--verbose` prints its fields apart)."""
+    return not verbose and isinstance(value, Mapping) and frozenset(value) == LINK_KEYS
+
+
 def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verbose: bool, limit: int,
               offset: int) -> list[Section]:
     """The scalar rows under `heading`, then a section per nested object and a table per list of objects."""
@@ -239,7 +266,7 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     if rows:
         out.append(Section(heading, rows))
     for key, value in payload.items():
-        if key in skip or _hidden(key, verbose):
+        if key in skip or _hidden(key, verbose) or _one_row(value, verbose):
             continue
         name = f"{heading} › {label(key)}" if heading else label(key)
         if isinstance(value, Mapping) and value:

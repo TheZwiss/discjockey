@@ -32,11 +32,14 @@ from .rekordbox.preview import REASON_WORDS
 
 # --- shared formatters (the counts, days and times every page says the same way) ---
 
+NO_VALUE = "—"  # stands for a value that isn't there
+
+
 def minutes_estimate(minutes: int | None) -> tuple[str, str]:
     """A time estimate in one format, value and unit apart: below 2 h in minutes ("~75", "min"), then hours to the half
-    hour ("~3.5", "h"); no number: ("—", ""). Sync's window still has its own `estimate` in lib/format.ts (until its group)."""
+    hour ("~3.5", "h"); no number: (NO_VALUE, ""). Sync's window still has its own `estimate` in lib/format.ts (until its group)."""
     if minutes is None:
-        return "—", ""
+        return NO_VALUE, ""
     t = max(0, int(minutes + 0.5))
     if t < 120:
         return f"~{t}", "min"
@@ -47,6 +50,15 @@ def minutes_estimate(minutes: int | None) -> tuple[str, str]:
 def estimate_text(minutes: int | None) -> str:
     """`minutes_estimate` as one phrase: "~75 min", "~3.5 h", "—"."""
     return " ".join(part for part in minutes_estimate(minutes) if part)
+
+
+def song_length(seconds: float) -> str:
+    """A song's length as shown, "3:12", from an hour on "1:02:03" (hub-ui `duration`, lib/format.ts, which rounds a
+    half up); `seconds` is not negative."""
+    total = int(seconds + 0.5)
+    hours, rest = divmod(total, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
 def count(n: int) -> str:

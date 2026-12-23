@@ -4347,6 +4347,57 @@
       ],
       "type": "object"
     },
+    "CompareLine": {
+      "additionalProperties": false,
+      "description": "One line of \"Is this the same song?\": the playlist song beside the user's file.",
+      "properties": {
+        "differs": {
+          "description": "The line the question's `why` is about.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "file_text": {
+          "description": "The file's value as shown; \"—\" for one that isn't there.",
+          "type": "string",
+          "x-shown": true
+        },
+        "key": {
+          "description": "What the line compares.",
+          "enum": [
+            "title",
+            "artist",
+            "length",
+            "where"
+          ],
+          "x-shown": true
+        },
+        "song_text": {
+          "description": "The playlist song's value as shown; \"—\" for one that isn't there.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tip_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file's whole path on `where`, else null.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "song_text",
+        "file_text",
+        "differs",
+        "tip_text"
+      ],
+      "type": "object"
+    },
     "Confirm": {
       "additionalProperties": false,
       "description": "What a confirmation says before an act that needs one.",
@@ -13179,6 +13230,14 @@
           "type": "string",
           "x-shown": true
         },
+        "lines": {
+          "description": "The two side by side: title, artist, length, where.",
+          "items": {
+            "$ref": "#/$defs/CompareLine"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "own_key": {
           "description": "The user's own song's key.",
           "type": "string",
@@ -13207,7 +13266,8 @@
         "why",
         "delta_s",
         "track",
-        "file"
+        "file",
+        "lines"
       ],
       "type": "object"
     },
@@ -13233,13 +13293,13 @@
         "link": {
           "anyOf": [
             {
-              "type": "string"
+              "$ref": "#/$defs/TrackLink"
             },
             {
               "type": "null"
             }
           ],
-          "description": "The song's link, or null.",
+          "description": "The song's page (\"Open in Qobuz\"), or null.",
           "x-shown": false
         },
         "title": {

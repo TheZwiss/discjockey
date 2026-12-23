@@ -1293,8 +1293,13 @@ def link_finder(fetched: list) -> Callable[[str, dict], dict | None]:
         ids = {track_id, *(e.get("aliases") or [])}
         hit = min((first[i] for i in ids if i in first), default=None)  # the earliest of the song's keys in the read
         link, service = (hit[1], hit[2]) if hit else (key_link(track_id), split_token(track_id)[0])
-        return {"url": link, "label": f"Open in {PLAYLIST_SERVICES[service]}", "service": service} if link else None
+        return _page_link(link, service)
     return find
+
+
+def _page_link(link: str | None, service: str) -> dict | None:
+    """A song's page on its service (`TrackLink`), "Open in Qobuz"; None without a link."""
+    return {"url": link, "label": f"Open in {PLAYLIST_SERVICES[service]}", "service": service} if link else None
 
 
 def track_link(track_id: str, e: dict, fetched: list) -> dict | None:
@@ -2886,11 +2891,29 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
     pair = {"id": fmt_id("question", f"{q.song_key}~{q.own_key}"), "song_key": q.song_key, "own_key": q.own_key,
             "why": q.why, "delta_s": q.delta_s,
             "track": {"artist": track.first_artist, "title": track.title,
-                      "duration_s": round((track.duration_ms or 0) / 1000, 1), "folder": q.folder, "link": track.link},
+                      "duration_s": round((track.duration_ms or 0) / 1000, 1), "folder": q.folder,
+                      "link": _page_link(track.public_link(), track.service)},
             "file": side}
+    pair["lines"] = question_lines(pair)
     item = {**track_row(q.song_key, e, cover), "group": "same_song", "detail": question_why(q), "free": False,
             "file_state": row_file_state(own, away), "pair": pair}
     return _with_row(item)
+
+
+def question_lines(pair: Mapping) -> list[dict]:
+    """"Is this the same song?" line for line (`CompareLine`): the playlist song beside the user's file, as title,
+    artist, length and where it is. The one line the question's `why` is about `differs`."""
+    track, file = pair["track"], pair["file"]
+    about = "artist" if pair["why"] in ("artist", "no_artist") else "length"
+    length = lambda seconds: words.song_length(seconds) if seconds > 0 else None
+    lines = (
+        ("title", track["title"], file["title"] or file["name"], None),
+        ("artist", track["artist"], file["artist"], None),
+        ("length", length(track["duration_s"]),
+         None if pair["why"] == "no_length" else length(file["duration_s"]), None),
+        ("where", track["folder"], place(str(PurePosixPath(file["path"]).parent)), file["path"]))
+    return [{"key": key, "song_text": song or words.NO_VALUE, "file_text": mine or words.NO_VALUE,
+             "differs": key == about, "tip_text": tip} for key, song, mine, tip in lines]
 
 
 def _duplicate_online(g: DuplicateGroup, files: Sequence[DupFile], away: Mapping[str, str] | None

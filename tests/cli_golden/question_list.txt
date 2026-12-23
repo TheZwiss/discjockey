@@ -32,26 +32,25 @@ Groups › same_song · Is this the same song? › Items › t4 · Pegassi › P
 Id        same:t4~local:3
 Song key  t4
 Own key   local:3
-Why       artist
-Delta s   0
 
 Groups › same_song · Is this the same song? › Items › t4 · Pegassi › Pair › Track
-Artist      Pegassi
-Title       AEIOU
-Duration s  180.0
-Folder      Hard_Bounce
-Link        https://open.spotify.com/track/t4
+Open in Spotify  https://open.spotify.com/track/t4
 
 Groups › same_song · Is this the same song? › Items › t4 · Pegassi › Pair › File
 File id        5
 Id             file:5
 Song key       local:3
 Path           <tmp>/outside/Own/Example Artist - Song 1.aiff
-Artist         Other Artist
-Title          AEIOU
-Duration s     180.0
 Quality        lossless
 Quality label  LOSSLESS
 Online         yes
 Audio url      none
 In playlist    no
+
+Groups › same_song · Is this the same song? › Items › t4 · Pegassi › Pair › Lines
+Line    Playlist song  Your file          Differs
+title   AEIOU          AEIOU              no
+artist  Pegassi        Other Artist       yes
+length  3:00           3:00               no
+where   Hard_Bounce    <tmp>/outside/Own  no
+4 of 4 shown

@@ -30,6 +30,8 @@ import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
+import { duration } from '../../format';
+import { compareLines } from './folders';
 import { awayMark, batchTipText, groupAllIds, todoRow, todoRowState, type RowSource } from './todoRows';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
@@ -53,6 +55,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // a row's away mark, and a To-do item's marks (V6.3/V6.4, E3c2)
   away_mark: awayMark,
   todo_row_state: todoRowState,
+  // "Is this the same song?" line for line, and a song's length as shown (V6.3/V6.4, E3c3)
+  question_lines: compareLines,
+  song_length: duration,
   // the Library's row fields (V6.1, E1a1)
   row_state: rowState,
   row_place: rowPlace,
