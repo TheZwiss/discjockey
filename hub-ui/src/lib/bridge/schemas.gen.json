@@ -23080,6 +23080,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "not_undone_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line for the songs the undo refused or failed: the one song by name, several counted; null when every song went back, and when the undo ended early (rekordbox opened, Stop), where the job's message says it.",
+          "x-shown": false
+        },
         "recovered": {
           "description": "What a recovery of an earlier crash put right, `[what, ok]` per line.",
           "items": {
@@ -23123,7 +23135,7 @@
           "x-shown": true
         },
         "words": {
-          "description": "What the undo says when it worked (\"Conversion undone. Your old file is back.\"); only on success.",
+          "description": "What the undo says about the songs that went back (\"Conversion undone. Your old file is back.\"), also when it ended early; absent when none did.",
           "type": "string",
           "x-shown": true
         }
@@ -23135,7 +23147,8 @@
         "refused",
         "failed",
         "results",
-        "recovered"
+        "recovered",
+        "not_undone_text"
       ],
       "type": "object"
     },

@@ -1764,7 +1764,15 @@ export type UndoResult = {
   results: UndoItem[];
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
-  /** What the undo says when it worked ("Conversion undone. Your old file is back."); only on success. */
+  /**
+   * The line for the songs the undo refused or failed: the one song by name, several counted; null when every
+   * song went back, and when the undo ended early (rekordbox opened, Stop), where the job's message says it.
+   */
+  not_undone_text: string | null;
+  /**
+   * What the undo says about the songs that went back ("Conversion undone. Your old file is back."), also when
+   * it ended early; absent when none did.
+   */
   words?: string;
 };
 /** The result of `rekordbox_checked`. */

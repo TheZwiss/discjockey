@@ -2772,13 +2772,16 @@ DISCARD_CONFIRM_LABEL = "Discard"
 UNDO_REPLACE = "Undo the replace"
 UNDO_ONE = {"converted": "Undo the conversion", "renamed": "Undo the clean name"}
 # several checks: (what the question counts, what it says goes back); "replace" is every step that is no Convert or
-# clean name, "changes" a mix of kinds
+# clean name, "changes" a mix of kinds. A placement for a missing file (`PLACED_REASON`) counts as a replace, but it
+# had no old file to bring back: alone it has its own line, among others `UNDO_AS_BEFORE` stands for them all
 UNDO_MANY = {
     "replace": ("replaces", "Your old files go back where they were. The new versions wait in Upgrades ready again."),
     "converted": ("conversions", "Your old files go back where they were."),
     "renamed": ("clean names", "Your files get their old names back."),
     "changes": ("changes", "Your old files and names go back where they were."),
+    PLACED_REASON: ("replaces", "The new versions go back to Upgrades ready and the songs' files are missing again."),
 }
+UNDO_AS_BEFORE = "Your songs go back to how they were."
 
 
 def discard_title(n: int) -> str:
@@ -2811,6 +2814,9 @@ def undo_body(reason: str | None, in_rekordbox: bool) -> str:
     if reason == "renamed":
         clause = ", and your rekordbox track follows it" if in_rekordbox else ""
         return f"Your file gets its old name back{clause}."
+    if reason == PLACED_REASON:
+        then = "your rekordbox track points at the missing file" if in_rekordbox else "the song's file is missing"
+        return f"The new version goes back to Upgrades ready and {then} again."
     back = "Your old audio goes back in the file" if reason == "swapped" else "Your old file goes back where it was"
     return f"{back}. The new version waits in Upgrades ready again."
 
@@ -2879,10 +2885,59 @@ def undo_why_text(reasons: Iterable[str | None]) -> str:
 
 def undo_many_question(reasons: Sequence[str | None]) -> tuple[str, str]:
     """The question over several checks as (title, body), by their steps: all replaces, all conversions, all clean names,
-    or a mix."""
-    kinds = {r if r in UNDO_ONE else "replace" for r in reasons}
-    what, body = UNDO_MANY[kinds.pop() if len(kinds) == 1 else "changes"]
+    all placements for missing files, or a mix."""
+    kinds = {r if r in UNDO_ONE or r == PLACED_REASON else "replace" for r in reasons}
+    if kinds == {PLACED_REASON}:
+        what, body = UNDO_MANY[PLACED_REASON]
+    elif PLACED_REASON in kinds:
+        what = UNDO_MANY["replace" if kinds == {"replace", PLACED_REASON} else "changes"][0]
+        body = UNDO_AS_BEFORE
+    else:
+        what, body = UNDO_MANY[kinds.pop() if len(kinds) == 1 else "changes"]
     return f"{undo_many_label(len(reasons))} {what}?", body
+
+
+# --- what an undo says when it has run (`UndoResult.words`, `.not_undone_text`) ---
+WENT_BACK_UPGRADE = "Upgrade undone. Your old file is back."
+WENT_BACK_CONVERT = "Conversion undone. Your old file is back."
+WENT_BACK_RENAME = "Clean name undone. Your old name is back."
+WENT_BACK_FILES = "Undone. Your old files are back."
+WENT_BACK_NAMES = "Undone. Your old names are back."
+WENT_BACK_BOTH = "Undone. Your old files and names are back."
+WENT_BACK_PLACED = "Upgrade undone. The song's file is missing again."
+WENT_BACK_PLACED_MANY = "Undone. The songs' files are missing again."
+WENT_BACK_AS_BEFORE = "Undone. Your songs are as they were before."
+
+
+def undone_words(reasons: Sequence[str | None]) -> str | None:
+    """What an undo says about the songs that went back, None when none did: `reasons` are the `rekordbox_check` reasons
+    they had before the undo (a Convert→Rename chain has `converted`, the undo record knows both steps). One song:
+    "Upgrade undone", "Conversion undone" or "Clean name undone" with what came back; several: "Undone. Your old files are
+    back." ("names" when every one was a clean name, "files and names" when both kinds are there). A placement for a
+    missing file had no old file, so it says the file is missing again; among others, that the songs are as before. The
+    engine's `UndoResult` carries no section: its `upgrade_undone` name stays internal and never reaches a screen."""
+    if not reasons:
+        return None
+    placed = sum(1 for r in reasons if r == PLACED_REASON)
+    if placed:
+        if placed < len(reasons):
+            return WENT_BACK_AS_BEFORE
+        return WENT_BACK_PLACED if placed == 1 else WENT_BACK_PLACED_MANY
+    if len(reasons) == 1:
+        return {"converted": WENT_BACK_CONVERT, "renamed": WENT_BACK_RENAME}.get(reasons[0] or "", WENT_BACK_UPGRADE)
+    names = sum(1 for r in reasons if r == "renamed")
+    if names == 0:
+        return WENT_BACK_FILES
+    return WENT_BACK_NAMES if names == len(reasons) else WENT_BACK_BOTH
+
+
+def not_undone_text(names: Sequence[str]) -> str | None:
+    """The line for the songs an undo refused or failed (`names`): the one song by name, several counted; None for none."""
+    if not names:
+        return None
+    if len(names) == 1:
+        return f"{names[0]} not undone"
+    return f"{count(len(names))} not undone: each row says why"
 
 
 def skipped_why(reasons: Iterable[str | None]) -> str | None:

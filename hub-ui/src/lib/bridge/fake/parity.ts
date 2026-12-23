@@ -29,7 +29,9 @@ import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './q
 import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
-import { batchCard, checkButtons, checkCard, checkReplaced, dayText, keptText, onDay, rekordboxNote } from './checks';
+import { batchCard, checkButtons, checkCard, checkReplaced, dayText, keptText, notUndoneText, onDay, rekordboxNote }
+  from './checks';
+import { undoneWords } from './convert';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -72,6 +74,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // a batch's card over its songs, and its day after the list's title (V6.5/V6.6, E5a4a)
   batch_card: batchCard,
   on_day: onDay,
+  not_undone_text: notUndoneText,
+  undone_words: undoneWords,
   // Done and Undo of one check, a batch or several, and why none can be undone (V6.5/V6.6, E5a3)
   check_buttons: checkButtons,
   undo_why_text: undoWhyText,

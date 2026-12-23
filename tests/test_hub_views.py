@@ -4050,18 +4050,6 @@ def test_the_library_says_which_stopped_convert_batch_to_resume():
             "batch_id": 2, "left": 1}
 
 
-def test_undone_words_name_what_was_undone():
-    assert views.undone_words(["swapped"]) == "Upgrade undone. Your old file is back."
-    assert views.undone_words(["repointed"]) == views.UNDONE_UPGRADE and views.undone_words([None]) == views.UNDONE_UPGRADE
-    assert views.undone_words(["converted"]) == "Conversion undone. Your old file is back."
-    assert views.undone_words(["renamed"]) == "Clean name undone. Your old name is back."
-    assert views.undone_words(["converted", "converted"]) == "Undone. Your old files are back."
-    assert views.undone_words(["swapped", "converted"]) == "Undone. Your old files are back."
-    assert views.undone_words(["renamed", "renamed"]) == "Undone. Your old names are back."
-    assert views.undone_words(["renamed", "converted"]) == "Undone. Your old files and names are back."
-    assert "upgrade" not in views.undone_words(["converted", "renamed"]).lower()
-
-
 # --- A8: a file a question or a duplicate group asks about is not in the CDJ group as well ---
 
 def test_the_songs_an_open_question_or_a_listed_duplicate_group_asks_about_are_decided_first():

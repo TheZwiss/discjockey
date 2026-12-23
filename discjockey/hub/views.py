@@ -1386,29 +1386,6 @@ def check_status(check: dict | None) -> str:
     return "check it in rekordbox"
 
 
-UNDONE_UPGRADE = "Upgrade undone. Your old file is back."
-UNDONE_CONVERT = "Conversion undone. Your old file is back."
-UNDONE_RENAME = "Clean name undone. Your old name is back."
-UNDONE_FILES = "Undone. Your old files are back."
-UNDONE_NAMES = "Undone. Your old names are back."
-UNDONE_BOTH = "Undone. Your old files and names are back."
-
-
-def undone_words(reasons: Sequence[str | None]) -> str:
-    """What an undo says when it worked (plan stage D §3 adds Convert and Rename to the old "upgrade" words): `reasons`
-    are the `rekordbox_check` reasons the undone tracks had before the undo (a Convert→Rename chain has `converted`,
-    the undo record knows both steps). One track: "Upgrade undone", "Conversion undone" or "Clean name undone" with what
-    came back; several: "Undone. Your old files are back." ("names" when every one was a clean name, "files and
-    names" when both kinds are there). The engine's `UndoResult` carries no section: its `upgrade_undone` name stays
-    internal and never reaches a screen."""
-    names = sum(1 for r in reasons if r == "renamed")
-    if len(reasons) == 1:
-        return {"converted": UNDONE_CONVERT, "renamed": UNDONE_RENAME}.get(reasons[0] or "", UNDONE_UPGRADE)
-    if names == 0:
-        return UNDONE_FILES
-    return UNDONE_NAMES if names == len(reasons) else UNDONE_BOTH
-
-
 def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = None, path: str | None = None,
                root: Path | None = None) -> dict:
     """RekordboxCheck as the To-do panel reads it: the step that left it and what the two files measured as (its

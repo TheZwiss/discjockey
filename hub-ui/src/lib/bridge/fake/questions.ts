@@ -19,6 +19,10 @@ function undoBody(reason: string | null, inRekordbox: boolean): string {
     return `Your old file goes back where it was${inRekordbox ? ', and your rekordbox track plays it again' : ''}.`;
   }
   if (reason === 'renamed') return `Your file gets its old name back${inRekordbox ? ', and your rekordbox track follows it' : ''}.`;
+  if (reason === 'placed_missing') {
+    const then = inRekordbox ? 'your rekordbox track points at the missing file' : "the song's file is missing";
+    return `The new version goes back to Upgrades ready and ${then} again.`;
+  }
   const back = reason === 'swapped' ? 'Your old audio goes back in the file' : 'Your old file goes back where it was';
   return `${back}. The new version waits in Upgrades ready again.`;
 }
@@ -29,6 +33,7 @@ const UNDO_MANY: Record<string, [string, string]> = {
   converted: ['conversions', 'Your old files go back where they were.'],
   renamed: ['clean names', 'Your files get their old names back.'],
   changes: ['changes', 'Your old files and names go back where they were.'],
+  placed_missing: ['replaces', "The new versions go back to Upgrades ready and the songs' files are missing again."],
 };
 
 /** `views.upgrade_undo_confirm`: over the songs that will be undone, at least one */
@@ -37,8 +42,13 @@ export function upgradeUndoConfirm(checks: Pick<UndoFacts, 'reason' | 'in_rekord
     const { reason, in_rekordbox } = checks[0];
     return { title: `${undoText(reason)}?`, body: undoBody(reason, in_rekordbox), confirm_label: undoText(reason), tone: 'primary' };
   }
-  const kinds = new Set(checks.map((c) => (c.reason && c.reason in UNDO_ONE ? c.reason : 'replace')));
-  const [what, body] = UNDO_MANY[kinds.size === 1 ? [...kinds][0] : 'changes'];
+  const kinds = new Set(checks.map((c) => (c.reason && (c.reason in UNDO_ONE || c.reason === 'placed_missing')
+    ? c.reason : 'replace')));
+  let [what, body] = UNDO_MANY[kinds.size === 1 ? [...kinds][0] : 'changes'];
+  if (kinds.size > 1 && kinds.has('placed_missing')) {   // words.UNDO_AS_BEFORE
+    if (kinds.size === 2 && kinds.has('replace')) what = 'replaces';
+    body = 'Your songs go back to how they were.';
+  }
   const label = `Undo ${count(checks.length)}`;
   return { title: `${label} ${what}?`, body, confirm_label: label, tone: 'primary' };
 }

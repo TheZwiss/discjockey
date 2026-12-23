@@ -21,9 +21,9 @@ import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { batchTipText, groupAllIds, withRow } from './todoRows';
+import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
-import { batchCard, checkButtons, onDay, undoFacts } from './checks';
+import { batchCard, checkButtons, notUndoneText, onDay, undoFacts } from './checks';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -612,8 +612,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return startJob(kind, kind === 'undo_upgrade' && ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
       const results: UndoItem[] = [];
       const needs = ids.some(undoNeedsClosed);
-      const body = () => ({ batch: batch?.id ?? null, total: ids.length, undone: results.filter((r) => r.state === 'undone').length,
-        refused: results.filter((r) => r.state === 'refused').length, failed: 0, results, recovered: [] as [string, boolean][] });
+      const body = (notUndone: string | null = null) => ({ batch: batch?.id ?? null, total: ids.length,
+        undone: results.filter((r) => r.state === 'undone').length, refused: results.filter((r) => r.state === 'refused').length,
+        failed: 0, results, recovered: [] as [string, boolean][], not_undone_text: notUndone });
       if (s.rekordbox_running && needs) {
         for (const id of ids) results.push({ track: id, state: 'waiting', reason: 'rekordbox_open', message: 'Not undone yet. Nothing was changed.' });
         return finish(false, body(), 'rekordbox_open', 'Quit rekordbox to undo: Discjockey points your rekordbox track back at your old file only while rekordbox is closed.');
@@ -639,10 +640,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const item = aiff.flatMap((x) => x.items).filter((i) => i.track === id && i.state === 'done').at(-1);
         if (item) item.state = 'undone';
       }
+      const left = notUndoneText(results.filter((r) => r.state === 'refused')
+        .map((r) => (track(r.track) ? songName(track(r.track)) : r.track)));
       if (ids.length && !results.some((r) => r.state === 'undone')) {
-        return finish(false, body(), 'refused', ids.length === 1 ? results[0].message : 'None of these could be undone.');
+        return finish(false, body(left), 'refused', ids.length === 1 ? results[0].message : 'None of these could be undone.');
       }
-      finish(true, { ...body(), words: undoneWords(undone) });
+      const words = undoneWords(undone);
+      finish(true, { ...body(left), ...(words ? { words } : {}) });
     }, 600 / speed));
   }
   const media = (t: FakeTrack, which: Which) => toneUrl(which === 'upgrade' ? Math.min(t.duration_s, 90)

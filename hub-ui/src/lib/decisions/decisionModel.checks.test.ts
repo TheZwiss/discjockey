@@ -182,25 +182,25 @@ describe('several checks selected, and their undo', () => {
       '2 upgrades undone. Old files are back.']);
   });
   it('an undo that put everything back says nothing', () => {
-    expect(undoProblem({ ok: true, result: { batch: null, total: 2, undone: 2, refused: 0, failed: 0, recovered: [],
+    expect(undoProblem({ ok: true, result: { batch: null, total: 2, undone: 2, refused: 0, failed: 0, recovered: [], not_undone_text: null,
       results: [{ track: 'a', state: 'undone', reason: null, message: 'back' }] } })).toBeNull();
   });
   it('refused tracks: each row gets its reason, one line counts them', () => {
-    const p = undoProblem({ ok: true, result: { batch: null, total: 3, undone: 2, refused: 1, failed: 0, recovered: [],
+    const p = undoProblem({ ok: true, result: { batch: null, total: 3, undone: 2, refused: 1, failed: 0, recovered: [], not_undone_text: null,
       results: [{ track: 'a', state: 'undone', reason: null, message: '' },
         { track: 'b', state: 'refused', reason: 'changed', message: 'this track was changed in rekordbox since' }] } })!;
     expect(p).toEqual({ line: '1 not undone: its row says why', rows: { b: 'This track was changed in rekordbox since' },
       tone: 'warn', track: 'b' });
     // the foot names the one track (its row may be scrolled away), several are counted
     expect(undoProblemLine(p, (id) => `Name of ${id}`)).toBe('Name of b not undone');
-    const two = undoProblem({ ok: true, result: { batch: null, total: 3, undone: 1, refused: 2, failed: 0, recovered: [],
+    const two = undoProblem({ ok: true, result: { batch: null, total: 3, undone: 1, refused: 2, failed: 0, recovered: [], not_undone_text: null,
       results: [{ track: 'b', state: 'refused', reason: 'changed', message: 'x' }, { track: 'c', state: 'refused', reason: 'changed', message: 'y' }] } })!;
     expect(undoProblemLine(two, (id) => id)).toBe('2 not undone: each row says why');
   });
   it('rekordbox open: design §8\'s words, nothing per row to say', () => {
     const msg = 'Quit rekordbox to undo: Discjockey points your rekordbox track back at your old file only while rekordbox is closed.';
     expect(undoProblem({ ok: false, kind: 'rekordbox_open', message: msg, result: { batch: null, total: 1, undone: 0,
-      refused: 0, failed: 0, recovered: [], results: [{ track: 'a', state: 'waiting', reason: 'rekordbox_open', message: '' }] } }))
+      refused: 0, failed: 0, recovered: [], not_undone_text: null, results: [{ track: 'a', state: 'waiting', reason: 'rekordbox_open', message: '' }] } }))
       .toEqual({ line: msg, rows: {}, tone: 'warn', track: null });
     // a refusal before the job (busy): its own words
     expect(undoProblem({ ok: false, kind: 'busy', message: 'Something else is changing your library.' })!.line)

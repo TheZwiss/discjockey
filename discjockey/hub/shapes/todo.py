@@ -957,8 +957,12 @@ class UndoResult(TypedDict):
     results: Annotated[list[UndoItem], F("One row per track.")]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
                                                    "line.")]
-    words: NotRequired[Annotated[str, F("What the undo says when it worked (\"Conversion undone. Your old file is "
-                                        "back.\"); only on success.")]]
+    not_undone_text: Annotated[str | None, F("The line for the songs the undo refused or failed: the one song by name, "
+                                             "several counted; null when every song went back, and when the undo ended "
+                                             "early (rekordbox opened, Stop), where the job's message says it.",
+                                             shown=False)]
+    words: NotRequired[Annotated[str, F("What the undo says about the songs that went back (\"Conversion undone. Your "
+                                        "old file is back.\"), also when it ended early; absent when none did.")]]
 
 
 @shape

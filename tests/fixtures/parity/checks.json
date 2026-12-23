@@ -86,5 +86,18 @@
   {"id": "on_yesterday", "fn": "on_day", "args": ["2026-11-13", "2026-11-14"], "expect": "yesterday"},
   {"id": "on_date", "fn": "on_day", "args": ["2026-11-12", "2026-11-14"], "expect": "on 12 Nov"},
   {"id": "on_other_year", "fn": "on_day", "args": ["2025-11-12", "2026-11-14"], "expect": "on 12 Nov 2025"},
-  {"id": "on_no_day", "fn": "on_day", "args": [null, "2026-11-14"], "expect": null}
+  {"id": "on_no_day", "fn": "on_day", "args": [null, "2026-11-14"], "expect": null},
+  {"id": "not_undone_none", "fn": "not_undone_text", "args": [[]], "expect": null},
+  {"id": "not_undone_one", "fn": "not_undone_text", "args": [["Artist – Title"]], "expect": "Artist – Title not undone"},
+  {"id": "not_undone_two", "fn": "not_undone_text", "args": [["A – One", "B – Two"]], "expect": "2 not undone: each row says why"},
+  {"id": "undone_none", "fn": "undone_words", "args": [[]], "expect": null},
+  {"id": "undone_upgrade", "fn": "undone_words", "args": [["swapped"]], "expect": "Upgrade undone. Your old file is back."},
+  {"id": "undone_conversion", "fn": "undone_words", "args": [["converted"]], "expect": "Conversion undone. Your old file is back."},
+  {"id": "undone_clean_name", "fn": "undone_words", "args": [["renamed"]], "expect": "Clean name undone. Your old name is back."},
+  {"id": "undone_files", "fn": "undone_words", "args": [["repointed", "converted"]], "expect": "Undone. Your old files are back."},
+  {"id": "undone_names", "fn": "undone_words", "args": [["renamed", "renamed"]], "expect": "Undone. Your old names are back."},
+  {"id": "undone_files_and_names", "fn": "undone_words", "args": [["converted", "renamed"]], "expect": "Undone. Your old files and names are back."},
+  {"id": "undone_placed", "fn": "undone_words", "args": [["placed_missing"]], "expect": "Upgrade undone. The song's file is missing again."},
+  {"id": "undone_placed_two", "fn": "undone_words", "args": [["placed_missing", "placed_missing"]], "expect": "Undone. The songs' files are missing again."},
+  {"id": "undone_placed_among_others", "fn": "undone_words", "args": [["placed_missing", "swapped"]], "expect": "Undone. Your songs are as they were before."}
 ]}

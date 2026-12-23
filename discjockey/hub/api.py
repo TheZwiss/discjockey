@@ -3672,20 +3672,28 @@ class HubApi:
 
     def _undo_work(self, target: list[str] | int):
         """Undo of tracks (newest first) or of a whole batch, as one job. The result is an UndoResult dict (+
-        `recovered`); rekordbox open and Stop end it as a problem that carries the result. When nothing at all could be
-        undone the job fails `refused` (one track: with that track's own words), the results still in the result."""
+        `recovered`); rekordbox open and Stop end it as a problem that carries the result. Its `words` say what went
+        back, also then; `not_undone_text` the songs refused or failed. When nothing at all could be undone the job
+        fails `refused` (one track: with that track's own words), the results still in the result."""
         def work(ctx) -> dict:
             state, recovered = self._begin()
             # what each track's check said before the undo took it away: the words of a Convert's or a clean name's undo
             asked = batches.tracks_of(self._paths, target) if isinstance(target, int) else target
             was = {t: ((state["tracks"].get(t) or {}).get("rekordbox_check") or {}).get("reason") for t in asked}
+
+            def body_of(result: batches.UndoResult, not_undone: str | None) -> dict:
+                said = engine_words.undone_words([was.get(r.track) for r in result.results if r.state == "undone"])
+                return {**result.to_dict(), "recovered": recovered, "not_undone_text": not_undone,
+                        **({"words": said} if said else {})}
+
             try:
                 result = batches.undo(self._paths, target, **self._rekordbox_options(ctx, state))
             except (batches.RekordboxOpen, batches.UndoStopped) as e:
-                ctx.failed_result = {**e.result.to_dict(), "recovered": recovered}
+                ctx.failed_result = body_of(e.result, None)  # the job's message says why the rest waits
                 raise
-            body = {**result.to_dict(), "recovered": recovered,
-                    "words": views.undone_words([was.get(r.track) for r in result.results if r.state == "undone"])}
+            left = [batches.name_of(state["tracks"].get(r.track), r.track)
+                    for r in result.results if r.state in ("refused", "failed")]
+            body = body_of(result, engine_words.not_undone_text(left))
             if result.total and not result.undone:
                 ctx.failed_result = body
                 raise OpProblem(result.results[0].message if result.total == 1 else UNDO_NONE, "refused")

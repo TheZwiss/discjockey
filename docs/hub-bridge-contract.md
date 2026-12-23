@@ -1135,10 +1135,15 @@ answer `no_library` without a music folder.
     "Nothing to change: these are clean AIFFs already." `rekordbox_open`, `stopped` and `busy` carry the batch as for
     Same track; one song alone that meets an open rekordbox closes its batch (no Resume), otherwise it is `stopped` and
     resumable. An item whose answer changed meanwhile is skipped with the new reason, never switched to the other action.
-  - `batch_resume`, `batch_undo`, `undo_upgrade` and `rekordbox_checked` are unchanged; their `UndoResult` gains `words` on
-    success only (`views.undone_words`: "Conversion undone. Your old file is back.", "Clean name undone. Your old name is
-    back.", "Upgrade undone. Your old file is back."; several: "Undone. Your old files are back." / "…old names are
-    back." / "…old files and names are back.").
+  - `batch_resume`, `batch_undo`, `undo_upgrade` and `rekordbox_checked` are unchanged; their `UndoResult` has `words`
+    whenever a song went back, also on an undo that rekordbox or Stop ended early, and none otherwise
+    (`words.undone_words`: "Conversion undone. Your old file is back.", "Clean name undone. Your old name is back.",
+    "Upgrade undone. Your old file is back."; several: "Undone. Your old files are back." / "…old names are back." /
+    "…old files and names are back."; a placement for a missing file has no old file: "Upgrade undone. The song's file
+    is missing again.", several "Undone. The songs' files are missing again.", among others "Undone. Your songs are as
+    they were before."). `not_undone_text` (`words.not_undone_text`) is the line for the songs refused or failed:
+    "Artist – Title not undone" for one, "2 not undone: each row says why" for several, null when all went back and when
+    the undo ended early (the job's message says why the rest waits).
   - A job's facts fill emits `ImportProgress` (`phase` `facts`, "Reading what your files are") through the job's events; a page may show import-style progress.
 - **`library()`**: the answer gains `aiff_stopped: {batch_id, left} \| null`, the newest stopped `library:*` batch with
   items left (the header's Resume). Rows are unchanged.

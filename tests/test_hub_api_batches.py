@@ -10,7 +10,7 @@ import pytest
 
 from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, FIXTURES, NOW, song
-from discjockey import batches, db, rekordbox, words
+from discjockey import batches, db, rekordbox, upgrades, words
 from discjockey.events import BatchProgress
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox.lock import writer_lock
@@ -172,10 +172,53 @@ def test_undo_upgrade_takes_a_list_and_fails_refused_when_nothing_could_be_undon
     wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
     f = wait_job(api, rec, api.undo_upgrade(lib.tracks))
     assert f.ok and f.kind == "undo_upgrade" and (f.result["undone"], f.result["batch"]) == (2, None)
+    assert f.result["not_undone_text"] is None
     f = wait_job(api, rec, api.undo_upgrade(lib.tracks[:1]))                  # nothing left to undo
     assert (f.ok, f.problem) == (False, "refused") and f.message == f.result["results"][0]["message"]
+    name = words.song_name(load_state(lib.paths)["tracks"][lib.tracks[0]])
+    assert f.result["not_undone_text"] == f"{name} not undone" and "words" not in f.result  # nothing went back
     f = wait_job(api, rec, api.undo_upgrade(lib.tracks))
     assert (f.ok, f.problem, f.message) == (False, "refused", "None of these could be undone.")
+    assert f.result["not_undone_text"] == "2 not undone: each row says why" and "words" not in f.result
+
+
+def test_an_undo_with_a_failed_song_names_it_and_says_what_went_back(hub, monkeypatch):
+    lib, rb, api, rec = hub(["mp3", "aiff", "mp3_free"])
+    wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
+    real = upgrades.undo
+
+    def fails_for_one(paths, state, track_id, **kw):
+        if track_id == lib.tracks[1]:
+            raise OSError("the disk is full")
+        return real(paths, state, track_id, **kw)
+
+    monkeypatch.setattr(upgrades, "undo", fails_for_one)
+    f = wait_job(api, rec, api.undo_upgrade(lib.tracks))
+    assert f.ok and (f.result["undone"], f.result["failed"]) == (2, 1)
+    name = words.song_name(load_state(lib.paths)["tracks"][lib.tracks[1]])
+    assert f.result["not_undone_text"] == f"{name} not undone"
+    assert f.result["words"] == "Undone. Your old files are back."
+
+
+@pytest.mark.parametrize("ended", ["rekordbox_open", "stopped"])
+def test_an_undo_that_ends_early_says_what_went_back(hub, monkeypatch, ended):
+    lib, rb, api, rec = hub(["mp3", "aiff"])
+    batch = wait_job(api, rec, api.upgrade(lib.tracks, "same_track")).result["batch"]
+    real = upgrades.undo
+
+    def then_it_ends(*args, **kw):
+        out = real(*args, **kw)
+        if ended == "stopped":
+            api.stop()
+        else:
+            rb.running = True
+        return out
+
+    monkeypatch.setattr(upgrades, "undo", then_it_ends)
+    f = wait_job(api, rec, api.batch_undo(batch))
+    assert (f.ok, f.problem) == (False, ended) and [x["state"] for x in f.result["results"]] == ["undone", "waiting"]
+    assert f.result["words"] == "Upgrade undone. Your old file is back."
+    assert f.result["not_undone_text"] is None                     # the job's message says why the other waits
 
 
 def test_checked_for_a_list_ends_their_undo(hub):

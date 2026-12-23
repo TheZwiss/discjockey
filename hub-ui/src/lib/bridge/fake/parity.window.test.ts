@@ -15,7 +15,7 @@ import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
   batchCheckCard, checkCard, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
-  sinceText, undoAsk, undoFoot, undoLabel, undoTitle,
+  sinceText, undoAsk, undoFoot, undoLabel, undoProblem, undoProblemLine, undoTitle,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
@@ -115,7 +115,9 @@ const ENGINE_ONLY_FNS = new Set([
   // a group's head button (V6.4): the window draws `head_action`
   'group_action',
   // a batch's day after its list's title (V6.5/V6.6): the panel still words it in its template
-  'on_day']);
+  'on_day',
+  // what an undo says of the songs that went back (V6.5/V6.6): the window's toast only counts them
+  'undone_words']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -141,7 +143,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window shows a Done button for a selection without one open check; the engine offers none
   'buttons_no_check_at_all',
   // the window lists a step's songs even when they are every song of the batch; the engine names none then
-  'batch_reload_all']);
+  'batch_reload_all',
+  // the window asks about a placement for a missing file as about a replace, as if there were an old file to bring back
+  'undo_placed', 'undo_placed_in_rekordbox', 'undo_many_placed', 'undo_placed_and_upgrade', 'undo_placed_and_converted']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -195,6 +199,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return c && { tone: 'warn', summary_text: c.summary, lead_text: c.lead ?? null, hint_text: c.hint,
       steps: c.steps.map((x) => ({ step_parts: joined(x.parts.map((p) => ({ text: p.text, strong: !!p.strong }))),
         note_text: x.note ?? null, songs: x.list ?? [] })) };
+  },
+  // the line under the foot's buttons after an undo, as `undoProblem` and `undoProblemLine` still make it (V6.5/V6.6, E5a4b)
+  not_undone_text: (names: string[]) => {
+    const results = names.map((track) => ({ track, state: 'refused' as const, reason: null, message: 'why' }));
+    const p = undoProblem({ ok: true, result: { batch: null, total: names.length, undone: 0, refused: names.length,
+      failed: 0, recovered: [], not_undone_text: null, results } });
+    return p && undoProblemLine(p, (name) => name);
   },
   // what was replaced where, as the panel's card says it (V6.5, E5a2): it shows the undo line only for a check that
   // can be undone

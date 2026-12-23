@@ -231,6 +231,10 @@ export const undoFacts = (key: string, can_undo: boolean,
   check: { reason: string; rekordbox?: { entries: number } | null } | null | undefined): UndoFacts =>
   ({ key, can_undo, reason: check?.reason ?? null, in_rekordbox: !!check && inRekordbox(check) });
 
+/** `words.not_undone_text`: the one song an undo refused or failed by name, several counted; null for none */
+export const notUndoneText = (names: string[]): string | null => (!names.length ? null
+  : names.length === 1 ? `${names[0]} not undone` : `${count(names.length)} not undone: each row says why`);
+
 /** `words.UNDO_ONE`: a check of any other step is a replace */
 export const UNDO_ONE: Record<string, string> = { converted: 'Undo the conversion', renamed: 'Undo the clean name' };
 

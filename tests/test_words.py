@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from discjockey import candidates, models, words
+from discjockey import batches, candidates, models, upgrades, words
 from discjockey.hub import shapes
 
 
@@ -433,3 +433,11 @@ def test_a_versions_second_line_is_its_artist_and_what_it_is_to_the_song():
 def test_only_a_source_that_cannot_preview_says_why():
     said = {source: words.no_preview_text(source) for source in candidates.SOURCE_RANK}
     assert {s for s, why in said.items() if why is None} == set(candidates.FALLBACK)
+
+
+def test_every_refusal_of_an_undo_reads_as_a_sentence_in_its_row():
+    """The window shows `UndoItem.message` as it comes: a capital at the start, a full stop at the end. rekordbox is
+    written as it is, and a sentence about one file starts with the file's name."""
+    said = [*upgrades.UNDO_REFUSED.values(), *upgrades.UNDO_REFUSED_RENAMED.values(), *upgrades.UNDO_BLOCKED.values(),
+            batches.NEWER_BATCH.format(later="aiff:1")]
+    assert [s for s in said if not ((s[0].isupper() or s.startswith("rekordbox ")) and s.endswith("."))] == []

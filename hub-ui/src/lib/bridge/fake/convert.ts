@@ -355,8 +355,15 @@ export function applyItem(s: FakeState, t: FakeTrack, item: AiffPlanItem, batch:
   return { message, path: item.new_path, rekordbox: rb ? { entries: ['1'], kept: [] as string[] } : null };
 }
 
-/** views.undone_words: what an undo says when it worked; `reasons` the checks' reasons the undone tracks had. */
-export function undoneWords(reasons: (string | null | undefined)[]): string {
+/** words.undone_words: what an undo says about the songs that went back, null when none did; `reasons` the checks'
+ *  reasons those had. */
+export function undoneWords(reasons: (string | null | undefined)[]): string | null {
+  if (!reasons.length) return null;
+  const placed = reasons.filter((r) => r === 'placed_missing').length;
+  if (placed) {
+    return placed < reasons.length ? 'Undone. Your songs are as they were before.'
+      : placed === 1 ? "Upgrade undone. The song's file is missing again." : "Undone. The songs' files are missing again.";
+  }
   if (reasons.length === 1) {
     return reasons[0] === 'converted' ? 'Conversion undone. Your old file is back.'
       : reasons[0] === 'renamed' ? 'Clean name undone. Your old name is back.' : 'Upgrade undone. Your old file is back.';
