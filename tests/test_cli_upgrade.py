@@ -308,7 +308,7 @@ def test_new_track_with_every_name_taken_fails_that_song_and_still_does_the_next
     code, env = run_json(["upgrade", "apply", *found.tracks, *NEW], capsys)
     assert (code, env["outcome"]) == (PARTIAL, "partial"), env
     first, second = env["data"]["results"]
-    assert (first["state"], second["state"]) == ("failed", "done") and first["message"] == "Could not add Artist - Song 0."
+    assert (first["state"], second["state"]) == ("failed", "done") and first["message"] == "Could not add Artist – Song 0."
     assert found.entry(0)["path"] == found.olds[0] and found.entry(0)["upgrade"]  # nothing changed for the first
     assert (found.paths.root / "Library/A/Artist - Song 0.aiff").read_bytes() == b"user file"
 

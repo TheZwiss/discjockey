@@ -1154,6 +1154,17 @@ def cue_text(alignment: dict | None, can_swap: bool = True) -> str:
     return CUE_TEXT.get(result, CUE_TEXT["unknown"])
 
 
+EDIT_TONES = {"exact": "good", "shifted": "good", "different": "warn"}  # any other result: muted
+
+
+def edit_words(alignment: Mapping | None) -> dict:
+    """The Edit line of a parked better version (`Upgrade.edit_text`, `.edit_tone`), from what the two files measured
+    as; None or a record without a result: not compared."""
+    a = alignment or {}
+    result = a.get("result") or "unknown"
+    return {"edit_text": words.edit_text(result, a.get("offset_ms")), "edit_tone": EDIT_TONES.get(result, "muted")}
+
+
 def source_url(source: str | None, source_id: str | None) -> str | None:
     if not source or not source_id:
         return None
@@ -1477,14 +1488,16 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
     """The parked version as the panel reads it. `swap_possible` is "Same track is possible" (the quick answer for
     this file, `same_track_reason`; `why_not` is its reason key, null when it is), `swap_how` how it would go
     (`in_place`: an AIFF takes the audio; `new_aiff`: a new AIFF with a clean name, rekordbox's track pointed at it),
-    `rekordbox` the cached library state. Stage C: `auto_refused` the sync's refusal recorded on it (`{reason, message,
-    at}` or null; shown whatever the switch says), `auto_waits` that the sync met rekordbox open for it (only while
-    `auto_on`, the switch, and Same track is possible)."""
+    `rekordbox` the cached library state. Stage C: `auto_waits` that the sync met rekordbox open for it (only while
+    `auto_on`, the switch, and Same track is possible), `auto_refused` the sync's refusal recorded on it (`{reason,
+    message, at}` or null; shown whatever the switch says, but not while it waits: waiting is said first, as the row's
+    `detail` does)."""
     if not up:
         return None
     from . import actions  # at call time: actions imports catalog, which imports this module
     alignment = up.get("alignment") or {"result": "unknown"}
     why_not = same_track_reason(e, rb, present)
+    waits = auto_waits_mark(up, auto_on, why_not)
     block = {"file": up["file"], "source": up["source"], "source_name": SHORT_SOURCE.get(up["source"]),
              "source_id": up.get("source_id"), "found": up.get("found"),
              "what": upgrade_name(up),
@@ -1492,12 +1505,13 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
                                           up.get("cutoff_hz"), up.get("kbps")),
              "format_line": upgrade_format(up),
              "alignment": alignment, "cue_text": cue_text(alignment, same_track_format_ok(e, rb)),
+             **edit_words(alignment),
              "swap_safe": alignment.get("result") in ("exact", "shifted"),
              "swap_possible": why_not is None,
              "swap_how": "in_place" if swap_possible(e) else "new_aiff",
              "why_not": why_not,
              "rekordbox": {"state": (rb or UNKNOWN_REKORDBOX).state, "running": (rb or UNKNOWN_REKORDBOX).running},
-             "auto_refused": auto_refused_view(up), "auto_waits": auto_waits_mark(up, auto_on, why_not),
+             "auto_refused": None if waits else auto_refused_view(up), "auto_waits": waits,
              "audio_url": media(track_id, {**e, "path": up["file"]}) if media else None}
     block["discard"] = actions.discard_button([track_id])
     block["ways"] = upgrade_ways(block, track_id)
@@ -1514,7 +1528,7 @@ def upgrade_ways(up: Mapping, key: str) -> dict:
     result = alignment["result"]
     fits = result in ("exact", "shifted")
     new_aiff = up["swap_how"] == "new_aiff"
-    moved = int(abs(alignment.get("offset_ms") or 0) + 0.5)  # half up: an offset under half a ms is no offset
+    moved = words.whole_ms(alignment.get("offset_ms"))  # an offset under half a ms is no offset
     shifted = [("kept", words.moved_text(moved))] if result == "shifted" and moved else []
     same = ([("kept", words.KEEPS_EVERYTHING), *shifted, ("file", words.BECOMES_AIFF), ("step", words.QUIT_REKORDBOX)]
             if new_aiff else [("kept", words.KEEPS_CUES), *shifted])
@@ -3220,7 +3234,8 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     hold back, `eligible.aiff_action`'s answer from the stored facts and `rb`, rekordbox's state, no timing). The group
     carries `all: {n, k}` (`cdj_all`: n what Convert all can do now, k what waits; the api takes both from the `cdj`
     `aiff_plan`: `total` and the sum of `waiting[].n`) and `stopped: {batch_id, left} | null` (`cdj_stopped`: the newest
-    stopped `todo:*` batch, `stopped_batch`). `batch_kinds`: AIFF batch id -> `aiff_batches.kind` for the batch items
+    stopped `todo:*` batch, `stopped_batch`). Each group's `head_action` is its head button (`actions.group_action`,
+    from those very counts; null for every other group). `batch_kinds`: AIFF batch id -> `aiff_batches.kind` for the batch items
     (a Convert batch says "Made AIFF"). `decided`: the songs an open question or duplicate group asks about
     (`decided_songs`): the CDJ group leaves them out, their decision comes first, and so does the `cdj` plan the
     counts come from.
@@ -3311,8 +3326,14 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
              "upgrade_ready": _upgrade_all(items["upgrade_ready"], stopped),
              "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1], "ids": group_all_ids("cdj", items["cdj"])},
                      "stopped": {"batch_id": cdj_stopped[0], "left": cdj_stopped[1]} if cdj_stopped else None}}
-    groups = [{"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g], **extra.get(g, {})}
-              for g, label, hint in TODO_GROUPS if items[g] and (filt is None or g in filt)]
+    from . import actions  # at call time: actions imports catalog, which imports this module
+    groups = []
+    for g, label, hint in TODO_GROUPS:
+        if not items[g] or (filt is not None and g not in filt):
+            continue
+        more = extra.get(g, {})
+        groups.append({"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g], **more,
+                       "head_action": actions.group_action(g, more.get("all", {}).get("n", 0), more.get("stopped"))})
     empty = None
     if not chips["all"]:
         empty = "all_lossless" if not hidden else "all_hidden"

@@ -11,7 +11,10 @@ import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade } fro
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
-import { beforeLine, canSwap, goes, replaceLabel, replaceManyLabel, sameTrackWhy, selectionWays, upgradeWays, waysTitle } from '../../decisions/decisionModel';
+import {
+  beforeLine, canSwap, convertAllLabel, editLine, goes, replaceLabel, replaceManyLabel, resumeLabel, sameTrackWhy,
+  selectionWays, upgradeAllLabel, upgradeAllShown, upgradeWays, waysTitle,
+} from '../../decisions/decisionModel';
 import type { SelectionRow } from './upgradeWays';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -143,6 +146,17 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       }) };
   },
   selection_before: (rows: SelectionRow[]) => beforeLine(selectionWays(rows.map(windowItem))),
+  // the Edit line (V6.3, E3a3): the window's tone is a quality colour name
+  edit_words: (alignment: Upgrade['alignment'] | null) => {
+    const line = editLine(alignment);
+    return { edit_text: line.text, edit_tone: { lossless: 'good', good_lossy: 'warn', other: 'muted' }[line.tone] };
+  },
+  // a group's head button (V6.4, E3a3): the label only, the page picks the function by the group
+  group_action: (key: string, n: number, stopped: { left: number } | null) => {
+    if (key !== 'upgrade_ready' && key !== 'cdj') return null;
+    if (stopped) return { label: resumeLabel(stopped.left) };
+    return upgradeAllShown(n) ? { label: (key === 'cdj' ? convertAllLabel : upgradeAllLabel)(n) } : null;
+  },
   same_track_short: sameTrackWhy,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,

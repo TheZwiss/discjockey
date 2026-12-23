@@ -33,6 +33,27 @@ def discard_button(keys: Sequence[str], asked: Sequence[str] = ()) -> dict:
                    blocked_text=None if keys else words.NOTHING_TO_DISCARD)
 
 
+def _resume(batch_id: int, left: int) -> dict:
+    """The button that goes on with a stopped Convert or upgrade batch."""
+    return _action("batch_resume", words.resume_label(left), catalog.typed("batch resume", ids.fmt("aiff", batch_id)),
+                   tip=words.RESUME_TIP)
+
+
+def group_action(key: str, n: int, stopped: Mapping | None) -> dict | None:
+    """The head button of the To-do group `key` (`upgrade_ready`, `cdj`; None for any other): Resume while the group's
+    newest batch is stopped with items left (`stopped`: `{batch_id, left}`), else Upgrade all or Convert all over the
+    `n` songs that can run now, from two on (one song's own button does it)."""
+    if key not in ("upgrade_ready", "cdj"):
+        return None
+    if stopped:
+        return _resume(stopped["batch_id"], stopped["left"])
+    if n < 2:
+        return None
+    if key == "upgrade_ready":
+        return _action("upgrade_all", words.upgrade_all_label(n), catalog.typed("upgrade apply", "--all"))
+    return _action("make_aiff", words.convert_all_label(n), catalog.typed("aiff convert", "--all", "--todo", "cdj"))
+
+
 def _in_view(view: str, key: str | None) -> list[str]:
     """`--in` for a Library view (`catalog.ALL_NARROWS`), no words for All tracks."""
     if view == "all":
@@ -47,8 +68,7 @@ def library_actions(lib: Mapping) -> list[dict]:
     if not lib["has_any_file"] or lib["gone"] or lib["library_empty"]:
         return []
     if stopped := lib["aiff_stopped"]:
-        return [_action("batch_resume", words.resume_label(stopped["left"]),
-                        catalog.typed("batch resume", ids.fmt("aiff", stopped["batch_id"])), tip=words.RESUME_TIP)]
+        return [_resume(stopped["batch_id"], stopped["left"])]
     return [_action("make_aiff", words.MAKE_AIFF,
                     catalog.typed("aiff convert", "--all", *_in_view(lib["view"], lib["key"])),
                     tip=words.MAKE_AIFF_TIP)]

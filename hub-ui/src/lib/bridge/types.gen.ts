@@ -173,7 +173,8 @@ export type ActionId =
   | 'add_bought_file'
   | 'show_in_finder'
   | 'hide'
-  | 'upgrade';
+  | 'upgrade'
+  | 'upgrade_all';
 /**
  * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
  * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
@@ -629,6 +630,10 @@ export type Upgrade = {
   alignment: Alignment;
   /** The line about the cues: the measurement combined with `swap_possible`. */
   cue_text: string;
+  /** Whether it is the same edit as the current file, in words ("The same edit, 12 ms apart"). */
+  edit_text: string;
+  /** The dot beside `edit_text`: the same edit (`good`), another one (`warn`), not compared (`muted`). */
+  edit_tone: 'good' | 'warn' | 'muted';
   /** The two files measured as the same edit (exact or shifted). */
   swap_safe: boolean;
   /** Same track can run now (any format); `why_not` says why not otherwise. */
@@ -642,7 +647,10 @@ export type Upgrade = {
   swap_how: 'in_place' | 'new_aiff';
   /** rekordbox's cached state on this Mac. */
   rekordbox: UpgradeRekordbox;
-  /** The refusal the sync's Auto-upgrade phase recorded, or null. */
+  /**
+   * The refusal the sync's Auto-upgrade phase recorded, or null; also null while `auto_waits` (waiting is said
+   * first).
+   */
   auto_refused: AutoRefused | null;
   /**
    * The sync met rekordbox open for this upgrade: true only while the switch is on and Same track could run.
@@ -1245,6 +1253,11 @@ export type TodoGroupHead = {
   multi: boolean;
   /** The items of the group. */
   items: TodoItem[];
+  /**
+   * The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert all from two songs that can
+   * run, Resume while a batch is stopped), or null.
+   */
+  head_action: Action | null;
   /** The newest stopped batch with items left (`upgrade_ready`, `cdj`). */
   stopped?: TodoGroupStopped | null;
 };

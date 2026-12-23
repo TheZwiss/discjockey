@@ -12,14 +12,27 @@ export const action = (id: ActionId, label: string, command: string,
   ({ id, label, tip_text: null, primary: false, command, ...more, blocked: !!more.blocked_text,
     blocked_text: more.blocked_text ?? null });
 
+/** `actions._resume` */
+const resume = (batch_id: number, left: number): Action =>
+  action('batch_resume', `Resume · ${left.toLocaleString('en-US')} left`, typed('batch resume', `aiff:${batch_id}`),
+    { tip_text: 'Carry on with the files this batch left' });
+
+/** The head button of a To-do group (`actions.group_action`): Resume while its batch is stopped, else Upgrade all or
+ *  Convert all from two songs that can run now; null for every other group. */
+export function groupAction(key: TodoGroupKey, n: number, stopped?: { batch_id: number; left: number } | null): Action | null {
+  if (key !== 'upgrade_ready' && key !== 'cdj') return null;
+  if (stopped) return resume(stopped.batch_id, stopped.left);
+  if (n < 2) return null;
+  return key === 'upgrade_ready'
+    ? action('upgrade_all', `Upgrade all · ${n.toLocaleString('en-US')}`, typed('upgrade apply', '--all'))
+    : action('make_aiff', `Convert all · ${n.toLocaleString('en-US')}`, typed('aiff convert', '--all', '--todo', 'cdj'));
+}
+
 /** The buttons of a Library view's header (`actions.library_actions`): Make AIFF, or Resume while a batch is stopped. */
 export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_any_file' | 'gone' | 'library_empty' | 'aiff_stopped'>): Action[] {
   if (!lib.has_any_file || lib.gone || lib.library_empty) return [];
   const stopped = lib.aiff_stopped;
-  if (stopped) {
-    return [action('batch_resume', `Resume · ${stopped.left.toLocaleString('en-US')} left`,
-      typed('batch resume', `aiff:${stopped.batch_id}`), { tip_text: 'Carry on with the files this batch left' })];
-  }
+  if (stopped) return [resume(stopped.batch_id, stopped.left)];
   const where = lib.view === 'all' ? [] : ['--in', lib.key === null ? lib.view : `${lib.view}:${lib.key}`];
   return [action('make_aiff', 'Make AIFF…', typed('aiff convert', '--all', ...where), { tip_text: 'Make all lossless files AIFF' })];
 }

@@ -8,7 +8,7 @@ from typing import get_args
 
 import pytest
 
-from discjockey.cli import parser
+from discjockey.cli import call, parser
 from discjockey.hub import actions, catalog, ids, views
 from discjockey.hub.shapes.common import ActionId
 
@@ -53,6 +53,17 @@ def test_typed_alone_is_the_command_and_an_unknown_one_raises():
     for unknown in ("aiff explode", "aiff", ""):
         with pytest.raises(ValueError):
             catalog.typed(unknown)
+
+
+@pytest.mark.parametrize("key, stopped, method", [
+    ("upgrade_ready", None, "upgrade_all"), ("cdj", None, "make_aiff"), ("cdj", {"batch_id": 4, "left": 2}, "batch_resume")])
+def test_a_groups_head_button_runs_the_method_it_names(key, stopped, method):
+    button = actions.group_action(key, 3, stopped)
+    line = parsed(button["command"])
+    # a verb's own `--all` is a method of its own (`catalog.ALL_METHOD`, as `call.run` swaps it in)
+    ran = (catalog.ALL_METHOD[" ".join(line.command)] if line.flags.all
+           else call.choose(line.entries, line.flags, line.args).method)
+    assert (button["id"], ran, button["primary"], button["blocked"]) == (method, method, False, False)
 
 
 @pytest.mark.parametrize("case", LIBRARY_CASES, ids=lambda c: c["id"])

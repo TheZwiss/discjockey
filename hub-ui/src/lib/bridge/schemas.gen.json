@@ -279,7 +279,8 @@
         "add_bought_file",
         "show_in_finder",
         "hide",
-        "upgrade"
+        "upgrade",
+        "upgrade_all"
       ]
     },
     "AddFilePreview": {
@@ -4395,6 +4396,18 @@
           "description": "What the group's bulk button acts on.",
           "x-shown": true
         },
+        "head_action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert all from two songs that can run, Resume while a batch is stopped), or null.",
+          "x-shown": true
+        },
         "hint": {
           "description": "The group's one line.",
           "type": "string",
@@ -4452,6 +4465,7 @@
         "hint",
         "multi",
         "items",
+        "head_action",
         "key"
       ],
       "type": "object"
@@ -10412,6 +10426,18 @@
           "description": "Counts by action what the head link and the commands' `--all` act on.",
           "x-shown": true
         },
+        "head_action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert all from two songs that can run, Resume while a batch is stopped), or null.",
+          "x-shown": true
+        },
         "hint": {
           "description": "The group's one line.",
           "type": "string",
@@ -10458,6 +10484,7 @@
         "hint",
         "multi",
         "items",
+        "head_action",
         "key"
       ],
       "type": "object"
@@ -19251,6 +19278,18 @@
       "additionalProperties": false,
       "description": "What every To-do group has.",
       "properties": {
+        "head_action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert all from two songs that can run, Resume while a batch is stopped), or null.",
+          "x-shown": true
+        },
         "hint": {
           "description": "The group's one line.",
           "type": "string",
@@ -19291,7 +19330,8 @@
         "label",
         "hint",
         "multi",
-        "items"
+        "items",
+        "head_action"
       ],
       "type": "object"
     },
@@ -22154,7 +22194,7 @@
               "type": "null"
             }
           ],
-          "description": "The refusal the sync's Auto-upgrade phase recorded, or null.",
+          "description": "The refusal the sync's Auto-upgrade phase recorded, or null; also null while `auto_waits` (waiting is said first).",
           "x-shown": true
         },
         "auto_waits": {
@@ -22170,6 +22210,20 @@
         "discard": {
           "$ref": "#/$defs/Action",
           "description": "The button that deletes the new version; whatever the ways say, it is offered.",
+          "x-shown": true
+        },
+        "edit_text": {
+          "description": "Whether it is the same edit as the current file, in words (\"The same edit, 12 ms apart\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "edit_tone": {
+          "description": "The dot beside `edit_text`: the same edit (`good`), another one (`warn`), not compared (`muted`).",
+          "enum": [
+            "good",
+            "warn",
+            "muted"
+          ],
           "x-shown": true
         },
         "file": {
@@ -22264,6 +22318,8 @@
         "format_line",
         "alignment",
         "cue_text",
+        "edit_text",
+        "edit_tone",
         "swap_safe",
         "swap_possible",
         "why_not",

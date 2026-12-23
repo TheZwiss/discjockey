@@ -234,6 +234,15 @@ def test_the_todo_page_prints_a_groups_own_facts_under_its_name():
     assert "Stopped" not in nothing_stopped and "Upgrade ready › All" in nothing_stopped
 
 
+def test_the_todo_page_prints_a_groups_head_button_with_its_command():
+    from discjockey.hub import actions
+    group = {**todo_payload()["groups"][0], "stopped": None, "head_action": actions.group_action("upgrade_ready", 2, None)}
+    text = todo_text(todo_payload(groups=[group]))
+    assert "Upgrade ready › Actions" in text and "Upgrade all · 2  upgrade apply --all" in text
+    none = todo_text(todo_payload(groups=[{**group, "head_action": None}]))
+    assert "Actions" not in none and "Head action" not in none
+
+
 def test_the_todo_page_says_an_empty_list_in_the_windows_words_not_an_engine_key():
     payload = todo_payload(groups=[], empty="all_lossless", empty_text="Everything is lossless.")
     plain = todo_text(payload)

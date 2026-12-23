@@ -128,12 +128,15 @@ def test_upgrade_all_takes_what_the_list_counts_and_starts_as_upgrade_all(hub):
     lib, rb, api, rec = hub(["mp3", "aiff", "stale"])
     ready = group(api, "upgrade_ready")
     assert ready["all"] == {"n": 2, "m": 1, "k": 0, "ids": lib.tracks} and ready["stopped"] is None
+    assert (ready["head_action"]["id"], ready["head_action"]["label"], ready["head_action"]["command"]) == (
+        "upgrade_all", "Upgrade all · 2", "upgrade apply --all")
     assert [i["same_track"] for i in ready["items"]] == [None, None, "needs_choice"]
     f = wait_job(api, rec, api.upgrade_all())
     assert f.ok and f.kind == "upgrade_batch" and (f.result["total"], f.result["done"]) == (2, 2)
     with db.connect(lib.paths.db_file) as conn:
         assert db.aiff_batch(conn, f.result["batch"]).started_by == "upgrade_all"
     assert group(api, "upgrade_ready")["all"] == {"n": 0, "m": 1, "k": 0, "ids": [lib.tracks[2]]}
+    assert group(api, "upgrade_ready")["head_action"] is None
     assert window(api.upgrade_all()) == {"ok": False, "kind": "refused", "message": "None of these can be upgraded right now."}
 
 
@@ -184,6 +187,18 @@ def test_checked_for_a_list_ends_their_undo(hub):
     assert all(load_state(lib.paths)["tracks"][t]["rekordbox_check"] is None for t in lib.tracks)
     f = wait_job(api, rec, api.rekordbox_checked(lib.tracks))
     assert (f.ok, f.problem) == (False, "changed")
+
+
+def test_new_track_and_discard_name_the_song_with_the_house_dash(hub):
+    lib, rb, api, rec = hub(["mp3", "mp3"])
+    state = load_state(lib.paths)
+    for key in lib.tracks:
+        state["tracks"][key].update(artist="Artist", title="Song - Radio Edit")  # its own hyphen stays
+    save_state(lib.paths, state)
+    wait_job(api, rec, api.upgrade(lib.tracks[:1], "discard"))
+    api.todo()
+    wait_job(api, rec, api.upgrade(lib.tracks[1:], "new_track"))
+    assert [e.name for e in rec.events if isinstance(e, BatchProgress) and e.name] == ["Artist – Song - Radio Edit"] * 2
 
 
 def test_new_track_and_discard_run_a_list_one_after_the_other(hub):

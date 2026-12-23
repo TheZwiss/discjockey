@@ -210,6 +210,9 @@ REGISTRY = {
     "selection_ways": views.selection_ways,
     "selection_before": views.selection_before,
     "same_track_short": words.same_track_short,
+    # the Edit line and a group's head button (V6.3/V6.4, E3a3)
+    "edit_words": views.edit_words,
+    "group_action": actions.group_action,
 }
 
 

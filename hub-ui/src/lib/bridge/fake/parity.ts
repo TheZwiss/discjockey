@@ -23,8 +23,8 @@ import {
   alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
-import { aiffBlockedText, libraryActions, trackActions } from './actions';
-import { sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
+import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
+import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
@@ -224,4 +224,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   selection_ways: selectionWays,
   selection_before: selectionBefore,
   same_track_short: sameTrackShort,
+  // the Edit line and a group's head button (V6.3/V6.4, E3a3)
+  edit_words: editWords,
+  group_action: groupAction,
 };

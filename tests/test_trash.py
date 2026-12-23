@@ -335,8 +335,8 @@ def test_the_run_sends_the_files_then_forgets_the_songs_with_never_entries_and_d
     assert after["pending"] == [] and state["pending"] == []
     assert after["never"]["t1"]["at"] == "2026-12-08"
     assert [e for e in seen if isinstance(e, events.BatchProgress)] == [
-        events.BatchProgress(0, 0, 3, "t1", "Vatoz Locoz - Gimme Gimme"), events.BatchProgress(0, 1, 3, "local:1", "Mine - Own Song"),
-        events.BatchProgress(0, 2, 3, "t2", "Armin Hermann - Get Naughty"), events.BatchProgress(0, 3, 3, None, None)]
+        events.BatchProgress(0, 0, 3, "t1", "Vatoz Locoz – Gimme Gimme"), events.BatchProgress(0, 1, 3, "local:1", "Mine – Own Song"),
+        events.BatchProgress(0, 2, 3, "t2", "Armin Hermann – Get Naughty"), events.BatchProgress(0, 3, 3, None, None)]
 
 
 def test_the_run_logs_each_song_with_where_its_file_went(lib):

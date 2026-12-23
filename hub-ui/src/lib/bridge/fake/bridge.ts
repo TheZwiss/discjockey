@@ -13,10 +13,10 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { libraryActions, trackActions } from './actions';
+import { groupAction, libraryActions, trackActions } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
-  planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
+  planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
@@ -420,6 +420,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return { rekordbox: { state, running: !!s.rekordbox_running },
       ...(blocked ? { swap_possible: false, why_not: 'rekordbox_unreadable' } : {}) };
   };
+  /** `views.upgrade_block`'s two marks of the sync's phase: waiting is said first, so it hides the recorded refusal. */
+  const autoMarks = (t: FakeTrack) => {
+    const waits = autoWaits(s, t.upgrade!, sameTrackReasonOf(s, t) === null);
+    return { auto_waits: waits, auto_refused: waits ? null : t.upgrade!.auto_refused };
+  };
   // --- Same track batches (issue 33 stage B): the fake keeps its batch records here ---
   /** The engine's words for a skip its full check finds (preview.REASON_WORDS, the ones a fake scenario uses). */
   const SKIP_WORDS: Record<string, string> = {
@@ -538,7 +543,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open',
             'rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.');
         }
-        emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} - ${t.title}` : item.track,
+        emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} \u2013 ${t.title}` : item.track,
           ...progressWords(b.items.map((i) => i.action), done, total) } as HubEvent);
         setTimeout(() => {
           const late = s.batchSkip?.[item.track];
@@ -990,7 +995,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         bought_name: boughtName({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         bought_name_text: boughtNameText({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
-        upgrade: t.upgrade ? withWays({ ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t) }, t.track_id) : null,
+        upgrade: t.upgrade ? withWays({ ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t), ...autoMarks(t) }, t.track_id) : null,
         aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
@@ -1614,7 +1619,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: null,
             path: null, rekordbox: null });
           else {
-            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} - ${t.title}`, lead: '', count: '' } as HubEvent);
+            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`, lead: '', count: '' } as HubEvent);
             if (mode === 'discard') { t.upgrade = null; results.push(itemOf(t, mode, 'upgrade discarded')); }
             else { apply(t, 'add_new', null); results.push(itemOf(t, mode, 'added as a new file, the old one is in Superseded')); }
           }
@@ -1973,9 +1978,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     for (const d of duplicateItems(s)) { items.duplicate.push(d); chips.duplicate++; counted.add(d.track_id); }
     chips.all = counted.size;
     const groups = order.filter((k) => items[k].length && (everything || wanted.includes(k)))
-      .map((k) => ({ key: k, label: LABELS[k][0], hint: LABELS[k][1], multi: MULTI_GROUPS.includes(k), items: items[k],
-        ...(k === 'upgrade_ready' ? upgradeAll(items[k]) : {}), ...(k === 'cdj' ? cdjAll(items[k]) : {}),
-        ...(k === 'missing_file' ? missingAll(items[k]) : {}) })) as Todo['groups'];
+      .map((k) => {
+        const bulk = k === 'upgrade_ready' ? upgradeAll(items[k]) : k === 'cdj' ? cdjAll(items[k]) : null;
+        return { key: k, label: LABELS[k][0], hint: LABELS[k][1], multi: MULTI_GROUPS.includes(k), items: items[k],
+          head_action: groupAction(k, bulk?.all.n ?? 0, bulk?.stopped), ...bulk,
+          ...(k === 'missing_file' ? missingAll(items[k]) : {}) };
+      }) as Todo['groups'];
     const TODO_EMPTY: Record<string, string | undefined> = { all_lossless: 'Everything is lossless.',
       all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };  // words.TODO_EMPTY
     const TODO_GROUP_EMPTY: Record<string, string> = { rekordbox_check: 'No checks are open in rekordbox.',

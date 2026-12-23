@@ -3636,7 +3636,7 @@ class HubApi:
                         raise OpProblem("No better version is waiting for this track any more.", "changed")
                     results.append(batches.ItemResult(key, mode, "skipped", "no_upgrade", None, None, None))
                     continue
-                ctx.emit(BatchProgress(0, n, len(ids), key, f"{e['artist']} - {e['title']}"))
+                ctx.emit(BatchProgress(0, n, len(ids), key, engine_words.song_name(e)))
                 up = dict(e["upgrade"])
                 try:
                     done = (upgrades.add_new(self._paths, state, key, up, self._svc.compare,
@@ -3648,7 +3648,7 @@ class HubApi:
                     if one:
                         raise
                     message = str(err) if isinstance(err, (upgrades.UpgradeProblem, OpProblem)) else \
-                        f"Could not {'add' if mode == 'add_new' else 'discard'} {e['artist']} - {e['title']}."
+                        engine_words.new_version_failed(mode == "add_new", engine_words.song_name(e))
                     results.append(batches.ItemResult(key, mode, "failed", None, message, None, None))
                 else:
                     ops.log_operation(self._paths, self._svc.now(), key, e, f"upgrade_{mode}", "done", done.note)

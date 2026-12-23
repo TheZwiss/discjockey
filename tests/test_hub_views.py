@@ -1876,6 +1876,18 @@ def test_sidebar_warning_dot():
     assert off["todo_text"] is None
 
 
+def test_the_upgrade_block_says_waiting_first_and_keeps_the_refusal_on_the_record():
+    refused = {"reason": "cloud", "message": "In Cloud Library Sync.", "at": "2026-11-08T21:00:00"}
+    up = {**UPGRADE, "auto_waits": "2026-11-09T10:00:00", "auto_refused": refused}
+    song = e("not_lossless", path="Library/A/x.aiff", upgrade=up)
+    waiting = views.upgrade_block(up, None, "t1", song)
+    assert (waiting["auto_waits"], waiting["auto_refused"]) == (True, None)
+    for off in (views.upgrade_block(up, None, "t1", song, auto_on=False),           # the switch is off
+                views.upgrade_block(up, None, "t1", song, present="away")):         # Same track can't run now
+        assert (off["auto_waits"], off["auto_refused"]) == (False, refused)
+    assert up["auto_refused"] == refused                                              # the record is untouched
+
+
 def test_upgrade_block_of_a_256_kbps_version():
     up = {**UPGRADE, "source": "youtube_music", "source_format": "aac", "status": "not_lossless", "kbps": 256,
           "cutoff_hz": 20000}
@@ -3590,11 +3602,16 @@ def test_the_cdj_group_carries_the_plans_counts_and_the_stopped_todo_batch():
     st = cdj_state()
     bare = cdj_group(views.todo(st, None, False, {}, TODAY))
     assert (bare["all"]["n"], bare["all"]["k"]) == (0, 0) and bare["stopped"] is None
+    convert = views.todo(st, None, False, {}, TODAY, cdj_all=(2, 3))["groups"]
+    assert {g["key"]: g["head_action"] and g["head_action"]["command"] for g in convert} == {
+        "upgrade_ready": None, "cdj": "aiff convert --all --todo cdj"}  # one parked version: the row's own button
+    assert cdj_group({"groups": convert})["head_action"]["label"] == "Convert all · 2"
     out = cdj_group(views.todo(st, None, False, {}, TODAY, cdj_all=(2, 3), cdj_stopped=(9, 4)))
     assert (out["all"]["n"], out["all"]["k"]) == (2, 3) and out["stopped"] == {"batch_id": 9, "left": 4}
     up = next(g for g in views.todo(st, None, False, {}, TODAY, stopped=(5, 2), cdj_stopped=(9, 4))["groups"]
               if g["key"] == "upgrade_ready")
     assert up["stopped"] == {"batch_id": 5, "left": 2}  # Upgrade ready keeps its own
+    assert up["head_action"]["command"] == "batch resume aiff:5" and out["head_action"]["command"] == "batch resume aiff:9"
 
 
 def test_a_cdj_items_quick_answer_is_aiff_actions_with_the_stored_facts():

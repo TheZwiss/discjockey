@@ -3,7 +3,7 @@
 import type { Action, Outcome, Upgrade, UpgradeWay, UpgradeWayKey, UpgradeWays } from '../types';
 import { action, typed } from './actions';
 
-export type FakeUpgradeBlock = Omit<Upgrade, 'ways' | 'discard'>;
+export type FakeUpgradeBlock = Omit<Upgrade, 'ways' | 'discard' | 'edit_text' | 'edit_tone'>;
 
 /** `words.SAME_TRACK_LINE` */
 const SAME_TRACK_LINE: Record<string, string> = {
@@ -28,6 +28,15 @@ export const replaceLabel = (up: Pick<Upgrade, 'what'>): string =>
 const sameTrackReason = (why: string | null, result: string): string => SAME_TRACK_LINE[why ?? '']
   ?? (result === 'different' ? 'Same track needs the same edit' : !fits(result) ? 'Same track needs a measured match'
     : why ? "Same track isn't possible for this track right now" : 'Same track needs an AIFF file');
+
+/** `views.edit_words` */
+export function editWords(a: Upgrade['alignment'] | null): Pick<Upgrade, 'edit_text' | 'edit_tone'> {
+  const result = a?.result || 'unknown';
+  if (result === 'different') return { edit_text: 'A different edit', edit_tone: 'warn' };
+  if (!fits(result)) return { edit_text: "Couldn't compare them", edit_tone: 'muted' };
+  const ms = result === 'shifted' ? Math.round(Math.abs(a?.offset_ms ?? 0)) : 0;
+  return { edit_text: ms ? `The same edit, ${count(ms)} ms apart` : 'The same edit as yours', edit_tone: 'good' };
+}
 
 export const upgradeButton = (way: UpgradeWayKey, keys: string[], label: string, blocked: string | null = null): Action =>
   action('upgrade', label, typed('upgrade apply', ...keys, '--way', way.replace('_', '-')),
@@ -83,7 +92,7 @@ export function upgradeWays(up: FakeUpgradeBlock, key: string): UpgradeWays {
 /** The upgrade block as `track` answers it: built when the track is asked, since scenarios change rekordbox, `swap_how`
  *  and `why_not` after the upgrade was made. */
 export const withWays = (up: FakeUpgradeBlock, key: string): Upgrade =>
-  ({ ...up, ways: upgradeWays(up, key), discard: discardButton([key]) });
+  ({ ...up, ...editWords(up.alignment), ways: upgradeWays(up, key), discard: discardButton([key]) });
 
 // --- several upgrades selected (`upgrade_preview`): `views.selection_ways`, `.selection_before` and their words ---
 

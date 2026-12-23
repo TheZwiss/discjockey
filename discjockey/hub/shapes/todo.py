@@ -112,6 +112,10 @@ class Upgrade(TypedDict):
                                   "`source_format_line` (\"FLAC · lossless\", \"AAC · 256 kbps\").")]
     alignment: Annotated[Alignment, F("How it lines up with the current file.")]
     cue_text: Annotated[str, F("The line about the cues: the measurement combined with `swap_possible`.")]
+    edit_text: Annotated[str, F("Whether it is the same edit as the current file, in words (\"The same edit, 12 ms "
+                                "apart\").")]
+    edit_tone: Annotated[Literal["good", "warn", "muted"], F("The dot beside `edit_text`: the same edit (`good`), "
+                                                             "another one (`warn`), not compared (`muted`).")]
     swap_safe: Annotated[bool, F("The two files measured as the same edit (exact or shifted).")]
     swap_possible: Annotated[bool, F("Same track can run now (any format); `why_not` says why not otherwise.")]
     why_not: Annotated[str | None, F("The eligibility reason key that blocks Same track, null when it can run.")]
@@ -119,7 +123,8 @@ class Upgrade(TypedDict):
                         F("`in_place`: an AIFF takes the audio; `new_aiff`: a new AIFF with a clean name, rekordbox's "
                           "track pointed at it.")]
     rekordbox: Annotated[UpgradeRekordbox, F("rekordbox's cached state on this Mac.")]
-    auto_refused: Annotated[AutoRefused | None, F("The refusal the sync's Auto-upgrade phase recorded, or null.")]
+    auto_refused: Annotated[AutoRefused | None, F("The refusal the sync's Auto-upgrade phase recorded, or null; also "
+                                                  "null while `auto_waits` (waiting is said first).")]
     auto_waits: Annotated[bool, F("The sync met rekordbox open for this upgrade: true only while the switch is on and "
                                   "Same track could run.")]
     audio_url: Annotated[str | None, F("The media URL of the parked file, or null.", shown=False)]
@@ -591,6 +596,9 @@ class TodoGroupHead(TypedDict):
     hint: Annotated[str, F("The group's one line.")]
     multi: Annotated[bool, F("Whether several items of the group can be selected at once.", shown=False)]
     items: Annotated[list[TodoItem], F("The items of the group.")]
+    head_action: Annotated[Action | None, F("The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert "
+                                            "all from two songs that can run, Resume while a batch is stopped), or "
+                                            "null.")]
     stopped: NotRequired[Annotated[TodoGroupStopped | None, F("The newest stopped batch with items left "
                                                               "(`upgrade_ready`, `cdj`).")]]
 

@@ -39,5 +39,17 @@
   {"id": "short_changed", "fn": "same_track_short", "args": ["changed"], "expect": "changed in rekordbox meanwhile"},
   {"id": "short_space", "fn": "same_track_short", "args": ["space"], "expect": "not enough free space"},
   {"id": "short_rename_blocked", "fn": "same_track_short", "args": ["rename_blocked"], "expect": "can't be renamed now"},
-  {"id": "short_unknown_reason", "fn": "same_track_short", "args": ["something_new"], "expect": "can't be upgraded right now"}
-]}
+  {"id": "short_unknown_reason", "fn": "same_track_short", "args": ["something_new"], "expect": "can't be upgraded right now"},
+  {"id": "edit_exact", "fn": "edit_words", "args": [{"result": "exact", "offset_ms": 0.0}], "expect": {"edit_text": "The same edit as yours", "edit_tone": "good"}},
+  {"id": "edit_shifted", "fn": "edit_words", "args": [{"result": "shifted", "offset_ms": -12.4}], "expect": {"edit_text": "The same edit, 12 ms apart", "edit_tone": "good"}},
+  {"id": "edit_shifted_zero", "fn": "edit_words", "args": [{"result": "shifted", "offset_ms": 0.4}], "expect": {"edit_text": "The same edit as yours", "edit_tone": "good"}},
+  {"id": "edit_different", "fn": "edit_words", "args": [{"result": "different", "offset_ms": 400.0}], "expect": {"edit_text": "A different edit", "edit_tone": "warn"}},
+  {"id": "edit_unknown", "fn": "edit_words", "args": [{"result": "unknown", "offset_ms": null}], "expect": {"edit_text": "Couldn't compare them", "edit_tone": "muted"}},
+  {"id": "edit_not_measured", "fn": "edit_words", "args": [null], "expect": {"edit_text": "Couldn't compare them", "edit_tone": "muted"}},
+  {"id": "head_upgrade_all", "fn": "group_action", "args": ["upgrade_ready", 12, null], "expect": {"id": "upgrade_all", "label": "Upgrade all · 12", "tip_text": null, "primary": false, "blocked": false, "blocked_text": null, "command": "upgrade apply --all"}},
+  {"id": "head_one_song", "fn": "group_action", "args": ["upgrade_ready", 1, null], "expect": null},
+  {"id": "head_none", "fn": "group_action", "args": ["cdj", 0, null], "expect": null},
+  {"id": "head_resume", "fn": "group_action", "args": ["upgrade_ready", 0, {"batch_id": 7, "left": 3}], "expect": {"id": "batch_resume", "label": "Resume · 3 left", "tip_text": "Carry on with the files this batch left", "primary": false, "blocked": false, "blocked_text": null, "command": "batch resume aiff:7"}},
+  {"id": "head_resume_and_songs", "fn": "group_action", "args": ["cdj", 5, {"batch_id": 7, "left": 3}], "expect": {"id": "batch_resume", "label": "Resume · 3 left", "tip_text": "Carry on with the files this batch left", "primary": false, "blocked": false, "blocked_text": null, "command": "batch resume aiff:7"}},
+  {"id": "head_convert_all", "fn": "group_action", "args": ["cdj", 5, null], "expect": {"id": "make_aiff", "label": "Convert all · 5", "tip_text": null, "primary": false, "blocked": false, "blocked_text": null, "command": "aiff convert --all --todo cdj"}},
+  {"id": "head_other_group", "fn": "group_action", "args": ["weak", 5, {"batch_id": 7, "left": 3}], "expect": null}]}

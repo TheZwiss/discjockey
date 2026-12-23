@@ -426,6 +426,11 @@ def song_name(e: dict) -> str:
     return f"{e.get('artist') or '?'} – {e.get('title') or '?'}"
 
 
+def new_version_failed(adding: bool, song: str) -> str:
+    """A new version that couldn't be added as a new track, or thrown away, for a reason that has no words of its own."""
+    return f"Could not {'add' if adding else 'discard'} {song}."
+
+
 def placing_line(n: int) -> str:
     """What the phase says as it starts the placements."""
     return f"Putting in the better version of {n} missing song{'s' if n != 1 else ''} at the end of the sync..."
@@ -2334,6 +2339,16 @@ def resume_label(left: int) -> str:
     return f"Resume · {count(left)} left"
 
 
+def upgrade_all_label(n: int) -> str:
+    """The Upgrade ready group's head button, for the `n` songs Same track can run for."""
+    return f"Upgrade all · {count(n)}"
+
+
+def convert_all_label(n: int) -> str:
+    """The CDJ group's head button, for the `n` songs Convert can run for."""
+    return f"Convert all · {count(n)}"
+
+
 # a song's buttons (`track().actions`)
 CONVERT_LABEL = "Convert to AIFF"
 RENAME_LABEL = "Give it its clean name"
@@ -2600,6 +2615,29 @@ def before_text(n: int, m: int, k: int) -> str | None:
 def discard_label(n: int) -> str:
     """The button that deletes the parked versions of `n` songs: the one-song words for one, else the count."""
     return DISCARD_NEW_VERSION if n == 1 else f"Discard {count(n)} new versions"
+
+
+# the Edit line of a parked better version: what the two files measured as, beside its tone
+SAME_EDIT = "The same edit as yours"
+DIFFERENT_EDIT = "A different edit"
+NOT_COMPARED = "Couldn't compare them"
+
+
+def whole_ms(offset_ms: float | None) -> int:
+    """A measured offset as whole milliseconds, half up, whatever its direction; 0 when it wasn't measured."""
+    return int(abs(offset_ms or 0) + 0.5)
+
+
+def edit_text(result: str, offset_ms: float | None) -> str:
+    """Whether a parked version is the same edit as the user's file: "The same edit as yours", "The same edit, 12 ms
+    apart" (an offset under half a ms is none), "A different edit" or, for a result that says neither, "Couldn't compare
+    them"."""
+    if result == "different":
+        return DIFFERENT_EDIT
+    if result not in ("exact", "shifted"):
+        return NOT_COMPARED
+    ms = whole_ms(offset_ms) if result == "shifted" else 0
+    return f"The same edit, {count(ms)} ms apart" if ms else SAME_EDIT
 
 
 def moved_text(ms: int) -> str:

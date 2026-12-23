@@ -67,6 +67,8 @@ def _group(group: Mapping, *, verbose: bool, show_hidden: bool, limit: int, offs
     own = {k: v for k, v in group.items() if k not in GROUP_KEYS and v is not None}
     if isinstance(own.get("all"), Mapping):
         own["all"] = {k: v for k, v in own["all"].items() if k not in WINDOW_ALL_KEYS}
+    if button := own.pop("head_action", None):  # the group's head button, as any list of buttons is printed
+        own["actions"] = [button]
     sections += generic.rest(own, (), heading=group.get("label"), verbose=False, limit=limit, offset=offset)
     return sections
 

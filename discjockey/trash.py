@@ -134,10 +134,6 @@ def will_words(never: bool) -> str:
     return WILL["never" if never else "plain"]
 
 
-def _name_of(e: Mapping) -> str:
-    return f"{e.get('artist') or ''} - {e.get('title') or ''}"
-
-
 # --- the words ---
 
 def summary(n: int, skipped: int = 0, *, done: bool = False) -> str:
@@ -318,7 +314,8 @@ def run(paths: Paths, keys: Sequence[str], *, now: Callable[[], datetime], state
         library.journal_op(paths, state, op)
         sent: dict[str, str] = {}
         never = {k: forget.goes_on_never(k, state["tracks"][k]) for k in going}
-        names = {k: _name_of(state["tracks"][k]) for k in going}
+        from .words import song_name  # at call time: words imports the outcome words, which import this module
+        names = {k: song_name(state["tracks"][k]) for k in going}
         try:
             for n, key in enumerate(going):
                 if cancel.cancelled:
