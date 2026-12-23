@@ -21,7 +21,7 @@
   import { AiffBatchPanel, UpgradeCards, UpgradeFlow } from '../decisions';
   import { galleryAiffPanels } from './aiffBatchGallery';
   import {
-    AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
+    AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, type ChoiceOption, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
     AwayTag, Badge, Banner, Button, FolderField, ComparePlayer, Cover, DayBar, DeltaBar, Dialog, DropZone, EmptyState, ExternalLink,
     Hint, InfoTip, KeyValue, ListRow, ListLine, ListSection, MiddleText, MiniPlayer, NavIcon, NAV_ICONS, NoteCard, ServiceMark, LOGO_KEYS, LOGO_NAMES, tip, SummaryStrip, ShareBar, PageHeader, PathText, ProblemCard, ProgressBar, QualityBadge, QualityBar, RiskScale, Ring, SearchField,
     Segmented, SelectCard, Skeleton, SortHeader, SourceLadder, Spectrum, Spinner, StatCard, StatusMark, Surface, Switch, TextField, Toast,
@@ -69,6 +69,9 @@
   // AiffBatchPanel: every state from a stand-in flow (aiffBatchGallery.ts)
   const aiffPanels = galleryAiffPanels();
   let galleryWay = $state<string>('same');
+  /** ChoiceGroup rows that carry what they draw (as "Which file stays?"'s carry their file) */
+  type GalleryFile = ChoiceOption<string> & { file: string };
+  const galleryFiles: GalleryFile[] = [{ key: 'a', file: 'Neon Riot - Neonfieber.aiff' }, { key: 'b', file: 'Neon Riot - Neonfieber.mp3' }];
   const galleryUpFlow = new UpgradeFlow();
   // multi-select (selectionModel): four rows of one group
   const gSelKeys = ['u1', 'u2', 'u3', 'u4'];
@@ -1352,6 +1355,9 @@
       </ChoiceGroup>
       <ChoiceGroup label="Nothing picked" summary="no clear winner" hint="Same quality and format. Pick one." value={null}
         onchange={() => {}} options={[{ key: 'a', name: 'First file', summary: 'Music' }, { key: 'b', name: 'Second file', summary: 'Old' }]} />
+      <ChoiceGroup label="Rows of their own" value={galleryFiles[0].key} onchange={() => {}} content={galleryFileRow}
+        options={galleryFiles} />
+      {#snippet galleryFileRow(o: GalleryFile)}<span>{o.file}</span>{/snippet}
       <OutcomeList items={[{ tone: 'kept', text: 'Kept: stays as it was, or fits' }, { tone: 'step', text: 'A step: needs something from you' },
         { tone: 'lost', text: 'Lost: something goes away' }, { tone: 'file', text: 'A file: where it goes' }]} />
     </div>

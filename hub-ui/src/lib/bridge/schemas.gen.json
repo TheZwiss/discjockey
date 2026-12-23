@@ -6090,7 +6090,7 @@
           "x-shown": true
         },
         "id": {
-          "description": "The file's id as the command line takes it, `file:<n>` (the window ignores it).",
+          "description": "The file's id as the command line takes it, `file:<n>`; the player queues the file under it.",
           "type": "string",
           "x-shown": true
         },
@@ -7272,7 +7272,7 @@
           "x-shown": true
         },
         "id": {
-          "description": "The file's id as the command line takes it, `file:<n>` (the window ignores it).",
+          "description": "The file's id as the command line takes it, `file:<n>`; the player queues the file under it.",
           "type": "string",
           "x-shown": true
         },

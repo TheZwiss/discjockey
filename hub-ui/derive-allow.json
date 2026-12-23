@@ -1103,27 +1103,31 @@
   },
   {
    "file": "src/lib/decisions/DuplicateChoice.svelte",
-   "at": "byId",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/DuplicateChoice.svelte",
    "at": "options",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the sent files as the choice's rows"
   },
   {
    "file": "src/lib/decisions/DuplicateChoice.svelte",
    "at": "template",
-   "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: a file that isn't picked says where it goes once one is"
+  },
+  {
+   "file": "src/lib/decisions/DuplicateFoot.svelte",
+   "at": "kept",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the picked file, whose own button words the foot shows"
+  },
+  {
+   "file": "src/lib/decisions/DuplicateFoot.svelte",
+   "at": "off",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the button is off until a file or all of them are picked"
   },
   {
    "file": "src/lib/decisions/FilePlay.svelte",
@@ -1484,7 +1488,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1500,7 +1504,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1508,7 +1512,7 @@
    "count": 1,
    "reason": "debt",
    "row": 23,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1516,7 +1520,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1532,7 +1536,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1548,7 +1552,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1568,51 +1572,25 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fileFormat",
-   "count": 1,
-   "reason": "debt",
-   "row": 8,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileName",
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileQueue",
    "count": 4,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fileQueueId",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "player",
+   "why": "§9.3 SA players: the item's sent files that can play, as the player's queue"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
    "at": "fileState",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fileWords",
-   "count": 5,
-   "reason": "debt",
-   "row": 8,
-   "group": "V6.3/V6.4"
+   "reason": "player",
+   "why": "§9.3 SA players: whether the player holds this file and plays, loads or waits"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1635,7 +1613,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1644,14 +1622,6 @@
    "reason": "debt",
    "row": 20,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "keepWords",
-   "count": 2,
-   "reason": "debt",
-   "row": 8,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1667,7 +1637,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1691,7 +1661,7 @@
    "count": 18,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1723,7 +1693,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1739,7 +1709,7 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1763,7 +1733,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1771,7 +1741,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1784,9 +1754,8 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "AiffBatchFlow.covers",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: whether the panel's batch was started for the scope shown now"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1794,15 +1763,14 @@
    "count": 2,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "AiffFlow.follow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: another song starts over: the last refusal's note goes"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1816,33 +1784,29 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.#keepAll",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 U5: the write takes the paths the card showed, sent back as they came"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.#keepOne",
    "count": 2,
-   "reason": "debt",
-   "row": 7,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 U5: the write takes the picked file and the paths the card showed, as they came"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.follow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: another group starts over from the app's pick"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "DuplicateFlow.keep",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: whether the pick is one file or all of them"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1934,9 +1898,8 @@
    "file": "src/lib/decisions/hold.ts",
    "at": "heldRow",
    "count": 2,
-   "reason": "debt",
-   "row": 7,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.3 D4: the row acted on stays picked; after a Keep it is the row with the kept file's sent path"
   },
   {
    "file": "src/lib/decisions/hold.ts",

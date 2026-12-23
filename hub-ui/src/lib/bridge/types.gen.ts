@@ -981,7 +981,7 @@ export type TodoItemBase = Omit<TrackRow, 'own'> & {
 export type FileSide = {
   /** The file's id. */
   file_id: number;
-  /** The file's id as the command line takes it, `file:<n>` (the window ignores it). */
+  /** The file's id as the command line takes it, `file:<n>`; the player queues the file under it. */
   id: string;
   /** The song the file is linked to, or null. */
   song_key: string | null;

@@ -5,7 +5,7 @@ import { get } from 'svelte/store';
 import { _resetBridge, api, installBridge } from '../bridge/client';
 import { dispatch, onEvent } from '../bridge/events';
 import { createFakeBridge } from '../bridge/fake/bridge';
-import type { AiffBatchResult, DuplicateItem, JobSnap, Todo, TodoItem } from '../bridge/types';
+import type { AiffBatchResult, DuplicateItem, DuplicatePair, JobSnap, Todo, TodoItem } from '../bridge/types';
 import { answerConfirm, confirmRequest } from '../components/confirm';
 import { _resetJobs, waitForJob } from '../stores/jobs';
 import { toasts } from '../stores/toasts';
@@ -1088,19 +1088,60 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
 });
 
 describe('DuplicateFlow', () => {
-  it('keeping one file is one keep_file call and the engine\'s own line is the toast', async () => {
+  const env = async () => {
     const { group } = setup('todo_duplicates');
-    const pair = ((await group('duplicate'))!.items as DuplicateItem[]).find((d) => d.pair.why === 'same_song')!.pair;
-    const keep = pair.files[0].file_id;
-    const keepFile = vi.spyOn(api, 'keep_file');
-    const flow = new DuplicateFlow();
-    await flow.keep(pair, keep);
+    const pairs = ((await group('duplicate'))!.items as DuplicateItem[]).map((d) => d.pair);
+    const acted: string[][] = [];
+    const flow = new DuplicateFlow({ onact: (keep) => acted.push(keep) });
+    return { pairs, flow, acted, keepFile: vi.spyOn(api, 'keep_file'), keepAll: vi.spyOn(api, 'keep_duplicates') };
+  };
+  const paths = (pair: DuplicatePair) => pair.files.map((f) => f.path);
+
+  it('starts at the engine\'s pick and keeps it: one keep_file job with the paths as sent', async () => {
+    const { pairs, flow, acted, keepFile, keepAll } = await env();
+    const pair = pairs.find((p) => p.recommended !== null)!;
+    flow.follow(pair.group_id);
+    expect(flow.pick(pair)).toBe(pair.recommended);
+    await flow.keep(pair, flow.pick(pair));
     expect(keepFile).toHaveBeenCalledTimes(1);
-    expect(keepFile).toHaveBeenCalledWith(pair.group_id, keep, pair.files.map((f) => f.path));
+    expect(keepFile).toHaveBeenCalledWith(pair.group_id, pair.recommended, paths(pair));
+    expect(keepAll).not.toHaveBeenCalled();
+    expect(acted).toEqual([[pair.files.find((f) => f.recommended)!.path]]);
+  });
+  it('keeping one file is one keep_file call and the engine\'s own line is the toast', async () => {
+    const { pairs, flow, keepFile } = await env();
+    const pair = pairs.find((p) => p.why === 'same_song')!;
+    const keep = pair.files[0].file_id;
+    flow.follow(pair.group_id);
+    flow.chosen = keep;
+    await flow.keep(pair, flow.pick(pair));
+    expect(keepFile).toHaveBeenCalledTimes(1);
+    expect(keepFile).toHaveBeenCalledWith(pair.group_id, keep, paths(pair));
     const other = pair.files.find((f) => f.file_id !== keep)!;
     expect(get(toasts).map((t) => t.title)).toEqual([expect.stringMatching(/^Moved to Superseded\//)]);
     expect(get(toasts)[0].title).toContain(other.title);
     expect(flow.busy).toBe(false);
+  });
+  it('"keep all" is one keep_duplicates job over every file, each of which stays', async () => {
+    const { pairs, flow, acted, keepFile, keepAll } = await env();
+    const pair = pairs[0];
+    flow.follow(pair.group_id);
+    flow.chosen = 'all';
+    await flow.keep(pair, flow.pick(pair));
+    expect(keepAll).toHaveBeenCalledTimes(1);
+    expect(keepAll).toHaveBeenCalledWith(pair.group_id, paths(pair));
+    expect(keepFile).not.toHaveBeenCalled();
+    expect(acted).toEqual([paths(pair)]);
+  });
+  it('a pick holds for its group; another group starts over from the engine\'s', async () => {
+    const { pairs, flow } = await env();
+    const [one, two] = pairs;
+    flow.follow(one.group_id);
+    flow.chosen = 'all';
+    flow.follow(one.group_id);
+    expect(flow.pick(one)).toBe('all');
+    flow.follow(two.group_id);
+    expect(flow.pick(two)).toBe(two.recommended);
   });
 });
 

@@ -1,10 +1,11 @@
-<script lang="ts" generics="K extends string | number">
+<script lang="ts" generics="K extends string | number, O extends ChoiceOption<K>">
   // One of a few, each with a consequence (design language "each kind of choice has exactly one form", decision log
   // 2026-10-31; To-do's "In rekordbox" and "Which file stays?"): radio rows in a list Surface under its label. A row is
   // a ring · its name (+ "Recommended" in accent caps) · one line: the outcomes while it is picked (OutcomeList), its
   // summary while another is, its reason when it can't be picked (dimmed, --dim-locked). `content` replaces a row's
   // middle (Duplicates' file rows), `trail` sits at its end outside the radio (a ▶ of its own), `foot` is a ruled last
-  // section (what happens either way). Arrow keys move the pick (roving tabindex, as a radio group); nothing is picked
+  // section (what happens either way). An option may carry what its row draws (`O`, e.g. its file): `content` and
+  // `trail` get it back as it was passed. Arrow keys move the pick (roving tabindex, as a radio group); nothing is picked
   // until the caller says so (`value` null), so a group without a clear winner asks first.
   import type { Snippet } from 'svelte';
   import Hint from './Hint.svelte';
@@ -16,8 +17,8 @@
     label: string; summary?: string;
     /** one line under the head, about the whole choice ("Same quality and format. …") */
     hint?: string;
-    options: ChoiceOption<K>[]; value: K | null; onchange: (key: K) => void;
-    content?: Snippet<[ChoiceOption<K>, boolean]>; trail?: Snippet<[ChoiceOption<K>]>; foot?: Snippet;
+    options: O[]; value: K | null; onchange: (key: K) => void;
+    content?: Snippet<[O, boolean]>; trail?: Snippet<[O]>; foot?: Snippet;
     /** the whole group is off (a job is running) */
     disabled?: boolean; test?: string;
   } = $props();
@@ -27,7 +28,7 @@
   // the one row Tab reaches: the picked one, else the first that can be picked
   const stop = $derived(value !== null && options.some((o) => o.key === value && !o.disabled) ? value : first);
 
-  function key(e: KeyboardEvent, o: ChoiceOption<K>) {
+  function key(e: KeyboardEvent, o: O) {
     const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
     e.preventDefault();

@@ -7,14 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
+import type { FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
   QuestionPair, TodoItem, Candidate } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
 import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  fileFormat, keepLabel, keepWords, sameTrackWhy,
+  sameTrackWhy,
 } from '../../decisions/decisionModel';
 import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
 import { CASES, type ParityCase } from './parityCases';
@@ -110,13 +110,12 @@ const ENGINE_ONLY_FNS = new Set([
   // a group's head button (V6.4): the window draws `head_action`
   'group_action',
   // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
-  'missing_none_line']);
+  'missing_none_line',
+  // a duplicate group's file words (V6.3/V6.4, W3a4): the window reads `format_text`, `keep_text` and `keep_all_text`
+  'file_format', 'keep_file_text', 'keep_all']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
-  // the window's own keep words put a badge ("FAKE · 16.0 kHz", "LOSSY") into the button, and tell two fake files
-  // apart by their badges, where the engine says the plain words for both and so goes on to the folder
-  'keep_fake', 'keep_lossy', 'keep_two_fakes',
   // the window's strip keeps the one chosen filter at zero; the engine keeps every one asked for (`todo list --group`)
   'filters_two_asked',
   // the window dims an own song under Upgrade ready; the engine's rule (never an own file) wins, as no playlist is
@@ -177,11 +176,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // panel's line as its tooltip, and has no words for why a row is dimmed; a batch has neither
   away_mark: (state: TodoItem['file_state']) => windowMark(rowAway({ file_state: state })),
   todo_row_state: (i: TodoItem) => ({ away: windowMark(i.batch ? null : rowAwayTag(i)), dim: rowDim(i) }),
-  // a duplicate group's file words (V6.3/V6.4, E3b2): the window reads the format from the path, joins "Keep the …" to
-  // the file's words, and writes the hint under its "keep all" row in the component
-  file_format: fileFormat,
-  keep_file_text: (file: FileSide, files: FileSide[]) => keepWords(files, file.file_id).label,
-  keep_all: (n: number) => ({ keep_all_text: keepLabel(n) }),
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

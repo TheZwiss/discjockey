@@ -14,8 +14,7 @@ import {
   batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, headOf, multiCdj, wholeGroup,
 } from './todoModel';
 import {
-  checkCard, fileFormat, fileName, fileQueue, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay,
-  replacedCard, sinceText,
+  checkCard, fileName, fileQueue, fileState, localDay, replacedCard, sinceText,
 } from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
@@ -323,17 +322,13 @@ describe('the import details', () => {
     expect(filePlace('Library/Hard_Bounce/A - x.aiff')).toBe('Library/Hard_Bounce');
     expect(fileName('/Volumes/Example Drive/Music/A - x.aiff')).toBe('A - x.aiff');
   });
-  it('say Keep both for two files, Keep all for more', () => {
-    expect(keepLabel(2)).toBe('Keep both');
-    expect(keepLabel(3)).toBe('Keep all');
-  });
   it('name the service of a song\'s link', () => {
     expect(linkService('https://open.spotify.com/track/abc')).toBe('Spotify');
     expect(linkService('https://open.qobuz.com/track/1')).toBe('Qobuz');
     expect(linkService('https://example.com/x')).toBeNull();
     expect(linkService(null)).toBeNull();
   });
-  it('queue the playable files from the one pressed', () => {
+  it('queue the playable files from the one pressed, each under its sent id', () => {
     const files = [side(1), side(2, { online: false }), side(3), side(4, { audio_url: null })];
     const q = fileQueue(files, 3, 'c')!;
     expect(q.items.map((i) => i.track_id)).toEqual(['file:1', 'file:3']);
@@ -345,10 +340,10 @@ describe('the import details', () => {
   });
   it('read a file\'s ▶ state from the player', () => {
     const p = { track_id: 'file:1', playing: true, loading: false };
-    expect(fileState(p, { file_id: 1 })).toBe('playing');
-    expect(fileState({ ...p, playing: false, loading: true }, { file_id: 1 })).toBe('loading');
-    expect(fileState({ ...p, playing: false }, { file_id: 1 })).toBe('paused');
-    expect(fileState(p, { file_id: 2 })).toBe('paused');
+    expect(fileState(p, { id: 'file:1' })).toBe('playing');
+    expect(fileState({ ...p, playing: false, loading: true }, { id: 'file:1' })).toBe('loading');
+    expect(fileState({ ...p, playing: false }, { id: 'file:1' })).toBe('paused');
+    expect(fileState(p, { id: 'file:2' })).toBe('paused');
   });
   it('get both groups from the fake, every item with its pair and its own key', async () => {
     for (const scenario of ['todo_same_song', 'todo_duplicates_three']) {
@@ -465,36 +460,7 @@ describe('rekordbox check after a replace', () => {
   });
 });
 
-describe('which duplicate stays', () => {
-  const f = (id: number, path: string, quality: FileSide['quality'] = 'lossless', label = 'LOSSLESS'): FileSide =>
-    ({ ...side(id), path, quality, quality_label: label });
-  const aiff = f(1, '/Volumes/X/Music/A - x.aiff');
-  const mp3 = f(2, '/Volumes/X/Music/Old/A - x.mp3', 'good_lossy', '20.0 kHz');
-  it('reads the format and folder from the path', () => {
-    expect([fileFormat(aiff.path), fileFormat('x.aif'), fileFormat('/a/b.WAV'), fileFormat('noext')]).toEqual(['AIFF', 'AIFF', 'WAV', '']);
-    expect(lastFolder(mp3.path)).toBe('Old');
-  });
-  it('names the button by the result; the line under it says the others are kept, not deleted', () => {
-    expect(keepWords([aiff, mp3], 1)).toEqual({ label: 'Keep the AIFF', hint: 'Not deleted: kept in Superseded/', ready: true });
-    expect(keepWords([aiff, mp3], 2).label).toBe('Keep the MP3');
-  });
-  it('same format: tells them apart by quality, then by folder, else plainly', () => {
-    const weak = f(3, '/Volumes/X/Music/Old/A - x.aiff', 'weak', '16.0 kHz');
-    expect(keepWords([aiff, weak], 1)).toEqual({ label: 'Keep the lossless file',
-      hint: 'Not deleted: kept in Superseded/', ready: true });
-    const twin = f(4, '/Volumes/X/Music/Old/A - x.aiff');
-    expect(keepWords([aiff, twin], 4)).toEqual({ label: 'Keep the one in Old', hint: 'Not deleted: kept in Superseded/', ready: true });
-    const long = f(5, '/Volumes/X/Peak Hour Rarities and More/A - x.aiff');
-    expect(fileWords(long, [aiff, long])).toBeNull();
-    expect(keepWords([aiff, long], 5).label).toBe('Keep this file');
-  });
-  it('asks for a pick, keeps both, and counts the others', () => {
-    expect(keepWords([aiff, mp3], null)).toEqual({ label: 'Choose the file that stays', hint: null, ready: false });
-    expect(keepWords([aiff, mp3], 'all')).toEqual({ label: 'Keep both', hint: null, ready: true });
-    const wav = f(6, '/Volumes/X/Crates/A - x.wav');
-    expect(keepWords([aiff, mp3, wav], 1).hint).toBe('Not deleted: kept in Superseded/');
-    expect(keepWords([aiff, mp3, wav], 'all').label).toBe('Keep all');
-  });
+describe('a choice group\'s arrow keys', () => {
   it('arrow keys skip rows that cannot be picked and wrap', () => {
     const opts = [{ key: 'a' }, { key: 'b', disabled: true }, { key: 'c' }];
     expect(stepChoice(opts, 'a', 1)).toBe('c');

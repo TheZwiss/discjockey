@@ -362,7 +362,7 @@ class TodoItemBase(TrackRow):
 class FileSide(TypedDict):
     """One file of a question or of a duplicate group. `path` is absolute for an import folder's file."""
     file_id: Annotated[int, F("The file's id.", shown=False)]
-    id: Annotated[str, F("The file's id as the command line takes it, `file:<n>` (the window ignores it).")]
+    id: Annotated[str, F("The file's id as the command line takes it, `file:<n>`; the player queues the file under it.")]
     song_key: Annotated[str | None, F("The song the file is linked to, or null.", shown=False)]
     path: Annotated[str, F("The file's path.")]
     name: Annotated[str, F("The file's name.")]
