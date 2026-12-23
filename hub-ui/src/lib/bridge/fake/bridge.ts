@@ -22,7 +22,8 @@ import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, withRow } from './todoRows';
-import { discardConfirm, skippedWhy, undoFacts, upgradeUndoConfirm } from './questions';
+import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
+import { checkButtons, undoFacts } from './checks';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -1697,11 +1698,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           reason: blocked?.[0] ?? null, message: blocked?.[1] ?? null, file: t ? pathOf(t) ?? null : null,
           step: blocked ? null : UNDO_STEP[t!.rekordbox_check!.reason] ?? null };
       });
-      const planned = items.filter((i) => i.state === 'planned').map((i) => i.key);
+      const songs = items.map((i) => undoFacts(i.key, i.state === 'planned', track(i.key)?.rekordbox_check));
+      const planned = songs.filter((s) => s.can_undo);
       return ok({ total: items.length, planned: planned.length, skipped: items.length - planned.length, items,
-        rekordbox: { running: !!s.rekordbox_running, needs_rekordbox_closed: !!s.rekordbox_running && planned.some(undoNeedsClosed) },
-        confirm: planned.length ? upgradeUndoConfirm(planned.map((id) => undoFacts(track(id)!.rekordbox_check!))) : null,
-        why_text: planned.length ? null : skippedWhy(items.map((i) => i.message)) });
+        rekordbox: { running: !!s.rekordbox_running,
+          needs_rekordbox_closed: !!s.rekordbox_running && planned.some((x) => undoNeedsClosed(x.key)) },
+        confirm: planned.length ? upgradeUndoConfirm(planned) : null,
+        why_text: planned.length ? null : undoWhyText(items.map((i) => i.message)),
+        buttons: checkButtons(songs) });
     },
 
     async undo_upgrade(track_ids: string[]) {
@@ -1982,7 +1986,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             items.rekordbox_check.unshift(withRow({ ...tracks[0], track_id: key, key, rev: null, detail: `${started ?? ''} · ${w.how}`,
               batch: { id, aiff_id: `aiff:${id}`, size: group.length, started, started_by, from_sync, kind, tracks,
                 tip_text: batchTipText(tracks), list_title: w.list_title, card_summary: w.card_summary,
-                placed_summary: w.placed_summary } }, w));
+                placed_summary: w.placed_summary,
+                buttons: checkButtons(tracks.map((x) => undoFacts(x.track_id, !!x.can_undo, x.check)), from_sync,
+                  `aiff:${id}`) } }, w));
             chips.rekordbox_check++;
             counted.add(key);
           }

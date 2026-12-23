@@ -425,6 +425,33 @@ def test_a_song_in_an_imported_folder_previews_its_files_and_the_room_they_need(
         assert place["needed"] == (lib.paths.root / parked).stat().st_size and place["enough"]
 
 
+# --- Done and Undo of one check, a batch or several (V6.5/V6.6) ---
+
+def test_the_buttons_of_a_batch_and_of_its_preview_act_on_the_same_songs(hub):
+    lib, rb, api, rec = hub(["mp3", "aiff", "mp3"])
+    assert wait_job(api, rec, api.upgrade(lib.tracks, "same_track")).ok
+    (item,) = group(api, "rekordbox_check")["items"]
+    batch = item["batch"]["buttons"]
+    preview = api.undo_upgrade_preview(batch["undo_ids"])
+    assert [r["state"] for r in preview["items"]] == ["planned"] * 3
+    assert batch["undo_ids"] == [r["key"] for r in preview["items"]] == preview["buttons"]["undo_ids"]
+    assert batch["undo"]["command"] == preview["buttons"]["undo"]["command"]
+    assert (batch["undo"]["label"], batch["undo"]["tip_text"]) == ("Undo all 3", preview["buttons"]["undo"]["tip_text"])
+    assert batch["done"]["label"] == preview["buttons"]["done"]["label"]
+    assert batch["done"]["command"] == f"check done --batch {item['batch']['aiff_id']}"
+    assert preview["buttons"]["done"]["command"] == f"check done {' '.join(batch['undo_ids'])}"
+    # a song asked without an open check counts in the line, not in Done's command
+    with_stray = api.undo_upgrade_preview([lib.tracks[0], "nope"])["buttons"]
+    assert with_stray["done"]["command"] == f"check done {lib.tracks[0]}"
+    assert (with_stray["undo"]["label"], with_stray["cant_text"]) == ("Undo 1", "1 can't be undone")
+    assert api.undo_upgrade_preview(["nope"])["buttons"] == {
+        "done": None, "undo": None, "undo_ids": [], "cant_text": "1 can't be undone"}
+    # one song's decision has the buttons; its own list of actions (which the pages walk by id) doesn't
+    one = api.track(lib.tracks[0])["track"]
+    assert one["decision"]["buttons"]["undo"]["id"] == "undo_upgrade"
+    assert not {"rekordbox_checked", "undo_upgrade"} & {a["id"] for a in one["actions"]}
+
+
 # --- the questions Discard and Undo ask with their dry runs (V6.3) ---
 
 def test_only_discard_asks_a_question_and_it_counts_the_songs_that_would_run(hub):
@@ -455,4 +482,4 @@ def test_undo_asks_about_the_songs_it_will_undo_and_says_why_when_none_can(hub):
     state["tracks"][asked[0]]["upgrade"] = dict(state["tracks"][lib.tracks[2]]["upgrade"])  # a newer version waits
     save_state(lib.paths, state)
     differ = api.undo_upgrade_preview([asked[0], "nope"])
-    assert (differ["planned"], differ["confirm"], differ["why_text"]) == (0, None, None)
+    assert (differ["planned"], differ["confirm"], differ["why_text"]) == (0, None, "None of these can be undone.")

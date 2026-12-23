@@ -135,7 +135,8 @@ describe('the batch card', () => {
 describe('several checks selected, and their undo', () => {
   const batch: BatchCheckItem = { ...check('batch:7', {}, { key: 'batch:7' }), group: 'rekordbox_check', key: 'batch:7',
     batch: { id: 7, size: 2, started: '2026-11-08', started_by: 'user', from_sync: false, kind: 'upgrade',
-      tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')] } };
+      tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')],
+      buttons: { done: null, undo: null, undo_ids: [], cant_text: null } } };
   it('a batch stands for its tracks', () => {
     expect(checkTracks([batch, check('c1')]).map((t) => t.track_id)).toEqual(['b1', 'b2', 'c1']);
   });

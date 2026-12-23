@@ -11,7 +11,7 @@ import { count, FILE_STATE_WORDS, fileAwayWords, qualityWords } from '../../form
 import { awayMark, rowDimText } from './todoRows';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
-import { checkCard, checkReplaced } from './checks';
+import { checkButtons, checkCard, checkReplaced, undoFacts } from './checks';
 import { placeWords } from './places';
 import { fold, searchFold } from './names';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
@@ -541,7 +541,7 @@ export function trackDecision(items: TodoItem[], track: Pick<TrackDetail, 'track
     const own = isBatch(i) ? i.batch.tracks.find((t) => t.track_id === track.track_id) : i;
     if (own && own.group === 'rekordbox_check' && !own.pair && own.track_id === track.track_id) {
       return { kind: 'check', item_id: own.track_id, item: own, card: checkCard(own.check!),
-        replaced: checkReplaced(own, today) };
+        replaced: checkReplaced(own, today), buttons: checkButtons([undoFacts(own.track_id, !!own.can_undo, own.check)]) };
     }
     if (isDuplicate(i) && i.pair.files.some((f) => f.song_key === track.track_id || (!!track.path && f.path === track.path))) {
       return { kind: 'duplicate', item_id: i.track_id, item: i };

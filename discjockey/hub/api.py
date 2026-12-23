@@ -3905,17 +3905,21 @@ class HubApi:
     def undo_upgrade_preview(self, track_ids: list[str]) -> dict:
         """What `undo_upgrade` of these songs would do, before it runs (design §7.4: the dry run of `track undo`):
         `{total, planned, skipped, items, rekordbox}` (`batches.track_undo_preview`), `confirm` (Undo's question over the
-        planned songs, null when none can be undone) and `why_text` (the one reason all the songs share when none can,
-        else null). One item per song, `{key, action: "undo", state: planned | skipped, reason, message, file, step}`: a
-        song `upgrades.can_undo` says no to is `skipped` with its reason and words. Reads only; whether a file changed
-        since is only known when the undo runs."""
+        planned songs, null when none can be undone), `why_text` (when none can: the one reason all the songs share, else
+        "None of these can be undone."; else null) and `buttons` (Done and Undo over the songs asked). One item per
+        song, `{key, action: "undo", state: planned | skipped, reason, message, file, step}`: a song `upgrades.can_undo`
+        says no to is `skipped` with its reason and words. Reads only; whether a file changed since is only known when
+        the undo runs."""
         ids = self._track_list(track_ids)
         state = self._state()
         answer = batches.track_undo_preview(state, ids, self._svc.rekordbox_running(), self._paths.root)
-        checks = [views.undo_facts(state["tracks"][r["key"]].get("rekordbox_check"))
-                  for r in answer["items"] if r["state"] == "planned"]
+        songs = [views.undo_facts(r["key"], r["state"] == "planned",
+                                  views.check_view((state["tracks"].get(r["key"]) or {}).get("rekordbox_check")))
+                 for r in answer["items"]]
+        checks = [s for s in songs if s["can_undo"]]
         return {**answer, "confirm": views.upgrade_undo_confirm(checks) if checks else None,
-                "why_text": None if checks else engine_words.skipped_why(r["message"] for r in answer["items"])}
+                "why_text": None if checks else engine_words.undo_why_text(r["message"] for r in answer["items"]),
+                "buttons": actions.check_buttons(songs)}
 
     def _plan_run(self, plan_id: str, mode: str, ids: list[str], state: dict, typed: set[str] | None = None
                   ) -> tuple[list[str], list[batches.ItemResult], dict]:

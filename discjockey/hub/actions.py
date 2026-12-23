@@ -1,7 +1,7 @@
 """Which buttons an answer offers (`Action`, `shapes/common.py`, its rules included): the one home of that rule, over
 the answer as built. It stands beside `views`, not in it: it names commands of `catalog`, which imports `views` through
-`select`. `HubApi` calls it last; `views.upgrade_ways`, whose buttons belong to the ways it builds, imports it when it
-runs."""
+`select`. `HubApi` calls it last; the builders of `views` whose answers hold the buttons (`upgrade_ways`,
+`_batch_item`, `track_decision`) import it when they run."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -31,6 +31,29 @@ def discard_button(keys: Sequence[str], asked: Sequence[str] = ()) -> dict:
     return _action("upgrade", words.discard_label(len(keys)), catalog.typed("upgrade discard", *(keys or asked)),
                    tip=words.DISCARD_TIP if len(keys) == 1 else words.DISCARD_TIP_MANY,
                    blocked_text=None if keys else words.NOTHING_TO_DISCARD)
+
+
+def check_buttons(songs: Sequence[Mapping], *, from_sync: bool = False, aiff_id: str | None = None) -> dict:
+    """Done and Undo (`CheckButtons`) for the songs `songs` (`views.undo_facts` of each: `{key, can_undo, reason,
+    in_rekordbox}`, `reason` null without an open check). Done closes every song with an open check, Undo every song
+    that can be undone now; a button and its command act on the same songs. Of a batch, `aiff_id` is the id its Done
+    command takes and `from_sync` names its Undo after the sync. Neither is ever `blocked`: that rekordbox is open is the
+    job's to say."""
+    checked = [s for s in songs if s["reason"] is not None]
+    undoable = [s for s in songs if s["can_undo"]]
+    undo_ids = [s["key"] for s in undoable]
+    reasons = [s["reason"] for s in undoable]
+    done = undo = None
+    if checked:
+        named = ["--batch", aiff_id] if aiff_id else [s["key"] for s in checked]
+        done = _action("rekordbox_checked", words.done_label(checked), catalog.typed("check done", *named),
+                       primary=True)
+    if undoable:
+        undo = _action("undo_upgrade", words.undo_label(reasons, len(songs), from_sync),
+                       catalog.typed("track undo", *undo_ids), tip=words.undo_tip(reasons))
+    cant = len(songs) - len(undoable)
+    return {"done": done, "undo": undo, "undo_ids": undo_ids,
+            "cant_text": words.cant_undo_text(cant) if cant else None}
 
 
 def _resume(batch_id: int, left: int) -> dict:

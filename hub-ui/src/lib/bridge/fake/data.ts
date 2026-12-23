@@ -11,7 +11,7 @@ import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { notConnected, readWords } from './problemWords';
 import { candidateWords } from './candidateWords';
 import { inRekordbox, NO_RELOCATE, rekordboxNote } from './checks';
-import { undoText } from './questions';
+import { undoText } from './checks';
 import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 

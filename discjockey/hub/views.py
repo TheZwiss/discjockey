@@ -1461,10 +1461,11 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
             "person_steps": person_steps(track_id, c, _absolute(root, path)) if track_id else []}
 
 
-def undo_facts(check: dict | None) -> dict:
-    """What Undo's question reads of one song's `rekordbox_check`: `{reason, in_rekordbox}`."""
-    view = check_view(check)
-    return {"reason": view["reason"], "in_rekordbox": view["in_rekordbox"]}
+def undo_facts(key: str, undoable: bool, view: Mapping) -> dict:
+    """What the Done and Undo buttons (`actions.check_buttons`) and Undo's question read of the song `key`: `{key,
+    can_undo, reason, in_rekordbox}`. `view`: its check as `check_view` built it (`check_view(None)` for a song without
+    one: `reason` null)."""
+    return {"key": key, "can_undo": undoable, "reason": view["reason"], "in_rekordbox": view["in_rekordbox"]}
 
 
 def upgrade_undo_confirm(checks: Sequence[Mapping]) -> dict:
@@ -3101,18 +3102,25 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
     "{day} · {how}" (the day against `today`). The batch carries the list's words too, so the window prints them as
     they are: `list_title`, `tip_text` (the tracks' names, the row's tooltip), `card_summary` (the summary of its "In
     rekordbox" card, `_card_summary`; null when it has no steps) and `placed_summary` ("better versions in", the one of
-    the placements among its checks, null with none: a panel held after an undo may show the placements alone)."""
+    the placements among its checks, null with none: a panel held after an undo may show the placements alone), and
+    `buttons` (Done and Undo over its checks, `actions.check_buttons`)."""
+    from . import actions  # at call time: actions imports catalog, which imports this module
     started = min((t["check"]["since"] for t in tracks if t["check"]["since"]), default=None)
     key = f"batch:{batch_id}"
     how = _batch_how(started_by, kind, tracks)
     placed = _placed(tracks)
     day = words.day_text(started, today)
+    aiff_id = fmt_id("aiff", batch_id)
+    from_sync = started_by in SYNC_STARTERS
+    buttons = actions.check_buttons([undo_facts(t["track_id"], t["can_undo"], t["check"]) for t in tracks],
+                                    from_sync=from_sync, aiff_id=aiff_id)
     item = {**tracks[0], "track_id": key, "key": key, "rev": None, "group": "rekordbox_check",  # a batch has no record
             "detail": f"{started or ''} · {how}".strip(" ·"),
-            "batch": {"id": batch_id, "aiff_id": f"aiff:{batch_id}", "size": len(tracks), "started": started, "started_by": started_by, "kind": kind,
-                      "from_sync": started_by in SYNC_STARTERS, "tracks": tracks,
+            "batch": {"id": batch_id, "aiff_id": aiff_id, "size": len(tracks), "started": started, "started_by": started_by, "kind": kind,
+                      "from_sync": from_sync, "tracks": tracks,
                       "tip_text": words.batch_tip_text(tracks), "list_title": _batch_list_title(tracks),
-                      "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None}}
+                      "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None,
+                      "buttons": buttons}}
     return _with_row(item, name=_batch_row_name(len(tracks), kind, placed), sub=f"{day} · {how}" if day else how)
 
 
@@ -3366,8 +3374,11 @@ def track_decision(track_id: str, e: Mapping, check_item: dict | None, duplicate
     (`duplicates`: `duplicate_items`), then a better version waiting (`upgrade`: the panel's block; not while the song's
     file waits as missing, which has nothing to swap: Download again puts the parked version in)."""
     if check_item is not None:
+        from . import actions  # at call time, as above
+        song = undo_facts(check_item["track_id"], check_item["can_undo"], check_item["check"])
         return {"kind": "check", "item_id": check_item["track_id"], "item": check_item,
-                "card": check_card(check_item["check"]), "replaced": check_replaced(check_item, today)}
+                "card": check_card(check_item["check"]), "replaced": check_replaced(check_item, today),
+                "buttons": actions.check_buttons([song])}
     path = e.get("path")
     for item in duplicates:
         if any(f["song_key"] == track_id or (path and f["path"] == path) for f in item["pair"]["files"]):

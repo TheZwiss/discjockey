@@ -710,7 +710,8 @@ def test_the_track_page_of_a_check_says_its_steps_once_and_what_waits_behind_it(
         {"id": "step:reload_tag", "say": "Reload Tag, then look.", "then": "check done t1"}]}
     item = {**{k: SONG[k] for k in ("track_id", "artist", "title", "folder")}, "group": "rekordbox_check",
             "detail": "Reload Tag", "check": check}
-    song = {**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item}, "upgrade": UPGRADE}
+    song = {**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item, "buttons": {"undo": None}},
+            "upgrade": UPGRADE}
     page = _track_page(song)
     assert list(page) == ["Example Artist - Example Song", "Head", "Current file", "Waiting for you",
                           "Waiting after that"]
@@ -733,12 +734,17 @@ def test_the_track_page_of_a_check_says_what_was_replaced_and_what_was_kept():
                 "files": [{"what": "file", "name_text": "New AIFF, lossless", "where_text": "in Library/A"},
                           {"what": "folder", "name_text": "Your old file", "where_text": "in Superseded/A"}]}
     decision = {"kind": "check", "item_id": "t1", "item": {"detail": "analyse again", "check": check},
-                "replaced": replaced}
+                "replaced": replaced, "buttons": {"undo": None}}
     page = _track_page({**SONG, "decision": decision})
     assert [line.split("  ")[0] for line in page["Waiting for you"]][-1] == "Note"
     lines = [[part.strip() for part in line.split("  ") if part] for line in page["Replaced with lossless · today"]]
     assert lines == [["New AIFF, lossless", "in Library/A"], ["Your old file", "in Superseded/A"],
                      ["To go back", "Undo puts it back."]]
+    # Undo's line stands where the check can be undone: the button's words and the line to type
+    decision["buttons"] = {"undo": {"label": "Undo the replace", "command": "track undo t1"}}
+    last = _track_page({**SONG, "decision": decision})["Waiting for you"][-1]
+    assert [part.strip() for part in last.split("  ") if part] == ["Undo the replace", "track undo t1"]
+    decision["buttons"] = {"undo": None}
     # a file rekordbox doesn't have: the instruction says so, no second line
     decision["item"]["check"] = {**check, "in_rekordbox": False}
     decision["replaced"] = {**replaced, "since_text": None, "undo_text": None}
@@ -765,7 +771,8 @@ def test_the_check_list_says_what_was_kept_also_of_a_batchs_songs():
 
 def test_a_check_that_leaves_no_step_shows_its_own_instruction():
     item = {"detail": "Reload Tag", "check": {"text": "Look at it.", "person_steps": []}}
-    page = _track_page({**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item}})
+    decision = {"kind": "check", "item_id": "t1", "item": item, "buttons": {"undo": None}}
+    page = _track_page({**SONG, "decision": decision})
     assert [line.split(None, 1) for line in page["Waiting for you"]][1] == ["Do", "Look at it."]
 
 

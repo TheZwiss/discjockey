@@ -1,21 +1,9 @@
 // Fake mode only: the questions Discard and Undo ask with their dry runs, as discjockey/hub/views.discard_confirm,
-// .upgrade_undo_confirm, .undo_facts and words.py say them: the window's own decision functions, moved here.
+// .upgrade_undo_confirm and words.py say them: the window's own decision functions, moved here.
 import { count } from '../../format';
 import { sentence } from './problemWords';
 import type { Confirm } from '../types';
-import { inRekordbox } from './checks';
-
-/** What Undo's question reads of one song's check (`views.undo_facts`). */
-export type UndoFacts = { reason: string | null; in_rekordbox: boolean };
-
-/** `words.UNDO_ONE`: a check of any other step is a replace */
-const UNDO_ONE: Record<string, string> = { converted: 'Undo the conversion', renamed: 'Undo the clean name' };
-
-/** `words.undo_text` */
-export const undoText = (reason: string | null): string => UNDO_ONE[reason ?? ''] ?? 'Undo the replace';
-
-export const undoFacts = (check: { reason: string; rekordbox?: { entries: number } | null }): UndoFacts =>
-  ({ reason: check.reason, in_rekordbox: inRekordbox(check) });
+import { UNDO_ONE, undoText, type UndoFacts } from './checks';
 
 /** `views.discard_confirm` */
 export function discardConfirm(n: number): Confirm {
@@ -44,7 +32,7 @@ const UNDO_MANY: Record<string, [string, string]> = {
 };
 
 /** `views.upgrade_undo_confirm`: over the songs that will be undone, at least one */
-export function upgradeUndoConfirm(checks: UndoFacts[]): Confirm {
+export function upgradeUndoConfirm(checks: Pick<UndoFacts, 'reason' | 'in_rekordbox'>[]): Confirm {
   if (checks.length === 1) {
     const { reason, in_rekordbox } = checks[0];
     return { title: `${undoText(reason)}?`, body: undoBody(reason, in_rekordbox), confirm_label: undoText(reason), tone: 'primary' };
@@ -61,3 +49,6 @@ export function skippedWhy(reasons: (string | null)[]): string | null {
   const why = shared.size === 1 ? [...shared][0] : null;
   return why ? sentence(why) : null;
 }
+
+/** `words.undo_why_text`: why none of the songs asked can be undone */
+export const undoWhyText = (reasons: (string | null)[]): string => skippedWhy(reasons) ?? 'None of these can be undone.';

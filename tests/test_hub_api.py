@@ -14,7 +14,7 @@ from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, TRACKS, en
 
 from discjockey import db, playlist_words, words
 from discjockey.cli import parser
-from discjockey.hub import api as api_module, jobs, registry, views
+from discjockey.hub import actions, api as api_module, jobs, registry, views
 from discjockey.hub.api import HubApi
 from discjockey.library import load_state, save_state
 from discjockey.models import DuplicateGroup, FileAudio, Question, SourceTrack
@@ -397,9 +397,12 @@ def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
     today = api._today()
     singles = {**listed, **{t["track_id"]: t for t in listed["batch:7"]["batch"]["tracks"]}}
     for key in ("t1", "t2", "t3"):
-        assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": singles[key],
-                                                       "card": views.check_card(singles[key]["check"]),
-                                                       "replaced": views.check_replaced(singles[key], today)}
+        one = singles[key]
+        song = views.undo_facts(key, one["can_undo"], one["check"])
+        assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": one,
+                                                       "card": views.check_card(one["check"]),
+                                                       "replaced": views.check_replaced(one, today),
+                                                       "buttons": actions.check_buttons([song])}
     assert api.track("t1")["track"]["decision"]["replaced"]["files"][0]["name_text"].startswith("Your file, now ")
     state = load_state(root)
     for e in state["tracks"].values():

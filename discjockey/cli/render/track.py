@@ -110,6 +110,8 @@ def _waiting(track: Mapping) -> list[Section]:
             rows += _rows(check, (("text", "Do"),))
         if note := kept_note(check):
             rows.append(Row("Note", note))
+        if undo := decision["buttons"]["undo"]:  # the step's own "then" says Done's line; this one is Undo's
+            rows.append(Row(undo["label"], undo["command"]))
     elif kind == "duplicate":
         rows = _rows(item, (("detail", "Duplicate"),))
         table = generic.table(item["pair"]["files"], columns=FILE_COLUMNS, limit=0)

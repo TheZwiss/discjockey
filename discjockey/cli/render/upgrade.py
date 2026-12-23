@@ -1,7 +1,8 @@
 """The pages of `upgrade apply`, `upgrade discard` and `track undo` (issue 39, design §4.2): the generic page, without
-what the dry run holds for the window. The selection panel's card, buttons, ids, row words and before-line, and the
-question Discard and Undo ask (with the reason why nothing can be undone), say again what the rows say (state, reason,
-message, the counts), and the Terminal asks in its own words (`needs_yes`); `--verbose` and `--json` keep them."""
+what the dry run holds for the window. The selection panel's card, buttons, ids, row words and before-line, the question
+Discard and Undo ask (with the reason why nothing can be undone) and Done and Undo of the checks say again what the rows
+say (state, reason, message, the counts), and the Terminal asks in its own words (`needs_yes`); `--verbose` and `--json`
+keep them."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -9,7 +10,7 @@ from collections.abc import Mapping
 from . import generic
 from .layout import Page
 
-WINDOW_FIELDS = ("ids", "ways", "discard", "before_text", "confirm", "why_text")
+WINDOW_FIELDS = ("ids", "ways", "discard", "before_text", "confirm", "why_text", "buttons")
 WINDOW_ITEM_FIELDS = ("what_text",)
 
 

@@ -175,7 +175,9 @@ export type ActionId =
   | 'show_in_finder'
   | 'hide'
   | 'upgrade'
-  | 'upgrade_all';
+  | 'upgrade_all'
+  | 'rekordbox_checked'
+  | 'undo_upgrade';
 /**
  * The colour word of a mark, a card or a button, the one list every shape uses: `good` green, `warn` yellow,
  * `problem` red, `none` and `muted` grey, `info` and `accent` blue, `default` the plain look, `danger` a
@@ -1108,6 +1110,20 @@ export type TodoPlainItem = TodoItemBase & {
   key?: string;
 };
 /**
+ * What can be done with one rekordbox check or several: the foot of a check's panel, of a batch's and of the
+ * selection (`hub/actions.py` `check_buttons`).
+ */
+export type CheckButtons = {
+  /** Done for every song asked that has an open check (`rekordbox_checked`); null when none has one. */
+  done: Action | null;
+  /** Undo of the songs in `undo_ids` (`undo_upgrade`); null when none can be undone. */
+  undo: Action | null;
+  /** The songs that can be undone now, in the order given. */
+  undo_ids: string[];
+  /** "2 can't be undone", for the songs asked that Undo leaves out; null when all can. */
+  cant_text: string | null;
+};
+/**
  * A `BatchCheckItem`'s batch: the open checks of one AIFF batch, as one item. The engine words the batch, the
  * window prints the words as they are.
  */
@@ -1143,6 +1159,8 @@ export type BatchCheck = {
   placed_summary: string | null;
   /** The batch's checks as single items. */
   tracks: TodoPlainItem[];
+  /** Done and Undo for the batch's checks. */
+  buttons: CheckButtons;
 };
 /** A To-do item as a group lists it: any of the optional keys of the groups' items. */
 export type TodoItem = TodoPlainItem & {
@@ -1237,6 +1255,8 @@ export type CheckDecision = {
    * placement).
    */
   replaced: CheckReplaced | null;
+  /** Done and Undo for this check. */
+  buttons: CheckButtons;
 };
 /** A duplicate group holds one of the song's files. */
 export type DuplicateDecision = {
@@ -1930,8 +1950,13 @@ export type UndoPreviewFacts = {
 export type UndoUpgradePreviewAnswer = UndoPreviewFacts & {
   /** Undo's question over the planned songs; null when none can be undone. */
   confirm: Confirm | null;
-  /** When none can be undone, the one reason all the songs share; else null. */
+  /**
+   * Why none of the songs can be undone: the one reason they all share, else "None of these can be undone.";
+   * null when one can.
+   */
   why_text: string | null;
+  /** Done and Undo over the songs asked. */
+  buttons: CheckButtons;
 };
 /** One track of the sync's Auto-upgrade phase (`auto_upgrade.py`). */
 export type AutoUpgradeResult = {

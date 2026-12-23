@@ -14,17 +14,21 @@ import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, 
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  checkCard, checkRow, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy, sinceText, undoAsk,
+  checkCard, checkRow, doneLabel, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy,
+  sinceText, undoAsk, undoFoot, undoLabel, undoTitle,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
 import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
-import type { UndoFacts } from './questions';
+import type { UndoFacts } from './checks';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
  *  Playlists page and AddRow, V6.10, window W9b), the page reads the fields. */
 const ENGINE_ONLY_FNS = new Set([
+  // why none of the songs asked can be undone (V6.5/V6.6): the window had no words for reasons that differ and said "That
+  // didn't work."; it reads `why_text`
+  'undo_why_text',
   // a problem's words and the banner's holder sentence (V6.2): the window reads `said` and `sentence_text`
   'problem_words', 'problem_detail', 'sentence', 'assessment', 'backlog', 'clears_text', 'compare_days', 'compare_run', 'day_label', 'day_tooltip',
   'default_service', 'downloads_count', 'extra_options', 'last_download', 'service_status', 'signal_latest', 'signals_by_kind',
@@ -131,7 +135,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window prints a folder's path as the record has it, and "in " for a file at the top of the music folder
   'replaced_other_drive', 'replaced_home', 'replaced_at_the_root',
   // the window says neither "yesterday" nor another year's date as such
-  'day_yesterday', 'day_other_year']);
+  'day_yesterday', 'day_other_year',
+  // the window shows a Done button for a selection without one open check; the engine offers none
+  'buttons_no_check_at_all']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -177,6 +183,17 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return r && { title_text: r.title, since_text: sinceText(item.check?.since ?? null, today) || null,
       undo_text: item.can_undo ? r.undo : null,
       files: r.rows.map((x) => ({ what: x.icon, name_text: x.name, where_text: x.where })) };
+  },
+  // Done and Undo as the foot still works them out (V6.5/V6.6): `undoLabel` for one check (CheckFoot), `undoFoot` for
+  // several (BatchCheckFoot); the engine's commands and ids it can't say
+  check_buttons: (songs: UndoFacts[], fromSync = false) => {
+    const view = (s: UndoFacts) => (s.reason === null ? undefined
+      : { reason: s.reason, rekordbox: { entries: s.in_rekordbox ? 1 : 0, kept: [] } });
+    const foot = undoFoot(songs.map((s) => ({ track_id: s.key, can_undo: s.can_undo })), {}, fromSync);
+    const undone = songs.filter((s) => s.can_undo).map(view);
+    const label = songs.length === 1 ? undoLabel(view(songs[0])) : foot.label;
+    return { done: { label: doneLabel(songs.map(view)) }, undo_ids: foot.ids, cant_text: foot.cant,
+      undo: foot.ids.length ? { label, tip_text: undoTitle(undone) } : null };
   },
   // the note under a row of a batch or of several checks
   rekordbox_note: (check: RekordboxCheckView) => checkRow({ check } as TodoItem, '', 'detail').notes[0] ?? null,

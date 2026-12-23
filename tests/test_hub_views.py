@@ -3785,6 +3785,23 @@ def batch_item(st, **kw):
     return views.todo(st, None, False, {}, TODAY, **kw)["groups"][0]["items"][0]
 
 
+def test_a_batch_items_buttons_close_the_batch_and_undo_the_songs_that_can():
+    swapped = batch_state("swapped", n=3)
+    def undoable(t):  # an undo record that still fits the track's file (`upgrades.undo_blocker`)
+        t["rekordbox_check"]["undo"] = {"kind": "swap", "file": t["path"]}
+    undoable(swapped["tracks"]["t0"])  # the only one Undo can still put back
+    buttons = batch_item(swapped, batch_kinds={8: "upgrade"})["batch"]["buttons"]
+    assert (buttons["done"]["command"], buttons["done"]["primary"]) == ("check done --batch aiff:8", True)
+    assert (buttons["undo_ids"], buttons["undo"]["command"]) == (["t0"], "track undo t0")
+    assert (buttons["undo"]["label"], buttons["cant_text"]) == ("Undo 1", "2 can't be undone")
+    for t in swapped["tracks"].values():
+        undoable(t)
+    every = batch_item(swapped, batch_kinds={8: "upgrade"})["batch"]["buttons"]
+    assert (every["undo"]["label"], every["cant_text"]) == ("Undo all 3", None)
+    synced = batch_item(swapped, batch_kinds={8: "upgrade"}, started_by={8: "auto_upgrade"})["batch"]["buttons"]
+    assert synced["undo"]["label"] == "Undo all from this sync"
+
+
 def test_a_batch_item_says_what_the_batch_did_by_its_kind():
     swapped = batch_state("swapped")
     assert batch_item(swapped)["detail"] == "2026-11-13 · Same track"
@@ -4307,7 +4324,9 @@ def test_a_tool_fix_is_the_brew_line_of_a_hint_once_per_command():
                                     "placed_missing"])
 def test_a_checks_undo_button_says_what_its_question_confirms(reason):
     record = {"reason": reason}
-    question = views.upgrade_undo_confirm([views.undo_facts(record)])
+    song = views.undo_facts("t1", True, views.check_view(record))
+    question = views.upgrade_undo_confirm([song])
+    assert actions.check_buttons([song])["undo"]["label"] == question["confirm_label"]
     assert views.check_view(record)["undo_text"] == question["confirm_label"]
     assert question["title"] == f"{question['confirm_label']}?" and question["tone"] == "primary"
 
@@ -4320,7 +4339,8 @@ def test_a_checks_undo_button_says_what_its_question_confirms(reason):
 ])
 def test_undo_reads_from_the_record_whether_rekordbox_has_the_track(record, in_rekordbox):
     assert views.check_view(record)["in_rekordbox"] is in_rekordbox
-    assert views.undo_facts(record) == {"reason": record["reason"], "in_rekordbox": in_rekordbox}
+    assert views.undo_facts("t1", False, views.check_view(record)) == {
+        "key": "t1", "can_undo": False, "reason": record["reason"], "in_rekordbox": in_rekordbox}
 
 
 @pytest.mark.parametrize("reason", ["wrong_song", "added_as_new", "swapped", "repointed", "converted", "renamed",

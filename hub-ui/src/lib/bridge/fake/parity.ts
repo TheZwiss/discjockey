@@ -25,11 +25,11 @@ import {
 } from './library';
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
-import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
+import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
 import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
-import { checkCard, checkReplaced, dayText, keptText, rekordboxNote } from './checks';
+import { checkButtons, checkCard, checkReplaced, dayText, keptText, rekordboxNote } from './checks';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -69,6 +69,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   check_replaced: checkReplaced,
   rekordbox_note: rekordboxNote,
   day_text: dayText,
+  // Done and Undo of one check, a batch or several, and why none can be undone (V6.5/V6.6, E5a3)
+  check_buttons: checkButtons,
+  undo_why_text: undoWhyText,
   // the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
   todo_filters: todoFilters,
   free_hint: freeHint,

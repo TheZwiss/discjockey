@@ -1,8 +1,9 @@
 // Fake mode only: what a rekordbox check says, as discjockey/words.py (check_steps, check_summary, kept_text,
-// rekordbox_note, replaced_*, day_text) and views.check_card / check_replaced say it: the window's own decision
-// functions, moved here.
+// rekordbox_note, replaced_*, day_text, done_label, undo_*), views.check_card / check_replaced / undo_facts and
+// actions.check_buttons say it: the window's own decision functions, moved here.
 import { count } from '../../format';
-import type { CheckCard, CheckReplaced, CheckStep, RekordboxCheckView, ReplacedFile, TodoItem } from '../types';
+import type { CheckButtons, CheckCard, CheckReplaced, CheckStep, RekordboxCheckView, ReplacedFile, TodoItem } from '../types';
+import { action, typed } from './actions';
 import { dayMonth } from './limitsWords';
 import { placeWords } from './places';
 
@@ -137,4 +138,63 @@ export function checkReplaced(item: Pick<TodoItem, 'check' | 'path' | 'quality' 
       line('folder', reason === 'swapped' ? 'A copy of the old audio' : 'Your old file',
         c.old_path ? inFolderOf(c.old_path) : inFolder('Superseded/'))];
   return { title_text: title, since_text: dayText(c.since, today) || null, files, undo_text: item.can_undo ? undo : null };
+}
+
+// ---------- Done and Undo of one check, a batch or several (actions.check_buttons) ----------
+
+/** What the buttons and Undo's question read of one song (`views.undo_facts`): `reason` null without an open check. */
+export type UndoFacts = { key: string; can_undo: boolean; reason: string | null; in_rekordbox: boolean };
+
+export const undoFacts = (key: string, can_undo: boolean,
+  check: { reason: string; rekordbox?: { entries: number } | null } | null | undefined): UndoFacts =>
+  ({ key, can_undo, reason: check?.reason ?? null, in_rekordbox: !!check && inRekordbox(check) });
+
+/** `words.UNDO_ONE`: a check of any other step is a replace */
+export const UNDO_ONE: Record<string, string> = { converted: 'Undo the conversion', renamed: 'Undo the clean name' };
+
+/** `words.undo_text` */
+export const undoText = (reason: string | null): string => UNDO_ONE[reason ?? ''] ?? 'Undo the replace';
+
+/** `words.done_label` */
+const doneLabel = (checks: Pick<UndoFacts, 'reason' | 'in_rekordbox'>[]): string =>
+  (checks.every((c) => (c.reason ?? '') in UNDO_ONE && !c.in_rekordbox) ? 'Done' : 'Done, checked in rekordbox');
+
+/** `words.undo_label` */
+function undoLabel(reasons: (string | null)[], asked: number, fromSync: boolean): string {
+  if (asked === 1) return undoText(reasons[0]);
+  if (reasons.length < asked) return `Undo ${count(reasons.length)}`;
+  return fromSync ? 'Undo all from this sync' : `Undo all ${count(asked)}`;
+}
+
+/** `words.UNDO_TIPS`: the Undo button's tooltip as [one song, several] */
+const UNDO_TIPS: Record<string, [string, string]> = {
+  replace: ['Puts your old file back; the new version waits again', 'Puts your old files back; the new versions wait again'],
+  converted: ['Puts your old file back', 'Puts your old files back'],
+  renamed: ['Puts your old name back', 'Puts your old names back'],
+  names_and_files: ['Puts your old files and names back', 'Puts your old files and names back'],
+  changes: ['Puts your old files and names back; upgraded files wait again',
+    'Puts your old files and names back; upgraded files wait again'],
+};
+
+/** `words.undo_tip` */
+function undoTip(reasons: (string | null)[]): string {
+  const own = reasons.filter((r) => (r ?? '') in UNDO_ONE);
+  const kind = !own.length ? 'replace' : own.length < reasons.length ? 'changes'
+    : new Set(own).size === 1 ? own[0]! : 'names_and_files';
+  return UNDO_TIPS[kind][reasons.length > 1 ? 1 : 0];
+}
+
+/** `actions.check_buttons`: Done closes every song with an open check, Undo every one that can be undone now; `aiffId`
+ *  and `fromSync` are a batch's. */
+export function checkButtons(songs: UndoFacts[], fromSync = false, aiffId: string | null = null): CheckButtons {
+  const checked = songs.filter((s) => s.reason !== null);
+  const undoable = songs.filter((s) => s.can_undo);
+  const undo_ids = undoable.map((s) => s.key);
+  const reasons = undoable.map((s) => s.reason);
+  const done = checked.length ? action('rekordbox_checked', doneLabel(checked),
+    typed('check done', ...(aiffId ? ['--batch', aiffId] : checked.map((s) => s.key))), { primary: true }) : null;
+  const undo = undoable.length ? action('undo_upgrade', undoLabel(reasons, songs.length, fromSync),
+    typed('track undo', ...undo_ids), { tip_text: undoTip(reasons) }) : null;
+  const cant = songs.length - undoable.length;
+  return { done, undo, undo_ids, cant_text: cant ? `${count(cant)} can't be undone` : null };
 }

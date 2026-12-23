@@ -457,6 +457,18 @@ class TodoPlainItem(TodoItemBase):
 
 
 @shape
+class CheckButtons(TypedDict):
+    """What can be done with one rekordbox check or several: the foot of a check's panel, of a batch's and of the
+    selection (`hub/actions.py` `check_buttons`)."""
+    done: Annotated[Action | None, F("Done for every song asked that has an open check (`rekordbox_checked`); null when "
+                                     "none has one.")]
+    undo: Annotated[Action | None, F("Undo of the songs in `undo_ids` (`undo_upgrade`); null when none can be undone.")]
+    undo_ids: Annotated[list[str], F("The songs that can be undone now, in the order given.", shown=False)]
+    cant_text: Annotated[str | None, F("\"2 can't be undone\", for the songs asked that Undo leaves out; null when all "
+                                       "can.")]
+
+
+@shape
 class BatchCheck(TypedDict):
     """A `BatchCheckItem`'s batch: the open checks of one AIFF batch, as one item. The engine words the batch, the
     window prints the words as they are."""
@@ -479,6 +491,7 @@ class BatchCheck(TypedDict):
                                           "\"better versions in\"); null when the card has no steps.")]
     placed_summary: Annotated[str | None, F("\"better versions in\" when the batch holds a placement, else null.")]
     tracks: Annotated[list[TodoPlainItem], F("The batch's checks as single items.")]
+    buttons: Annotated[CheckButtons, F("Done and Undo for the batch's checks.")]
 
 
 @shape
@@ -559,6 +572,7 @@ class CheckDecision(TypedDict):
     card: Annotated[CheckCard, F("What the panel draws of the check: its steps or its note.")]
     replaced: Annotated[CheckReplaced | None, F("What the step replaced and where it is now; null when it replaced "
                                                 "nothing to show (the wrong song, a placement).")]
+    buttons: Annotated[CheckButtons, F("Done and Undo for this check.")]
 
 
 @shape
@@ -1085,7 +1099,9 @@ class UndoUpgradePreviewAnswer(UndoPreviewFacts):
     """What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known when
     the undo runs."""
     confirm: Annotated[Confirm | None, F("Undo's question over the planned songs; null when none can be undone.")]
-    why_text: Annotated[str | None, F("When none can be undone, the one reason all the songs share; else null.")]
+    why_text: Annotated[str | None, F("Why none of the songs can be undone: the one reason they all share, else \"None "
+                                      "of these can be undone.\"; null when one can.")]
+    buttons: Annotated[CheckButtons, F("Done and Undo over the songs asked.")]
 
 
 @shape

@@ -281,7 +281,9 @@
         "show_in_finder",
         "hide",
         "upgrade",
-        "upgrade_all"
+        "upgrade_all",
+        "rekordbox_checked",
+        "undo_upgrade"
       ]
     },
     "AddFilePreview": {
@@ -1852,6 +1854,11 @@
           "type": "string",
           "x-shown": false
         },
+        "buttons": {
+          "$ref": "#/$defs/CheckButtons",
+          "description": "Done and Undo for the batch's checks.",
+          "x-shown": true
+        },
         "card_summary": {
           "anyOf": [
             {
@@ -1961,7 +1968,8 @@
         "list_title",
         "card_summary",
         "placed_summary",
-        "tracks"
+        "tracks",
+        "buttons"
       ],
       "type": "object"
     },
@@ -4066,6 +4074,63 @@
       ],
       "type": "object"
     },
+    "CheckButtons": {
+      "additionalProperties": false,
+      "description": "What can be done with one rekordbox check or several: the foot of a check's panel, of a batch's and of the selection (`hub/actions.py` `check_buttons`).",
+      "properties": {
+        "cant_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"2 can't be undone\", for the songs asked that Undo leaves out; null when all can.",
+          "x-shown": true
+        },
+        "done": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Done for every song asked that has an open check (`rekordbox_checked`); null when none has one.",
+          "x-shown": true
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Undo of the songs in `undo_ids` (`undo_upgrade`); null when none can be undone.",
+          "x-shown": true
+        },
+        "undo_ids": {
+          "description": "The songs that can be undone now, in the order given.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "done",
+        "undo",
+        "undo_ids",
+        "cant_text"
+      ],
+      "type": "object"
+    },
     "CheckCard": {
       "additionalProperties": false,
       "description": "What is left to do in rekordbox for one check (`views.check_card`): the numbered steps, or the whole note.",
@@ -4136,6 +4201,11 @@
       "additionalProperties": false,
       "description": "The song has an open check in rekordbox.",
       "properties": {
+        "buttons": {
+          "$ref": "#/$defs/CheckButtons",
+          "description": "Done and Undo for this check.",
+          "x-shown": true
+        },
         "card": {
           "$ref": "#/$defs/CheckCard",
           "description": "What the panel draws of the check: its steps or its note.",
@@ -4174,7 +4244,8 @@
         "item_id",
         "item",
         "card",
-        "replaced"
+        "replaced",
+        "buttons"
       ],
       "type": "object"
     },
@@ -23138,6 +23209,11 @@
       "additionalProperties": false,
       "description": "What `undo_upgrade` of these songs would do, before it runs. Whether the files changed since is only known when the undo runs.",
       "properties": {
+        "buttons": {
+          "$ref": "#/$defs/CheckButtons",
+          "description": "Done and Undo over the songs asked.",
+          "x-shown": true
+        },
         "confirm": {
           "anyOf": [
             {
@@ -23187,7 +23263,7 @@
               "type": "null"
             }
           ],
-          "description": "When none can be undone, the one reason all the songs share; else null.",
+          "description": "Why none of the songs can be undone: the one reason they all share, else \"None of these can be undone.\"; null when one can.",
           "x-shown": true
         }
       },
@@ -23198,7 +23274,8 @@
         "items",
         "rekordbox",
         "confirm",
-        "why_text"
+        "why_text",
+        "buttons"
       ],
       "type": "object"
     },

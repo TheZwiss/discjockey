@@ -336,7 +336,7 @@ The command line prints the
 whole value where the words only cut it short (path, link, place), and those cut forms with `--verbose`.
 
 `decision` (V6.1, `views.track_decision`): what stands before anything else can be done with the song, else null: its
-open rekordbox check (`{kind: "check", item_id, item, card, replaced}`, `item` as `todo` lists it for this song, never a batch's;
+open rekordbox check (`{kind: "check", item_id, item, card, replaced, buttons}` (`buttons`: "Done and Undo", below), `item` as `todo` lists it for this song, never a batch's;
 `card` is what the panel draws of the check, `views.check_card`: `{tone, summary_text, lead_text, steps, hint_text}`, the
 numbered steps `{id, step_parts, note_text}` of `words.check_steps` with their summary ("same track, cues kept", "a new
 track"), or no step and the check's `text` as `lead_text`; `tone` is `info` where nothing is left to do (a clean name, a
@@ -389,7 +389,19 @@ fit." when the two files were measured as the same edit; the two `swapped` texts
 that `undo_upgrade(track_id)` can still put back (the track still has that file and no newer version waits; whether
 the files changed is checked when it runs). False for every other check and for upgrades from before undo existed. A track can be in two groups (e.g. Check in rekordbox and Not found); `chips.all`
 counts each track once, `chips.rekordbox_check` every check item (hidden ones too; a batch is one item). `check_tracks`
-counts the same checks as **tracks**: a batch counts its `size`, hidden tracks too, whatever the filter. The page header
+counts the same checks as **tracks**: a batch counts its `size`, hidden tracks too, whatever the filter.
+
+**Done and Undo** (`CheckButtons`, `actions.check_buttons`) stand on `track().decision`, on a `BatchCheck` and on
+`undo_upgrade_preview` (over the songs asked, which is what a selection of several checks reads): `{done, undo,
+undo_ids, cant_text}`. `done` is the `Action` `rekordbox_checked` over every song with an open check, `primary`, "Done"
+when each is a Convert or a clean name of a file rekordbox doesn't have, else "Done, checked in rekordbox"; null when no
+song has one. `undo` is the `Action` `undo_upgrade` over `undo_ids`, the songs that can be undone now: "Undo the
+replace" / "Undo the conversion" / "Undo the clean name" for one song asked, "Undo all 3" for all of several (a batch of
+the sync: "Undo all from this sync"), "Undo 2" for a part; `tip_text` says what goes back; null when none can.
+`cant_text` is "2 can't be undone" for the songs asked that Undo leaves out, else null. Neither button is ever
+`blocked` (that rekordbox is open is the job's to say). Their commands are `check done <keys>` (a batch: `check done
+--batch aiff:<n>`) and `track undo <keys>`, for a batch too: `batch undo` would also try the songs already marked Done.
+They are not in `TrackDetail.actions`. The page header
 says "{n} tracks to check in rekordbox" from it, and "{n} tracks are not lossless yet" from the sum of the chips of the
 groups below lossless (`upgrade_ready`, `not_found`, `weak`, `good_lossy`, `fake`, `other`), never from `chips.all`.
 `sub` (`string[]`, amended at FC) is that header line itself, worded by the engine (`words.todo_sub`) as parts in order
@@ -930,7 +942,7 @@ latest is sent). The pause card's source is the latest `SourceChosen` of the cur
   command line's text page leaves these out: its columns already say the facts.
 - **`todo()`**: every `upgrade_ready` item carries `same_track` (null, or the reason key); the group's `all` counts Same track can run (`n`) / the edit needs a choice (`m`) / waits for something else (`k`), hidden tracks left out, its `all.ids` (the songs "Upgrade all" selects: every item not hidden, one that needs a choice or waits included; the same songs `todo list --group upgrade_ready` shows), and its `stopped` is the newest stopped batch with tracks left. `head_action` is a group's head button (`Action`, null for every group but `upgrade_ready` and `cdj`): "Resume · k left" (`batch_resume`) while the group's batch is stopped, else from two songs that can run now (`all.n`) "Upgrade all · n" (`upgrade_all`, `upgrade apply --all`) or, for `cdj`, "Convert all · n" (`make_aiff`, `aiff convert --all --todo cdj`), else null. The open checks of one batch with two or more tracks are one item, `BatchCheckItem` (`key` = `track_id` = `batch:<id>`, `group: "rekordbox_check"`, the first track's row fields, `batch`: the `BatchCheck`; `aiff_id` is `aiff:<id>`, the id the command line takes, the window ignores it), counted once in `chips`; one open check stays a plain item.
 - **`upgrade_preview(track_ids, mode, all?)`** (read, also the dry run of `upgrade apply` / `upgrade discard`): what `mode` (`same_track` | `new_track` | `discard`) would do, one item per song. `ids` are the songs a run of this mode would do, in the order asked (`planned` of them); `rev` is that one song's rev when exactly one would run, else null (what `upgrade(…, expect)` takes). Each item of a way has `what_text` ("Same track" / "New track", or why it stays). For `same_track` and `new_track` the answer also has the selection panel's words, equal for both: `ways` (the `UpgradeWays` card: `label` "Same track · 3", each `button` naming the songs its way replaces, `blocked` when none go that way), `discard` (the button for the songs that have a parked version) and `before_text` ("2 upgrades keep their cues. 1 needs your choice and stays."; null when nothing stays or none can be Same track). Every mode also has `confirm` (`Confirm`): Discard's question over the planned songs, null for the two ways (they can be undone, so nothing is asked) and when none runs. The command line's text page leaves these out (`--verbose` and `--json` keep them). A bad `mode` is `bad_args`; `all` (Upgrade all's songs) goes only with `same_track` and no `track_ids`.
-- **`undo_upgrade_preview(track_ids)`** (read, also the dry run of `track undo`): `{total, planned, skipped, items, rekordbox, confirm, why_text}`, one item per song `{key, action: "undo", state, reason, message, file, step}`. `confirm` (`Confirm`) is Undo's question over the planned songs: one song's own words ("Undo the conversion?"), else the count ("Undo 3 replaces?"); null when none can be undone, and then `why_text` is the one reason all the songs share (else null). The text page leaves both out (`--verbose` and `--json` keep them).
+- **`undo_upgrade_preview(track_ids)`** (read, also the dry run of `track undo`): `{total, planned, skipped, items, rekordbox, confirm, why_text, buttons}`, one item per song `{key, action: "undo", state, reason, message, file, step}`. `confirm` (`Confirm`) is Undo's question over the planned songs: one song's own words ("Undo the conversion?"), else the count ("Undo 3 replaces?"); null when none can be undone, and then `why_text` is the one reason all the songs share, else "None of these can be undone." (null when one can). `buttons` is Done and Undo over the songs asked (`CheckButtons`). The text page leaves `confirm`, `why_text` and `buttons` out (`--verbose` and `--json` keep them).
 - **Shapes of the batches**: results of `upgrade`, `upgrade_all` and the batch jobs: `AiffBatchResult`; of `undo_upgrade`: `UndoResult`; of `rekordbox_checked`: `CheckedResult`; of `add_bought_file`, `use_candidate`, `use_link` and `reject_current`: `OpResult`; of `hide` and `never_download`: `SwitchResult` (`{switch, results[], done[], skipped[], words, recovered}`, one `SwitchItemResult` per song); the dry runs `upgrade_preview` and `undo_upgrade_preview`: `UpgradePreviewAnswer` and `UndoUpgradePreviewAnswer`.
   Shape: `AiffBatchResult` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 - **Cached rekordbox state**: `HubApi._rekordbox_status()` keyed on master.db's modified time and size plus whether rekordbox runs; one read open per change. A reader takes `rekordbox.lock` shared and without waiting (`rekordbox.lock.reader_lock`); while a writer of any Discjockey process (a batch's session, a restore, a recovery of analysis files) holds it, master.db is never opened and the answer is the last value (`writing`, see `rekordbox_status()`). The same goes for the plan behind To-do's CDJ group and the `aiff_plan` read: with a writer holding the lock they plan on rekordbox's cached state and no lookup. A write job that holds no rekordbox session does not stop the read. Services `rekordbox_running` and `rekordbox_place` are injected (tests and the fake never touch a real library).
@@ -984,8 +996,8 @@ action.
   are no placement have steps to do in rekordbox (a track rekordbox has, no clean name); else "better versions in" when
   placements are there; null when the card has no steps) and `batch.placed_summary` ("better versions in" when the batch
   holds a placement, else null: a panel held after an undo that left only placements shows it).
-  The card's steps for a placement are its `check.text`, one step per distinct text. The foot words ("Undo all from this
-  sync") are the window's.
+  The card's steps for a placement are its `check.text`, one step per distinct text. `batch.buttons` is Done and Undo
+  over the batch's checks (`CheckButtons`, see "Done and Undo" above).
 - **`run(run_id)` / `runs()`** (`RunSummary.auto_upgrade`): the report's `.json` key `auto_upgrade` plus `line`
   (`report.auto_upgrade_line`: "Upgraded 2 tracks; your cues stayed. 1 waits for rekordbox to be closed." …; null when
   nothing happened), or null. The block is an `AutoUpgradeBlock` (`action` and `how: "placed"`: issue 43, below; a report from before it has no `action`: read it as `same_track`); `waiting` counts `rekordbox_open`, `busy` and `not_reached` results and every skip nothing is recorded for

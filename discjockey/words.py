@@ -2819,6 +2819,64 @@ def undo_many_label(n: int) -> str:
     return f"Undo {count(n)}"
 
 
+# --- the foot of a check, a batch or several: Done and Undo (`actions.check_buttons`) ---
+DONE = "Done"
+DONE_CHECKED = "Done, checked in rekordbox"
+UNDO_FROM_SYNC = "Undo all from this sync"
+NONE_CAN_UNDO = "None of these can be undone."
+# the Undo button's tooltip as (one song, several), by what it puts back: "replace" is every step that is no Convert or
+# clean name, "names_and_files" both of those, "changes" a mix with a replace
+UNDO_TIPS = {
+    "replace": ("Puts your old file back; the new version waits again",
+                "Puts your old files back; the new versions wait again"),
+    "converted": ("Puts your old file back", "Puts your old files back"),
+    "renamed": ("Puts your old name back", "Puts your old names back"),
+    "names_and_files": ("Puts your old files and names back",) * 2,
+    "changes": ("Puts your old files and names back; upgraded files wait again",) * 2,
+}
+
+
+def done_label(checks: Sequence[Mapping]) -> str:
+    """The Done button over the checks it closes (`{reason, in_rekordbox}` each, at least one): "Done" when nothing is
+    left in rekordbox, that is every check a Convert or a clean name of a file rekordbox doesn't have, else "Done,
+    checked in rekordbox"."""
+    own = all(c["reason"] in UNDO_ONE and not c["in_rekordbox"] for c in checks)
+    return DONE if own else DONE_CHECKED
+
+
+def undo_label(reasons: Sequence[str | None], asked: int, from_sync: bool) -> str:
+    """The Undo button's words: `reasons` of the songs that can be undone (at least one) out of the `asked` ones. One
+    song asked: its own words (`undo_text`); every one of several: "Undo all 3" (a batch of the sync, `from_sync`: "Undo
+    all from this sync"); a part of them: "Undo 2"."""
+    if asked == 1:
+        return undo_text(reasons[0])
+    if len(reasons) < asked:
+        return undo_many_label(len(reasons))
+    return UNDO_FROM_SYNC if from_sync else f"Undo all {count(asked)}"
+
+
+def undo_tip(reasons: Sequence[str | None]) -> str:
+    """The Undo button's tooltip, over the songs it undoes (at least one): what goes back."""
+    own = [r for r in reasons if r in UNDO_ONE]
+    if not own:
+        kind = "replace"
+    elif len(own) < len(reasons):
+        kind = "changes"
+    else:
+        kind = own[0] if len(set(own)) == 1 else "names_and_files"
+    return UNDO_TIPS[kind][len(reasons) > 1]
+
+
+def cant_undo_text(n: int) -> str:
+    """"2 can't be undone": the line under the buttons, for the songs asked that Undo leaves out."""
+    return f"{count(n)} can't be undone"
+
+
+def undo_why_text(reasons: Iterable[str | None]) -> str:
+    """Why none of the songs asked can be undone: the one reason they all share, else the plain sentence."""
+    return skipped_why(reasons) or NONE_CAN_UNDO
+
+
 def undo_many_question(reasons: Sequence[str | None]) -> tuple[str, str]:
     """The question over several checks as (title, body), by their steps: all replaces, all conversions, all clean names,
     or a mix."""

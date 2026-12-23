@@ -243,6 +243,10 @@ REGISTRY = {
     "check_replaced": lambda item, today: views.check_replaced(item, date.fromisoformat(today)),
     "rekordbox_note": words.rekordbox_note,
     "day_text": lambda started, today: words.day_text(started, date.fromisoformat(today)),
+    # Done and Undo of one check, a batch or several, and why none can be undone (V6.5/V6.6, E5a3)
+    "check_buttons": lambda songs, from_sync=False, aiff_id=None:
+        actions.check_buttons(songs, from_sync=from_sync, aiff_id=aiff_id),
+    "undo_why_text": words.undo_why_text,
 }
 
 
