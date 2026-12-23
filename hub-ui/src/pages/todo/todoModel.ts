@@ -2,7 +2,7 @@
 // across re-fetches, the filter strip, the list's sections and what a pick of several rows stands for.
 import type { SegOption } from '$lib/components/segmentedModel';
 import type {
-  FileSide, FreeDownload, Quality, QuestionPair, QuestionWhy, Todo, TodoFilter,
+  Action, FileSide, FreeDownload, Quality, QuestionPair, QuestionWhy, Todo, TodoFilter,
   BatchCheck, CountedGroup, Fail, MissingGroup, Res, TodoGroup, TodoGroupKey, TodoItem, TrackAnswer, TrackDetail,
 } from '$lib/bridge/types';
 import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
@@ -159,14 +159,29 @@ export function heldChecks(items: TodoItem[], h: CheckHold): { keys: string[]; t
   }
   return tracks.length ? { keys, tracks } : null;
 }
-/** The Upgrade ready group of an answer (its `all` and `stopped` drive the head's link), null when it has none. */
+/** The Upgrade ready group of an answer (its `head_action`, `all` and `stopped` drive the head), null when it has none. */
 export function upgradeGroup(t: Todo | null): CountedGroup | null {
   return t?.groups.find((g): g is CountedGroup => g.key === 'upgrade_ready') ?? null;
 }
 
-/** The CDJ group of an answer (its `all` and `stopped` drive the head's link), null when it has none. */
+/** The CDJ group of an answer (its `head_action`, `all` and `stopped` drive the head), null when it has none. */
 export function cdjGroup(t: Todo | null): CountedGroup | null {
   return t?.groups.find((g): g is CountedGroup => g.key === 'cdj') ?? null;
+}
+
+export type GroupHead = { action: Action; resumes: number | null; off: boolean };
+/** A group head's button, the engine's `head_action`: Resume while the group's batch is stopped, else Upgrade all or
+ *  Convert all, which only select the group's songs. `resumes`: the batch a Resume carries on, null for the other.
+ *  `batch`: the window's own batch of that kind, as its `phase` and the batch whose Resume its panel `offers` right
+ *  now. Null: no button, also for a Resume the panel offers, so it isn't said twice. A Resume is `off` while the
+ *  window's batch runs, which starts before the job's snapshot says so. */
+export function headOf(group: CountedGroup | null,
+  batch: { phase: 'running' | 'ended' | undefined; offers: number | undefined }): GroupHead | null {
+  const action = group?.head_action;
+  if (!action) return null;
+  const resumes = action.id === 'batch_resume' ? group.stopped!.batch_id : null;
+  if (resumes !== null && resumes === batch.offers) return null;
+  return { action, resumes, off: action.blocked || (resumes !== null && batch.phase === 'running') };
 }
 
 /** A batch's panel stays until the next pick of the user's own: while it is pinned, a re-fetch keeps only the rows

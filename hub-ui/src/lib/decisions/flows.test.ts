@@ -80,7 +80,7 @@ describe('UpgradeBatchFlow', () => {
     flow.know(items.map((i) => [i.track_id, name(i)]));
     const start = await f.upgrade(items.map((i) => i.track_id), 'same_track', null);
     const job_id = (start as { job_id: string }).job_id;
-    const last = { batch_id: 1, done: 1, total: items.length, track_id: items[1].track_id, name: `${items[1].artist} - ${items[1].title}` };
+    const last = { batch_id: 1, done: 1, total: items.length, track_id: items[1].track_id, name: `${name(items[1])} - Radio Edit` };
     // a job for one track (track_id set) is that track's own panel's; a sync is no batch; neither is adopted
     flow.adopt(snap({ id: job_id, track_id: items[0].track_id, last: { BatchProgress: last } }));
     flow.adopt(snap({ id: job_id, kind: 'sync' }));
@@ -88,10 +88,12 @@ describe('UpgradeBatchFlow', () => {
     expect(flow.view).toBeNull();
     flow.adopt(snap({ id: job_id, last: { BatchProgress: last }, stopping: true }));
     expect(flow.view).toMatchObject({ phase: 'running', mode: 'same_track', tracks: null, done: 1, total: items.length, stopping: true,
-      now: name(items[1]).replace(' - ', ' – ') });
-    expect(flow.view!.now).toContain(' – ');
+      now: last.name });
+    // an event's name is shown as the engine sends it, also with " - " in the title: adopted, and a live one
     expect(flow.view!.rows).toHaveLength(1);
-    expect(flow.view!.rows[0]).toMatchObject({ track_id: items[1].track_id, state: 'now' });
+    expect(flow.view!.rows[0]).toMatchObject({ track_id: items[1].track_id, name: last.name, state: 'now' });
+    dispatch({ type: 'BatchProgress', ...last, name: `${name(items[0])} - Live Edit`, track_id: items[0].track_id } as never);
+    expect(flow.view!.now).toBe(`${name(items[0])} - Live Edit`);
     // a second adopt while it runs changes nothing
     const view = flow.view;
     flow.adopt(snap({ id: job_id, last: { BatchProgress: last } }));
@@ -101,7 +103,7 @@ describe('UpgradeBatchFlow', () => {
     // every track of the result has a row, named; the ones it had no progress row for from what the page knew
     expect(flow.view!.rows.map((r) => r.track_id).sort()).toEqual(items.map((i) => i.track_id).sort());
     expect(flow.view!.rows.every((r) => r.state === 'done')).toBe(true);
-    expect(flow.view!.rows.find((r) => r.track_id === items[0].track_id)!.name).toBe(name(items[0]));
+    expect(flow.view!.rows.find((r) => r.track_id === items[1].track_id)!.name).toBe(last.name);
     // it shows for any selection of the group
     expect(flow.covers(['anything'])).toBe(true);
   });
@@ -122,7 +124,7 @@ describe('UpgradeBatchFlow', () => {
     expect(rows.map((r) => r.track_id).sort()).toEqual(items.map((i) => i.track_id).sort());
     // the first one went by before the flow listened: its id; the ones that came after, by their names
     expect(rows.find((r) => r.track_id === seen[0].track_id)!.name).toBe(seen[0].track_id);
-    expect(rows.find((r) => r.track_id === last.track_id)!.name).toBe(last.name!.replace(' - ', ' – '));
+    expect(rows.find((r) => r.track_id === last.track_id)!.name).toBe(last.name);
   });
 
   it('a refusal before it started clears the view, says why in a toast and keeps the decision', async () => {

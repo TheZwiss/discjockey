@@ -474,7 +474,7 @@ export class UpgradeBatchFlow {
     if (job.kind === 'batch_resume' && !resumeIsUpgrade(job)) return;
     const last = job.last?.BatchProgress as { done: number; total: number; track_id: string | null; name: string | null } | undefined;
     this.view = { phase: 'running', mode: MODE_OF[job.kind], tracks: null, rows: last ? progressRows([], last) : [],
-      done: last?.done ?? 0, total: last?.total ?? 0, now: last?.name ? last.name.replace(' - ', ' – ') : null, stopping: job.stopping, end: null, again: null };
+      done: last?.done ?? 0, total: last?.total ?? 0, now: last?.name ?? null, stopping: job.stopping, end: null, again: null };
     this.#listen();
     void this.#follow(job.id);
   }
@@ -521,8 +521,8 @@ export class UpgradeBatchFlow {
       v.rows = progressRows(v.rows, e);
       v.done = e.done;
       v.total = e.total;
-      v.now = e.name ? e.name.replace(' - ', ' – ') : null;
-      if (e.track_id && v.now) this.#known.set(e.track_id, v.now);
+      v.now = e.name;
+      if (e.track_id && e.name) this.#known.set(e.track_id, e.name);
     });
   }
 }

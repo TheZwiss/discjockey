@@ -14,7 +14,7 @@ import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, 
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  fileFormat, keepLabel, keepWords, convertAllLabel, resumeLabel, sameTrackWhy, upgradeAllLabel, upgradeAllShown, undoAsk,
+  fileFormat, keepLabel, keepWords, sameTrackWhy, undoAsk,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
@@ -107,7 +107,9 @@ const ENGINE_ONLY_FNS = new Set([
   'todo_sub',
   // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
   // dry run's `ways`, `before_text` and `confirm`
-  'selection_ways', 'selection_before', 'discard_confirm']);
+  'selection_ways', 'selection_before', 'discard_confirm',
+  // a group's head button (V6.4): the window draws `head_action`
+  'group_action']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -166,12 +168,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // the filter strip (V6.3/V6.4, E3c3): the window knows one chosen filter, the engine takes several
   todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
   free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
-  // a group's head button (V6.4, E3a3): the label only, the page picks the function by the group
-  group_action: (key: string, n: number, stopped: { left: number } | null) => {
-    if (key !== 'upgrade_ready' && key !== 'cdj') return null;
-    if (stopped) return { label: resumeLabel(stopped.left) };
-    return upgradeAllShown(n) ? { label: (key === 'cdj' ? convertAllLabel : upgradeAllLabel)(n) } : null;
-  },
   same_track_short: sameTrackWhy,
   // Undo's question (V6.3, E3b1a): the window names the button `confirmLabel`; Undo takes the check, not its facts
   upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>

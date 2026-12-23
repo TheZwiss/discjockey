@@ -11,7 +11,7 @@ import { isBatch } from '$lib/bridge/types';
 import type { Outcome } from '$lib/components/choiceModel';
 import type { QueueItem } from '$lib/stores/queueModel';
 import type { PlayerState } from '$lib/stores/player';
-import { dayMonth } from '$lib/format';
+import { dayMonth, noun } from '$lib/format';
 
 /** The last part of a path ("Neon Riot - Neonfieber.aiff"). */
 export function fileName(path: string): string {
@@ -271,12 +271,6 @@ export function sameTrackWhy(reason: string | null | undefined): string {
   if (!reason) return 'Same track';
   return SAME_TRACK_WHY[reason] ?? "can't be upgraded right now";
 }
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
-/** "Upgrade all · n" is offered from two: with one, the row's own button does it. */
-export const upgradeAllShown = (n: number): boolean => n >= 2;
-/** The CDJ group's head: "Convert all · n" (shown from two, as "Upgrade all"). */
-export const convertAllLabel = (n: number): string => `Convert all · ${n}`;
 /** One row of the selection panel, as the picked way's dry run says it: its few words, and whether the song stays
  *  (dimmed); no words before the first answer. */
 export function upgradeRowWords(item: UpgradePreviewItem | undefined): { text: string; dim: boolean } {
@@ -285,7 +279,6 @@ export function upgradeRowWords(item: UpgradePreviewItem | undefined): { text: s
 }
 export const selectedTitle = (n: number): string => `${n} upgrades selected`;
 export const resumeLabel = (left: number): string => `Resume · ${left} left`;
-export const upgradeAllLabel = (n: number): string => `Upgrade all · ${n}`;
 
 // ---------- a batch running and its end (plan stage B §6.2) ----------
 export type BatchMode = Way | 'discard';
@@ -301,7 +294,7 @@ export function progressRows(rows: RunRow[], e: { track_id: string | null; name:
   const out = rows.map((r) => (r.state === 'now' && r.track_id !== e.track_id ? { ...r, state: 'handled' as const } : r));
   if (e.track_id === null) return out;
   const at = out.findIndex((r) => r.track_id === e.track_id);
-  if (at < 0) return [...out, { track_id: e.track_id, name: (e.name ?? e.track_id).replace(' - ', ' – '), sub: '', cover_url: null,
+  if (at < 0) return [...out, { track_id: e.track_id, name: e.name ?? e.track_id, sub: '', cover_url: null,
     state: 'now', text: null }];
   out[at] = { ...out[at], state: 'now' };
   return out;
@@ -366,9 +359,9 @@ export function batchEnd(mode: BatchMode, out: { ok: boolean; kind?: ProblemKind
 }
 /** The end's number and its words (§3: "{n} upgraded, your cues stayed."). */
 export function endWords(e: Pick<BatchEnd, 'mode' | 'done'>): { unit: string; label: string } {
-  const unit = plural(e.done, 'track', 'tracks');
+  const unit = noun(e.done, 'track');
   if (e.mode === 'new_track') return { unit, label: 'added as new' };
-  if (e.mode === 'discard') return { unit: plural(e.done, 'new version', 'new versions'), label: 'discarded' };
+  if (e.mode === 'discard') return { unit: noun(e.done, 'new version'), label: 'discarded' };
   return { unit, label: e.done ? 'upgraded, your cues stayed' : 'upgraded' };
 }
 /** Where focus goes when the selection panel's foot changes under it (the pressed button is gone): Stop while a batch
@@ -482,9 +475,9 @@ export function checkRow(i: TodoItem, name: string, sub: 'file' | 'detail'): Che
   return { track_id: i.track_id, name, cover_url: i.cover_url, can_undo: !!i.can_undo,
     sub: sub === 'file' && i.path ? fileName(i.path) : i.detail, notes: notes.filter(Boolean) };
 }
-export const checksTitle = (n: number): string => `${n} ${plural(n, 'check', 'checks')} selected`;
+export const checksTitle = (n: number): string => `${n} ${noun(n, 'check')} selected`;
 /** The selection list's summary: its tracks (a batch among the checks counts for all of its tracks). */
-export const tracksSummary = (n: number): string => `${n} ${plural(n, 'track', 'tracks')}`;
+export const tracksSummary = (n: number): string => `${n} ${noun(n, 'track')}`;
 /** "Undo all {n}" (every track can go), "Undo {n}" (n: the tracks that can be undone). */
 export const undoAllLabel = (n: number): string => `Undo all ${n}`;
 export const undoManyLabel = (n: number): string => `Undo ${n}`;
@@ -542,7 +535,7 @@ export function doneLabel(checks: (Pick<RekordboxCheckView, 'reason' | 'rekordbo
 }
 /** The single check's undo button: "Undo the replace" for an upgrade, "Undo the conversion", "Undo the clean name". */
 export const undoLabel = (c: Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined): string => undoAsk([c]).confirmLabel;
-export const undoManyConfirm = (n: number) => ({ title: `Undo ${n} ${plural(n, 'replace', 'replaces')}?`,
+export const undoManyConfirm = (n: number) => ({ title: `Undo ${n} ${noun(n, 'replace')}?`,
   body: n === 1 ? 'Your old file goes back where it was. The new version waits in Upgrades ready again.'
     : 'Your old files go back where they were. The new versions wait in Upgrades ready again.',
   confirmLabel: `Undo ${n}` });

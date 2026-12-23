@@ -26,7 +26,7 @@
   import { tick, untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
   import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
-  import { hub, writeBlockedReason } from '$lib/stores/hub';
+  import { hub } from '$lib/stores/hub';
   import type { AiffScope, CountedGroup, Fail, Todo, TodoFilter, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { filesVersion } from '$lib/stores/hub';
   import { dropTarget } from '$lib/stores/drag';
@@ -37,20 +37,20 @@
   import {
     AiffBatchPanel, BatchCheckCards, ChecksFlow, MissingFlow, MissingSelection, UpgradeSelection, aiffBatch, upgradeBatch,
   } from '$lib/decisions';
-  import { checkTracks, convertAllLabel, resumeLabel, upgradeAllLabel, upgradeAllShown } from '$lib/decisions/decisionModel';
+  import { checkTracks } from '$lib/decisions/decisionModel';
   import { getPref, setPref } from '$lib/prefs';
   import { markReady } from '$lib/ready';
   import {
-    AwayTag, Badge, Button, Cover, EmptyState, ListRow, ListSection, PageHeader, ProblemCard, Segmented, Skeleton, Surface,
+    AwayTag, Badge, Button, Cover, EmptyState, ListRow, ListSection, PageHeader, ProblemCard, Segmented, Skeleton, Surface, WriteButton,
   } from '$lib/components';
   import { ListPanelFrame, Panel } from '$lib/frames';
   import { artistTitle } from '$lib/format';
   import {
     FILTER_MAX, segOptions, filterFrom, findHeld, flatten, ghostOf, heldBatch, holdApplies, itemKey, keepSelection,
-    batchListStep, cdjGroup, checksPanelShows, coalesce, heldChecks, keepPinned, missingAllKeys,
+    batchListStep, cdjGroup, checksPanelShows, coalesce, headOf, heldChecks, keepPinned, missingAllKeys,
     missingGroup, multiCdj, multiChecks, multiMissing, multiScope, openCount, queueRows, rowAwayTag, rowBadge, rowDim, rowSub,
     selectAfterHide, selectFromTrack, upgradeGroup, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
-    type CheckHold, type DetailRead, type TodoHold,
+    type CheckHold, type DetailRead, type GroupHead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
   import QuestionDetails from './QuestionDetails.svelte';
@@ -397,17 +397,14 @@
     const first = upGroup?.items[0] ?? items[0];
     pickOne(first ? itemKey(first) : null);
   }
-  // the panel's own Resume says it while it shows that batch's end, so the head doesn't say it twice
-  const headResume = $derived(upGroup?.stopped && !(batchShown && upgradeBatch.view?.end?.resume?.batch_id === upGroup.stopped.batch_id)
-    ? upGroup.stopped : null);
-
-  // the panel's own Resume says it while it shows that batch's end, so the head doesn't say it twice
-  const headResumeCdj = $derived(cdjG?.stopped && !(aiffRun && aiffBatch.view?.end?.resume?.batch_id === cdjG.stopped.batch_id)
-    ? cdjG.stopped : null);
+  const upHead = $derived(headOf(upGroup,
+    { phase: upgradeBatch.view?.phase, offers: batchShown ? upgradeBatch.view?.end?.resume?.batch_id : undefined }));
+  const cdjHead = $derived(headOf(cdjG,
+    { phase: aiffBatch.view?.phase, offers: aiffRun ? aiffBatch.view?.end?.resume?.batch_id : undefined }));
 
   /** A group head's own action: Upgrade all / Resume, Convert all / Resume, Select all; none for the other groups. */
   function headAction(key: TodoGroupKey) {
-    return key === 'upgrade_ready' ? groupAction : key === 'cdj' ? cdjAction : key === 'missing_file' ? missingAction : undefined;
+    return key === 'upgrade_ready' ? upgradeAction : key === 'cdj' ? cdjAction : key === 'missing_file' ? missingAction : undefined;
   }
 
   // Part B: the "Wrong song?" / "Find a version" dialog opens for this track.
@@ -456,26 +453,25 @@
     test="todo-row" data-key={key} data-track={i.track_id} data-batch={batch?.id} />
 {/snippet}
 
-{#snippet groupAction()}
-  <!-- a stopped batch is resumed, not started again: while one waits the head offers only Resume (or nothing while
-       the panel's own Resume says it); "Upgrade all · 1" would only be the row's own button, so it needs two -->
-  {#if headResume}
-    {@const r = headResume}
-    <Button variant="link" size="sm" disabled={!!$writeBlockedReason || upgradeBatch.view?.phase === 'running'}
-      title={$writeBlockedReason ?? undefined} onclick={() => resume(r.batch_id)} data-test="todo-resume">{resumeLabel(r.left)}</Button>
-  {:else if !upGroup?.stopped && upgradeAllShown(upGroup?.all?.n ?? 0)}
-    <Button variant="link" size="sm" onclick={() => pickAll(upGroup)} data-test="todo-upgrade-all">{upgradeAllLabel(upGroup?.all?.n ?? 0)}</Button>
+<!-- a group head's button (`headOf`): off with the write block's reason (WriteButton), else its own tip -->
+{#snippet headButton(head: GroupHead, onclick: () => void, test: string)}
+  <WriteButton variant="link" size="sm" disabled={head.off}
+    title={head.action.blocked_text ?? head.action.tip_text ?? undefined} {onclick} data-test={test}>{head.action.label}</WriteButton>
+{/snippet}
+
+{#snippet upgradeAction()}
+  {#if upHead}
+    {@const batch = upHead.resumes}
+    {#if batch === null}{@render headButton(upHead, () => pickAll(upGroup), 'todo-upgrade-all')}
+    {:else}{@render headButton(upHead, () => resume(batch), 'todo-resume')}{/if}
   {/if}
 {/snippet}
 
 {#snippet cdjAction()}
-  <!-- as Upgrade all: a stopped batch is resumed, not started again, and "Convert all · 1" would only be the row's own button -->
-  {#if headResumeCdj}
-    {@const r = headResumeCdj}
-    <Button variant="link" size="sm" disabled={!!$writeBlockedReason || aiffBatch.view?.phase === 'running'}
-      title={$writeBlockedReason ?? undefined} onclick={() => resumeCdj(r.batch_id)} data-test="todo-cdj-resume">{resumeLabel(r.left)}</Button>
-  {:else if !cdjG?.stopped && upgradeAllShown(cdjG?.all?.n ?? 0)}
-    <Button variant="link" size="sm" onclick={() => pickAll(cdjG)} data-test="todo-convert-all">{convertAllLabel(cdjG?.all?.n ?? 0)}</Button>
+  {#if cdjHead}
+    {@const batch = cdjHead.resumes}
+    {#if batch === null}{@render headButton(cdjHead, () => pickAll(cdjG), 'todo-convert-all')}
+    {:else}{@render headButton(cdjHead, () => resumeCdj(batch), 'todo-cdj-resume')}{/if}
   {/if}
 {/snippet}
 

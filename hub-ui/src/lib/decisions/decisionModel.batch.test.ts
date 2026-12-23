@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, TodoItem } from '$lib/bridge/types';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
-  batchEnd, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, endGroups, endNote, endRows, endWords,
-  focusAfterDrop, focusAfterRowGone, panelFocus, progressRows, resumeLabel, runRow, sameTrackWhy, selectedTitle, upgradeAllLabel,
+  batchEnd, canTryAgain, endNoteSaysCount, runLabel, runUnit, endGroups, endNote, endRows, endWords,
+  focusAfterDrop, focusAfterRowGone, panelFocus, progressRows, resumeLabel, runRow, sameTrackWhy, selectedTitle,
   upgradeRowWords,
   type RunRow,
 } from './decisionModel';
@@ -31,8 +31,7 @@ describe('several upgrades selected', () => {
     expect(upgradeRowWords(undefined)).toEqual({ text: '', dim: false });
   });
   it('names the list and the buttons of an end by their counts', () => {
-    expect([selectedTitle(3), resumeLabel(2), upgradeAllLabel(12)]).toEqual(['3 upgrades selected', 'Resume · 2 left',
-      'Upgrade all · 12']);
+    expect([selectedTitle(3), resumeLabel(2)]).toEqual(['3 upgrades selected', 'Resume · 2 left']);
   });
 });
 
@@ -51,8 +50,10 @@ describe('a batch running and its end', () => {
     expect(r.map((x) => x.state)).toEqual(['handled', 'now']);
     r = progressRows(r, { track_id: null, name: null });
     expect(r.map((x) => x.state)).toEqual(['handled', 'handled']);
-    const resumed = progressRows([], { track_id: 'z', name: 'Some One - Song' });
-    expect(resumed).toEqual([{ track_id: 'z', name: 'Some One – Song', sub: '', cover_url: null, state: 'now', text: null }]);
+    const resumed = progressRows([], { track_id: 'z', name: 'Some One – Song - Radio Edit' });
+    expect(resumed).toEqual([{ track_id: 'z', name: 'Some One – Song - Radio Edit', sub: '', cover_url: null, state: 'now', text: null }]);
+    // an event with no name: the track's id stands in
+    expect(progressRows([], { track_id: 'y', name: null })[0].name).toBe('y');
   });
   it('the end gives each track its answer, the engine\'s words with a capital', () => {
     const r = endRows(rows, [res('a', 'done'), res('b', 'skipped', { reason: 'timing', message: 'analyse it again' })]);
@@ -135,9 +136,6 @@ describe('where focus goes when a panel changes under it', () => {
 });
 
 describe('the panels\' look and words (F3)', () => {
-  it('Upgrade all is offered from two', () => {
-    expect([0, 1, 2, 5].map(upgradeAllShown)).toEqual([false, false, true, true]);
-  });
   it('the running number and its label say done and what is going on', () => {
     expect(runUnit(4)).toBe('of 4 done');
     expect(runLabel('same_track', 'Armin Hermann – Get Naughty')).toBe('Upgrading · Armin Hermann – Get Naughty');

@@ -1558,14 +1558,6 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "convertAllLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "dirOf",
    "count": 1,
    "reason": "debt",
@@ -1725,16 +1717,8 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "plural",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "progressRows",
-   "count": 3,
+   "count": 2,
    "reason": "debt",
    "row": 22,
    "group": "V6.5/V6.6"
@@ -1761,7 +1745,7 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1826,22 +1810,6 @@
    "reason": "debt",
    "row": 21,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "upgradeAllLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "upgradeAllShown",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1967,31 +1935,29 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "UpgradeBatchFlow.#listen",
-   "count": 2,
+   "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "UpgradeBatchFlow.adopt",
    "count": 4,
-   "reason": "debt",
-   "row": 5,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 T flows adopt: follows the batch the hub reports running after the window was reloaded"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "UpgradeBatchFlow.covers",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: whether the panel's batch was started for one of the songs selected now"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -2019,17 +1985,15 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "resumeIsAiff",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 T flows adopt: which panel follows a resumed batch found running, by the job's sent batch_kind"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "resumeIsUpgrade",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "loading",
+   "why": "§9.3 T flows adopt: which panel follows a resumed batch found running, by the job's sent batch_kind"
   },
   {
    "file": "src/lib/decisions/hold.ts",
@@ -5115,22 +5079,6 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
-   "at": "headResume",
-   "count": 1,
-   "reason": "debt",
-   "row": 24,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
-   "at": "headResumeCdj",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
    "at": "keydown",
    "count": 2,
    "reason": "selection",
@@ -5230,7 +5178,7 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "template",
-   "count": 16,
+   "count": 14,
    "reason": "debt",
    "row": null,
    "group": "V6.3/V6.4"
@@ -5446,6 +5394,13 @@
    "reason": "debt",
    "row": 23,
    "group": "V6.3/V6.4"
+  },
+  {
+   "file": "src/pages/todo/todoModel.ts",
+   "at": "headOf",
+   "count": 2,
+   "reason": "layout",
+   "why": "§9.1 layout: the head leaves out a Resume the panel itself offers, and a Resume waits while the window's own batch runs"
   },
   {
    "file": "src/pages/todo/todoModel.ts",

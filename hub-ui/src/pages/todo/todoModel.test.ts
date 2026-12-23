@@ -11,7 +11,7 @@ import {
   freeHint, qobuzText, selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
   NO_VALUE, compareLines, fileFolder, filePlace, linkService, queueRows, rowBadge,
   findHeld, ghostOf, holdApplies, openCount, withHeldItem, type TodoHold,
-  batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, multiCdj, wholeGroup,
+  batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, headOf, multiCdj, wholeGroup,
 } from './todoModel';
 import {
   checkCard, fileFormat, fileName, fileQueue, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay,
@@ -956,15 +956,18 @@ describe('the CDJ group (issue 33 stage D §6.3)', () => {
     expect(cdjGroup(todo([['upgrade_ready', ['x']]]))).toBeNull();
     expect(cdjGroup(null)).toBeNull();
   });
-  it('the head\'s two states: "Convert all · n" from two files, "Resume · k left" while a batch is stopped', async () => {
-    const { convertAllLabel, resumeLabel, upgradeAllShown } = await import('$lib/decisions/decisionModel');
-    expect([convertAllLabel(5), upgradeAllShown(5), upgradeAllShown(1)]).toEqual(['Convert all · 5', true, false]);
-    const f = createFakeBridge('todo:cdj-resume', { speed: 1000 });
-    const g = cdjGroup((await f.todo('cdj', true)) as unknown as Todo)!;
-    expect(g.stopped).toEqual({ batch_id: 1, left: 3 });
-    expect(resumeLabel(g.stopped!.left)).toBe('Resume · 3 left');
-    const fresh = cdjGroup((await createFakeBridge('todo:cdj', { speed: 1000 }).todo('cdj', true)) as unknown as Todo)!;
-    expect([fresh.all!.n, fresh.all!.k, fresh.stopped]).toEqual([5, 1, null]);
+  it('the head draws the engine\'s button: "Convert all · n" from two files, "Resume · k left" while a batch is stopped', async () => {
+    const head = async (scenario: string, offers?: number, phase?: 'running' | 'ended') => headOf(cdjGroup(
+      (await createFakeBridge(scenario, { speed: 1000 }).todo('cdj', true)) as unknown as Todo), { phase, offers });
+    expect(await head('todo:cdj')).toMatchObject({ action: { label: 'Convert all · 5' }, resumes: null, off: false });
+    expect(await head('todo:cdj-resume')).toMatchObject({ action: { label: 'Resume · 3 left' }, resumes: 1, off: false });
+    // the panel shows that batch's end and offers its Resume: the head doesn't say it twice; another batch's end does not hide it
+    expect(await head('todo:cdj-resume', 1, 'ended')).toBeNull();
+    expect(await head('todo:cdj-resume', 2, 'ended')).toMatchObject({ resumes: 1, off: false });
+    // the window's own batch runs: a Resume waits; the button that only selects the group doesn't
+    expect(await head('todo:cdj-resume', undefined, 'running')).toMatchObject({ off: true });
+    expect(await head('todo:cdj', 1, 'running')).toMatchObject({ resumes: null, off: false });
+    expect(headOf(null, { phase: undefined, offers: undefined })).toBeNull();
   });
   it('the strip says CDJs, the section its whole name', () => {
     expect(segOptions({ all: 6, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 6, upgrade_ready: 0, not_found: 0, weak: 0,
