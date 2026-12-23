@@ -394,10 +394,13 @@ def test_track_says_what_the_song_waits_for_as_to_do_lists_it(root):
     api, _ = make_api(root)
     listed = {i["track_id"]: i for i in next(g for g in api.todo("all", True)["groups"]
                                              if g["key"] == "rekordbox_check")["items"]}
+    today = api._today()
     singles = {**listed, **{t["track_id"]: t for t in listed["batch:7"]["batch"]["tracks"]}}
     for key in ("t1", "t2", "t3"):
         assert api.track(key)["track"]["decision"] == {"kind": "check", "item_id": key, "item": singles[key],
-                                                       "card": views.check_card(singles[key]["check"])}
+                                                       "card": views.check_card(singles[key]["check"]),
+                                                       "replaced": views.check_replaced(singles[key], today)}
+    assert api.track("t1")["track"]["decision"]["replaced"]["files"][0]["name_text"].startswith("Your file, now ")
     state = load_state(root)
     for e in state["tracks"].values():
         e.pop("rekordbox_check", None)

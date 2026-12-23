@@ -169,7 +169,8 @@ REGISTRY = {
     "fold": names.fold,
     "search_fold": names.search_fold,
     # what a song waits for (E1b1a): its check, a duplicate group or a parked upgrade
-    "track_decision": views.track_decision,
+    "track_decision": lambda key, entry, check, duplicates, upgrade, today:
+        views.track_decision(key, entry, check, duplicates, upgrade, date.fromisoformat(today)),
     "group_all_ids": views.group_all_ids,
     # a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1)
     "todo_row": views.todo_row,
@@ -238,6 +239,10 @@ REGISTRY = {
     # one check's card: its numbered steps, summary and note (V6.5, E5a1)
     "check_card": views.check_card,
     "kept_text": words.kept_text,
+    # what a check's step replaced, a row's word about rekordbox and a day in words (V6.5, E5a2)
+    "check_replaced": lambda item, today: views.check_replaced(item, date.fromisoformat(today)),
+    "rekordbox_note": words.rekordbox_note,
+    "day_text": lambda started, today: words.day_text(started, date.fromisoformat(today)),
 }
 
 

@@ -29,7 +29,7 @@ import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
-import { checkCard, keptText } from './checks';
+import { checkCard, checkReplaced, dayText, keptText, rekordboxNote } from './checks';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -65,6 +65,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // one check's card: its numbered steps, summary and note (V6.5, E5a1)
   check_card: checkCard,
   kept_text: keptText,
+  // what a check's step replaced, a row's word about rekordbox and a day in words (V6.5, E5a2)
+  check_replaced: checkReplaced,
+  rekordbox_note: rekordboxNote,
+  day_text: dayText,
   // the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
   todo_filters: todoFilters,
   free_hint: freeHint,
@@ -99,8 +103,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // what a song waits for (V6.1, E1b1a): views.track_decision's arguments, handed to the fake's function as the items
   // `todo` lists
   track_decision: (id: string, e: { path: string | null; missing_since?: string }, check: TodoItem | null,
-    duplicates: TodoItem[], upgrade: Upgrade | null) => trackDecision([...(check ? [check] : []), ...duplicates],
-    { track_id: id, path: e.path, upgrade, missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }),
+    duplicates: TodoItem[], upgrade: Upgrade | null, today: string) => trackDecision(
+    [...(check ? [check] : []), ...duplicates],
+    { track_id: id, path: e.path, upgrade, missing: e.missing_since ? ({} as NonNullable<TrackDetail['missing']>) : null }, today),
   // what a To-do group's "all" button selects (V6.2, E1b1b)
   group_all_ids: groupAllIds,
   // the buttons of a Library view (V6.1, E1b2a)

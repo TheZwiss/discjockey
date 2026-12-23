@@ -4155,13 +4155,26 @@
           "const": "check",
           "description": "`check`.",
           "x-shown": true
+        },
+        "replaced": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckReplaced"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the step replaced and where it is now; null when it replaced nothing to show (the wrong song, a placement).",
+          "x-shown": true
         }
       },
       "required": [
         "kind",
         "item_id",
         "item",
-        "card"
+        "card",
+        "replaced"
       ],
       "type": "object"
     },
@@ -4317,6 +4330,56 @@
         "state",
         "reason",
         "message"
+      ],
+      "type": "object"
+    },
+    "CheckReplaced": {
+      "additionalProperties": false,
+      "description": "What the step behind a check replaced and where it is now (`views.check_replaced`).",
+      "properties": {
+        "files": {
+          "description": "The file now, then the old one.",
+          "items": {
+            "$ref": "#/$defs/ReplacedFile"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "since_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The day of the step (\"today\", \"yesterday\", \"12 Nov\"); null without one.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "\"Replaced with lossless\", \"Replaced with the better version\", \"Converted to AIFF\" or \"Given its clean name\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "undo_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What Undo puts back; null when it can't be undone now.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "title_text",
+        "since_text",
+        "files",
+        "undo_text"
       ],
       "type": "object"
     },
@@ -13846,6 +13909,18 @@
           "description": "The AIFF batch that left the check, null when none.",
           "x-shown": true
         },
+        "file_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The name of the song's file now; null without a file.",
+          "x-shown": true
+        },
         "in_rekordbox": {
           "description": "Whether rekordbox has the check's track: what was written there, else a swap's track.",
           "type": "boolean",
@@ -13929,6 +14004,18 @@
           "description": "What was written in rekordbox, null when nothing.",
           "x-shown": true
         },
+        "rekordbox_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What to say about rekordbox under the check's row: the texts kept as the person edited them, or that the file isn't in the collection; null when there is nothing to add.",
+          "x-shown": true
+        },
         "reload_tag": {
           "description": "False when Discjockey wrote rekordbox's text itself (no Reload Tag step); true for older records.",
           "type": "boolean",
@@ -13978,6 +14065,8 @@
         "old_name",
         "undo_text",
         "in_rekordbox",
+        "rekordbox_text",
+        "file_name",
         "person_steps"
       ],
       "type": "object"
@@ -14919,6 +15008,36 @@
         "option",
         "detail",
         "name_text"
+      ],
+      "type": "object"
+    },
+    "ReplacedFile": {
+      "additionalProperties": false,
+      "description": "One line of the card about what a check's step replaced.",
+      "properties": {
+        "name_text": {
+          "description": "What the line is (\"New AIFF, lossless\", \"Your old file\"), for a clean name the file's name itself.",
+          "type": "string",
+          "x-shown": true
+        },
+        "what": {
+          "description": "`file`: the song's file; `folder`: what was put away.",
+          "enum": [
+            "file",
+            "folder"
+          ],
+          "x-shown": false
+        },
+        "where_text": {
+          "description": "Where it is (\"in Library/Hard_Bounce\", \"in Example Drive › Music\"), for a clean name \"its name now\" or \"its name before\".",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "what",
+        "name_text",
+        "where_text"
       ],
       "type": "object"
     },

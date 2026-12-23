@@ -10,7 +10,7 @@ import { QUALITIES } from '../types';
 import { PLAYLIST_SERVICE_NAMES } from '../../copy';
 import { notConnected, readWords } from './problemWords';
 import { candidateWords } from './candidateWords';
-import { inRekordbox, NO_RELOCATE } from './checks';
+import { inRekordbox, NO_RELOCATE, rekordboxNote } from './checks';
 import { undoText } from './questions';
 import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
@@ -494,10 +494,13 @@ export function checkStatus(c: RekordboxCheck | null): string {
   return 'check it in rekordbox';
 }
 /** As views.check_view. */
-export function checkView(c: RekordboxCheck, batchSize = 1): RekordboxCheckView {
+export function checkView(c: RekordboxCheck, batchSize = 1, path: string | null = null): RekordboxCheckView {
+  const in_rekordbox = inRekordbox(c);
   return { reason: c.reason, since: c.since, match: c.match ?? null, offset_ms: c.offset_ms ?? null, moved: !!c.moved,
     aligned: !!c.aligned, relocate: c.relocate === true, reload_tag: c.reload_tag !== false, batch: c.batch ? { id: c.batch, size: batchSize } : null,
-    rekordbox: c.rekordbox ?? null, in_rekordbox: inRekordbox(c), text: checkText(c), old_path: c.reason === 'renamed' ? null : c.old_path ?? null,
+    rekordbox: c.rekordbox ?? null, in_rekordbox, text: checkText(c),
+    rekordbox_text: rekordboxNote({ reason: c.reason, rekordbox: c.rekordbox ?? null, in_rekordbox }),
+    file_name: path ? path.slice(path.lastIndexOf('/') + 1) : null, old_path: c.reason === 'renamed' ? null : c.old_path ?? null,
     old_name: c.reason === 'renamed' ? c.oldName ?? null : null, undo_text: undoText(c.reason),
     person_steps: [] }; // the engine words them (words.person_steps) for the command line; the window ignores them
 }

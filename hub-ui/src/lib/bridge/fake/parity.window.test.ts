@@ -14,7 +14,7 @@ import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, 
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  checkCard, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, sameTrackWhy, undoAsk,
+  checkCard, checkRow, fileFormat, isOwnCheck, keepLabel, keepWords, keptLine, replacedCard, sameTrackWhy, sinceText, undoAsk,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
@@ -127,7 +127,11 @@ const ENGINE_ONLY_IDS = new Set([
   'cand_no_artist',
   // the window keeps the warning on a new AIFF rekordbox doesn't hold; nothing is left to do there, so the engine's
   // card is a note
-  'card_repointed_not_in_rekordbox']);
+  'card_repointed_not_in_rekordbox',
+  // the window prints a folder's path as the record has it, and "in " for a file at the top of the music folder
+  'replaced_other_drive', 'replaced_home', 'replaced_at_the_root',
+  // the window says neither "yesterday" nor another year's date as such
+  'day_yesterday', 'day_other_year']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -166,6 +170,17 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
         note_text: s.note ?? null })) };
   },
   kept_text: (kept: string[]) => keptLine(kept) || null,
+  // what was replaced where, as the panel's card says it (V6.5, E5a2): it shows the undo line only for a check that
+  // can be undone
+  check_replaced: (item: TodoItem, today: string) => {
+    const r = replacedCard(item.check, item);
+    return r && { title_text: r.title, since_text: sinceText(item.check?.since ?? null, today) || null,
+      undo_text: item.can_undo ? r.undo : null,
+      files: r.rows.map((x) => ({ what: x.icon, name_text: x.name, where_text: x.where })) };
+  },
+  // the note under a row of a batch or of several checks
+  rekordbox_note: (check: RekordboxCheckView) => checkRow({ check } as TodoItem, '', 'detail').notes[0] ?? null,
+  day_text: (started: string | null, today: string) => sinceText(started, today),
   // why the AIFF button is off (V6.1, E1b2b)
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),

@@ -5,8 +5,7 @@
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
 import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
-import { inRekordbox } from './checks';
-import { shortDay } from './missingFiles';
+import { dayText, inRekordbox } from './checks';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
@@ -42,7 +41,7 @@ export function cardSummary(checks: { reason: string; rekordbox: { entries: numb
   if (steps.length) return steps.length > 1 ? CARD_MANY : CARD_ONE;
   return checks.some((c) => c.reason === 'placed_missing') ? PLACED_SUMMARY : null;
 }
-/** views.batch_how and `_batch_how`, _batch_row_name, _batch_list_title, _day_words and the card's summaries: the words of a To-do batch
+/** views.batch_how and `_batch_how`, _batch_row_name, _batch_list_title, words.day_text and the card's summaries: the words of a To-do batch
  *  item, from its checks, its kind, who started it and the day of its first check. */
 export function batchWords(checks: { reason: string; rekordbox: { entries: number } | null }[], kind: 'upgrade' | 'convert' | 'mixed',
   fromSync: boolean, started: string | null, now: Date): { how: string; name: string; sub: string; list_title: string;
@@ -57,8 +56,7 @@ export function batchWords(checks: { reason: string; rekordbox: { entries: numbe
   const list_title = reasons.every((r) => r === 'converted') ? 'Made AIFF' : reasons.every((r) => r === 'renamed') ? 'Clean names'
     : placed === n ? 'Better versions put in'
       : reasons.some((r) => ['converted', 'renamed', 'placed_missing'].includes(r)) ? 'Changed' : 'Upgraded';
-  const today = dateOnly(now), yesterday = dateOnly(new Date(now.getTime() - 86400000));
-  const day = !started ? '' : started.slice(0, 10) === today ? 'today' : started.slice(0, 10) === yesterday ? 'yesterday' : shortDay(started, now);
+  const day = dayText(started, dateOnly(now));
   return { how, name, sub: day ? `${day} · ${how}` : how, list_title, card_summary: cardSummary(checks),
     placed_summary: placed ? PLACED_SUMMARY : null };
 }

@@ -2896,6 +2896,14 @@ def same_track_reason_text(why_not: str | None, result: str) -> str:
 # --- To-do checks and batches (phase 6, V6.5) ---
 CHECK_SAME_TRACK = "same track, cues kept"  # the summary of a check's steps: the rekordbox track is the old one ...
 CHECK_NEW_TRACK = "a new track"             # ... or a new entry (an added file)
+# under a check's row: the file rekordbox doesn't have, after a step that would have written there
+CHECK_NOT_IN_REKORDBOX = "Not in your rekordbox collection, so there was nothing to keep there"
+_WRITES_REKORDBOX = ("repointed", "converted", "renamed")
+# the card "Replaced with …": the steps that left a file behind to show (the wrong song and a placement show none)
+REPLACED_REASONS = ("swapped", "repointed", ADDED_REASON, "converted", "renamed")
+REPLACED_SUPERSEDED = "Superseded/"  # where the old file is, without a record of the place
+REPLACED_NAME_NOW, REPLACED_NAME_BEFORE = "its name now", "its name before"  # a clean name's two lines
+REPLACED_CLEAN_NAME, REPLACED_OLD_NAME = "Its clean name", "Its old name"  # ... without the names themselves
 # the hint of a swap whose kept edits there are none of: what to do if rekordbox lost the file
 FOUND_BY_AUTO_RELOCATE = "Shows as missing? Auto Relocate finds it by its name, cues and all."
 
@@ -2987,3 +2995,63 @@ def kept_text(kept: Sequence[str]) -> str | None:
         return None
     listed = kept[0] if len(kept) == 1 else f"{', '.join(kept[:-1])} and {kept[-1]}"
     return f"Kept your own {listed} in rekordbox"
+
+
+def rekordbox_note(check: Mapping) -> str | None:
+    """What is worth saying about rekordbox under a check's row: the texts kept as the person edited them, else that the
+    file isn't in the collection (only after a step that would have written there); None when there is nothing to add.
+    `check`: its `reason`, `rekordbox` (what was written there, or None) and `in_rekordbox`."""
+    if kept := kept_text((check["rekordbox"] or {}).get("kept") or []):
+        return kept
+    if check["reason"] in _WRITES_REKORDBOX and not check["in_rekordbox"]:
+        return CHECK_NOT_IN_REKORDBOX
+    return None
+
+
+def replaced_title(reason: str, lossless: bool) -> str:
+    """The card's title over what was replaced (`reason` of `REPLACED_REASONS`)."""
+    if reason == "converted":
+        return "Converted to AIFF"
+    if reason == "renamed":
+        return "Given its clean name"
+    return "Replaced with lossless" if lossless else "Replaced with the better version"
+
+
+def replaced_names(reason: str, lossless: bool) -> tuple[str, str]:
+    """The names of the card's two lines, the file now and what was put away, for every step but a clean name (its
+    lines are the two file names themselves)."""
+    if reason == "converted":
+        return "New AIFF with a clean name", "Your old file"
+    now = "lossless" if lossless else "the better version"
+    if reason == "swapped":
+        return f"Your file, now {now}", "A copy of the old audio"
+    return f"{'New AIFF' if reason == 'repointed' else 'New file'}, {now}", "Your old file"
+
+
+def replaced_undo(reason: str, in_rekordbox: bool) -> str:
+    """What Undo puts back, under the card."""
+    if reason == "swapped":
+        return "Undo puts your old audio back in the file."
+    if reason == ADDED_REASON:
+        return "Undo puts both back as they were."
+    if reason == "renamed":
+        return ("Undo gives it its old name and points rekordbox back at it." if in_rekordbox
+                else "Undo gives it its old name back.")
+    return ("Undo points rekordbox back at your old file." if in_rekordbox
+            else "Undo puts your old file back as it was.")
+
+
+def in_folder(folder: str) -> str:
+    """Where a file is, by its folder as `views.place` words it; "" is the music folder itself."""
+    return f"in {folder}" if folder else "in your library"
+
+
+def day_text(started: str | None, today: date | None) -> str:
+    """The day of an ISO time as a row or card says it: "today", "yesterday", else "12 Nov" (`day_month`, with the year
+    for another year than `today`'s); "" without a time. Without `today` the day is said as its own year's."""
+    if not started:
+        return ""
+    day = date.fromisoformat(started[:10])
+    if today is not None and day in (today, today - timedelta(days=1)):
+        return "today" if day == today else "yesterday"
+    return day_month(started[:10], (today or day).isoformat())

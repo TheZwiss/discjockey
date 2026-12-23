@@ -1450,12 +1450,21 @@ def test_todo_check_in_rekordbox_group_also_for_lossless_and_hidden_tracks():
     assert by["h"]["check"] == {"reason": "added_as_new", "since": "2026-10-16", "match": None, "offset_ms": None,
                                 "moved": False, "aligned": False, "relocate": False,
                                 "reload_tag": True, "batch": None, "rekordbox": None, "in_rekordbox": False, "old_path": None, "old_name": None,
-                                    "undo_text": "Undo the replace",
+                                "rekordbox_text": None, "file_name": None, "undo_text": "Undo the replace",
                                 "text": "This is a different edit. In rekordbox: analyse it again and set the cues again.",
                                 "person_steps": [{"id": "step:relocate_new", "say": "This is a different edit. In rekordbox: analyse it again and set the cues again.", "then": "check done h"}]}
     assert out["chips"]["rekordbox_check"] == 2 and out["chips"]["all"] == 2 and out["hidden_count"] == 1
     both = views.todo(s, None, True, {}, TODAY)
     assert [g["key"] for g in both["groups"]] == ["rekordbox_check", "not_found"] and both["chips"]["all"] == 2
+
+
+def test_a_check_names_the_songs_file_and_the_persons_step_its_whole_path():
+    """`file_name` is the record's file wherever the music folder is; the step of an added file names it absolutely."""
+    s = state(a=e(path="Library/A/A - x.aiff", rekordbox_check={"reason": "added_as_new", "since": "2026-10-16"}))
+    check = views.open_check_item(s, "a")["check"]
+    assert check["file_name"] == "A - x.aiff" and "The new file" not in check["person_steps"][0]["say"]
+    rooted = views.open_check_item(s, "a", root=Path("/Volumes/Example Drive/Music"))["check"]
+    assert rooted["person_steps"][0]["say"].endswith(" The new file: /Volumes/Example Drive/Music/Library/A/A - x.aiff")
 
 
 def test_todo_check_tracks_counts_tracks_where_chips_count_items():
@@ -2596,7 +2605,7 @@ def test_a_song_two_duplicate_groups_hold_waits_for_the_first_in_to_dos_order():
     items = views.duplicate_items([zed, abe], files, st)
     listed = next(g for g in views.todo(st, None, False, {}, TODAY, None, [], [zed, abe], files)["groups"])
     assert [i["track_id"] for i in items] == [i["track_id"] for i in listed["items"]] == [abe.id, zed.id]
-    decision = views.track_decision("local:1", st["tracks"]["local:1"], None, items, None)
+    decision = views.track_decision("local:1", st["tracks"]["local:1"], None, items, None, TODAY)
     assert decision == {"kind": "duplicate", "item_id": abe.id, "item": items[0]}
 
 
@@ -3805,7 +3814,7 @@ def test_a_batch_item_carries_the_rows_and_lists_words_so_the_window_prints_them
     assert (swapped["name"], swapped["batch"]["list_title"], swapped["batch"]["card_summary"]) == (
         "2 tracks upgraded", "Upgraded", "same tracks, cues kept")
     assert swapped["batch"]["placed_summary"] is None
-    assert swapped["sub"] == "13 Nov · Same track"
+    assert swapped["sub"] == "13\u00a0Nov · Same track"
     conv = batch_item(batch_state("converted", n=3), batch_kinds={8: "convert"})
     assert (conv["name"], conv["sub"].split(" · ")[1], conv["batch"]["list_title"]) == ("3 tracks", "Made AIFF", "Made AIFF")
     names = batch_item(batch_state("renamed"), batch_kinds={8: "convert"})
@@ -3922,7 +3931,7 @@ def test_a_cdj_file_whose_convert_waits_is_dimmed_and_says_why_where_it_has_word
 
 def test_a_batch_row_says_today_yesterday_or_the_day():
     for since, want in ((TODAY.isoformat(), "today"), ((TODAY - timedelta(days=1)).isoformat(), "yesterday"),
-                        ("2026-01-02", words.short_day(date(2026, 1, 2), TODAY))):
+                        ("2026-01-02", words.day_month("2026-01-02", TODAY.isoformat()))):
         st = state(**{f"t{i}": e(rekordbox_check={"reason": "swapped", "since": since, "batch": 8}, title=f"S{i}")
                       for i in range(2)})
         assert batch_item(st)["sub"] == f"{want} · Same track"

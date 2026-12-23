@@ -726,6 +726,43 @@ def test_the_track_page_of_a_check_says_its_steps_once_and_what_waits_behind_it(
     assert all(leaf in verbose for leaf in generic.leaves(song))
 
 
+def test_the_track_page_of_a_check_says_what_was_replaced_and_what_was_kept():
+    check = {"text": "Look at it.", "person_steps": [], "in_rekordbox": True,
+             "rekordbox_text": "Kept your own title in rekordbox"}
+    replaced = {"title_text": "Replaced with lossless", "since_text": "today", "undo_text": "Undo puts it back.",
+                "files": [{"what": "file", "name_text": "New AIFF, lossless", "where_text": "in Library/A"},
+                          {"what": "folder", "name_text": "Your old file", "where_text": "in Superseded/A"}]}
+    decision = {"kind": "check", "item_id": "t1", "item": {"detail": "analyse again", "check": check},
+                "replaced": replaced}
+    page = _track_page({**SONG, "decision": decision})
+    assert [line.split("  ")[0] for line in page["Waiting for you"]][-1] == "Note"
+    lines = [[part.strip() for part in line.split("  ") if part] for line in page["Replaced with lossless · today"]]
+    assert lines == [["New AIFF, lossless", "in Library/A"], ["Your old file", "in Superseded/A"],
+                     ["To go back", "Undo puts it back."]]
+    # a file rekordbox doesn't have: the instruction says so, no second line
+    decision["item"]["check"] = {**check, "in_rekordbox": False}
+    decision["replaced"] = {**replaced, "since_text": None, "undo_text": None}
+    page = _track_page({**SONG, "decision": decision})
+    assert "Note" not in [line.split("  ")[0] for line in page["Waiting for you"]]
+    assert len(page["Replaced with lossless"]) == 2
+
+
+def test_the_check_list_says_what_was_kept_also_of_a_batchs_songs():
+    from discjockey.cli.render import layout, todo
+    song = {"track_id": "t1", "artist": "A", "title": "T", "check": {
+        "text": "Look.", "in_rekordbox": True, "rekordbox_text": "Kept your own title in rekordbox"}}
+    batch = {"track_id": "batch:1", "check": {"text": "Look.", "in_rekordbox": False},
+             "batch": {"aiff_id": "aiff:1", "size": 1, "tracks": [song]}}
+    group = {"key": "rekordbox_check", "label": "Check in rekordbox", "items": [batch]}
+    text = layout.render(todo.page({"groups": [group]}))
+    assert "Note" in text and text.count("Kept your own title in rekordbox") == 1
+    assert next(line for line in text.splitlines() if line.startswith("aiff:1 ")).rstrip().endswith("Look.")  # an empty cell
+    group["items"] = [{**song, "check": {**song["check"], "in_rekordbox": False}}]
+    text = layout.render(todo.page({"groups": [group]}))
+    assert "Kept your own" not in text and "What to do" in text
+    assert not any(line.rstrip().endswith("Note") for line in text.splitlines())
+
+
 def test_a_check_that_leaves_no_step_shows_its_own_instruction():
     item = {"detail": "Reload Tag", "check": {"text": "Look at it.", "person_steps": []}}
     page = _track_page({**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item}})

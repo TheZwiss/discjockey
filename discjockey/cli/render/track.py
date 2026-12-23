@@ -1,17 +1,17 @@
 """The track page (issue 39, design §4.2): `track show` prints the window's details panel as a page. In order: the song
 and its verdict, the file (`Current file`; `Song` for one without a file) and what Convert makes of it (`AIFF`), the
-engine's lines for a file that waits as missing, `Waiting for you` (the song's `decision`: a check's steps in rekordbox,
-a duplicate group's files or a parked better version), the buttons with their command lines (`Actions`) and its `Links`.
-Nothing is worded here: the page lays out what the payload carries. `generic.rest` prints whatever else it holds under
-`More`, without its empty fields, and without the facts the words above stand for (`RAW`): those, and every other raw
-field, come back with `--verbose`."""
+engine's lines for a file that waits as missing, `Waiting for you` (the song's `decision`: a check's steps in rekordbox
+and, under its own head, what the check's step replaced; a duplicate group's files; or a parked better version), the
+buttons with their command lines (`Actions`) and its `Links`. Nothing is worded here: the page lays out what the payload
+carries. `generic.rest` prints whatever else it holds under `More`, without its empty fields, and without the facts the
+words above stand for (`RAW`): those, and every other raw field, come back with `--verbose`."""
 from __future__ import annotations
 
 from collections.abc import Mapping
 
 from . import generic
 from .layout import Page, Row, Section
-from .todo import second_button
+from .todo import kept_note, second_button
 
 # facts the page prints as its own rows
 WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff", "cutoff_text",
@@ -108,15 +108,26 @@ def _waiting(track: Mapping) -> list[Section]:
             rows += _rows(step, (("say", "Do"), ("then", "Then")))
         if not check.get("person_steps"):
             rows += _rows(check, (("text", "Do"),))
+        if note := kept_note(check):
+            rows.append(Row("Note", note))
     elif kind == "duplicate":
         rows = _rows(item, (("detail", "Duplicate"),))
         table = generic.table(item["pair"]["files"], columns=FILE_COLUMNS, limit=0)
     else:
         rows = _better_version(upgrade)
     sections = [Section("Waiting for you", rows, table)]
+    if replaced := decision.get("replaced"):
+        sections.append(_replaced(replaced))
     if upgrade and kind != "upgrade":
         sections.append(Section("Waiting after that", _better_version(upgrade)))
     return sections
+
+
+def _replaced(replaced: Mapping) -> Section:
+    """What a check's step replaced: the window's card, its lines and what Undo puts back."""
+    title = " · ".join(filter(None, (replaced["title_text"], replaced["since_text"])))
+    rows = [Row(line["name_text"], line["where_text"]) for line in replaced["files"]]
+    return Section(title, rows + _rows(replaced, (("undo_text", "To go back"),)))
 
 
 def _links(track: Mapping) -> Section | None:

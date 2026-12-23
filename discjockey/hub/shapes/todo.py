@@ -297,6 +297,10 @@ class RekordboxCheckView(TypedDict):
                                 "a step that put in a better version).")]
     in_rekordbox: Annotated[bool, F("Whether rekordbox has the check's track: what was written there, else a swap's "
                                     "track.")]
+    rekordbox_text: Annotated[str | None, F("What to say about rekordbox under the check's row: the texts kept as the "
+                                            "person edited them, or that the file isn't in the collection; null when "
+                                            "there is nothing to add.")]
+    file_name: Annotated[str | None, F("The name of the song's file now; null without a file.")]
     person_steps: Annotated[list[FailPersonStep], F("The steps only the person can do in rekordbox (the command "
                                                     "line's; the window words its own); empty for a check that "
                                                     "leaves nothing to do.")]
@@ -527,12 +531,34 @@ class CheckCard(TypedDict):
 
 
 @shape
+class ReplacedFile(TypedDict):
+    """One line of the card about what a check's step replaced."""
+    what: Annotated[Literal["file", "folder"], F("`file`: the song's file; `folder`: what was put away.", shown=False)]
+    name_text: Annotated[str, F("What the line is (\"New AIFF, lossless\", \"Your old file\"), for a clean name the "
+                                "file's name itself.")]
+    where_text: Annotated[str, F("Where it is (\"in Library/Hard_Bounce\", \"in Example Drive › Music\"), for a clean "
+                                 "name \"its name now\" or \"its name before\".")]
+
+
+@shape
+class CheckReplaced(TypedDict):
+    """What the step behind a check replaced and where it is now (`views.check_replaced`)."""
+    title_text: Annotated[str, F("\"Replaced with lossless\", \"Replaced with the better version\", \"Converted to "
+                                 "AIFF\" or \"Given its clean name\".")]
+    since_text: Annotated[str | None, F("The day of the step (\"today\", \"yesterday\", \"12 Nov\"); null without one.")]
+    files: Annotated[list[ReplacedFile], F("The file now, then the old one.")]
+    undo_text: Annotated[str | None, F("What Undo puts back; null when it can't be undone now.")]
+
+
+@shape
 class CheckDecision(TypedDict):
     """The song has an open check in rekordbox."""
     kind: Annotated[Literal["check"], F("`check`.")]
     item_id: Annotated[str, F("The to-do item's id: the song's key.", shown=False)]
     item: Annotated[TodoItem, F("The check as To-do lists it for this song (never a batch's item).")]
     card: Annotated[CheckCard, F("What the panel draws of the check: its steps or its note.")]
+    replaced: Annotated[CheckReplaced | None, F("What the step replaced and where it is now; null when it replaced "
+                                                "nothing to show (the wrong song, a placement).")]
 
 
 @shape

@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge, pageScenarios, SCENARIOS } from './bridge';
 import { qualityOf } from './data';
-import { cratesOf, placeWords } from './library';
+import { cratesOf } from './library';
+import { placeWords } from './places';
 
 const fake = (scenario: string) => createFakeBridge(scenario, { speed: 200 });
 const must = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {

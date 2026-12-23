@@ -16,6 +16,7 @@ ITEM_COLUMNS = (("track_id", "Id"), ("artist", "Artist"), ("title", "Title"), ("
                 ("detail", "Detail"))
 HIDDEN_COLUMN = ("hidden", "Hidden")
 CHECK_COLUMN = ("what_to_do", "What to do")
+KEPT_COLUMN = ("kept", "Note")  # what a check's step left as the person edited it
 WILL_COLUMN, OR_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("or", "Or don't want it"), ("held_back", "Held back")  # a missing file's `missing.will`, `missing.also.will` and `missing.words`
 # a group's own fields that are not facts of their own to print: its name and lines, its items and their count (`n`,
 # which the table's "shown" line says)
@@ -30,6 +31,11 @@ def second_button(missing: Mapping) -> str | None:
     return also.get("words") if also.get("why_not") else also.get("will")
 
 
+def kept_note(check: Mapping) -> str | None:
+    """The check's `rekordbox_text` where `check.text` doesn't say it already (a file rekordbox doesn't have does)."""
+    return check.get("rekordbox_text") if check.get("in_rekordbox") else None
+
+
 def _item(item: Mapping) -> dict:
     """An item's placed fields: the payload's own words, and for a check what to do in rekordbox. A batch of checks is
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
@@ -37,6 +43,8 @@ def _item(item: Mapping) -> dict:
               "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
               "or": second_button(item.get("missing") or {}),
               "held_back": (item.get("missing") or {}).get("words")}
+    if note := kept_note(item.get("check") or {}):
+        placed["kept"] = note  # a check without a note leaves its cell empty
     batch = item.get("batch")
     if batch and batch.get("aiff_id"):
         placed["track_id"] = batch["aiff_id"]
@@ -54,6 +62,9 @@ def _group(group: Mapping, *, verbose: bool, show_hidden: bool, limit: int, offs
                               verbose=True)]  # what a group's own objects say (`all`, `stopped`): scalar_rows skips them
     columns = [*ITEM_COLUMNS, *([HIDDEN_COLUMN] if show_hidden else []),
                *([CHECK_COLUMN] if any((i.get("check") or {}).get("text") for i in items) else []),
+               # a batch's songs are its own table, so a note of one of them opens the column too
+               *([KEPT_COLUMN] if any(kept_note(i.get("check") or {}) for item in items
+                                      for i in [item, *((item.get("batch") or {}).get("tracks") or [])]) else []),
                *([WILL_COLUMN] if any(i.get("missing") for i in items) else []),
                *([OR_COLUMN] if any((i.get("missing") or {}).get("also") for i in items) else []),
                *([HELD_BACK_COLUMN] if any((i.get("missing") or {}).get("words") for i in items) else [])]

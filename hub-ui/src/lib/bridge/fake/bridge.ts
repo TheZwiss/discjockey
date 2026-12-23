@@ -1015,7 +1015,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         upgrade: t.upgrade ? withWays({ ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t), ...autoMarks(t) }, t.track_id) : null,
         aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
-      const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
+      const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail, dateOnly(s.now));
       const full = { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) };
       // views.own_group: the CDJ group for an own file the CDJs play badly (cdjMembers leaves out what a question or a
       // duplicate group holds, as To-do does), else its state's
@@ -1961,7 +1961,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const open = new Map<number, FakeTrack[]>();
     for (const t of s.tracks) if (t.rekordbox_check?.batch) open.set(t.rekordbox_check.batch, [...(open.get(t.rekordbox_check.batch) ?? []), t]);
     const checkItem = (t: FakeTrack, size = 1): TodoItem => withRow({ ...trackRow(t), group: 'rekordbox_check',
-      detail: checkStatus(t.rekordbox_check), check: checkView(t.rekordbox_check!, size), free: false,
+      detail: checkStatus(t.rekordbox_check), check: checkView(t.rekordbox_check!, size, pathOf(t)), free: false,
       file_state: todoFileState(t), can_undo: !!t.rekordbox_check!.undo && !t.upgrade });
     const asked = new Set(s.imp.questions.map((q) => q.song_key));
     for (const t of s.tracks) {

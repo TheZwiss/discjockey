@@ -893,6 +893,13 @@ export type RekordboxCheckView = {
   /** Whether rekordbox has the check's track: what was written there, else a swap's track. */
   in_rekordbox: boolean;
   /**
+   * What to say about rekordbox under the check's row: the texts kept as the person edited them, or that the
+   * file isn't in the collection; null when there is nothing to add.
+   */
+  rekordbox_text: string | null;
+  /** The name of the song's file now; null without a file. */
+  file_name: string | null;
+  /**
    * The steps only the person can do in rekordbox (the command line's; the window words its own); empty for a
    * check that leaves nothing to do.
    */
@@ -1189,6 +1196,32 @@ export type CheckCard = {
   /** The line under the steps: what was kept as the person edited it, or where a missing track is found. */
   hint_text: string | null;
 };
+/** One line of the card about what a check's step replaced. */
+export type ReplacedFile = {
+  /** `file`: the song's file; `folder`: what was put away. */
+  what: 'file' | 'folder';
+  /** What the line is ("New AIFF, lossless", "Your old file"), for a clean name the file's name itself. */
+  name_text: string;
+  /**
+   * Where it is ("in Library/Hard_Bounce", "in Example Drive › Music"), for a clean name "its name now" or
+   * "its name before".
+   */
+  where_text: string;
+};
+/** What the step behind a check replaced and where it is now (`views.check_replaced`). */
+export type CheckReplaced = {
+  /**
+   * "Replaced with lossless", "Replaced with the better version", "Converted to AIFF" or "Given its clean
+   * name".
+   */
+  title_text: string;
+  /** The day of the step ("today", "yesterday", "12 Nov"); null without one. */
+  since_text: string | null;
+  /** The file now, then the old one. */
+  files: ReplacedFile[];
+  /** What Undo puts back; null when it can't be undone now. */
+  undo_text: string | null;
+};
 /** The song has an open check in rekordbox. */
 export type CheckDecision = {
   /** `check`. */
@@ -1199,6 +1232,11 @@ export type CheckDecision = {
   item: TodoItem;
   /** What the panel draws of the check: its steps or its note. */
   card: CheckCard;
+  /**
+   * What the step replaced and where it is now; null when it replaced nothing to show (the wrong song, a
+   * placement).
+   */
+  replaced: CheckReplaced | null;
 };
 /** A duplicate group holds one of the song's files. */
 export type DuplicateDecision = {

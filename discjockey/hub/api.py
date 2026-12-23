@@ -1586,7 +1586,7 @@ class HubApi:
                                     views.switched_off_names(lines))
         detail["decision"] = views.track_decision(
             track_id, e, views.open_check_item(state, track_id, cover, away, self._paths.root),
-            views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"])
+            views.duplicate_items(groups, files, state, cover, self._audio, away), detail["upgrade"], self._today())
         # what Convert and Rename would do for this file (null: no file, a download, a better version waiting)
         detail["aiff"] = plans.file_answer(self._paths, state, track_id, rb=rb, tags=self._tags) if exists else None
         # the CDJ group waits for a question or a duplicate group exactly as in `todo`: one set decides both

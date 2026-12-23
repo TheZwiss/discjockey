@@ -12,7 +12,8 @@ import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
 import { fileNames, keepAllWords, keepFileText } from './duplicateWords';
 import { CHANGED, failed as fail } from './problemWords';
-import { cratesIn, listedCounts, placeWords } from './library';
+import { cratesIn, listedCounts } from './library';
+import { placeWords } from './places';
 import { withRow } from './todoRows';
 import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
 

@@ -55,7 +55,7 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      playlist_setup_line, playlist_tip, playlist_track_note, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
                      read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
                      save_headline, settings_row_line,
-                     setup_step_blocked, short_day, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
+                     setup_step_blocked, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
                      tidy_only_yours, todo_signal, tracks_count, tool_line, tool_purpose, tool_value, tools_back_text, tools_back_title, tracks_move,
                      undo_confirm, undo_going,
@@ -1409,7 +1409,8 @@ def undone_words(reasons: Sequence[str | None]) -> str:
     return UNDONE_NAMES if names == len(reasons) else UNDONE_BOTH
 
 
-def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = None, new_path: str | None = None) -> dict:
+def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = None, path: str | None = None,
+               root: Path | None = None) -> dict:
     """RekordboxCheck as the To-do panel reads it: the step that left it and what the two files measured as (its
     numbered steps follow them), `aligned` (an added file: Discjockey rendered the new file lined up with rekordbox's
     timeline of the old one, so the old track's cues fit it to the sample; false for a swap and for records from before
@@ -1428,8 +1429,11 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
     `old_path` is null and `old_name` says the name it had (the file's base name), null for every other check.
 
     `person_steps` (the command line's, issue 39): the steps only the person can do in rekordbox, `{id, say, then}`
-    each (`words.person_steps`); `track_id` is the track the check is on, `new_path` its file's absolute path (the new
-    file of an added one). Without a `track_id` there are none."""
+    each (`words.person_steps`); `track_id` is the track the check is on. Without a `track_id` there are none.
+
+    `path` is the song's file as its record has it (the new file of an added one; `root`: the music folder, for the
+    absolute path the person's steps name); `file_name` is its name, null without a file. `rekordbox_text`:
+    `words.rekordbox_note`."""
     c = check or {}
     undo = c.get("undo") or {}
     rb = c.get("rekordbox")
@@ -1440,17 +1444,21 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
         old_path = None if undo.get("kind") == "rename" else undo.get("old")
     old_name = PurePosixPath(undo["old"]).name if c.get("reason") == "renamed" and undo.get("old") else None
     written = {"entries": len(rb.get("entries") or []), "kept": list(rb.get("kept") or [])} if rb else None
+    in_rekordbox = written["entries"] > 0 if written else c.get("reason") == "swapped"
     return {"reason": c.get("reason"), "since": c.get("since"), "match": c.get("match"),
             "offset_ms": c.get("offset_ms"), "moved": bool(c.get("moved")), "aligned": bool(c.get("aligned")),
             "relocate": c.get("relocate") is True,
             "reload_tag": c.get("reload_tag", True) is not False,
             "batch": {"id": c["batch"], "size": batch_size} if c.get("batch") else None,
             "rekordbox": written,
-            "in_rekordbox": written["entries"] > 0 if written else c.get("reason") == "swapped",
+            "in_rekordbox": in_rekordbox,
+            "rekordbox_text": words.rekordbox_note({"reason": c.get("reason"), "rekordbox": written,
+                                                    "in_rekordbox": in_rekordbox}),
+            "file_name": PurePosixPath(path).name if path else None,
             "text": check_text(c),
             "old_path": old_path, "old_name": old_name,
             "undo_text": words.undo_text(c.get("reason")),
-            "person_steps": person_steps(track_id, c, new_path) if track_id else []}
+            "person_steps": person_steps(track_id, c, _absolute(root, path)) if track_id else []}
 
 
 def undo_facts(check: dict | None) -> dict:
@@ -3082,16 +3090,6 @@ def _batch_list_title(tracks: list[dict]) -> str:
     return "Changed" if any(r in ("converted", "renamed", "placed_missing") for r in reasons) else "Upgraded"
 
 
-def _day_words(started: str | None, today: date | None) -> str:
-    """A day in words for a row's sub: "today", "yesterday", else "12 Nov" (`words.short_day`); "" without a day."""
-    if not started:
-        return ""
-    day = date.fromisoformat(started[:10])
-    if today is None:
-        return short_day(day, day)
-    return "today" if day == today else "yesterday" if day == today - timedelta(days=1) else short_day(day, today)
-
-
 def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None, kind: str | None = None,
                 today: date | None = None) -> dict:
     """The To-do item of an AIFF batch's open checks (two or more): it looks like its first track's row (a TrackRow,
@@ -3108,7 +3106,7 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
     key = f"batch:{batch_id}"
     how = _batch_how(started_by, kind, tracks)
     placed = _placed(tracks)
-    day = _day_words(started, today)
+    day = words.day_text(started, today)
     item = {**tracks[0], "track_id": key, "key": key, "rev": None, "group": "rekordbox_check",  # a batch has no record
             "detail": f"{started or ''} · {how}".strip(" ·"),
             "batch": {"id": batch_id, "aiff_id": f"aiff:{batch_id}", "size": len(tracks), "started": started, "started_by": started_by, "kind": kind,
@@ -3265,7 +3263,7 @@ def _check_item(k: str, e: dict, size: int, cover: Url | None, away: Mapping[str
     """A song's open rekordbox check as a To-do item (`size`: how many open checks its batch has, 1 without one)."""
     check = e["rekordbox_check"]
     item = {**track_row(k, e, cover), "group": "rekordbox_check", "detail": check_status(check),
-            "check": check_view(check, size, k, _absolute(root, e.get("path"))), "can_undo": can_undo(e),
+            "check": check_view(check, size, k, e.get("path"), root), "can_undo": can_undo(e),
             "file_state": row_file_state(e, away)}
     return _with_row(item)
 
@@ -3331,15 +3329,45 @@ def check_card(check: Mapping) -> dict:
             "lead_text": check["text"] if reason == "converted" else None, "steps": steps, "hint_text": hint}
 
 
+def _in_folder_of(path: str) -> str:
+    """Where the file at `path` is, in words."""
+    folder = str(PurePosixPath(path).parent)
+    return words.in_folder("" if folder == "." else place(folder))
+
+
+def check_replaced(item: Mapping, today: date) -> dict | None:
+    """What the step behind a check replaced and where it is now (`CheckReplaced`), over the check's To-do item as built:
+    the file now, then the old one; None for a step that left nothing behind to show. `undo_text` is null exactly when
+    the item can't be undone now."""
+    check = item["check"]
+    reason = check["reason"]
+    if reason not in words.REPLACED_REASONS:
+        return None
+    path = item["path"]
+    lossless = item["quality"] == "lossless"
+    if reason == "renamed":  # the same file under another name: both lines are files, whatever folder they are in
+        lines = [("file", PurePosixPath(path).name if path else words.REPLACED_CLEAN_NAME, words.REPLACED_NAME_NOW),
+                 ("file", check["old_name"] or words.REPLACED_OLD_NAME, words.REPLACED_NAME_BEFORE)]
+    else:
+        new_name, old_name = words.replaced_names(reason, lossless)
+        lines = [("file", new_name, _in_folder_of(path) if path else words.in_folder("")),
+                 ("folder", old_name, _in_folder_of(check["old_path"]) if check["old_path"]
+                  else words.in_folder(words.REPLACED_SUPERSEDED))]
+    return {"title_text": words.replaced_title(reason, lossless),
+            "since_text": words.day_text(check["since"], today) or None,
+            "files": [{"what": what, "name_text": name, "where_text": where} for what, name, where in lines],
+            "undo_text": words.replaced_undo(reason, check["in_rekordbox"]) if item["can_undo"] else None}
+
+
 def track_decision(track_id: str, e: Mapping, check_item: dict | None, duplicates: Sequence[dict],
-                   upgrade: dict | None) -> dict | None:
+                   upgrade: dict | None, today: date) -> dict | None:
     """What stands before anything else can be done with the song (`track().decision`), None when nothing does: its open
     rekordbox check (`check_item`), then the first duplicate group one of its files is in, by its song or its path
     (`duplicates`: `duplicate_items`), then a better version waiting (`upgrade`: the panel's block; not while the song's
     file waits as missing, which has nothing to swap: Download again puts the parked version in)."""
     if check_item is not None:
         return {"kind": "check", "item_id": check_item["track_id"], "item": check_item,
-                "card": check_card(check_item["check"])}
+                "card": check_card(check_item["check"]), "replaced": check_replaced(check_item, today)}
     path = e.get("path")
     for item in duplicates:
         if any(f["song_key"] == track_id or (path and f["path"] == path) for f in item["pair"]["files"]):

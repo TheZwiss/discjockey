@@ -11,7 +11,8 @@ import { count, FILE_STATE_WORDS, fileAwayWords, qualityWords } from '../../form
 import { awayMark, rowDimText } from './todoRows';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
-import { checkCard } from './checks';
+import { checkCard, checkReplaced } from './checks';
+import { placeWords } from './places';
 import { fold, searchFold } from './names';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
@@ -55,19 +56,6 @@ const base = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
 const within = (p: string, root: string): boolean => p === root || p.startsWith(`${root}/`);
 const depth = (p: string): number => p.split('/').filter(Boolean).length;
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', String(n)));
-
-/** A folder's path as the watched-folder list words it (views.place): the home folder as "~", a folder on another
- *  drive as "Example Drive › Music/Old" (the drive's name first, a no-break blank before the "›"). */
-export function placeWords(path: string): string {
-  const home = /^\/Users\/[^/]+(\/.*)?$/.exec(path);
-  if (home) return home[1] && home[1] !== '/' ? `~${home[1]}` : '~';
-  const segs = path.replace(/\/+$/, '').split('/');
-  if (segs.length > 2 && segs[0] === '' && segs[1] === 'Volumes' && segs[2]) {
-    const rest = segs.slice(3).filter(Boolean).join('/');
-    return rest ? `${segs[2]} › ${rest}` : segs[2];
-  }
-  return path;
-}
 
 // ---------- files, read records, who holds a song ----------
 /** the tracks that have a file (what "All tracks" counts) */
@@ -548,11 +536,12 @@ export function trackWords(t: TrackWordsFacts) {
 /** views.track_decision over the items `todo` lists (in To-do's order): the song's check (also one inside a batch), then a
  *  duplicate group with its file, then the parked upgrade (not while the file waits as missing). */
 export function trackDecision(items: TodoItem[], track: Pick<TrackDetail, 'track_id' | 'path' | 'upgrade'>
-  & Partial<Pick<TrackDetail, 'missing'>>): TrackDecision | null {
+  & Partial<Pick<TrackDetail, 'missing'>>, today: string): TrackDecision | null {
   for (const i of items) {
     const own = isBatch(i) ? i.batch.tracks.find((t) => t.track_id === track.track_id) : i;
     if (own && own.group === 'rekordbox_check' && !own.pair && own.track_id === track.track_id) {
-      return { kind: 'check', item_id: own.track_id, item: own, card: checkCard(own.check!) };
+      return { kind: 'check', item_id: own.track_id, item: own, card: checkCard(own.check!),
+        replaced: checkReplaced(own, today) };
     }
     if (isDuplicate(i) && i.pair.files.some((f) => f.song_key === track.track_id || (!!track.path && f.path === track.path))) {
       return { kind: 'duplicate', item_id: i.track_id, item: i };
