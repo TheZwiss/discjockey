@@ -8,7 +8,7 @@
   // column says it) and the song's bought file (the artist's free download, buy links, the drop zone, in a card titled
   // by the engine's action). The body scrolls when it is long (Panel). The foot holds the to-do's own action as the
   // screen's one filled button: the item's rekordbox check (Done), else the missing song's buttons, else the parked
-  // upgrade (Replace with lossless; the "In rekordbox" pick: Same track = swap, New track = add_new), else what the
+  // upgrade (Replace with lossless; the "In rekordbox" pick: Same track or New track), else what the
   // song's `actions` offer as `primary` and To-do has a place for (Convert or Rename for a CDJ item, Find a version),
   // and Show in Finder whenever it is offered (the "Other" items'); a lossy file has none in the app (it is bought and
   // dropped), so its foot stays empty. The upgrade decision and the rekordbox check are the shared ones (lib/decisions:
@@ -38,7 +38,6 @@
   } from '$lib/components';
   import {
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, UpgradeCards, UpgradeFlow, UpgradeFoot,
-    canSwap, upgradeWays,
   } from '$lib/decisions';
   import { missingFoot, missingNote, type MissingFootButton } from '$lib/decisions/missingModel';
   import { fileName } from '$lib/decisions/decisionModel';
@@ -99,8 +98,6 @@
   // the "In rekordbox" pick, the running action and an undo's refusal; a new track starts over
   const flow = new UpgradeFlow({ onact: () => onacted?.() });
   $effect(() => flow.follow(track.track_id));
-  const swap = $derived(canSwap(track.upgrade));
-  const way = $derived(flow.way(track.upgrade ? upgradeWays(track.upgrade, swap) : null));
 
   async function hide() {
     // both read before the job: the details fetched after it say the song is hidden, and may be another song's
@@ -166,8 +163,7 @@
     {/if}
 
     {#if track.upgrade && !note}
-      <UpgradeCards {track} current={pictures.current} upgrade={pictures.upgrade} {swap} {way}
-        onway={(w) => (flow.picked = w)} busy={flow.busy !== null} />
+      <UpgradeCards {track} current={pictures.current} upgrade={pictures.upgrade} {flow} />
     {/if}
 
     {#if !hasFile}
@@ -280,7 +276,7 @@
     {@render missingButton(gone, 'missing-action', 'missing-why')}
     {#if gone.also}{@render missingButton(gone.also, 'missing-also', 'missing-also-why')}{/if}
   {:else if track.upgrade}
-    <UpgradeFoot track_id={track.track_id} rev={track.rev} upgrade={track.upgrade} {way} {flow} />
+    <UpgradeFoot track_id={track.track_id} rev={track.rev} upgrade={track.upgrade} {flow} />
   {:else}
     <!-- the song's buttons in the engine's order: the ones this foot has a place for. Show in Finder is the Other
          items' own action, filled also where a Convert, which To-do offers only for a CDJ item, is the primary one -->

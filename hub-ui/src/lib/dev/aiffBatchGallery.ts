@@ -68,7 +68,7 @@ function ran(view: Omit<AiffRunView, 'scope' | 'stopping' | 'renames' | 'again'>
   f.view = { ...view, scope: null, stopping: false, renames: false, again: again ? () => {} : null };
   return f;
 }
-const end = (o: Partial<BatchEnd>): BatchEnd => ({ mode: 'swap', kind: 'done', done: 0, total: 0, message: '', resume: null, ...o });
+const end = (o: Partial<BatchEnd>): BatchEnd => ({ mode: 'same_track', kind: 'done', done: 0, total: 0, message: '', resume: null, ...o });
 
 export type GalleryAiff = { key: string; cap: string; scope: AiffScope; flow: AiffBatchFlow; origin?: 'library' | 'todo'; label?: string };
 export function galleryAiffPanels(): GalleryAiff[] {

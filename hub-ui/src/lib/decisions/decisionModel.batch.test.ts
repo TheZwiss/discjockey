@@ -1,14 +1,12 @@
 // Several upgrades at once and the single panel's Same track for any format (plan issue 33 stage B §6.2, §6.3): the
-// words and choices of the selection panel, the progress rows, how a batch ended, and the "In rekordbox" card of one
-// track that isn't an AIFF, with rekordbox unreadable, or with no rekordbox on this Mac.
+// words and choices of the selection panel, the progress rows and how a batch ended.
 import { describe, expect, it } from 'vitest';
-import type { AiffBatchResult, ItemResult, TodoItem, Upgrade } from '$lib/bridge/types';
-import { withWays } from '$lib/bridge/fake/upgradeWays';
+import type { AiffBatchResult, ItemResult, TodoItem } from '$lib/bridge/types';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   QUIT_REKORDBOX, batchEnd, beforeLine, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, waysTitle, NO_REKORDBOX, discardConfirm, discardLabel, endGroups, endNote, endRows, endWords,
   focusAfterDrop, focusAfterRowGone, goes, panelFocus, progressRows, replaceManyLabel, resumeLabel, runRow, sameTrackWhy, selectedTitle, selectionWays, upgradeAllLabel,
-  upgradeWays, type RunRow,
+  type RunRow,
 } from './decisionModel';
 
 const item = (id: string, same_track: string | null, extra: Partial<TodoItem> = {}): TodoItem => withRow({
@@ -21,13 +19,13 @@ const mp3 = (id: string, same: string | null = null) => item(id, same, { path: `
 describe('several upgrades selected', () => {
   it('counts Same track, a choice and something else; the stays are the head\'s before-line, not outcome rows', () => {
     const w = selectionWays([item('a', null), mp3('b'), item('c', 'needs_choice'), item('d', 'away')]);
-    expect([w.n, w.m, w.k, w.choice, w.way]).toEqual([2, 1, 1, true, 'swap']);
+    expect([w.n, w.m, w.k, w.choice, w.way]).toEqual([2, 1, 1, true, 'same_track']);
     expect(w.options.map((o) => o.name)).toEqual(['Same track · 2', 'New track · 3']);
     expect(w.options[0].outcomes!.map((o) => [o.tone, o.text])).toEqual([
       ['kept', '2 keep their cues, playlists and history'], ['file', "Files that aren't AIFF become AIFF files"],
       ['step', QUIT_REKORDBOX]]);
     expect(beforeLine(w)).toBe('2 upgrades keep their cues. 1 needs your choice and stays. 1 waits for something else.');
-    expect(w.count).toEqual({ swap: 2, add_new: 3 });
+    expect(w.count).toEqual({ same_track: 2, new_track: 3 });
   });
   it('leaves out the AIFF line when every file going is an AIFF, and the stay lines at zero', () => {
     const w = selectionWays([item('a', null), item('b', null)]);
@@ -49,16 +47,16 @@ describe('several upgrades selected', () => {
   });
   it('with none for Same track there is no choice: new tracks, and why', () => {
     const all = selectionWays([item('a', 'needs_choice'), item('b', 'needs_choice')]);
-    expect([all.choice, all.way, all.reason]).toEqual([false, 'add_new', 'Same track needs the same edit']);
+    expect([all.choice, all.way, all.reason]).toEqual([false, 'new_track', 'Same track needs the same edit']);
     const mixed = selectionWays([item('a', 'needs_choice'), item('b', 'not_analysed')]);
     expect(mixed.reason).toBe('None of these can stay the same track: each row says why');
   });
   it('a row goes by the way picked; nothing to replace or no file keeps it out of both', () => {
-    expect(goes(item('a', null), 'swap')).toBe(true);
-    expect(goes(item('a', 'needs_choice'), 'swap')).toBe(false);
-    expect(goes(item('a', 'needs_choice'), 'add_new')).toBe(true);
-    expect(goes(item('a', 'not_analysed'), 'add_new')).toBe(true);
-    for (const r of ['no_upgrade', 'file_missing', 'away']) expect(goes(item('a', r), 'add_new')).toBe(false);
+    expect(goes(item('a', null), 'same_track')).toBe(true);
+    expect(goes(item('a', 'needs_choice'), 'same_track')).toBe(false);
+    expect(goes(item('a', 'needs_choice'), 'new_track')).toBe(true);
+    expect(goes(item('a', 'not_analysed'), 'new_track')).toBe(true);
+    for (const r of ['no_upgrade', 'file_missing', 'away']) expect(goes(item('a', r), 'new_track')).toBe(false);
   });
   it('says how each row goes, or why not, in a few words', () => {
     expect(sameTrackWhy(null)).toBe('Same track');
@@ -116,75 +114,40 @@ describe('a batch running and its end', () => {
     expect(endRows([], [res('a', 'done'), res('b', 'done')]).map((x) => [x.track_id, x.state])).toEqual([['a', 'done'], ['b', 'done']]);
   });
   it('done, with its words', () => {
-    const e = batchEnd('swap', { ok: true, result: result([res('a', 'done'), res('b', 'done')]) });
+    const e = batchEnd('same_track', { ok: true, result: result([res('a', 'done'), res('b', 'done')]) });
     expect([e.kind, e.done, e.resume, endNote(e), canTryAgain(e)]).toEqual(['done', 2, null, null, false]);
     expect(endWords(e)).toEqual({ unit: 'tracks', label: 'upgraded, your cues stayed' });
-    expect(endWords({ mode: 'add_new', done: 1 })).toEqual({ unit: 'track', label: 'added as new' });
+    expect(endWords({ mode: 'new_track', done: 1 })).toEqual({ unit: 'track', label: 'added as new' });
     expect(endWords({ mode: 'discard', done: 2 })).toEqual({ unit: 'new versions', label: 'discarded' });
   });
   it('stopped by Stop: the line and Resume with the tracks left', () => {
-    const e = batchEnd('swap', { ok: false, kind: 'stopped', message: 'Stopped after 1 of 3.',
+    const e = batchEnd('same_track', { ok: false, kind: 'stopped', message: 'Stopped after 1 of 3.',
       result: result([res('a', 'done'), res('b', 'planned'), res('c', 'planned')], { state: 'stopped', stop_reason: 'stop' }) });
     expect([e.kind, e.done, e.total, e.resume]).toEqual(['stopped', 1, 3, { batch_id: 7, left: 2 }]);
     expect(endNote(e)).toEqual({ tone: 'info', text: 'Stopped after 1 of 3.' });
     expect(canTryAgain(e)).toBe(false);
   });
   it('rekordbox open: before anything ran, and mid-way (design §8)', () => {
-    const start = batchEnd('swap', { ok: false, kind: 'rekordbox_open', message: '',
+    const start = batchEnd('same_track', { ok: false, kind: 'rekordbox_open', message: '',
       result: result([res('a', 'planned'), res('b', 'planned')], { state: 'stopped', stop_reason: 'rekordbox_open' }) });
     expect(endNote(start)!.text).toBe('rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.');
     expect(start.resume).toEqual({ batch_id: 7, left: 2 });
-    const mid = batchEnd('swap', { ok: false, kind: 'rekordbox_open', message: '',
+    const mid = batchEnd('same_track', { ok: false, kind: 'rekordbox_open', message: '',
       result: result([res('a', 'done'), res('b', 'planned')], { state: 'stopped', stop_reason: 'rekordbox_open' }) });
     expect(endNote(mid)).toEqual({ tone: 'warn',
       text: 'rekordbox was opened, so Discjockey stopped after 1 of 2. Quit rekordbox and press Resume.' });
     // a batch of one closed before it ran: no Resume, so Try again
-    const one = batchEnd('swap', { ok: false, kind: 'rekordbox_open', message: '',
+    const one = batchEnd('same_track', { ok: false, kind: 'rekordbox_open', message: '',
       result: result([res('a', 'skipped', { reason: 'rekordbox_open' })], { state: 'done' }) });
     expect([one.resume, canTryAgain(one)]).toEqual([null, true]);
   });
   it('refused and busy say why; refused offers nothing to try again', () => {
-    const r = batchEnd('swap', { ok: false, kind: 'refused', message: 'None of these can be upgraded right now.',
+    const r = batchEnd('same_track', { ok: false, kind: 'refused', message: 'None of these can be upgraded right now.',
       result: result([res('a', 'skipped')]) });
     expect([r.kind, canTryAgain(r), endNote(r)!.text]).toEqual(['refused', false, 'None of these can be upgraded right now.']);
-    const b = batchEnd('swap', { ok: false, kind: 'busy', message: '', result: null });
+    const b = batchEnd('same_track', { ok: false, kind: 'busy', message: '', result: null });
     expect(endNote(b)!.text).toBe('Discjockey is already changing your rekordbox library in another window or the Terminal.');
-    expect(batchEnd('swap', { ok: false, kind: 'crashed', message: 'x' }).kind).toBe('failed');
-  });
-});
-
-describe('the single panel: Same track for any format (§6.3)', () => {
-  const align = { drift_ms: 0, offset_ms: 0, offset_samples: 0, result: 'exact', text: '' };
-  const upgrade = (o: Partial<Upgrade> = {}): Upgrade => withWays({ file: 'x', source: 'qobuz', source_name: 'Qobuz', source_id: '1',
-    found: '2026-11-08', what: 'lossless version', quality_line: '', format_line: 'FLAC · lossless', alignment: align,
-    cue_text: '', swap_safe: true, swap_possible: true, why_not: null, swap_how: 'in_place',
-    rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: null, ...o }, 'x');
-  it('an AIFF in place: as before, with the quit tip under the choice', () => {
-    const w = upgradeWays(upgrade(), true);
-    expect([w.choice, w.way, w.tip]).toEqual([true, 'swap', QUIT_REKORDBOX]);
-    expect(w.options[0].outcomes).toEqual([{ tone: 'kept', text: 'Your track keeps its cues' }]);
-  });
-  it('a file that isn\'t AIFF: Same track recommended with design §8\'s three outcomes, no separate tip', () => {
-    const w = upgradeWays(upgrade({ swap_how: 'new_aiff' }), true);
-    expect([w.choice, w.tip]).toEqual([true, null]);
-    expect(w.options[0].outcomes!.map((o) => o.text)).toEqual(['Your track keeps its cues, playlists and history',
-      'Becomes an AIFF file', 'Quit rekordbox before you replace']);
-  });
-  it('rekordbox unreadable: no choice, a new track, and why', () => {
-    const w = upgradeWays(upgrade({ swap_how: 'new_aiff', swap_possible: false, why_not: 'rekordbox_unreadable',
-      rekordbox: { state: 'unreadable', running: false } }), false);
-    expect([w.choice, w.way, w.reason, w.tip]).toEqual([false, 'add_new',
-      'Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it as a new track.', null]);
-  });
-  it('no rekordbox on this Mac: no choice, the clean AIFF, and Replace runs Same track', () => {
-    const up = upgrade({ swap_how: 'new_aiff', rekordbox: { state: 'none', running: false } });
-    const w = upgradeWays(up, true);
-    expect([w.choice, w.way, w.reason]).toEqual([false, 'swap', 'No rekordbox on this Mac: the new file is a new track']);
-    expect(w.fixed.map((o) => o.text)).toEqual(['Becomes an AIFF file']);
-  });
-  it('another reason says itself; New track needs no tip', () => {
-    const w = upgradeWays(upgrade({ swap_possible: false, why_not: 'not_analysed' }), false);
-    expect([w.reason, w.tip]).toEqual(['Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.', null]);
+    expect(batchEnd('same_track', { ok: false, kind: 'crashed', message: 'x' }).kind).toBe('failed');
   });
 });
 
@@ -224,8 +187,8 @@ describe('the panels\' look and words (F3)', () => {
   });
   it('the running number and its label say done and what is going on', () => {
     expect(runUnit(4)).toBe('of 4 done');
-    expect(runLabel('swap', 'Armin Hermann – Get Naughty')).toBe('Upgrading · Armin Hermann – Get Naughty');
-    expect(runLabel('add_new', null)).toBe('Adding as new tracks');
+    expect(runLabel('same_track', 'Armin Hermann – Get Naughty')).toBe('Upgrading · Armin Hermann – Get Naughty');
+    expect(runLabel('new_track', null)).toBe('Adding as new tracks');
     expect(runLabel('discard', 'A – b')).toBe('Discarding · A – b');
   });
   it('the ended number gives way to a note that counts', () => {

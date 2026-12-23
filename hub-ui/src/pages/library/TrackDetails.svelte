@@ -31,7 +31,7 @@
   } from '$lib/components';
   import {
     AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, UpgradeCards, UpgradeFlow,
-    UpgradeFoot, NO_PICTURE, canSwap, upgradeWays, type Picture,
+    UpgradeFoot, NO_PICTURE, type Picture,
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
   import { artistTitle, dateShort } from '$lib/format';
@@ -83,8 +83,6 @@
   const upFlow = new UpgradeFlow({ onact: () => onacted?.(null) });
   const dupFlow = new DuplicateFlow({ onact: (keep) => onacted?.(keep) });
   $effect(() => { if (t) upFlow.follow(t.track_id); });
-  const swap = $derived(canSwap(t?.upgrade));
-  const way = $derived(upFlow.way(t?.upgrade ? upgradeWays(t.upgrade, swap) : null));
   const check = $derived(t?.decision?.kind === 'check' ? t.decision.item : null);
   const dup = $derived(t?.decision?.kind === 'duplicate' ? t.decision.item : null);
   // every playlist that holds the song, by name, whole (the head only says where the file sits), a switched-off one
@@ -117,8 +115,7 @@
       {#if dup}<DuplicateChoice item={dup} flow={dupFlow} source={playSource} />{/if}
 
       {#if t.decision?.kind === 'upgrade' && t.upgrade}
-        <UpgradeCards track={t} {current} {upgrade} {swap} {way} onway={(w) => (upFlow.picked = w)}
-          busy={upFlow.busy !== null} />
+        <UpgradeCards track={t} {current} {upgrade} flow={upFlow} />
       {:else if cutoff}
         <StatCard value={cutoff.value} unit={cutoff.value ? 'kHz' : undefined} label={cutoff.label} wrap data-test="cutoff">
           <Spectrum spectrum={current.spectrum} height={64} loading={current.loading} error={current.error} {away}
@@ -173,7 +170,7 @@
 
 {#snippet foot()}
   {#if t?.decision?.kind === 'upgrade' && t.upgrade}
-    <UpgradeFoot track_id={t.track_id} rev={t.rev} upgrade={t.upgrade} {way} flow={upFlow} />
+    <UpgradeFoot track_id={t.track_id} rev={t.rev} upgrade={t.upgrade} flow={upFlow} />
   {:else if check}
     <CheckFoot item={check} flow={upFlow} />
   {:else if dup}

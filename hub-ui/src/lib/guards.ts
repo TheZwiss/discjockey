@@ -27,7 +27,7 @@ export const MARKER_EXCEPTIONS: readonly { file: string; marker: string; count: 
   { file: 'pages/settings/FoldersPanel.svelte', marker: 'data-tone', count: 1, why: NOTE_WHY },
   { file: 'pages/setup/StepExisting.svelte', marker: 'data-tone', count: 1, why: NOTE_WHY },
   { file: 'lib/decisions/UpgradeCards.svelte', marker: 'data-tone', count: 1,
-    why: 'carries a tone a model chose (editLine)' },
+    why: "carries the engine's tone for the Edit row (Upgrade.edit_tone)" },
   { file: 'lib/components/FolderField.svelte', marker: 'data-tone', count: 1,
     why: "the check line is a page-built box carrying the engine's line tone" },
   { file: 'lib/shell/NowPlayingRow.svelte', marker: 'data-row-hit', count: 1,

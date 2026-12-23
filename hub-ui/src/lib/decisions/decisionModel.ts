@@ -3,17 +3,15 @@
 // what was replaced, Undo), and duplicates ("Which file stays?"). Pure: the words, the choices and their outcomes.
 // The components beside it render them.
 import type {
-  AiffBatchResult, Alignment, AutoRefused, BatchCheck, DuplicateItem, FileSide, ItemResult, ProblemKind, RekordboxCheckView, TodoItem, TrackDetail,
-  UndoResult, Upgrade,
+  AiffBatchResult, AutoRefused, BatchCheck, DuplicateItem, FileSide, ItemResult, ProblemKind, RekordboxCheckView, TodoItem, TrackDetail,
+  UndoResult,
 } from '$lib/bridge/types';
+import type { Bridge } from '$lib/bridge/client';
 import { isBatch } from '$lib/bridge/types';
 import type { Outcome } from '$lib/components/choiceModel';
 import type { QueueItem } from '$lib/stores/queueModel';
 import type { PlayerState } from '$lib/stores/player';
 import { dayMonth } from '$lib/format';
-
-/** Both ways are possible: an AIFF file (swap_possible) and the same edit (swap_safe). */
-export const canSwap = (up: Upgrade | null | undefined): boolean => !!up && up.swap_safe && up.swap_possible;
 
 /** The last part of a path ("Neon Riot - Neonfieber.aiff"). */
 export function fileName(path: string): string {
@@ -52,10 +50,9 @@ export function keepLabel(n: number): string {
 }
 
 // ---------- the upgrade decision (mockup todo-decisions) ----------
-/** The two ways an upgrade goes in. Both put the lossless audio in place of the user's file ("Replace with
- *  lossless"); only rekordbox differs: Swap keeps the same rekordbox track ("Same track", AIFF and the same edit only),
- *  Add as new file makes a new one ("New track"). The engine's modes stay; the panel maps the choice to them. */
-export type Way = 'swap' | 'add_new';
+/** A way a parked better version goes in, in the bridge's words. One song's card is the engine's (`Upgrade.ways`);
+ *  the shapes below are the card a selection of several still builds here (`selectionWays`). */
+export type Way = Exclude<Parameters<Bridge['upgrade']>[1], 'discard'>;
 export type WayOption = { key: Way; name: string; summary: string; outcomes: Outcome[] };
 export type UpgradeWays = {
   /** both ways are possible: the "In rekordbox" card is a choice (Same track recommended) */
@@ -78,65 +75,8 @@ export const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file
 export const NO_REKORDBOX = 'No rekordbox on this Mac: the new file is a new track';
 /** The no-choice card's title: "In rekordbox" would sit over "No rekordbox on this Mac", so there the card is the file's. */
 export const waysTitle = (w: Pick<UpgradeWays, 'reason'>): string => (w.reason === NO_REKORDBOX ? 'The new file' : 'In rekordbox');
-/** Why Same track can't run for one track, as the line under the "In rekordbox" card (design §8 where it has words;
- *  `needs_choice` is said from the measurement, see upgradeWays). */
-const WHY_NOT_LINE: Record<string, string> = {
-  rekordbox_unreadable: 'Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it as a new track.',
-  not_analysed: 'Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.',
-  timing: 'Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.',
-  cloud: "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
-  file_missing: 'Same track needs your file where Discjockey expects it. Put it back, then try again.',
-  away: "Same track needs your file's drive connected. Connect it, then try again.",
-};
 /** How far apart the two versions start, in whole ms (an alignment or a check's measurement). */
 const ms = (a: { offset_ms: number | null } | null | undefined) => Math.round(Math.abs(a?.offset_ms ?? 0));
-const fits = (r: string | null | undefined) => r === 'exact' || r === 'shifted';
-
-/** The "In rekordbox" card of one track (plan stage B §6.3). Same track runs for any format now: an AIFF takes the
- *  audio in place (`swap_how` in_place), any other file becomes a new AIFF that rekordbox's track is pointed at
- *  (new_aiff: design §8's three outcomes). Without rekordbox on this Mac there is no track to keep: no choice, "a new
- *  track", and the foot runs Same track's clean AIFF (undoable). */
-export function upgradeWays(up: Upgrade, swap: boolean): UpgradeWays {
-  const r = up.alignment?.result;
-  const newAiff = up.swap_how === 'new_aiff';
-  const shifted = r === 'shifted' && ms(up.alignment) ? [{ tone: 'kept' as const, text: `Moved ${ms(up.alignment)} ms to sit on your cues` }] : [];
-  const same: WayOption = { key: 'swap', name: 'Same track', summary: 'Cues and beatgrid stay', outcomes: newAiff
-    ? [{ tone: 'kept', text: 'Your track keeps its cues, playlists and history' }, ...shifted, BECOMES_AIFF, QUIT_STEP]
-    : [{ tone: 'kept', text: 'Your track keeps its cues' }, ...shifted] };
-  // rekordbox's Relocate offers only files of the same type: an old file that isn't an AIFF (`swap_how` new_aiff, the
-  // engine's fact) gets the new file as a new track, its cues set there
-  const added: WayOption = { key: 'add_new', name: 'New track',
-    summary: fits(r) ? (newAiff ? 'Set the cues again, on the same beats' : 'Relocate your old track to keep cues')
-      : 'Set the cues again', outcomes: [
-      { tone: 'step', text: 'rekordbox lists it as a new track' },
-      fits(r) ? (newAiff ? { tone: 'step', text: 'Cues set at the same times land on the same beats' }
-        : { tone: 'kept', text: 'Relocate your old track: cues fit' })
-        : r === 'different' ? { tone: 'step', text: 'A different edit: set the cues again' }
-        : { tone: 'step', text: 'Unsure if your cues fit: listen first' }] };
-  const ready = up.rekordbox?.state !== 'none';
-  if (swap && newAiff && !ready) {
-    return { choice: false, options: [same], fixed: [BECOMES_AIFF], reason: NO_REKORDBOX, way: 'swap', tip: null };
-  }
-  if (swap) {
-    return { choice: true, options: [same, added], fixed: [], reason: null, way: 'swap',
-      tip: !newAiff && up.rekordbox?.state === 'ready' ? QUIT_REKORDBOX : null };
-  }
-  const why = up.why_not && up.why_not !== 'needs_choice' ? WHY_NOT_LINE[up.why_not] : undefined;
-  const reason = why ?? (r === 'different' ? 'Same track needs the same edit'
-    : !fits(r) ? 'Same track needs a measured match' : up.why_not ? "Same track isn't possible for this track right now"
-    : 'Same track needs an AIFF file');
-  return { choice: false, options: [added], fixed: added.outcomes, reason, way: 'add_new', tip: null };
-}
-
-/** The "Edit" row under the comparison: a fact about the audio (the "In rekordbox" card says what it means). */
-export function editLine(a: Alignment | null | undefined): { tone: 'lossless' | 'good_lossy' | 'other'; text: string } {
-  const r = a?.result;
-  if (r === 'exact') return { tone: 'lossless', text: 'The same edit as yours' };
-  if (r === 'shifted') return { tone: 'lossless', text: ms(a) ? `The same edit, ${ms(a)} ms apart` : 'The same edit as yours' };
-  if (r === 'different') return { tone: 'good_lossy', text: 'A different edit' };
-  return { tone: 'other', text: "Couldn't compare them" };
-}
-
 /** The upgrade card's Now: what the current download was made from ("Opus · 135 kbps"), not the file itself (it is
  *  AIFF either way); an own or bought file has no source format, so its quality label stands in. */
 export const nowLabel = (t: Pick<TrackDetail, 'source_format_line' | 'quality_label'>): string =>
@@ -146,11 +86,6 @@ export const nowLabel = (t: Pick<TrackDetail, 'source_format_line' | 'quality_la
  *  value itself when it is cut). */
 export const NOW_TIP = 'Your AIFF was made from this';
 export const nowTip = (t: Pick<TrackDetail, 'source_format_line'>): string | null => (t.source_format_line ? NOW_TIP : null);
-
-/** The main button: what replacing does, named by the result. */
-export function replaceLabel(up: Upgrade): string {
-  return up.what === 'lossless version' ? 'Replace with lossless' : 'Replace with the better version';
-}
 
 // ---------- the sync's Auto-upgrade in the upgrade panel (issue 33 stage C plan §3, §6.3) ----------
 /** Design §8's waiting sentence, with this panel's own action: Replace works only with rekordbox closed, so the Hint says
@@ -162,13 +97,6 @@ export const AUTO_REFUSED_SHORT: Record<AutoRefused['reason'], string> = {
   timing: "Couldn't line it up", not_analysed: 'Not analysed in rekordbox', cloud: 'In Cloud Library Sync',
   space: 'Not enough free space', needs_choice: "Couldn't compare it",
 };
-/** What the sync's last phase left on a parked upgrade, as the panel shows it: the waiting sentence as a Hint under the
- *  actions, or the refusal as a warn NoteCard above them. One of the two, as the to-do row's line (views.upgrade_detail:
- *  waiting first), so the row and the panel never say two things; Replace works either way (plan §0.8). */
-export function autoNotes(up: Pick<Upgrade, 'auto_waits' | 'auto_refused'>): { waits: boolean; refused: AutoRefused | null } {
-  const waits = !!up.auto_waits;
-  return { waits, refused: waits ? null : up.auto_refused ?? null };
-}
 
 // ---------- the rekordbox check after a replace ----------
 /** One numbered step: its words, parts in bold (a rekordbox command), a muted note after them, and the tracks it is
@@ -368,7 +296,7 @@ export function sameTrackWhy(reason: string | null | undefined): string {
 const NOWHERE = ['no_upgrade', 'file_missing', 'away'];
 /** Whether an item of the selection is replaced by the way picked. */
 export function goes(i: Pick<TodoItem, 'same_track'>, way: Way): boolean {
-  return way === 'swap' ? !i.same_track : !NOWHERE.includes(i.same_track ?? '');
+  return way === 'same_track' ? !i.same_track : !NOWHERE.includes(i.same_track ?? '');
 }
 const isAiff = (path: string | null) => !!path && /\.aiff?$/i.test(path);
 /** The engine's row line starts "Lossless ready" for a lossless upgrade (views.upgrade_status), "320 kbps ready" else. */
@@ -387,22 +315,22 @@ export function selectionWays(items: Pick<TodoItem, 'same_track' | 'path'>[]): S
   const n = items.filter((i) => !i.same_track).length;
   const m = items.filter((i) => i.same_track === 'needs_choice').length;
   const k = items.length - n - m;
-  const count = { swap: n, add_new: items.filter((i) => goes(i, 'add_new')).length };
-  const aiffAll = items.filter((i) => goes(i, 'swap')).every((i) => isAiff(i.path));
-  const same: WayOption = { key: 'swap', name: `Same track · ${n}`, summary: 'Cues and beatgrid stay', outcomes: [
+  const count = { same_track: n, new_track: items.filter((i) => goes(i, 'new_track')).length };
+  const aiffAll = items.filter((i) => goes(i, 'same_track')).every((i) => isAiff(i.path));
+  const same: WayOption = { key: 'same_track', name: `Same track · ${n}`, summary: 'Cues and beatgrid stay', outcomes: [
     { tone: 'kept', text: `${n} ${plural(n, 'keeps its cues, playlists and history', 'keep their cues, playlists and history')}` },
     ...(aiffAll ? [] : [{ tone: 'file' as const, text: "Files that aren't AIFF become AIFF files" }]),
     QUIT_STEP] };
   // `needs_choice` is a different edit or one nobody measured (the item doesn't say which): "may be" is true of both
   const differ = m;
-  const added: WayOption = { key: 'add_new', name: `New track · ${count.add_new}`,
+  const added: WayOption = { key: 'new_track', name: `New track · ${count.new_track}`,
     summary: differ ? 'Cues may need setting again' : 'Set the cues again, on the same beats', outcomes: [
       { tone: 'step', text: 'rekordbox lists them as new tracks' },
       differ ? { tone: 'step', text: `${differ} may be another edit: listen first` }
         : { tone: 'step', text: 'Cues set at the same times land on the same beats' }] };
-  if (n) return { choice: true, options: [same, added], fixed: [], reason: null, way: 'swap', tip: null, n, m, k, count };
+  if (n) return { choice: true, options: [same, added], fixed: [], reason: null, way: 'same_track', tip: null, n, m, k, count };
   const reason = m === items.length ? 'Same track needs the same edit' : 'None of these can stay the same track: each row says why';
-  return { choice: false, options: [added], fixed: added.outcomes, reason, way: 'add_new', tip: null, n, m, k, count };
+  return { choice: false, options: [added], fixed: added.outcomes, reason, way: 'new_track', tip: null, n, m, k, count };
 }
 /** The panel head's before-line (design §8: "{n} upgrades keep their cues. {m} need your choice and stay.", plan §3 adds
  *  "{k} wait for something else."): what Same track does for the selection and what stays. Null when nothing stays (the
@@ -487,7 +415,7 @@ export const endNoteSaysCount = (e: Pick<BatchEnd, 'kind' | 'done'>): boolean =>
 export const runUnit = (total: number): string => `of ${total} done`;
 /** The running panel's label under the number: what is going on, with the track in work. */
 export function runLabel(mode: BatchMode, now: string | null): string {
-  const what = mode === 'add_new' ? 'Adding as new tracks' : mode === 'discard' ? 'Discarding' : 'Upgrading';
+  const what = mode === 'new_track' ? 'Adding as new tracks' : mode === 'discard' ? 'Discarding' : 'Upgrading';
   return now ? `${what} · ${now}` : what;
 }
 /** How a batch ended, for the panel: `resume` while its batch is stopped with tracks left. */
@@ -508,7 +436,7 @@ export function batchEnd(mode: BatchMode, out: { ok: boolean; kind?: ProblemKind
 /** The end's number and its words (§3: "{n} upgraded, your cues stayed."). */
 export function endWords(e: Pick<BatchEnd, 'mode' | 'done'>): { unit: string; label: string } {
   const unit = plural(e.done, 'track', 'tracks');
-  if (e.mode === 'add_new') return { unit, label: 'added as new' };
+  if (e.mode === 'new_track') return { unit, label: 'added as new' };
   if (e.mode === 'discard') return { unit: plural(e.done, 'new version', 'new versions'), label: 'discarded' };
   return { unit, label: e.done ? 'upgraded, your cues stayed' : 'upgraded' };
 }

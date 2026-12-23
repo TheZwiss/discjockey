@@ -50,8 +50,8 @@ describe('UpgradeBatchFlow', () => {
     const flow = new UpgradeBatchFlow();
     const upgrade = vi.spyOn(api, 'upgrade');
     const resume = vi.spyOn(api, 'batch_resume');
-    const first = flow.start('swap', items, false, name);
-    await flow.start('swap', items, false, name);
+    const first = flow.start('same_track', items, false, name);
+    await flow.start('same_track', items, false, name);
     await flow.resume(1);
     expect(upgrade).toHaveBeenCalledTimes(1);
     expect(resume).not.toHaveBeenCalled();
@@ -76,7 +76,7 @@ describe('UpgradeBatchFlow', () => {
     flow.adopt(snap({ id: job_id, running: false }));
     expect(flow.view).toBeNull();
     flow.adopt(snap({ id: job_id, last: { BatchProgress: last }, stopping: true }));
-    expect(flow.view).toMatchObject({ phase: 'running', mode: 'swap', tracks: null, done: 1, total: items.length, stopping: true,
+    expect(flow.view).toMatchObject({ phase: 'running', mode: 'same_track', tracks: null, done: 1, total: items.length, stopping: true,
       now: name(items[1]).replace(' - ', ' – ') });
     expect(flow.view!.now).toContain(' – ');
     expect(flow.view!.rows).toHaveLength(1);
@@ -119,7 +119,7 @@ describe('UpgradeBatchFlow', () => {
     const items = await ready();
     const flow = new UpgradeBatchFlow();
     const { job_id } = (await f.upgrade_all()) as { job_id: string }; // another write holds the engine
-    await flow.start('swap', items, false, name);
+    await flow.start('same_track', items, false, name);
     expect(flow.view).toBeNull();
     expect(get(toasts)).toMatchObject([{ tone: 'problem' }]);
     await waitForJob(job_id); // no job outlives its test
@@ -131,7 +131,7 @@ describe('UpgradeBatchFlow', () => {
     const first = items.find((i) => s.tracks.find((t: any) => t.track_id === i.track_id).upgrade.swap_how === 'new_aiff')!;
     const flow = new UpgradeBatchFlow();
     // one track, rekordbox open before anything ran: the batch is closed, so nothing to resume, but a second try is worth it
-    await flow.start('swap', [first], false, name);
+    await flow.start('same_track', [first], false, name);
     expect(flow.view).toMatchObject({ phase: 'ended', end: { kind: 'rekordbox_open', resume: null } });
     expect(flow.view!.again).toBeTypeOf('function');
     s.rekordbox_running = false;
@@ -142,7 +142,7 @@ describe('UpgradeBatchFlow', () => {
     // several tracks stopped by rekordbox have a batch to resume: no Again
     s.rekordbox_running = true;
     const rest = items.filter((i) => i !== first);
-    await flow.start('swap', rest, false, name);
+    await flow.start('same_track', rest, false, name);
     expect(flow.view!.end).toMatchObject({ kind: 'rekordbox_open', resume: { left: rest.length } });
     expect(flow.view!.again).toBeNull();
   });
@@ -152,7 +152,7 @@ describe('UpgradeBatchFlow', () => {
     const items = (await ready()).slice(0, 3);
     const flow = new UpgradeBatchFlow();
     flow.know(items.map((i) => [i.track_id, name(i)]));
-    const run = flow.start('swap', items, false, name);
+    const run = flow.start('same_track', items, false, name);
     await until(() => flow.view!.done >= 1 || flow.view!.now !== null);
     await flow.stop();
     expect(flow.view!.stopping).toBe(true);
@@ -171,7 +171,7 @@ describe('UpgradeBatchFlow', () => {
     const { ready, group } = setup('upgrade-multi', 60);
     const items = await ready();
     const flow = new UpgradeBatchFlow();
-    const run = flow.start('swap', items, false, name);
+    const run = flow.start('same_track', items, false, name);
     await until(() => flow.view!.done >= 1);
     const mid = (await ready()).length;
     expect(flow.view!.phase).toBe('running');
@@ -184,7 +184,7 @@ describe('UpgradeBatchFlow', () => {
     const { ready } = setup('upgrade-multi', 25);
     const items = await ready();
     const flow = new UpgradeBatchFlow();
-    const run = flow.start('add_new', items, false, name);
+    const run = flow.start('new_track', items, false, name);
     await until(() => flow.view!.now !== null);
     await flow.stop();
     await run;
@@ -210,7 +210,7 @@ describe('UpgradeBatchFlow', () => {
     const items = await ready();
     const flow = new UpgradeBatchFlow();
     expect(flow.covers([items[0].track_id])).toBe(false);
-    const run = flow.start('swap', items.slice(0, 2), false, name);
+    const run = flow.start('same_track', items.slice(0, 2), false, name);
     expect(flow.covers([items[0].track_id, 'x'])).toBe(true);
     expect(flow.covers(['x'])).toBe(false);
     flow.clear();
@@ -523,7 +523,7 @@ describe('a resumed batch is followed by its batch kind after a reload', () => {
     aiff.adopt(job);
     expect(aiff.view).toBeNull();
     ups.adopt(job);
-    expect(ups.view).toMatchObject({ phase: 'running', mode: 'swap' });
+    expect(ups.view).toMatchObject({ phase: 'running', mode: 'same_track' });
     await until(() => ups.view?.phase === 'ended');
   });
 
@@ -589,15 +589,32 @@ describe('Undo of a Convert and a clean name (issue 33 stage D §6.3)', () => {
 });
 
 describe('UpgradeFlow', () => {
+  it("runs the card's own way until a pick, then the pick, and another song starts over", () => {
+    const both = { choice: true, way: 'same_track' as const };
+    const flow = new UpgradeFlow();
+    flow.follow('t1');
+    expect(flow.way(both)).toBe('same_track');
+    flow.picked = 'new_track';
+    expect(flow.way(both)).toBe('new_track');
+    flow.follow('t1');                                  // the same song, read again: the pick stays
+    expect(flow.way(both)).toBe('new_track');
+    flow.follow('t2');
+    expect([flow.picked, flow.way(both)]).toEqual([null, 'same_track']);
+  });
+  it('runs the one way offered when a card loses its choice after a pick', () => {
+    const flow = new UpgradeFlow();
+    flow.picked = 'new_track';
+    expect(flow.way({ choice: false, way: 'same_track' })).toBe('same_track');
+  });
   it("the single card's Replace sends the bridge's word for each way and the job ends ok", async () => {
     const { ready } = setup();
     const [a, b] = await ready();
     const spy = vi.spyOn(api, 'upgrade');
-    await new UpgradeFlow().upgrade(a.track_id, 'swap');
+    await new UpgradeFlow().upgrade(a.track_id, 'same_track');
     expect(spy).toHaveBeenLastCalledWith([a.track_id], 'same_track', null, null);
     expect(get(toasts)).toMatchObject([{ tone: 'success' }]);
     toasts.clear();
-    await new UpgradeFlow().upgrade(b.track_id, 'add_new');
+    await new UpgradeFlow().upgrade(b.track_id, 'new_track');
     expect(spy).toHaveBeenLastCalledWith([b.track_id], 'new_track', null, null);
     expect(get(toasts)).toMatchObject([{ tone: 'success' }]);
   });
@@ -609,12 +626,12 @@ describe('the writes send the rev of the row they act on', () => {
     const [a, b] = await ready();
     expect(a.rev).toMatch(/^[0-9a-f]{10}$/);
     const spy = vi.spyOn(api, 'upgrade');
-    await new UpgradeFlow().upgrade(a.track_id, 'swap', a.rev);
+    await new UpgradeFlow().upgrade(a.track_id, 'same_track', a.rev);
     expect(spy.mock.lastCall).toEqual([[a.track_id], 'same_track', null, a.rev]);
     spy.mockResolvedValue(failed('refused', 'Not now.'));  // the batch flow's own run is not under test
-    await new UpgradeBatchFlow().start('swap', [b], false, name);
+    await new UpgradeBatchFlow().start('same_track', [b], false, name);
     expect(spy.mock.lastCall).toEqual([[b.track_id], 'same_track', null, b.rev]);
-    await new UpgradeBatchFlow().start('swap', [a, b], false, name);
+    await new UpgradeBatchFlow().start('same_track', [a, b], false, name);
     expect(spy.mock.lastCall).toEqual([[a.track_id, b.track_id], 'same_track', null]);
   });
 });

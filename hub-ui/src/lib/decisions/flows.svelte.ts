@@ -7,7 +7,7 @@ import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
   AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult, RekordboxCheckView,
-  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult,
+  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UpgradeWays,
 } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
 import { aiffProblem } from './aiffModel';
@@ -18,12 +18,9 @@ import { successCopy } from '$lib/copy';
 import {
   batchEnd, canTryAgain, discardConfirm, endRows, isOwnCheck, progressRows, runRow, undoAsk, undoManyConfirm, undoProblem, undoneToast,
   type BatchEnd,
-  type BatchMode, type DuplicatePick, type RunRow, type UndoProblem, type UpgradeWays, type Way,
+  type BatchMode, type DuplicatePick, type RunRow, type UndoProblem, type Way,
 } from './decisionModel';
 import { missingEnd, type MissingEnd } from './missingModel';
-
-/** The bridge's name for each way (`upgrade(ids, mode)`): the page's own words stay as they are. */
-const BRIDGE_MODE = { swap: 'same_track', add_new: 'new_track', discard: 'discard' } as const;
 
 /** The upgrade and the rekordbox check it leaves: Replace (the "In rekordbox" pick), Discard, Done, Undo. `busy`
  *  names the running action; a page may set it for one of its own (To-do's Hide), so the buttons wait for that too. */
@@ -41,20 +38,19 @@ export class UpgradeFlow {
     this.#onact = opts.onact;
   }
 
-  /** A new track starts over: Same track picked again where both ways are possible, no old refusal. */
+  /** Another song starts over: no pick (the engine's way again where both are offered), no old refusal. */
   follow(track_id: string): void {
     if (track_id === this.#for) return;
     this.#for = track_id;
     this.picked = null;
     this.undoProblem = null;
   }
-  /** The picked way: Same track (swap) by default where both ways are possible, else the card's one way (New track,
-   *  or Same track's clean AIFF where there is no rekordbox). */
-  way(ways: Pick<UpgradeWays, 'choice' | 'way'> | null): Way {
-    if (!ways) return 'add_new';
-    return ways.choice ? (this.picked ?? 'swap') : ways.way;
+  /** The way the button runs: the pick where both are offered, else the engine's one way (a pick made before the
+   *  song's card lost its choice is not offered any more). */
+  way(ways: Pick<UpgradeWays, 'choice' | 'way'>): Way {
+    return ways.choice ? (this.picked ?? ways.way) : ways.way;
   }
-  /** Replace with lossless (swap / add_new) or Discard (spec §6.6). A replace needs no confirm: it can be undone until
+  /** Replace (one way or the other) or Discard (spec §6.6). A replace needs no confirm: it can be undone until
    *  Done (the hint under it says so); Discard deletes the new version, so it asks. "changed": runJob shows "This
    *  track changed in the meantime."; the finished job re-fetches the page. `rev`: the one the card was read with: the
    *  write is refused `changed` when the song's record is not at that rev any more. */
@@ -63,7 +59,7 @@ export class UpgradeFlow {
       body: 'Your current file stays. This version is not offered again.', confirmLabel: 'Discard', tone: 'danger' }))) return;
     this.busy = mode;
     this.#onact?.();
-    await runJob(api.upgrade([track_id], BRIDGE_MODE[mode], null, rev));
+    await runJob(api.upgrade([track_id], mode, null, rev));
     this.busy = null;
   }
   /** "Done, checked in rekordbox". */
@@ -402,7 +398,7 @@ const resumeIsUpgrade = (job: JobSnap): boolean => job.batch_kind === 'upgrade';
 
 /** The write jobs of an upgrade list or batch (contract "Upgrades and batches"): each sends BatchProgress. */
 export const BATCH_JOBS = ['upgrade_batch', 'batch_resume', 'upgrade_add_new', 'upgrade_discard'];
-const MODE_OF: Record<string, BatchMode> = { upgrade_batch: 'swap', batch_resume: 'swap', upgrade_add_new: 'add_new',
+const MODE_OF: Record<string, BatchMode> = { upgrade_batch: 'same_track', batch_resume: 'same_track', upgrade_add_new: 'new_track',
   upgrade_discard: 'discard' };
 /** What the selection panel shows of a batch: running (its rows, the count, Stop) or ended (until the next pick).
  *  `tracks`: the track ids it was started for (null: found running, or a Resume; it then shows for any selection of
@@ -428,7 +424,7 @@ export class UpgradeBatchFlow {
     for (const [id, name] of names) this.#known.set(id, name);
   }
 
-  /** Replace (`swap` / `add_new`) or Discard (confirmed first) for the selected items; `all`: the selection is the
+  /** Replace (`same_track` / `new_track`) or Discard (confirmed first) for the selected items; `all`: the selection is the
    *  whole group, so Same track goes as Upgrade all. Only the items the way replaces are run. */
   async start(mode: BatchMode, items: TodoItem[], all: boolean, name: (i: TodoItem) => string): Promise<void> {
     if (this.view?.phase === 'running') return; // a second press while one runs (the first call's listener must stay)
@@ -436,14 +432,14 @@ export class UpgradeBatchFlow {
     const ids = items.map((i) => i.track_id);
     this.know(items.map((i) => [i.track_id, name(i)]));
     // a rev is the check of one song's record: only a one-song list sends it
-    const call = () => mode === 'swap' && all ? api.upgrade_all()
-      : ids.length === 1 ? api.upgrade(ids, BRIDGE_MODE[mode], null, items[0].rev) : api.upgrade(ids, BRIDGE_MODE[mode], null);
+    const call = () => mode === 'same_track' && all ? api.upgrade_all()
+      : ids.length === 1 ? api.upgrade(ids, mode, null, items[0].rev) : api.upgrade(ids, mode, null);
     await this.#run(mode, ids, items.map((i) => runRow(i, name(i))), call);
   }
   /** Resume · k left: the stopped batch's planned tracks (their rows come with its progress). */
   async resume(batch_id: number): Promise<void> {
     if (this.view?.phase === 'running') return;
-    await this.#run('swap', null, [], () => api.batch_resume(batch_id));
+    await this.#run('same_track', null, [], () => api.batch_resume(batch_id));
   }
   /** Stop between tracks (the one in work finishes). */
   async stop(): Promise<void> {
@@ -486,7 +482,7 @@ export class UpgradeBatchFlow {
   }
   async #follow(job_id: string): Promise<void> {
     const fin = await waitForJob(job_id);
-    const mode = this.view?.mode ?? 'swap';
+    const mode = this.view?.mode ?? 'same_track';
     this.#end(mode, fin.ok ? { ok: true, job_id, result: fin.result as AiffBatchResult }
       : { ok: false, job_id, kind: fin.problem ?? 'crashed', message: fin.message, said: fin.said, result: (fin.result ?? null) as AiffBatchResult | null }, null);
   }
@@ -634,7 +630,7 @@ export class AiffBatchFlow {
     this.#off?.();
     this.#off = null;
     // the mode only picks stage B's upgrade words, which the AIFF panel doesn't use (aiffBatchModel has its own)
-    const end = batchEnd('swap', out);
+    const end = batchEnd('same_track', out);
     // refused before it started (busy, console, a sync running): nothing ran, the plan stays and a toast says why
     if (!out.ok && out.job_id === null) {
       this.view = null;

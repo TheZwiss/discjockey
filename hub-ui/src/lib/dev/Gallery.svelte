@@ -18,7 +18,7 @@
   import Foot from '../shell/Foot.svelte';
   import NowPlayingRow from '../shell/NowPlayingRow.svelte';
   import { ColumnFrame, ListPanelFrame, Panel } from '../frames';
-  import { AiffBatchPanel, UpgradeCards } from '../decisions';
+  import { AiffBatchPanel, UpgradeCards, UpgradeFlow } from '../decisions';
   import { galleryAiffPanels } from './aiffBatchGallery';
   import {
     AccountPanel, AddRow, LinkGuide, CopyCode, NumberedSteps, ChoiceGroup, OutcomeList, SecretField, StepStrip, type AccountActions, type PanelPhase, type StripStep,
@@ -69,7 +69,7 @@
   // AiffBatchPanel: every state from a stand-in flow (aiffBatchGallery.ts)
   const aiffPanels = galleryAiffPanels();
   let galleryWay = $state<string>('same');
-  let galleryUpWay = $state<'swap' | 'add_new'>('swap');
+  const galleryUpFlow = new UpgradeFlow();
   // multi-select (selectionModel): four rows of one group
   const gSelKeys = ['u1', 'u2', 'u3', 'u4'];
   const gSelScope = (_k: string) => 'u';
@@ -1579,9 +1579,9 @@
         </TrackHead>
       </Surface>
       <UpgradeCards track={{ ...weak, audio_url: toneA, source_format_line: 'Opus · 135 kbps', file_state_text: null, upgrade: upExact }} current={galleryPicture(specCut)}
-        upgrade={galleryPicture(specFull)} swap way={galleryUpWay} onway={(w) => (galleryUpWay = w)} />
+        upgrade={galleryPicture(specFull)} flow={galleryUpFlow} />
       <UpgradeCards track={{ ...weak, audio_url: null, source_format_line: null, file_state_text: null, upgrade: upDifferent }} current={galleryPicture(specCut)}
-        upgrade={galleryPicture(null, true)} swap={false} way="add_new" onway={() => {}} />
+        upgrade={galleryPicture(null, true)} flow={galleryUpFlow} />
     </div>
   </section>
 

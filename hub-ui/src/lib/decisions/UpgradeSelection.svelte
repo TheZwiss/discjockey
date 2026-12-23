@@ -44,10 +44,10 @@
   const KEPT_FILES: Outcome = { tone: 'file', text: 'Your old files are kept in Superseded/' };
   let picked = $state<Way | null>(null);
   const ways = $derived(selectionWays(items));
-  const way = $derived<Way>(ways.choice ? picked ?? 'swap' : ways.way);
+  const way = $derived<Way>(ways.choice ? picked ?? 'same_track' : ways.way);
   const count = $derived(ways.count[way]);
   const options = $derived(ways.options.map((o): ChoiceOption<Way> => ({ key: o.key, name: o.name, summary: o.summary,
-    outcomes: o.outcomes, recommended: o.key === 'swap', test: `way-${o.key}` })));
+    outcomes: o.outcomes, recommended: o.key === 'same_track', test: `way-${o.key}` })));
   const view = $derived(flow.view);
   const blocked = $derived($writeBlockedReason);
 
@@ -57,7 +57,7 @@
   const words = $derived(view?.end ? endWords(view.end) : null);
   const note = $derived(view?.end ? endNote(view.end) : null);
 
-  function replace() { onact?.(); void flow.start(way, items.filter((i) => goes(i, way)), all && way === 'swap', nameOf); }
+  function replace() { onact?.(); void flow.start(way, items.filter((i) => goes(i, way)), all && way === 'same_track', nameOf); }
   function discard() { onact?.(); void flow.start('discard', items, false, nameOf); }
   function resume(batch_id: number) { onact?.(); void flow.resume(batch_id); }
   function done() { flow.clear(); ondone(); }
@@ -154,7 +154,7 @@
         <ListRow item={i.track_id} off={!going} title={nameOf(i)} test="selection-row" data-track={i.track_id} data-goes={going}>
           {#snippet lead()}<Cover url={i.cover_url} seed={i.track_id} size={28} />{/snippet}
           {#snippet name()}{nameOf(i)}{/snippet}
-          {#snippet sub()}{going ? (way === 'swap' ? 'Same track' : 'New track') : sameTrackWhy(i.same_track)}{/snippet}
+          {#snippet sub()}{going ? (way === 'same_track' ? 'Same track' : 'New track') : sameTrackWhy(i.same_track)}{/snippet}
           {#snippet trailing()}
             <Button variant="icon" size="xs" aria-label="Leave {nameOf(i)} out" tip="Leave out of the selection"
               onclick={() => drop(i)} data-test="selection-drop">

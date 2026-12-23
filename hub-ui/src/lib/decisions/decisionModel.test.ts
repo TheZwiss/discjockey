@@ -1,22 +1,12 @@
-// The upgrade's choices and labels, and that the fake backend answers the decisions' calls made from the Library, its
+// The upgrade card's Now label, and that the fake backend answers the decisions' calls made from the Library, its
 // details' `decision` following: replace → the check with its undo → undo → the upgrade again; Keep the file that
-// stays. What the panel draws from a sent decision is pinned in pages/library/trackDetails.test.ts, the words and
-// choices themselves in pages/todo/todoModel.test.ts (they re-export from here).
+// stays. What the panel draws from a sent decision is pinned in pages/library/trackDetails.test.ts; the upgrade's
+// ways and words are the engine's (tests/fixtures/parity/todo.json).
 import { describe, expect, it } from 'vitest';
-import type { DuplicateItem, TrackDetail, Upgrade } from '$lib/bridge/types';
+import type { DuplicateItem, TrackDetail } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import type { HubEvent } from '$lib/bridge/events';
-import { canSwap, nowLabel, nowTip } from './decisionModel';
-
-const up = { swap_safe: true, swap_possible: true } as Upgrade;
-describe('the upgrade', () => {
-  it('Same track only with an AIFF file and the same edit', () => {
-    expect(canSwap(up)).toBe(true);
-    expect(canSwap({ ...up, swap_possible: false })).toBe(false);
-    expect(canSwap({ ...up, swap_safe: false })).toBe(false);
-    expect(canSwap(null)).toBe(false);
-  });
-});
+import { nowLabel, nowTip } from './decisionModel';
 
 describe('the fake backend answers the decisions made from the Library', () => {
   const finished = (evs: HubEvent[], job_id: string, ms = 4000) => new Promise<void>((resolve, reject) => {

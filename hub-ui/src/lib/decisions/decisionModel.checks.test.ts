@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { AutoRefused, BatchCheckItem, RekordboxCheckView, TodoItem, TrackDetail, Upgrade } from '$lib/bridge/types';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
-  AUTO_WAITS_HINT, NOT_IN_REKORDBOX, UNDO_SYNC_LABEL, USB_STEP, autoNotes, isAutoBatch, batchCheckCard, checkCard, checkRow, checkTracks, checksTitle,
+  AUTO_WAITS_HINT, NOT_IN_REKORDBOX, UNDO_SYNC_LABEL, USB_STEP, isAutoBatch, batchCheckCard, checkCard, checkRow, checkTracks, checksTitle,
   inRekordbox, keptLine, replacedCard, tracksSummary, undoAllLabel, undoFoot, undoManyConfirm, undoManyLabel, undoProblem, undoProblemLine,
   undoneToast,
 } from './decisionModel';
@@ -173,14 +173,7 @@ describe('several checks selected, and their undo', () => {
     // not the sync's: unchanged
     expect(undoFoot([check('a'), check('b')]).label).toBe('Undo all 2');
   });
-  it('the upgrade panel: waiting is a Hint, a refusal a NoteCard; one of the two, as the row\'s line', () => {
-    const refused: AutoRefused = { reason: 'timing', message: 'The two files could not be lined up.', at: '2026-11-08T21:00:00' };
-    const none: Pick<Upgrade, 'auto_waits' | 'auto_refused'> = { auto_waits: false, auto_refused: null };
-    expect(autoNotes(none)).toEqual({ waits: false, refused: null });
-    expect(autoNotes({ ...none, auto_waits: true })).toEqual({ waits: true, refused: null });
-    expect(autoNotes({ ...none, auto_refused: refused })).toEqual({ waits: false, refused });
-    // both marks: the waiting line wins (views.upgrade_detail), the refusal stays on the record
-    expect(autoNotes({ auto_waits: true, auto_refused: refused })).toEqual({ waits: true, refused: null });
+  it('the upgrade panel\'s waiting line says Replace, the panel\'s own button', () => {
     expect(AUTO_WAITS_HINT).toBe('Waits for rekordbox: it goes in at your next sync, or quit it and press Replace.');
   });
   it('the toast counts what came back', () => {

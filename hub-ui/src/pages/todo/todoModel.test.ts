@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  DuplicateItem, DuplicatePair, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
+  DuplicateItem, DuplicatePair, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
-import { withWays } from '$lib/bridge/fake/upgradeWays';
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   canRetryAdd,
@@ -15,8 +14,8 @@ import {
   batchListStep, checksPanelShows, coalesce, keepPinned, cdjGroup, multiCdj, wholeGroup,
 } from './todoModel';
 import {
-  checkCard, editLine, fileFormat, fileName, fileQueue, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay,
-  replaceLabel, replacedCard, sinceText, upgradeWays,
+  checkCard, fileFormat, fileName, fileQueue, fileState, fileWords, keepLabel, keepWords, lastFolder, localDay,
+  replacedCard, sinceText,
 } from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
@@ -41,14 +40,6 @@ function groupsOf(items: TodoItem[]): TodoGroup[] {
     n: items.filter((i) => i.group === key).length,
     multi: ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'].includes(key), items: items.filter((i) => i.group === key) }));
 }
-function upgrade(extra: Partial<Upgrade> = {}): Upgrade {
-  return withWays({ file: 'Upgrades ready/Hard_Bounce/A - x.aiff', source: 'qobuz', source_name: 'Qobuz', source_id: 'q1',
-    found: '2026-10-16', what: 'lossless version', quality_line: 'Qobuz FLAC · verified lossless', format_line: 'FLAC · lossless',
-    alignment: { drift_ms: 0, offset_ms: 0, offset_samples: 0, result: 'exact', text: 'matches exactly' },
-    cue_text: 'matches exactly, cues stay', swap_safe: true, swap_possible: true, why_not: null, swap_how: 'in_place',
-    rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: 'u2', ...extra }, 'A');
-}
-
 describe('flatten', () => {
   it('keeps the spec group order and every item, a track in two groups twice', () => {
     const t = todo([['rekordbox_check', ['t5']], ['upgrade_ready', ['t2']], ['not_found', ['t3', 't5']]]);
@@ -402,49 +393,6 @@ describe('which rows are dimmed', () => {
   });
 });
 
-
-describe('upgrade decision', () => {
-  const align = (result: string, offset_ms = 0) => ({ drift_ms: 0, offset_ms, offset_samples: 0, result, text: '' });
-  it('offers a choice only where both ways are possible, Same track first', () => {
-    const w = upgradeWays(upgrade(), true);
-    expect(w.choice).toBe(true);
-    expect(w.options.map((o) => [o.key, o.name])).toEqual([['swap', 'Same track'], ['add_new', 'New track']]);
-    expect(w.options[0].outcomes).toEqual([{ tone: 'kept', text: 'Your track keeps its cues' }]);
-    expect(w.options[1].summary).toBe('Relocate your old track to keep cues');
-    expect(w.reason).toBeNull();
-  });
-  it('says a shifted match moves the audio onto the cues', () => {
-    const w = upgradeWays(upgrade({ alignment: align('shifted', -12.4) }), true);
-    expect(w.options[0].outcomes.map((o) => o.text)).toEqual(['Your track keeps its cues',
-      'Moved 12 ms to sit on your cues']);
-  });
-  it('without a swap says what happens and why Same track is off', () => {
-    const mp3 = upgradeWays(upgrade({ swap_possible: false, swap_how: 'new_aiff' }), false);
-    expect([mp3.choice, mp3.reason]).toEqual([false, 'Same track needs an AIFF file']);
-    // rekordbox's Relocate offers only files of the same type: no Relocate promise for an old file that isn't an AIFF
-    expect(mp3.options[0].summary).toBe('Set the cues again, on the same beats');
-    expect(mp3.fixed.map((o) => [o.tone, o.text])).toEqual([['step', 'rekordbox lists it as a new track'],
-      ['step', 'Cues set at the same times land on the same beats']]);
-    const aiff = upgradeWays(upgrade({ swap_possible: false }), false);
-    expect(aiff.fixed.map((o) => [o.tone, o.text])[1]).toEqual(['kept', 'Relocate your old track: cues fit']);
-    const diff = upgradeWays(upgrade({ alignment: align('different'), swap_safe: false }), false);
-    expect(diff.reason).toBe('Same track needs the same edit');
-    expect(diff.fixed[1]).toEqual({ tone: 'step', text: 'A different edit: set the cues again' });
-    const unk = upgradeWays(upgrade({ alignment: align('unknown'), swap_safe: false, swap_possible: false }), false);
-    expect(unk.reason).toBe('Same track needs a measured match');
-    expect(unk.fixed[1].text).toBe('Unsure if your cues fit: listen first');
-  });
-  it('words the edit as a fact about the audio', () => {
-    expect(editLine(align('exact'))).toEqual({ tone: 'lossless', text: 'The same edit as yours' });
-    expect(editLine(align('shifted', 12))).toEqual({ tone: 'lossless', text: 'The same edit, 12 ms apart' });
-    expect(editLine(align('different')).tone).toBe('good_lossy');
-    expect(editLine(null)).toEqual({ tone: 'other', text: "Couldn't compare them" });
-  });
-  it('names the main button by the result', () => {
-    expect(replaceLabel(upgrade())).toBe('Replace with lossless');
-    expect(replaceLabel(upgrade({ what: '256 kbps version' }))).toBe('Replace with the better version');
-  });
-});
 
 describe('rekordbox check after a replace', () => {
   const check = (extra: Partial<RekordboxCheckView>): RekordboxCheckView => ({ reason: 'swapped', since: '2026-10-31',

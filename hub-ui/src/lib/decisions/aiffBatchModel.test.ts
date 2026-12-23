@@ -22,7 +22,7 @@ function plan(o: Partial<AiffPlan> = {}, scope: AiffScope = SEL, label = 'Select
     space: [{ drive: '/Volumes/Example Drive/Music', needed: 100_000_000, free: 400_000_000_000, enough: true }],
     superseded_bytes: 60_000_000, rekordbox: { state: 'ready', running: false, needs_closed: true }, ...o };
 }
-const end = (o: Partial<BatchEnd>): BatchEnd => ({ mode: 'swap', kind: 'done', done: 0, total: 0, message: '', resume: null, ...o });
+const end = (o: Partial<BatchEnd>): BatchEnd => ({ mode: 'same_track', kind: 'done', done: 0, total: 0, message: '', resume: null, ...o });
 
 describe('scopeKey', () => {
   it('is one key per scope: a selection in any order is the same', () => {

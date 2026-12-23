@@ -7,15 +7,15 @@ import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
-import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail, Upgrade,
+import type { FileSide, FreeDownload, PlaylistService, ReadStatus, TodoFilter, TrackAiff, TrackDetail,
   MissingAction, MissingPreview, QuestionPair, TodoItem, Candidate } from '../types';
 import { artistTitle, duration, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
 import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, segOptions } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  beforeLine, canSwap, fileFormat, keepLabel, keepWords, convertAllLabel, editLine, goes, replaceLabel, replaceManyLabel, resumeLabel, sameTrackWhy,
-  selectionWays, upgradeAllLabel, upgradeAllShown, upgradeWays, waysTitle, discardConfirm, undoAsk,
+  beforeLine, fileFormat, keepLabel, keepWords, convertAllLabel, goes, replaceManyLabel, resumeLabel, sameTrackWhy,
+  selectionWays, upgradeAllLabel, upgradeAllShown, waysTitle, discardConfirm, undoAsk,
 } from '../../decisions/decisionModel';
 import { UpgradeFlow } from '../../decisions/flows.svelte';
 import { missingButtons } from '../../decisions/missingModel';
@@ -44,6 +44,8 @@ const ENGINE_ONLY_FNS = new Set([
   // tools card and the update words are the engine's; the page, RowPanel, YouTubeMusicPanel and StepTools read the fields
   'settings_rows', 'update_words', 'spotify_panel', 'liked_music_panel', 'tool_rows', 'tool_value', 'tools_change_lines', 'tools_waiting',
   'tools_back', 'reports_text', 'tools_fix_text',
+  // a parked better version's ways and Edit line (V6.3): the cards read `Upgrade.ways` and `edit_text` / `edit_tone`
+  'upgrade_ways', 'edit_words',
   // the Favourites' list operations (V6.1, E1c3): the window sends `edit_favourites`, the engine edits the stored list
   'favourites_edit',
   // the tidy-up and save windows (V6.11/V6.12, window W11c): the groups, the places, the count lines, the save's results, the
@@ -168,42 +170,27 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     file_state_text: fileAwayWords(t as Parameters<typeof fileAwayWords>[0]),
   }),
   source_how_text: sourceHowWords,
-  // the ways of a parked better version (V6.3, E3a1): the window's card has `fixed` where there is no choice, and `swap` /
-  // `add_new` for the engine's `same_track` / `new_track`; it has no `recommended` and no command
   question_lines: (pair: QuestionPair) => compareLines(pair).map((l) =>
     ({ key: l.key, song_text: l.song, file_text: l.file, differs: l.differs, tip_text: l.fileTitle ?? null })),
   song_length: duration,
   // the filter strip (V6.3/V6.4, E3c3): the window knows one chosen filter, the engine takes several
   todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
   free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
-  upgrade_ways: (up: Upgrade) => {
-    const w = upgradeWays(up, canSwap(up));
-    const way = (key: 'swap' | 'add_new') => (key === 'swap' ? 'same_track' : 'new_track');
-    return { choice: w.choice, way: way(w.way), title_text: waysTitle(w), reason_text: w.reason, tip_text: w.tip,
-      options: w.options.map((o) => ({ way: way(o.key), label: o.name, summary_text: o.summary,
-        outcomes: w.choice ? o.outcomes : w.fixed, button: { label: replaceLabel(up) } })) };
-  },
   // several upgrades selected (V6.3, E3a2): the window takes `same_track`, a path for "is it an AIFF" and the row's line
   // for "lossless" (the engine asks the parked version, so a waiting or refused lossless row's line is no case here); its
-  // card has `fixed` where there is no choice, and `swap` / `add_new` for the engine's `same_track` / `new_track`
+  // card has `fixed` where there is no choice
   selection_ways: (rows: SelectionRow[]) => {
     const items = rows.map(windowItem);
     const w = selectionWays(items);
-    const way = (key: 'swap' | 'add_new') => (key === 'swap' ? 'same_track' : 'new_track');
-    return { choice: w.choice, way: way(w.way), title_text: waysTitle(w), reason_text: w.reason, tip_text: w.tip,
+    return { choice: w.choice, way: w.way, title_text: waysTitle(w), reason_text: w.reason, tip_text: w.tip,
       options: w.options.map((o) => {
         const going = items.filter((i) => goes(i, o.key));
-        return { way: way(o.key), label: o.name, summary_text: o.summary, outcomes: w.choice ? o.outcomes : w.fixed,
+        return { way: o.key, label: o.name, summary_text: o.summary, outcomes: w.choice ? o.outcomes : w.fixed,
           button: { label: replaceManyLabel(w.count[o.key], going), blocked: !w.count[o.key],
             blocked_text: w.count[o.key] ? null : 'None of these can be replaced this way' } };
       }) };
   },
   selection_before: (rows: SelectionRow[]) => beforeLine(selectionWays(rows.map(windowItem))),
-  // the Edit line (V6.3, E3a3): the window's tone is a quality colour name
-  edit_words: (alignment: Upgrade['alignment'] | null) => {
-    const line = editLine(alignment);
-    return { edit_text: line.text, edit_tone: { lossless: 'good', good_lossy: 'warn', other: 'muted' }[line.tone] };
-  },
   // a group's head button (V6.4, E3a3): the label only, the page picks the function by the group
   group_action: (key: string, n: number, stopped: { left: number } | null) => {
     if (key !== 'upgrade_ready' && key !== 'cdj') return null;

@@ -152,7 +152,7 @@ export function cardState(r: RunState, now: number,
  *  which count their own tracks; the bar counts the tracks handled. */
 export function upgradeProgress(u: { done: number; total: number; name: string | null }):
   { position: string; message: string; share: number | null } {
-  return { position: `${u.done} of ${u.total} upgraded`, message: runLabel('swap', u.name),
+  return { position: `${u.done} of ${u.total} upgraded`, message: runLabel('same_track', u.name),
     share: u.total > 0 ? Math.min(1, u.done / u.total) : null };
 }
 

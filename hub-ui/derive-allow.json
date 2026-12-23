@@ -102,25 +102,22 @@
    "file": "src/lib/components/ChoiceGroup.svelte",
    "at": "key",
    "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: the arrow keys move the pick and the focus with it"
   },
   {
    "file": "src/lib/components/ChoiceGroup.svelte",
    "at": "stop",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: the one tab stop of the radio group"
   },
   {
    "file": "src/lib/components/ChoiceGroup.svelte",
    "at": "template",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "count": 3,
+   "reason": "selection",
+   "why": "§9.1 selection: the picked row, its sent outcomes and the group's one tab stop; every word is the caller's"
   },
   {
    "file": "src/lib/components/ComparePlayer.svelte",
@@ -770,9 +767,8 @@
    "file": "src/lib/components/choiceModel.ts",
    "at": "stepChoice",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "focus",
+   "why": "§9.1 focus: the next row an arrow key reaches, past rows that can't be picked"
   },
   {
    "file": "src/lib/components/clipboard.ts",
@@ -1239,6 +1235,27 @@
    "group": "V6.3/V6.4"
   },
   {
+   "file": "src/lib/decisions/UpgradeCards.svelte",
+   "at": "options",
+   "count": 1,
+   "reason": "layout",
+   "why": "§9.1 layout: the sent ways as the choice's rows"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeFoot.svelte",
+   "at": "replace",
+   "count": 1,
+   "reason": "selection",
+   "why": "§9.1 selection: the sent button of the picked way"
+  },
+  {
+   "file": "src/lib/decisions/UpgradeFoot.svelte",
+   "at": "template",
+   "count": 2,
+   "reason": "loading",
+   "why": "§9.1 loading: while one button's job runs the other waits; a button the engine sent blocked stays off"
+  },
+  {
    "file": "src/lib/decisions/UpgradeSelection.svelte",
    "at": "drop",
    "count": 2,
@@ -1446,14 +1463,6 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "autoNotes",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "batchCheckCard",
    "count": 4,
    "reason": "debt",
@@ -1467,14 +1476,6 @@
    "reason": "debt",
    "row": 22,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "canSwap",
-   "count": 1,
-   "reason": "debt",
-   "row": 5,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1539,14 +1540,6 @@
    "reason": "debt",
    "row": 21,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "editLine",
-   "count": 3,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1634,14 +1627,6 @@
    "count": 5,
    "reason": "debt",
    "row": 8,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "fits",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
    "group": "V6.3/V6.4"
   },
   {
@@ -1739,14 +1724,6 @@
    "reason": "debt",
    "row": 22,
    "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "replaceLabel",
-   "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
@@ -1866,14 +1843,6 @@
    "count": 1,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
-   "at": "upgradeWays",
-   "count": 6,
-   "reason": "debt",
-   "row": 5,
    "group": "V6.3/V6.4"
   },
   {
@@ -2039,9 +2008,8 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "UpgradeFlow.follow",
    "count": 1,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
+   "reason": "selection",
+   "why": "§9.1 selection: another song starts over: its pick and its undo's refusal go"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
