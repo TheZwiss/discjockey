@@ -335,7 +335,7 @@ export function fileWords(f: FileSide, files: FileSide[]): string | null {
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Under the duplicates' button: the files that don't stay aren't deleted (one line at 1100). */
-export const SUPERSEDED_NOT_DELETED = 'Not deleted: kept in Superseded/';
+const SUPERSEDED_NOT_DELETED = 'Not deleted: kept in Superseded/';
 /** The pick in "Which file stays?": a file's id, 'all' (Keep both / Keep all), or null (nothing picked yet). */
 export type DuplicatePick = number | 'all' | null;
 /** The foot's button and the line under it: named by the result ("Keep the AIFF", then "Not deleted: kept in

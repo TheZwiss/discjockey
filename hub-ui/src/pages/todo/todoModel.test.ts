@@ -18,7 +18,7 @@ import {
 } from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
 import { stepChoice } from '$lib/components/choiceModel';
-import { cueTone, rowAway } from '$lib/format';
+import { rowAway } from '$lib/format';
 
 function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem {
   return { track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless',
@@ -431,10 +431,6 @@ describe('upgrade decision', () => {
     expect(editLine(align('shifted', 12))).toEqual({ tone: 'lossless', text: 'The same edit, 12 ms apart' });
     expect(editLine(align('different')).tone).toBe('good_lossy');
     expect(editLine(null)).toEqual({ tone: 'other', text: "Couldn't compare them" });
-  });
-  it('shows a shifted match green (the engine says shifted, not aligned)', () => {
-    expect(cueTone('shifted')).toBe('lossless');
-    expect(cueTone('different')).toBe('good_lossy');
   });
   it('names the main button by the result', () => {
     expect(replaceLabel(upgrade())).toBe('Replace with lossless');

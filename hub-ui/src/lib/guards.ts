@@ -5,12 +5,12 @@
  *  wrote `data-note` on a paragraph made its own shelter from the loose-text rule (final review I5: LiveView did).
  *  The rendered check's attributes (`data-item`, `-tone`, `-dim`, `-badge`, `-list`, `-sort-view`) are block markers
  *  too: a value the page wrote by hand would pass the check unread. */
-export const BLOCK_MARKERS = ['note', 'banner', 'surface', 'infotip', 'dev', 'hint', 'row-hit', 'frame', 'frame-main',
-  'frame-content', 'frame-foot', 'panel', 'panel-root', 'panel-head', 'panel-fill', 'panel-after', 'panel-foot',
-  'page-header', 'max', 'stretch', 'primary', 'read-status', 'catalogue', 'item', 'tone', 'dim', 'badge', 'list',
-  'sort-view'] as const;
+export const BLOCK_MARKERS = ['note', 'banner', 'surface', 'infotip', 'dev', 'hint', 'row-hit', 'step-hit', 'frame',
+  'frame-main', 'frame-content', 'frame-foot', 'panel', 'panel-root', 'panel-head', 'panel-fill', 'panel-after',
+  'panel-foot', 'page-header', 'max', 'stretch', 'primary', 'read-status', 'catalogue', 'item', 'tone', 'dim', 'badge',
+  'list', 'sort-view'] as const;
 // Scanned for them (guards.test.ts): `src/pages`, `src/lib/decisions`, `src/lib/shell`, `src/App.svelte`. `src/lib/components`
-// is not: the blocks are where the six names are written.
+// is not: the blocks are where the markers are written.
 
 /** The block markers written as attributes in a file's markup. A selector that names one (`'[data-panel]'`, a
  *  `querySelector` or a shot's `wait`, with a value or without) reads it and is fine: a name right after `[` is a
@@ -21,16 +21,15 @@ export function handWrittenMarkers(src: string): string[] {
 }
 
 /** The hand-written markers still carried outside the blocks. `file` is relative to `src`; `count` is how many times
- *  the file writes `marker`. Phase 6 deletes the entries; a test fails an entry that no longer matches its file. */
-const NOTE_WHY = "the watched-folder flow's note is a page-built box of Hints carrying the flow's note tone; moving it into a block now would move pixels, and phase 6 rewrites both notes on a block";
-const MODEL_TONE_WHY = 'carries a tone a model chose (editLine / checkLine); phase 6 moves it into the engine';
+ *  the file writes `marker`. A test fails an entry that no longer matches its file. */
+const NOTE_WHY = "the watched-folder flow's note is a page-built box of Hints carrying the flow's note tone";
 export const MARKER_EXCEPTIONS: readonly { file: string; marker: string; count: number; why: string }[] = [
-  { file: 'pages/settings/FoldersPanel.svelte', marker: 'data-tone', count: 1,
-    why: NOTE_WHY },
-  { file: 'pages/setup/StepExisting.svelte', marker: 'data-tone', count: 1,
-    why: NOTE_WHY },
-  { file: 'lib/decisions/UpgradeCards.svelte', marker: 'data-tone', count: 1, why: MODEL_TONE_WHY },
-  { file: 'lib/components/FolderField.svelte', marker: 'data-tone', count: 1, why: MODEL_TONE_WHY },
+  { file: 'pages/settings/FoldersPanel.svelte', marker: 'data-tone', count: 1, why: NOTE_WHY },
+  { file: 'pages/setup/StepExisting.svelte', marker: 'data-tone', count: 1, why: NOTE_WHY },
+  { file: 'lib/decisions/UpgradeCards.svelte', marker: 'data-tone', count: 1,
+    why: 'carries a tone a model chose (editLine)' },
+  { file: 'lib/components/FolderField.svelte', marker: 'data-tone', count: 1,
+    why: "the check line is a page-built box carrying the engine's line tone" },
   { file: 'lib/shell/NowPlayingRow.svelte', marker: 'data-row-hit', count: 1,
     why: "the foot's now-playing row is its own row, not a ListRow: its title button is the row's hit target, marked by hand (found by R2-7's wider scan; no tone, dim or badge)" },
 ];

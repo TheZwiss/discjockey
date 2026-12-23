@@ -21,6 +21,9 @@ describe('the guards on source fixtures', () => {
     expect(handWrittenMarkers(`<div data-list-section data-items="y" data-dimmed>{el.closest('[data-tone]')} q('[data-tone=good]')`)).toEqual([]);
     expect(handWrittenMarkers(`q('[data-test=a][data-tone=warn]')`)).toEqual([]);
   });
+  it("handWrittenMarkers also fails a step's hit mark, which the checker excuses as it does a row's", () => {
+    expect(handWrittenMarkers('<button data-step-hit>')).toEqual(['data-step-hit']);
+  });
   it('unexcusedMarkers keeps an exception up to its count, in its file and for its marker only', () => {
     expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-tone'])).toEqual([]);
     expect(unexcusedMarkers('pages/settings/FoldersPanel.svelte', ['data-tone', 'data-tone'])).toEqual(['data-tone']);
@@ -67,7 +70,7 @@ describe('nothing outside the blocks writes a block marker by hand (final review
       .map((m) => `${relative(src, f)}: ${m}`));
     expect(bad).toEqual([]);
   });
-  it('each exception is still needed (phase 6 removes them by deleting the entries)', () => {
+  it('each exception is still needed', () => {
     for (const e of MARKER_EXCEPTIONS) {
       const found = handWrittenMarkers(readFileSync(join(src, e.file), 'utf8')).filter((m) => m === e.marker);
       expect(found.length, e.file).toBe(e.count);

@@ -143,7 +143,6 @@
   const GALLERY_LONG_FAILURE = failed('failed', "Couldn't move /Users/dj/Music/Library/Hard_Bounce_Extended_Afterhour_Selection_2026/Dr. Peacock - Never Stop Raving.aiff because the disk is full.");
   const EMPTY_KINDS: EmptyKind[] = ['no_playlists', 'not_set_up', 'empty_library', 'no_preview', 'up_to_date', 'no_match',
     'all_lossless', 'all_hidden', 'nothing_here'];
-  const BY_Q = { lossless: 226, good_lossy: 49, weak: 24, fake: 3, missing: 4 };
 
   // SourceLadder: the downloads view in the states the ladder shows (Qobuz only is the user's own setup)
   const dlAcc = (state: DownloadsView['youtube']['state']): DownloadsFacts['youtube'] => ({ state, browser: state === 'off' ? null : 'chrome',
@@ -1115,10 +1114,7 @@
     </div>
   </section>
 
-  <!-- ─── shared components §7 doesn't rework yet ─── -->
-
-  <header class="group"><h2>Other components</h2>
-    <p class="rule">Shared and in use, not reworked by the design system yet (§7 doesn't list them); phase 2 reworks each with its page.</p></header>
+  <header class="group"><h2>Other components</h2></header>
 
   <section data-test="gallery-writebutton">
     {@render head('WriteButton', 'A Button that is off, with the reason, while a change runs or the terminal holds the library')}
