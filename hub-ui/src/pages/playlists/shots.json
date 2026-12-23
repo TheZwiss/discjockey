@@ -65,7 +65,7 @@
     "wait": "[data-read-status] [data-kind]"
    },
    {
-    "eval": "(async () => { const slot = document.querySelector('[data-page-header] [data-read-status]'); const card = slot.querySelector('[data-kind=qobuz_login_failed]'); const read = slot.querySelector('[data-test=read-read]'); const link = card && card.querySelector('a'); if (!link || !read || read.getAttribute('aria-disabled') === 'true') throw new Error('a stored read problem keeps its way on and Read playlists: ' + slot.textContent); const header = slot.closest('[data-page-header]').getBoundingClientRect(); const title = card.querySelector('p'); if (title.scrollWidth > title.clientWidth + 1 || read.getBoundingClientRect().right > header.right + 0.5) throw new Error('the slot is cut or runs out of the header'); title.dispatchEvent(new PointerEvent('pointerenter')); await new Promise((r) => setTimeout(r, 700)); const told = document.querySelector('.dj-tip'); if (!told || told.textContent !== 'Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.') throw new Error('the headline tells its detail as a tooltip: ' + (told && told.textContent)); title.dispatchEvent(new PointerEvent('pointerleave')); })()"
+    "eval": "(async () => { const slot = document.querySelector('[data-page-header] [data-read-status]'); const card = slot.querySelector('[data-kind=qobuz_login_failed]'); const read = slot.querySelector('[data-test=read-read]'); const link = card && card.querySelector('a'); if (!link || !read || read.getAttribute('aria-disabled') === 'true') throw new Error('a stored read problem keeps its way on and Read playlists: ' + slot.textContent); const header = slot.closest('[data-page-header]').getBoundingClientRect(); const title = card.querySelector('p'); if (title.scrollWidth > title.clientWidth + 1 || read.getBoundingClientRect().right > header.right + 0.5) throw new Error('the slot is cut or runs out of the header'); title.dispatchEvent(new PointerEvent('pointerenter')); await new Promise((r) => setTimeout(r, 700)); const told = document.querySelector('.dj-tip'); if (!told || told.textContent !== 'Qobuz did not accept your login. Sign in to Qobuz again with your e-mail address and password.') throw new Error('the headline tells its detail as a tooltip: ' + (told && told.textContent)); title.dispatchEvent(new PointerEvent('pointerleave')); const h1 = slot.closest('[data-page-header]').querySelector('h1').getBoundingClientRect(); if (document.querySelector('[data-test=tidy-button]').getBoundingClientRect().top >= h1.bottom) throw new Error('the page actions stay on the title line: only the read slot takes a line of its own'); if (innerWidth >= 2560 && read.getBoundingClientRect().top >= h1.bottom) throw new Error('with room for all of it the header is one line'); })()"
    },
    {
     "sleep": 300
@@ -124,6 +124,44 @@
    },
    {
     "wait": "[data-test=changed-elsewhere]"
+   },
+   {
+    "eval": "const t = document.querySelector('[data-test=changed-elsewhere]').textContent; if (t.split('playlists.txt was changed elsewhere').length !== 2 || !t.includes('Reload it, then make your change again.')) throw new Error('the engine heads the card and the line under it goes on from there: ' + t); const h = document.querySelector('[data-test=changed-elsewhere] [data-hint]'); if (h.scrollWidth > h.clientWidth + 1 || h.scrollHeight > h.clientHeight + 1) throw new Error('the line is read whole: its way on is at its end')"
+   }
+  ]
+ },
+ {
+  "name": "playlists-reload-fails",
+  "route": "#/playlists",
+  "scenario": "playlists:reload-fails",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "preview_playlist_change", "setup_status", "sidebar"],
+  "steps": [
+   {
+    "wait": "[data-test=row-Bouncy]"
+   },
+   {
+    "click": "[data-test=toggle-Bouncy]"
+   },
+   {
+    "click": "[data-test=save]"
+   },
+   {
+    "wait": "[data-test=changed-elsewhere]"
+   },
+   {
+    "click": "[data-test=reload]"
+   },
+   {
+    "click": "[data-autofocus]"
+   },
+   {
+    "wait": "[data-kind=config_invalid]"
+   },
+   {
+    "eval": "const card = document.querySelector('[data-kind=config_invalid]'); const list = document.querySelector('[data-test=list]'); if (!list || !document.querySelector('[data-test=row-Bouncy]')) throw new Error('the rows read before stay'); if (!(card.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING)) throw new Error('the failed read is said above them'); if (![...card.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Try again')) throw new Error('with Try again'); if (!card.textContent.includes(\"playlists.txt isn't readable as text\")) throw new Error('and why: ' + card.textContent)"
+   },
+   {
+    "sleep": 400
    }
   ]
  },

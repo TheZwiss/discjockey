@@ -19,12 +19,17 @@ export const STILL_BUSY = 'Discjockey is still busy with the last change.';
 const PLAYLISTS_CHANGED_ELSEWHERE = 'playlists.txt was changed elsewhere.';
 export const CHANGED_ELSEWHERE = `${PLAYLISTS_CHANGED_ELSEWHERE} It was edited by hand or in another window or Terminal, so nothing was saved. Reload it, then make your change again.`;
 export const LIKED_LISTED = 'Liked music is in your playlists already.';
+/** `playlist_words.PLAYLISTS_NOT_TEXT` */
+export const PLAYLISTS_NOT_TEXT = "playlists.txt isn't readable as text. Save it as UTF-8, then try again.";
 export const NOT_CHOSEN = 'Choose your music folder first. It is the first step of Setup.';
 const MUSIC_GONE_TITLE = "Your music folder isn't there any more.";
 /** `words.MISSING`: the chosen folder isn't there when the window starts */
 export const musicMissing = (path: string): string =>
   `${MUSIC_GONE_TITLE} Connect the drive it is on, or choose the folder again. It was at ${path}.`;
 const SYNC_CRASHED = 'The sync stopped unexpectedly';
+const CRASHED_OPENING = 'Something unexpected went wrong';
+/** `jobs.UNEXPECTED`: what a call that broke says */
+export const UNEXPECTED = `${CRASHED_OPENING}. Try again, and if it keeps happening, restart Discjockey.`;
 
 const TITLES: Record<ProblemKind, string> = {
   busy: 'Wait until the current change is finished.',
@@ -72,7 +77,7 @@ const OWN_HEADLINES: Partial<Record<ProblemKind, string[]>> = {
 /** `words.OWN_ACTIONS` */
 const OWN_ACTIONS: Record<string, [string, Goto]> = { [MUSIC_GONE_TITLE]: ['Choose the folder →', 'setup_music'] };
 const RESTATED: Record<string, string[]> = {
-  [TITLES.crashed]: ['Something unexpected went wrong'],
+  [TITLES.crashed]: [CRASHED_OPENING],
   [STOPPED]: ['Stopped.'],
 };
 

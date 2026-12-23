@@ -142,6 +142,7 @@ export class WatchedFoldersFlow {
 
   /** Stop: the running import's job (this window's or another process's), then the card as the engine says it now. */
   stop = async (): Promise<void> => {
+    this.note = null;
     const r = await api.stop(this.status?.job_id ?? undefined);
     if (!r.ok) { this.note = { tone: 'problem', lines: [r.message] }; return; }
     await this.load();    // `stopping` from the engine, or the end it had already reached

@@ -15,7 +15,9 @@
   import { confirmOptions } from '$lib/components/confirm';
   import { ListPanelFrame } from '$lib/frames';
   import { api, runJob } from '$lib/bridge/client';
-  import type { AddedPlaylist, Fail, PlaylistLine, Playlists, SaveFiles, SavePlaylistsResult } from '$lib/bridge/types';
+  import type {
+    AddedPlaylist, Fail, PlaylistLine, Playlists, ProblemWords, SaveFiles, SavePlaylistsResult,
+  } from '$lib/bridge/types';
   import { dataVersion } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
   import { go, setLeaveGuard } from '$lib/router';
@@ -35,7 +37,7 @@
   let loaded = $state<Loaded | null>(null);
   let draft = $state<DraftRow[]>([]);
   let loadError = $state<Fail | null>(null);
-  let changedElsewhere = $state<string | null>(null);
+  let changedElsewhere = $state<ProblemWords | null>(null);
   let saving = $state(false);
   let panel = $state<Panel | null>(null);
   let retry = $state(0);
@@ -60,10 +62,7 @@
     const r = await api.playlists();
     if (t !== turn) return;
     if (!ready) { ready = true; markReady('playlists'); }
-    if (!r.ok) {
-      if (!loaded || resetWanted) loadError = r;
-      return;
-    }
+    if (!r.ok) { loadError = r; return; }   // said above whatever was read before, which stays
     loadError = null;
     // a re-fetch in the background never throws away unsaved changes (nor the version they are based on)
     if (!resetWanted && loaded && isDirty(draft, loaded)) return;
@@ -102,7 +101,7 @@
     if (files?.choice === 'move') { movesBusy = true; openFlow({ kind: 'save', items, outcome: job }); }
     const out = await job;
     saving = false;
-    if (!out.ok && out.kind === 'changed') { changedElsewhere = out.message; return; }
+    if (!out.ok && out.kind === 'changed') { changedElsewhere = out.said; return; }
     // the job ran quiet (the moves panel follows it): a failure is told here, also one that still moved something
     const bad = problemToTell(out);
     if (bad) toasts.problem(bad);
@@ -121,7 +120,12 @@
     if (r.remove_confirm && !(await confirm(confirmOptions(r.remove_confirm)))) return;
     draft = remove(draft, r.key);
   }
-  function added(a: AddedPlaylist, line: PlaylistLine): boolean { draft = addRow(draft, a, line); return true; }
+  // with no list read yet a row would be lost when it arrives: false, so AddRow keeps the playlist
+  function added(a: AddedPlaylist, line: PlaylistLine): boolean {
+    if (!loaded) return false;
+    draft = addRow(draft, a, line);
+    return true;
+  }
   async function move(key: string, delta: number) {
     draft = moveBy(draft, key, delta);
     await Promise.resolve();
@@ -181,16 +185,18 @@
     <NoteCard tone="problem" data-test="file-problem">playlists.txt needs fixing: {pl.problem}</NoteCard>
   {/if}
   {#if changedElsewhere}
-    <Surface kind="card" tone="problem" label="playlists.txt was changed elsewhere." data-test="changed-elsewhere">
+    <Surface kind="card" tone="problem" label={changedElsewhere.title_text} data-test="changed-elsewhere">
       {#snippet header()}<Button size="sm" onclick={reload} data-test="reload">Reload</Button>{/snippet}
-      <Hint text={changedElsewhere} />
+      <Hint text={changedElsewhere.detail_text ?? ''} wrap />
     </Surface>
   {/if}
 
-  {#if loadError && !loaded}
+  <!-- a failed read is said above the last list read, which would otherwise go stale unnoticed -->
+  {#if loadError}
     <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
-  {:else if !loaded}
-    <div data-test="playlists-loading"><Skeleton lines={5} height={52} gap={2} /></div>
+  {/if}
+  {#if !loaded}
+    {#if !loadError}<div data-test="playlists-loading"><Skeleton lines={5} height={52} gap={2} /></div>{/if}
   {:else if !draft.length}
     <Surface kind="card" data-test="playlists-empty">
       <EmptyState title="No playlists yet." body="Paste a link above to add your first one." action={null} />

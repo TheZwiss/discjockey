@@ -1,7 +1,7 @@
 // Download limits page: what the window itself keeps, tested in limitsModel.test.ts. The zones, tones, verdicts,
 // comparisons, today and backlog lines, warning rows and the suggestion all come from the engine (`Limits`,
 // `ServiceUsage`, `WhatIf`); the window keeps the draft (the limit and the extra being tried) and its words.
-import { SERVICES, type Service } from '$lib/bridge/types';
+import { SERVICES, type Fail, type Service } from '$lib/bridge/types';
 
 export type Draft = { limit: number; extra: number };
 
@@ -17,6 +17,14 @@ export function isChanged(d: Draft, saved: { limit: number; extra_today: number 
 /** A typed limit, held to the sent bounds before it becomes the draft. */
 export function clampLimit(v: number, max: number): number {
   return Math.min(max, Math.max(1, Math.round(v)));
+}
+
+export type SaveProblem = { title: string | null; message: string };
+/** The foot's note of a save that failed. A refusal's message says it all, and so does a headline with nothing under
+ *  it; else the headline stands over its detail. */
+export function saveProblem({ kind, message, said }: Pick<Fail, 'kind' | 'message' | 'said'>): SaveProblem {
+  if (kind === 'refused') return { title: null, message };
+  return said.detail_text ? { title: said.title_text, message: said.detail_text } : { title: null, message: said.title_text };
 }
 
 export const pageTitle = 'Download limits';

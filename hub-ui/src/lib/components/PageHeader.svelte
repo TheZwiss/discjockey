@@ -88,9 +88,14 @@
   .part { white-space: pre; }
   .trail { flex: none; display: flex; align-items: center; gap: var(--s-4); }
   .actions { display: flex; align-items: center; gap: var(--s-2); }
-  /* the slot with a read problem: onto its own line when the title leaves it no room, under the page's actions when
-     they share it, and wrapping inside if even that line is too short (a list area beside a panel, smallest window) */
+  /* the slot with a read problem: onto its own line, right-aligned, when the title and the page's actions leave it no
+     room, and wrapping inside if even that line is too short (a list area beside a panel, smallest window). The trail
+     lays out nothing then, so the actions and the slot break apart. A one-string lead counts with its narrowest width,
+     so a long status line wraps inside it before the actions leave the title's line; a lead of parts keeps its whole
+     width, so the slot moves down before a part drops */
   .ph:has(:global([data-read-status] [data-note='problem'])) { flex-wrap: wrap; row-gap: var(--s-2); }
-  .ph:has(:global([data-read-status] [data-note='problem'])) .trail { flex: 0 1 auto; min-width: 0; margin-left: auto;
-    flex-wrap: wrap; justify-content: flex-end; row-gap: var(--s-2); }
+  .ph:has(:global([data-read-status] [data-note='problem'])) .lead:not(.has-parts) { flex-basis: min-content; }
+  .ph:has(:global([data-read-status] [data-note='problem'])) .trail { display: contents; }
+  .ph:has(:global([data-read-status] [data-note='problem'])) :global([data-read-status]) { min-width: 0;
+    margin-left: auto; }
 </style>

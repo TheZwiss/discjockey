@@ -2,6 +2,7 @@
 import type { FakeContext, PageFake } from '$lib/bridge/fake/bridge';
 import type { FakePlaylist, FakeState, FakeTrack } from '$lib/bridge/fake/data';
 import { dropOwnSongs } from '$lib/bridge/fake/own';
+import { PLAYLISTS_NOT_TEXT } from '$lib/bridge/fake/problemWords';
 import { QOBUZ_PLAYLIST_LINK, SPOTIFY_HINT, playlistRef } from '$lib/bridge/fake/data';
 import { MUSIC_SCOPE, aiffClean, aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
 
@@ -10,8 +11,6 @@ const cantPlay = new WeakSet<FakeState>();
 const BROKEN = 'data:audio/wav;base64,AAAA';
 /** States whose playlists.txt is not text (scenario `unreadable_playlists`): what reads its lines refuses. */
 const notText = new WeakSet<FakeState>();
-// playlist_words.PLAYLISTS_NOT_TEXT
-const PLAYLISTS_NOT_TEXT = "playlists.txt isn't readable as text. Save it as UTF-8, then try again.";
 /** `base`, refused as the engine refuses every read of playlists.txt's lines while the file is not text */
 function readsLines<A extends unknown[], R>(ctx: FakeContext, base: (...a: A) => Promise<R>) {
   return async (...a: A) => (notText.has(ctx.s) ? ctx.fail('config_invalid', PLAYLISTS_NOT_TEXT) : base(...a));

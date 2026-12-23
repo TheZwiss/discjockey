@@ -53,10 +53,12 @@
   {/if}
 </Surface>
 
-{#if loadError && !pl}
+<!-- a failed read is said above the last list read: a playlist just added would be missing from it -->
+{#if loadError}
   <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => void load()} />
-{:else if !pl}
-  <Skeleton shape="card" height={80} />
+{/if}
+{#if !pl}
+  {#if !loadError}<Skeleton shape="card" height={80} />{/if}
 {:else if !pl.empty}
   <Surface kind="list" label="Your playlists" summary={pl.rows_text}
     style="--row-cols: 28px minmax(0, 1fr)" data-test="playlist-list">

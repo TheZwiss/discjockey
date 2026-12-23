@@ -153,6 +153,16 @@ describe('WatchedFoldersFlow', () => {
     expect(f.note).toEqual({ tone: 'problem', lines: ['Wait until the current change is finished.'] });
   });
 
+  it("a failed Stop's line goes once a Stop works", async () => {
+    fakeWindow({ stop: async () => ({ ok: false, kind: 'crashed', message: 'Something went wrong. Try again.' }) });
+    const f = new WatchedFoldersFlow();
+    await f.stop();
+    expect(f.note).not.toBeNull();
+    fakeWindow();
+    await f.stop();
+    expect(f.note).toBeNull();
+  });
+
   it("Stop ends the import the status names, another process's too, then reads the card again", async () => {
     fakeWindow();
     status = { ok: true, ...FOREIGN };

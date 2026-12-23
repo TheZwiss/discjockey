@@ -82,9 +82,11 @@
 
 <div class="two" data-test="setup-downloads">
   <div class="ladder">
-    {#if loadError && !downloads}
+    <!-- a failed read is said above the last ladder read, which would otherwise go stale unnoticed -->
+    {#if loadError}
       <ProblemCard kind={loadError.kind} said={loadError.said} onretry={() => retry++} />
-    {:else}
+    {/if}
+    {#if downloads || !loadError}
       <SourceLadder {downloads} compact onpick={pick} test="setup-ladder" />
     {/if}
   </div>
@@ -113,7 +115,7 @@
   /* the ladder at its compact width (the 372 px it is drawn for) beside the cards, which take the rest; it stays in
      view while the cards scroll past it, so a sign-in lights its rung where the user can see it */
   .two { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: var(--s-3); align-items: start; }
-  .ladder { position: sticky; top: 0; min-width: 0; }
+  .ladder { position: sticky; top: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--s-3); }
   .cards { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
   .card { scroll-margin-block: var(--s-4); }
 </style>

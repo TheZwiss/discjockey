@@ -10,7 +10,8 @@
   import type { HTMLAttributes } from 'svelte/elements';
 
   type Props = Omit<HTMLAttributes<HTMLParagraphElement>, 'children' | 'title'> & { text: string; tone?: 'muted' | 'problem';
-    /** up to three lines instead of one: only for a refusal that says what to do instead (FolderField) */
+    /** up to three lines instead of one: only for a refusal that says what to do instead (FolderField, Playlists'
+     *  changed-elsewhere card), whose way on must not be the part that is cut */
     wrap?: boolean;
     /** a wrapping hint balances its lines (the default); `false` fills each line, for notes that stand under one another
      *  and must take the same width (Sync's notes under Start) */
