@@ -3813,6 +3813,69 @@ def test_a_songs_decision_item_has_its_row_words():
     dup = DuplicateGroup("dup:4-5", "same_audio", (4, 5))
     (item,) = views.duplicate_items([dup], {"dup:4-5": (dup_file(4), dup_file(5))}, state())
     assert (item["item_key"], item["sub"]) == ("duplicate/dup:4-5", item["detail"])
+    checked = views.open_check_item(st, "a", away={"Library": "unmounted"})
+    assert (checked["away"], checked["dim"], checked["dim_text"]) == (views.away_mark("offline"), True, None)
+    assert (item["away"], item["dim"], item["dim_text"]) == (None, False, None)
+
+
+def missing_state():
+    gone = {"missing_since": "2026-10-01"}
+    return state(a=e(title="B Gone", **gone), b=e(title="A Hidden", hidden=True, **gone), c=e(title="C Gone", **gone),
+                 d=e(title="D Unplugged", path="/Volumes/Example/d.mp3", online=False, **gone))
+
+
+def test_a_group_counts_the_items_it_lists_a_batch_as_one_and_a_hidden_one_when_shown():
+    st = missing_state()
+    st["tracks"].update(batch_state("swapped")["tracks"])
+    plain = views.todo(st, None, False, {}, TODAY)
+    assert [(g["key"], g["n"]) for g in plain["groups"]] == [("rekordbox_check", 1), ("missing_file", 3)]
+    shown = views.todo(st, None, True, {}, TODAY)
+    assert [(g["key"], g["n"]) for g in shown["groups"]] == [("rekordbox_check", 1), ("missing_file", 4)]
+    assert all(g["n"] == len(g["items"]) for g in (*plain["groups"], *shown["groups"]))
+
+
+def test_missing_files_select_all_takes_every_item_that_is_not_hidden_in_list_order():
+    away = {"/Volumes/Example": "unmounted"}  # one song waits for its drive: listed and selected all the same
+    (group,) = views.todo(missing_state(), None, True, {}, TODAY, away=away)["groups"]
+    assert [i["track_id"] for i in group["items"]] == ["b", "a", "c", "d"]
+    assert group["all"]["ids"] == ["a", "c", "d"]
+    assert group["all"]["label"] == "Select all · 3"
+    assert group["items"][-1]["missing"]["why_not"] is not None
+    (one,) = views.todo(state(a=e(missing_since="2026-10-01")), None, False, {}, TODAY)["groups"]
+    assert (one["all"]["ids"], one["all"]["label"]) == (["a"], None)
+
+
+def test_in_missing_files_the_head_says_missing_and_a_drive_or_folder_is_said_on_the_row():
+    (group,) = views.todo(missing_state(), None, False, {}, TODAY, away={"/Volumes/Example": "missing"})["groups"]
+    rows = {i["track_id"]: (i["away"] and i["away"]["text"], i["dim"]) for i in group["items"]}
+    assert rows == {"a": (None, False), "c": (None, False), "d": ("Folder not found", True)}
+
+
+def test_a_row_that_is_away_is_dimmed_and_the_library_says_the_same_mark():
+    st = state(here=e("not_lossless", cutoff=16000),
+               away=e("not_lossless", cutoff=16000, path="/Volumes/Example/x.mp3"),
+               none=e("missing"), b1=e(path="/Volumes/Example/1.mp3",
+                                       rekordbox_check={"reason": "swapped", "since": "2026-10-19", "batch": 8}),
+               b2=e(rekordbox_check={"reason": "swapped", "since": "2026-10-19", "batch": 8}))
+    away = {"/Volumes/Example": "unmounted"}
+    items = {i["track_id"]: i for g in views.todo(st, None, False, {}, TODAY, away=away)["groups"] for i in g["items"]}
+    assert all(i["dim"] for i in items.values() if i["away"])
+    assert (items["here"]["away"], items["here"]["dim"]) == (None, False)
+    assert (items["none"]["away"], items["none"]["dim"]) == (None, False)  # no file: nothing is away
+    batch = items["batch:8"]
+    assert (batch["away"], batch["dim"], batch["dim_text"]) == (None, False, None)
+    assert batch["batch"]["tracks"][0]["away"] == views.away_mark("offline")
+    rows = {r["track_id"]: r for r in views.library(st, "all", None, "", "all", None, away=away, today=TODAY,
+                                                     lines=[])["rows"]}
+    assert rows["away"]["away"] == items["away"]["away"] == views.away_mark("offline")
+    assert rows["here"]["away"] is None
+
+
+def test_a_cdj_file_whose_convert_waits_is_dimmed_and_says_why_where_it_has_words():
+    for why, words_for in (("cloud", words.AIFF_CLOUD), ("no_name", None)):
+        items = cdj_group(views.todo(cdj_state(), None, False, {}, TODAY, cdj_waits={"local:1": why}))["items"]
+        rows = {i["track_id"]: (i["dim"], i["dim_text"]) for i in items}
+        assert rows == {"local:1": (True, words_for), "local:2": (False, None)}
 
 
 def test_a_batch_row_says_today_yesterday_or_the_day():

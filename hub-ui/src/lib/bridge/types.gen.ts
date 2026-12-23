@@ -373,6 +373,13 @@ export type WaitMark = {
   /** Its tooltip. */
   tip_text: string;
 };
+/** Why a row's file isn't there to play, said in place of its quality badge (a Library row, a To-do item). */
+export type AwayMark = {
+  /** "Offline", "Folder not found" or "Missing". */
+  text: string;
+  /** The panel's whole line, as its tooltip: "Offline: connect the drive". */
+  tip_text: string;
+};
 /**
  * One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
  * `events.Result`.
@@ -928,6 +935,21 @@ export type TodoItemBase = Omit<TrackRow, 'own'> & {
    */
   badge: TodoBadge;
   /**
+   * Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song
+   * without a file, a batch, and in Missing files for a file that is missing (the group's head says it).
+   */
+  away: AwayMark | null;
+  /**
+   * The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is
+   * away (`away`), or a CDJ file's Convert has to wait (`aiff`).
+   */
+  dim: boolean;
+  /**
+   * Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert
+   * that waits; null on every other row and where those have no words.
+   */
+  dim_text: string | null;
+  /**
    * The artist gives it away: a not found, weak, good lossy or fake track with a free download (the row's FREE
    * tag). Not sent by the engine on a `rekordbox_check` item (finding).
    */
@@ -1287,6 +1309,10 @@ export type MissingAll = {
   dont_want: number;
   /** The head link's words, "Select all · {k}" over the group's items that are not hidden; null under two. */
   label: string | null;
+  /**
+   * The songs "Select all" selects, in list order: every item that is not hidden, one that can't act now too.
+   */
+  ids: string[];
 };
 /** The newest stopped batch with items left. */
 export type TodoGroupStopped = {
@@ -1305,6 +1331,11 @@ export type TodoGroupHead = {
   multi: boolean;
   /** The items of the group. */
   items: TodoItem[];
+  /**
+   * How many items the group lists, a batch as one (hidden ones too when they are listed): the count in its
+   * head.
+   */
+  n: number;
   /**
    * The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert all from two songs that can
    * run, Resume while a batch is stopped), or null.
@@ -2967,6 +2998,11 @@ export type LibraryRow = TrackRow & {
    * that has no file yet.
    */
   file_state: LibraryFileState;
+  /**
+   * Why the row's file isn't there to play, said in place of its quality badge; null for a file that is here
+   * and for a song without a file (`wait_mark` speaks for it).
+   */
+  away: AwayMark | null;
   /**
    * A song without a file: `waiting` (the sync has yet to get it, or its "Is this the same song?" question is
    * open) or `not_found` (the sync found nothing usable); null for a row with a file.

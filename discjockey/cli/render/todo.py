@@ -17,7 +17,9 @@ ITEM_COLUMNS = (("track_id", "Id"), ("artist", "Artist"), ("title", "Title"), ("
 HIDDEN_COLUMN = ("hidden", "Hidden")
 CHECK_COLUMN = ("what_to_do", "What to do")
 WILL_COLUMN, OR_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("or", "Or don't want it"), ("held_back", "Held back")  # a missing file's `missing.will`, `missing.also.will` and `missing.words`
-GROUP_KEYS = ("key", "label", "hint", "items")  # a group's own fields besides what its items carry
+# a group's own fields that are not facts of their own to print: its name and lines, its items and their count (`n`,
+# which the table's "shown" line says)
+GROUP_KEYS = ("key", "label", "hint", "items", "n")
 # of a group's `all`, the window's link text ("Select all · 5") and the songs that link selects (the table's own ids)
 WINDOW_ALL_KEYS = ("label", "ids")
 

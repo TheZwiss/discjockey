@@ -9,7 +9,7 @@ import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
 import { NEVER_BACK } from './switches';
 import { skippedWhy } from './questions';
-import { songName } from './todoRows';
+import { groupAllIds, songName } from './todoRows';
 import type { Confirm, MissingAction, MissingAll, MissingAlso, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
   MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
@@ -170,7 +170,8 @@ const selectAllLabel = (k: number): string | null => (k >= 2 ? `Select all · ${
  *  `label` over every item not hidden (what Select all selects: a song that can't act too) */
 export function missingAll(items: TodoItem[]): { all: MissingAll } {
   const n = (a: MissingAction) => items.filter((r) => !r.hidden && [r.missing, r.missing?.also].some((b) => b?.action === a && b.why_not === null)).length;
-  return { all: { download_again: n(DOWNLOAD_AGAIN), dont_want: n(DONT_WANT), label: selectAllLabel(items.filter((r) => !r.hidden).length) } };
+  const ids = groupAllIds('missing_file', items);
+  return { all: { download_again: n(DOWNLOAD_AGAIN), dont_want: n(DONT_WANT), label: selectAllLabel(ids.length), ids } };
 }
 
 // ---------- the two actions: the dry run and the job ----------

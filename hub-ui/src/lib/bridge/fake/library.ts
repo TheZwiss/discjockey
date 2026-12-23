@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
 import { count, FILE_STATE_WORDS, fileAwayWords, qualityWords } from '../../format';
+import { awayMark, rowDimText } from './todoRows';
 import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
 import { fold, searchFold } from './names';
@@ -472,15 +473,12 @@ export function editedFavourites(op: FavouritesEdited['op'], stored: readonly st
 }
 
 // ---------- what a row says of its file, its playlists and To-do (views.row_state, row_place, row_playlists, in_todo) ----------
-const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
 /** `switchedOff`: the names of the switched-off playlists */
 export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own' | 'playlists'>, switchedOff: readonly string[])
   : Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {
   const playable = r.file_state === 'here';
   const off = !r.in_playlists && !r.own && r.playlists.every((p) => switchedOff.includes(p));
-  return { playable, dim: off || !playable, dim_text: off && playable
-    ? (r.playlists.length ? plural(r.playlists.length, 'Its playlist is switched off', 'Its playlists are switched off') : ROW_DIM_TEXT)
-    : null };
+  return { playable, dim: off || !playable, dim_text: rowDimText(off, playable, r.playlists.length) };
 }
 export const rowPlace = (place: string | null, playlist: boolean): Pick<LibraryRow, 'place_text'> =>
   ({ place_text: playlist && place ? `in ${place}` : null });
@@ -564,10 +562,6 @@ export function trackDecision(items: TodoItem[], track: Pick<TrackDetail, 'track
 
 /** views.MULTI_GROUPS: the groups where several items can be selected at once. */
 export const MULTI_GROUPS: TodoGroupKey[] = ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'];
-/** views.group_all_ids: the songs a counted group's "all" button selects: not hidden, in `cdj` also with no reason to wait. */
-export function groupAllIds(group: TodoGroupKey, items: TodoItem[]): string[] {
-  return items.filter((i) => !i.hidden && (group !== 'cdj' || i.aiff === null)).map((i) => i.track_id);
-}
 
 // ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------
 const LIBRARY_NO_TRACKS = 'No tracks yet. Run a sync to fill your library.';   // words.LIBRARY_NO_TRACKS
@@ -773,11 +767,12 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const off = viewLine !== undefined && !viewLine.enabled;
   const today = dateOnly(s.now);
   const switchedOff = switchedOffNames(s);
-  type Bare = Omit<LibraryRow, 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'
+  type Bare = Omit<LibraryRow, 'away' | 'in_todo' | 'playable' | 'dim' | 'dim_text' | 'place_text' | 'playlists_text' | 'playlists_more'
     | 'wait_mark' | 'next_try_text' | 'no_file_text'>;
   /** the fields that follow from a row's own ones (`t` null: a song with no record yet) */
   const finish = (row: Bare, t: FakeTrack | null): LibraryRow => ({ ...row, in_todo: inTodo(row.track_id, t, asked, s.never),
-    ...rowState(row, switchedOff), ...rowPlace(row.place, view === 'playlist'), ...rowPlaylists(row.playlists),
+    ...rowState(row, switchedOff), away: awayMark(row.file_state), ...rowPlace(row.place, view === 'playlist'),
+    ...rowPlaylists(row.playlists),
     ...rowWait(row, off, today, asked.has(row.track_id)) });
   const mk = (t: FakeTrack, over: Partial<Bare> = {}): Entry => ({ t, row: finish({
     ...trackRow(t), sound_checked: !t.unchecked, file_state: pathState(s, t), wait: null, next_try: null, position: null,

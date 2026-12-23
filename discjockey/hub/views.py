@@ -37,7 +37,8 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      REMOVAL_LABEL, REOPEN_TITLE, SERVICE_TITLES, SIGN_OUT_BODY, SIGN_OUT_LABEL, SPOTIFY_STATE,
                      SPOTIFY_STATE_NO_NAME, SWITCHED_OFF_DIM, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
-                     account_title, add_headline, also_text, backlog_line, backlog_unit, bought_target, browser_label, card_status_text,
+                     account_title, add_headline, also_text, away_tag, backlog_line, backlog_unit, bought_target, browser_label,
+                     card_status_text,
                      check_downloads, checked_line, checklist_text, clears_text, count as count_words, cutoff_label,
                      cutoff_text as cutoff_phrase, crate_tip, crates_too_many, crates_too_many_note, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
@@ -2030,6 +2031,13 @@ def row_state(row: Mapping, switched_off: Collection[str]) -> dict:
     return {"playable": here, "dim": off or not here, "dim_text": row_dim_text(off, here, len(row["playlists"]))}
 
 
+def away_mark(file_state: str) -> dict | None:
+    """The mark a row's quality column shows when its file (`file_state`: a row's) isn't there to play; None for a file
+    that is there and for a song without a file."""
+    tag = away_tag(file_state)
+    return None if tag is None else {"text": tag, "tip_text": file_state_text(file_state)}
+
+
 def row_place(place: str | None, playlist: bool) -> dict:
     """A playlist's row says where its file sits when that is not the playlist's own folder (`place` is None there);
     the other views have the Folder column."""
@@ -2355,7 +2363,8 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
         """Add to a row the fields that follow from its own (`e` None: no record of the song yet). `place_text` and
         `playlists_text` stand beside their facts already: the command line prints a fact's words in its column."""
         return {**out, "in_todo": in_todo(k, e, held, never), **row_state(out, switched_off),
-                **row_place(out["place"], view == "playlist"), **row_playlists(out["playlists"]),
+                "away": away_mark(out["file_state"]), **row_place(out["place"], view == "playlist"),
+                **row_playlists(out["playlists"]),
                 **row_wait(out, off, today_iso, k in held)}
 
     def row(k: str, e: dict, **extra) -> dict:
@@ -2881,7 +2890,7 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
             "file": side}
     item = {**track_row(q.song_key, e, cover), "group": "same_song", "detail": question_why(q), "free": False,
             "file_state": row_file_state(own, away), "pair": pair}
-    return {**item, **todo_row(item)}
+    return _with_row(item)
 
 
 def _duplicate_online(g: DuplicateGroup, files: Sequence[DupFile], away: Mapping[str, str] | None
@@ -2939,7 +2948,7 @@ def _duplicate_item(g: DuplicateGroup, files: Sequence[DupFile], state: dict, co
             "pair": {"group_id": g.id, "why": g.why, "files": pair_files, "recommended": keep,
                      "recommended_why": why, "keep_all_text": words.keep_all_text(n),
                      "keep_all_hint_text": words.keep_all_hint_text(n)}}
-    return {**item, **todo_row(item)}
+    return _with_row(item)
 
 
 RECOMMEND_QUALITY = "Recommended: best quality"
@@ -3087,13 +3096,11 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
                       "from_sync": started_by in SYNC_STARTERS, "tracks": tracks,
                       "tip_text": words.batch_tip_text(tracks), "list_title": _batch_list_title(tracks),
                       "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None}}
-    return {**item, **todo_row(item, name=_batch_row_name(len(tracks), kind, placed),
-                               sub=f"{day} · {how}" if day else how)}
+    return _with_row(item, name=_batch_row_name(len(tracks), kind, placed), sub=f"{day} · {how}" if day else how)
 
 
 def todo_row(item: Mapping, name: str | None = None, sub: str | None = None) -> dict:
-    """The row words of a To-do item as built: `item_key` (unique over all groups), `name`, `sub` and `badge`. Every item
-    builder calls it last.
+    """The row words of a To-do item as built: `item_key` (unique over all groups), `name`, `sub` and `badge`.
 
     A question is keyed by its playlist song and the user's file it asks about (one song can be asked about more than
     one file), a duplicate group by its id, every other item by its group and song (a song can be in two groups). The
@@ -3120,10 +3127,43 @@ def todo_row(item: Mapping, name: str | None = None, sub: str | None = None) -> 
             "badge": {"tone": tone, "text": text}}
 
 
+# The groups whose rows dim for a song that no playlist holds any more: the ones about the song itself. A question and a
+# duplicate group are about the user's own files, a CDJ file and a rekordbox check about the file or rekordbox's library,
+# and Missing files says in its head why its songs are there
+DIMMED_OFF_GROUPS = ("upgrade_ready", "not_found", "weak", "good_lossy", "fake", "other")
+
+
+def todo_row_state(item: Mapping, rb_state: str, running: bool) -> dict:
+    """What a To-do item's row shows of its file and playlists: `away` (`away_mark`), `dim` (cover and name dimmed: the
+    song left every playlist, never an own file; its file is away; or its Convert has to wait, `aiff`) and `dim_text`
+    (why, where no tag says it). `rb_state` / `running`: rekordbox's cached state, as `words.aiff_blocked_text` takes
+    them. A batch shows none of it: it stands for several files."""
+    if item.get("batch"):
+        return {"away": None, "dim": False, "dim_text": None}
+    group = item["group"]
+    mark = away_mark(item["file_state"])
+    if group == "missing_file" and item["file_state"] == "file_missing":  # the group's head says it
+        mark = None
+    off = group in DIMMED_OFF_GROUPS and not item["in_playlists"] and not item.get("own")
+    waits = group == "cdj" and item["aiff"] is not None
+    dim_text = row_dim_text(off, mark is None, 0)  # no playlist holds it: none is "switched off"
+    if waits:
+        dim_text = words.aiff_blocked_text(item["aiff"], "convert", rb_state, running)
+    return {"away": mark, "dim": off or mark is not None or waits, "dim_text": dim_text}
+
+
+def _with_row(item: dict, rb: RekordboxStatus | None = None, name: str | None = None, sub: str | None = None) -> dict:
+    """A To-do item as its builder made it, with what every item adds: its row words (`todo_row`) and its row's marks
+    (`todo_row_state`). Every item builder ends with it; only a CDJ file's marks ask rekordbox (`rb`)."""
+    rb = rb or UNKNOWN_REKORDBOX
+    return {**item, **todo_row(item, name, sub), **todo_row_state(item, rb.state, rb.running)}
+
+
 def group_all_ids(group: str, items: Sequence[Mapping]) -> list[str]:
-    """The songs the "all" button of a counted group (`upgrade_ready`, `cdj`) selects (`all.ids`), in list order: its
-    items that are not hidden, in `cdj` only those with no reason to wait (`aiff` null: the head's `n`). Upgrade ready
-    keeps an item that needs a choice or waits: what runs of the selection is Upgrade all's to say."""
+    """The songs the "all" button of a group (`upgrade_ready`, `cdj`, `missing_file`) selects (`all.ids`), in list
+    order: its items that are not hidden, in `cdj` only those with no reason to wait (`aiff` null: the head's `n`).
+    Upgrade ready and Missing files keep an item that needs a choice or waits: what runs of the selection is the action's
+    to say."""
     return [i["track_id"] for i in items if not i["hidden"] and (group != "cdj" or i["aiff"] is None)]
 
 
@@ -3158,7 +3198,7 @@ def _cdj_item(k: str, e: dict, problem: cdj_rule.CdjProblem, cover: Url | None, 
     aiff = (waits or {}).get(k) or (verdict.reason if isinstance(verdict, eligible.Skip) else None)
     item = {**track_row(k, e, cover), "group": "cdj", "detail": problem.short, "free": False, "file_state": state_of,
             "cdj": {"reason": problem.reason, "short": problem.short, "words": problem.words}, "aiff": aiff}
-    return {**item, **todo_row(item)}
+    return _with_row(item, rb)
 
 
 def cdj_counts(plan: Mapping) -> tuple[int, int]:
@@ -3208,7 +3248,7 @@ def _check_item(k: str, e: dict, size: int, cover: Url | None, away: Mapping[str
     item = {**track_row(k, e, cover), "group": "rekordbox_check", "detail": check_status(check),
             "check": check_view(check, size, k, _absolute(root, e.get("path"))), "can_undo": can_undo(e),
             "file_state": row_file_state(e, away)}
-    return {**item, **todo_row(item)}
+    return _with_row(item)
 
 
 def open_check_item(state: dict, key: str, cover: Url | None = None, away: Mapping[str, str] | None = None,
@@ -3401,7 +3441,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
             item["missing"] = missing_rule.view(k, e, state, place, today)
         if group == "upgrade_ready":
             item["same_track"] = same
-        items[group].append({**item, **todo_row(item)})
+        items[group].append(_with_row(item))
         listed.add(k)
     for rows in items.values():
         rows.sort(key=_item_order)
@@ -3410,7 +3450,8 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     extra = {"missing_file": {"all": {**{a: sum(1 for r in shown for b in (r["missing"], r["missing"]["also"])
                                                 if b and b["action"] == a and b["why_not"] is None)
                                          for a in missing_rule.ACTIONS},
-                                      "label": missing_rule.select_all_label(len(shown))}},
+                                      "label": missing_rule.select_all_label(len(shown)),
+                                      "ids": group_all_ids("missing_file", items["missing_file"])}},
              "upgrade_ready": _upgrade_all(items["upgrade_ready"], stopped),
              "cdj": {"all": {"n": cdj_all[0], "k": cdj_all[1], "ids": group_all_ids("cdj", items["cdj"])},
                      "stopped": {"batch_id": cdj_stopped[0], "left": cdj_stopped[1]} if cdj_stopped else None}}
@@ -3420,7 +3461,8 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         if not items[g] or (filt is not None and g not in filt):
             continue
         more = extra.get(g, {})
-        groups.append({"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g], **more,
+        groups.append({"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g],
+                       "n": len(items[g]), **more,
                        "head_action": actions.group_action(g, more.get("all", {}).get("n", 0), more.get("stopped"))})
     empty = None
     if not chips["all"]:

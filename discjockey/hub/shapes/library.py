@@ -7,7 +7,7 @@ read the playlists, start a sync, save a limit or scan the library. The meanings
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (Action, ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, LibrarySort, MarkTone,
+from .common import (Action, AwayMark, ByQuality, CardTone, Confirm, EmptyKind, ErrorKind, LibraryFilter, LibrarySort, MarkTone,
                      PlaylistService, ProblemKind, ProblemWords, Quality, Result, SettingKey, StatusLine, Tone, TrackRow, WaitMark,
                      Which)
 from .kernel import F, alias, shape
@@ -734,6 +734,9 @@ class LibraryRow(TrackRow):
         "Whether the row's file is there now, decided per watched folder (`file_missing` is the stored mark of a file "
         "that waits as missing, issue 43); a row that is not `here` does not play. `no_file`: a playlist song that "
         "has no file yet.")]
+    away: Annotated[AwayMark | None, F(
+        "Why the row's file isn't there to play, said in place of its quality badge; null for a file that is here and "
+        "for a song without a file (`wait_mark` speaks for it).")]
     wait: Annotated[Literal["waiting", "not_found"] | None, F(
         "A song without a file: `waiting` (the sync has yet to get it, or its \"Is this the same song?\" question "
         "is open) or `not_found` (the sync found nothing usable); null for a row with a file.")]

@@ -14,14 +14,14 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { groupAction, libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, groupAllIds, MULTI_GROUPS, round4 } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { batchTipText, withRow } from './todoRows';
+import { batchTipText, groupAllIds, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoFacts, upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
@@ -2008,7 +2008,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (t.hidden) { hidden_count++; hiddenIn.cdj = (hiddenIn.cdj ?? 0) + 1; }
       else { chips.cdj++; counted.add(t.track_id); }
       if (!t.hidden || show_hidden) items.cdj.push(withRow({ ...trackRow(t), group: 'cdj', detail: problem.short, free: false,
-        file_state: todoFileState(t), cdj: problem, aiff: why.get(t.track_id) ?? null }));
+        file_state: todoFileState(t), cdj: problem, aiff: why.get(t.track_id) ?? null }, undefined,
+        { state: s.rekordbox_state ?? 'ready', running: !!s.rekordbox_running }));
     }
     for (const q of questionItems(s)) { items.same_song.push(q); chips.same_song++; counted.add(q.track_id); }
     for (const d of duplicateItems(s)) { items.duplicate.push(d); chips.duplicate++; counted.add(d.track_id); }
@@ -2016,7 +2017,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const groups = order.filter((k) => items[k].length && (everything || wanted.includes(k)))
       .map((k) => {
         const bulk = k === 'upgrade_ready' ? upgradeAll(items[k]) : k === 'cdj' ? cdjAll(items[k]) : null;
-        return { key: k, label: LABELS[k][0], hint: LABELS[k][1], multi: MULTI_GROUPS.includes(k), items: items[k],
+        return { key: k, label: LABELS[k][0], hint: LABELS[k][1], multi: MULTI_GROUPS.includes(k), items: items[k], n: items[k].length,
           head_action: groupAction(k, bulk?.all.n ?? 0, bulk?.stopped), ...bulk,
           ...(k === 'missing_file' ? missingAll(items[k]) : {}) };
       }) as Todo['groups'];

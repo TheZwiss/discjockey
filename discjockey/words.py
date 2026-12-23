@@ -2114,6 +2114,8 @@ QUALITY_TEXT = {"lossless": "verified lossless", "good_lossy": "lossy, hard to h
                 "fake": "fake lossless", "missing": "no file yet"}
 FILE_STATE_TEXT = {"offline": OFFLINE_WORDS, "folder_missing": "Folder not found",
                    "file_missing": "This file isn't there any more."}
+# the same, short, where a list row says it in place of its quality badge (`views.away_mark`)
+AWAY_TAG = {"offline": "Offline", "folder_missing": "Folder not found", "file_missing": "Missing"}
 SHORT_URL_REST = 9  # characters of a link's path and query a line keeps
 
 
@@ -2136,6 +2138,11 @@ def quality_text(quality: str, label: str, checked: bool) -> str:
 def file_state_text(state: str) -> str | None:
     """Why a song's file isn't there; None when it is, and for a song without a file."""
     return FILE_STATE_TEXT.get(state)
+
+
+def away_tag(state: str) -> str | None:
+    """`file_state_text`, short, for a list row; None when the file is there, and for a song without a file."""
+    return AWAY_TAG.get(state)
 
 
 def short_url(url: str | None) -> str | None:

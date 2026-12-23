@@ -50,6 +50,11 @@ FILE_REPEATS = frozenset({"name", "folder_text", "format_text", "recommended"})
 # a To-do item (known by its `item_key`): the row's name, second line and badge are its artist, title, folder, detail and
 # quality again, and the key is how the window tells the rows apart
 ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
+# a row's away mark says its `file_state` again (a Library row, a To-do item; a count of rekordbox's `away` tracks does
+# not stand beside a `file_state`)
+AWAY_REPEATS = frozenset({"away"})
+# a To-do group's count is the number of rows listed under it (known by its `items` and `hint`)
+GROUP_REPEATS = frozenset({"n"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
 # under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
@@ -125,7 +130,9 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
     if verbose:
         return frozenset()
     keys = frozenset(keys)
-    return (FILE_REPEATS if FILE_KEYS <= keys else frozenset()) | (ITEM_REPEATS if "item_key" in keys else frozenset())
+    return ((FILE_REPEATS if FILE_KEYS <= keys else frozenset()) | (ITEM_REPEATS if "item_key" in keys else frozenset())
+            | (AWAY_REPEATS if "file_state" in keys else frozenset())
+            | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 
 
 def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:

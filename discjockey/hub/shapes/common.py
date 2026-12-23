@@ -224,6 +224,13 @@ class WaitMark(TypedDict):
 
 
 @shape
+class AwayMark(TypedDict):
+    """Why a row's file isn't there to play, said in place of its quality badge (a Library row, a To-do item)."""
+    text: Annotated[str, F("\"Offline\", \"Folder not found\" or \"Missing\".")]
+    tip_text: Annotated[str, F("The panel's whole line, as its tooltip: \"Offline: connect the drive\".")]
+
+
+@shape
 class Result(TypedDict):
     """One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
     `events.Result`."""

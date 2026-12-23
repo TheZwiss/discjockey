@@ -416,3 +416,9 @@ def test_a_rows_second_line_leaves_out_an_empty_part():
     assert words.row_sub("Techno", "128 kbps") == "Techno · 128 kbps"
     assert words.row_sub("", "128 kbps") == "128 kbps"
     assert words.row_sub("Techno", "") == "Techno"
+
+
+def test_every_file_state_that_has_a_line_has_a_short_tag_and_the_others_have_none():
+    assert set(words.AWAY_TAG) == set(words.FILE_STATE_TEXT)
+    assert (words.away_tag("offline"), words.away_tag("here"), words.away_tag("no_file")) == ("Offline", None, None)
+

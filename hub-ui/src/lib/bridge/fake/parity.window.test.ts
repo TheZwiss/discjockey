@@ -9,8 +9,8 @@ import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade,
   MissingAction, MissingPreview, TodoItem } from '../types';
-import { artistTitle, fileAwayWords, qualityWords } from '../../format';
-import { itemKey, rowBadge, rowSub } from '../../../pages/todo/todoModel';
+import { artistTitle, FILE_STATE_TAG, FILE_STATE_WORDS, fileAwayWords, qualityWords, rowAway } from '../../format';
+import { itemKey, rowAwayTag, rowBadge, rowDim, rowSub } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -114,7 +114,10 @@ const ENGINE_ONLY_IDS = new Set([
   'before_no_rekordbox_new_files', 'before_no_rekordbox_all_aiff',
   // the window's own keep words put a badge ("FAKE · 16.0 kHz", "LOSSY") into the button, and tell two fake files
   // apart by their badges, where the engine says the plain words for both and so goes on to the folder
-  'keep_fake', 'keep_lossy', 'keep_two_fakes']);
+  'keep_fake', 'keep_lossy', 'keep_two_fakes',
+  // the window dims an own song under Upgrade ready; the engine's rule (never an own file) wins, as no playlist is
+  // expected to hold it
+  'state_off_own']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -123,6 +126,9 @@ type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 /** The window's question in the engine's field names; a window without a tone leaves it out. */
 const asConfirm = (q: { title: string; body?: string; confirmLabel?: string; tone?: string }) =>
   ({ title: q.title, body: q.body, confirm_label: q.confirmLabel, ...(q.tone ? { tone: q.tone } : {}) });
+
+/** A file that is away, as the window's `AwayTag` says it. */
+const windowMark = (a: ReturnType<typeof rowAway>) => (a ? { text: FILE_STATE_TAG[a], tip_text: FILE_STATE_WORDS[a] } : null);
 
 /** A case's row as the window's `TodoItem` says it. */
 const windowItem = (r: SelectionRow) => ({ same_track: r.same_track, path: r.aiff ? '/x.aiff' : '/x.mp3',
@@ -202,6 +208,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { item_key: itemKey(i), name: name ?? artistTitle(i.artist, i.title), sub: sub ?? rowSub(i),
       badge: { tone: badge.quality, text: badge.label } };
   },
+  // a row's away mark and a To-do item's marks (V6.3/V6.4, E3c2): the window says the state in an `AwayTag` with the
+  // panel's line as its tooltip, and has no words for why a row is dimmed; a batch has neither
+  away_mark: (state: TodoItem['file_state']) => windowMark(rowAway({ file_state: state })),
+  todo_row_state: (i: TodoItem) => ({ away: windowMark(i.batch ? null : rowAwayTag(i)), dim: rowDim(i) }),
   // a duplicate group's file words (V6.3/V6.4, E3b2): the window reads the format from the path, joins "Keep the …" to
   // the file's words, and writes the hint under its "keep all" row in the component
   file_format: fileFormat,

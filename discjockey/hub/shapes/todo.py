@@ -8,7 +8,7 @@ and batches", "Auto-upgrade", "Missing files").
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import (Action, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
+from .common import (Action, AwayMark, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
                      TrackRow, WaitMark)
 from .kernel import F, alias, shape, values
 
@@ -325,6 +325,14 @@ class TodoItemBase(TrackRow):
                           "\"today · Same track\".", shown=False)]
     badge: Annotated[TodoBadge, F("The row's quality badge: the track's; a question's is its file's; a batch's the one "
                                   "its tracks share, else MIXED.", shown=False)]
+    away: Annotated[AwayMark | None, F("Why the item's file isn't there to play, said in place of its badge; null for "
+                                       "a file that is here, a song without a file, a batch, and in Missing files for "
+                                       "a file that is missing (the group's head says it).")]
+    dim: Annotated[bool, F("The row's cover and name are dimmed: no playlist holds the song any more (never an own "
+                           "file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).")]
+    dim_text: Annotated[str | None, F("Why the row is dimmed, for its tooltip, where no tag says it: a song that left "
+                                      "every playlist, a Convert that waits; null on every other row and where those "
+                                      "have no words.")]
     free: NotRequired[Annotated[bool, F("The artist gives it away: a not found, weak, good lossy or fake track with a "
                                         "free download (the row's FREE tag). Not sent by the engine on a "
                                         "`rekordbox_check` item (finding).")]]
@@ -614,6 +622,8 @@ class MissingAll(TypedDict):
                                 "now.")]
     label: Annotated[str | None, F("The head link's words, \"Select all · {k}\" over the group's items that are not "
                                    "hidden; null under two.")]
+    ids: Annotated[list[str], F("The songs \"Select all\" selects, in list order: every item that is not hidden, one "
+                                "that can't act now too.", shown=False)]
 
 
 @shape
@@ -630,6 +640,8 @@ class TodoGroupHead(TypedDict):
     hint: Annotated[str, F("The group's one line.")]
     multi: Annotated[bool, F("Whether several items of the group can be selected at once.", shown=False)]
     items: Annotated[list[TodoItem], F("The items of the group.")]
+    n: Annotated[int, F("How many items the group lists, a batch as one (hidden ones too when they are listed): the "
+                        "count in its head.")]
     head_action: Annotated[Action | None, F("The group's head button (`upgrade_ready` and `cdj`: Upgrade all or Convert "
                                             "all from two songs that can run, Resume while a batch is stopped), or "
                                             "null.")]

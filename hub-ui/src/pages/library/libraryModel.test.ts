@@ -12,6 +12,7 @@ import {
 import { click, escape, move, single, NONE, type Selection } from '$lib/components/selectionModel';
 import type { LibraryRow, LibrarySort, LibraryView, TrackDetail } from '$lib/bridge/types';
 import { rowPlace, rowPlaylists, rowState } from '$lib/bridge/fake/library';
+import { awayMark } from '$lib/bridge/fake/todoRows';
 
 const row = (id: string, extra: Partial<TrackRow> = {}): TrackRow => ({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'lossless', quality: 'lossless',
@@ -228,6 +229,7 @@ describe('the cells', () => {
 });
 
 const here = (r: TrackRow, file_state: LibraryRow['file_state'] = 'here'): LibraryRow => ({ ...r, sound_checked: true, file_state,
+  away: awayMark(file_state),
   wait: null, next_try: null, next_try_text: null, wait_mark: null, no_file_text: null, position: null, place: null, subfolder: null,
   playlists: [], in_missing_files: false, track_link: null, removal: null, in_todo: false, ...rowState({ ...r, file_state, playlists: [] }, []), ...rowPlace(null, false), ...rowPlaylists([]) });
 

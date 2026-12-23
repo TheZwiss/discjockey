@@ -244,7 +244,8 @@ export function withHeldItem(view: Todo, item: TodoItem, before: Todo | null, wa
   const rank = (k: TodoGroupKey) => FILTER_ORDER.indexOf(k);
   const next = view.groups.findIndex((g) => rank(g.key) > rank(key));
   // a group the answer no longer lists has no head button
-  const made = { key, label: home.label, hint: home.hint, multi: home.multi, items: [item], head_action: null };
+  const made = { key, label: home.label, hint: home.hint, multi: home.multi, items: [item], head_action: null,
+    n: 0 };  // the answer lists none of them
   return { ...view, groups: putAt(view.groups, made, next < 0 ? view.groups.length : next), empty: null };
 }
 

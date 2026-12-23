@@ -146,7 +146,8 @@ def test_the_group_counts_what_the_head_link_acts_on_by_action():
     # a, b, x: Download again can run and so can their second button, Don't want it; c: Don't want it; n (Never
     # download): Don't want it is its main action; d: check open; t: found twice; h: hidden
     # the head link selects every song shown (one that can't act too: the panel says why), counted by the engine
-    assert g["all"] == {"download_again": 3, "dont_want": 5, "label": "Select all · 7"}
+    assert g["all"] == {"download_again": 3, "dont_want": 5, "label": "Select all · 7",
+                        "ids": ["d", "c", "b", "n", "a", "t", "x"]}
     reasons = {i["track_id"]: i["missing"]["why_not"] for i in g["items"]}
     assert reasons == {"a": None, "b": None, "c": None, "d": "check_open", "n": None, "t": "found_twice",
                        "x": None}  # (h is hidden: left out of the list too)
@@ -154,7 +155,7 @@ def test_the_group_counts_what_the_head_link_acts_on_by_action():
     assert also == {"a": None, "b": None, "c": None, "d": None, "n": None, "t": "found_twice", "x": None} \
         and {i["track_id"] for i in g["items"] if i["missing"]["also"]} == {"a", "b", "t", "x"}
     shown = group(views.todo(st, None, True, {}, TODAY, place=place))
-    assert shown["all"] == {"download_again": 3, "dont_want": 5, "label": "Select all · 7"}  # hidden songs are never counted
+    assert shown["all"] == g["all"]  # hidden songs are never counted
     assert {"h"} == {i["track_id"] for i in shown["items"]} - set(reasons)
 
 
@@ -317,7 +318,7 @@ def test_the_hub_answers_the_group_the_details_and_the_library_rows_for_a_missin
     assert item["track_id"] == "t1" and item["file_state"] == "file_missing"
     assert item["detail"] == "Missing since 12 Nov · was in Hard_Bounce"            # Sites.place: the playlist's folder
     assert item["missing"]["action"] == "download_again" and item["missing"]["why_not"] is None
-    assert g["all"] == {"download_again": 1, "dont_want": 1, "label": None}           # one song: its own buttons do it
+    assert g["all"] == {"download_again": 1, "dont_want": 1, "label": None, "ids": ["t1"]}   # one: its own buttons
     assert api.todo("missing_file")["ok"] is True and api.todo("missing_file")["chips"]["missing_file"] == 1
     t = api.track("t1")["track"]
     assert t["file_state"] == "file_missing" and t["missing"]["line"] == "Missing since 12 Nov. It was in Hard_Bounce."

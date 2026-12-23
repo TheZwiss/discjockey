@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import { cutoffOf, cutoffText, type FakeTrack } from './data';
 import {
-  alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
@@ -30,7 +30,7 @@ import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
-import { batchTipText, todoRow, type RowSource } from './todoRows';
+import { awayMark, batchTipText, groupAllIds, todoRow, todoRowState, type RowSource } from './todoRows';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
 /** What the cutoff card reads of a song's record, as the fake's track has it. */
@@ -50,6 +50,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   todo_row: (item: RowSource, name?: string, sub?: string) =>
     todoRow(item, name === undefined || sub === undefined ? undefined : { name, sub }),
   batch_tip_text: batchTipText,
+  // a row's away mark, and a To-do item's marks (V6.3/V6.4, E3c2)
+  away_mark: awayMark,
+  todo_row_state: todoRowState,
   // the Library's row fields (V6.1, E1a1)
   row_state: rowState,
   row_place: rowPlace,

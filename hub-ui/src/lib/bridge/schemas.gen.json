@@ -1810,6 +1810,27 @@
       ],
       "type": "object"
     },
+    "AwayMark": {
+      "additionalProperties": false,
+      "description": "Why a row's file isn't there to play, said in place of its quality badge (a Library row, a To-do item).",
+      "properties": {
+        "text": {
+          "description": "\"Offline\", \"Folder not found\" or \"Missing\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "tip_text": {
+          "description": "The panel's whole line, as its tooltip: \"Offline: connect the drive\".",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "text",
+        "tip_text"
+      ],
+      "type": "object"
+    },
     "BadgeTone": {
       "description": "The colour of a To-do row's badge: a quality class, or `muted` for a batch whose tracks differ.",
       "enum": [
@@ -1976,6 +1997,18 @@
           "type": "string",
           "x-shown": true
         },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song without a file, a batch, and in Missing files for a file that is missing (the group's head says it).",
+          "x-shown": true
+        },
         "badge": {
           "$ref": "#/$defs/TodoBadge",
           "description": "The row's quality badge: the track's; a question's is its file's; a batch's the one its tracks share, else MIXED.",
@@ -2028,6 +2061,23 @@
         "detail": {
           "description": "The row's short line (what to do, or why it is here).",
           "type": "string",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert that waits; null on every other row and where those have no words.",
           "x-shown": true
         },
         "duration_s": {
@@ -2217,6 +2267,9 @@
         "name",
         "sub",
         "badge",
+        "away",
+        "dim",
+        "dim_text",
         "file_state",
         "key",
         "batch"
@@ -4476,6 +4529,11 @@
           "type": "boolean",
           "x-shown": false
         },
+        "n": {
+          "description": "How many items the group lists, a batch as one (hidden ones too when they are listed): the count in its head.",
+          "type": "integer",
+          "x-shown": true
+        },
         "stopped": {
           "anyOf": [
             {
@@ -4494,6 +4552,7 @@
         "hint",
         "multi",
         "items",
+        "n",
         "head_action",
         "key"
       ],
@@ -6038,6 +6097,18 @@
           "type": "string",
           "x-shown": true
         },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song without a file, a batch, and in Missing files for a file that is missing (the group's head says it).",
+          "x-shown": true
+        },
         "badge": {
           "$ref": "#/$defs/TodoBadge",
           "description": "The row's quality badge: the track's; a question's is its file's; a batch's the one its tracks share, else MIXED.",
@@ -6085,6 +6156,23 @@
         "detail": {
           "description": "The row's short line (what to do, or why it is here).",
           "type": "string",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert that waits; null on every other row and where those have no words.",
           "x-shown": true
         },
         "duration_s": {
@@ -6274,6 +6362,9 @@
         "name",
         "sub",
         "badge",
+        "away",
+        "dim",
+        "dim_text",
         "file_state",
         "pair"
       ],
@@ -9004,6 +9095,18 @@
           "type": "string",
           "x-shown": true
         },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row's file isn't there to play, said in place of its quality badge; null for a file that is here and for a song without a file (`wait_mark` speaks for it).",
+          "x-shown": true
+        },
         "cover_url": {
           "anyOf": [
             {
@@ -9356,6 +9459,7 @@
         "rev",
         "sound_checked",
         "file_state",
+        "away",
         "wait",
         "next_try",
         "next_try_text",
@@ -10370,6 +10474,14 @@
           "type": "integer",
           "x-shown": true
         },
+        "ids": {
+          "description": "The songs \"Select all\" selects, in list order: every item that is not hidden, one that can't act now too.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "label": {
           "anyOf": [
             {
@@ -10386,7 +10498,8 @@
       "required": [
         "download_again",
         "dont_want",
-        "label"
+        "label",
+        "ids"
       ],
       "type": "object"
     },
@@ -10641,6 +10754,11 @@
           "type": "boolean",
           "x-shown": false
         },
+        "n": {
+          "description": "How many items the group lists, a batch as one (hidden ones too when they are listed): the count in its head.",
+          "type": "integer",
+          "x-shown": true
+        },
         "stopped": {
           "anyOf": [
             {
@@ -10659,6 +10777,7 @@
         "hint",
         "multi",
         "items",
+        "n",
         "head_action",
         "key"
       ],
@@ -12761,6 +12880,18 @@
           "type": "string",
           "x-shown": true
         },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song without a file, a batch, and in Missing files for a file that is missing (the group's head says it).",
+          "x-shown": true
+        },
         "badge": {
           "$ref": "#/$defs/TodoBadge",
           "description": "The row's quality badge: the track's; a question's is its file's; a batch's the one its tracks share, else MIXED.",
@@ -12808,6 +12939,23 @@
         "detail": {
           "description": "The row's short line (what to do, or why it is here).",
           "type": "string",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert that waits; null on every other row and where those have no words.",
           "x-shown": true
         },
         "duration_s": {
@@ -12997,6 +13145,9 @@
         "name",
         "sub",
         "badge",
+        "away",
+        "dim",
+        "dim_text",
         "file_state",
         "pair"
       ],
@@ -19584,6 +19735,11 @@
           "type": "boolean",
           "x-shown": false
         },
+        "n": {
+          "description": "How many items the group lists, a batch as one (hidden ones too when they are listed): the count in its head.",
+          "type": "integer",
+          "x-shown": true
+        },
         "stopped": {
           "anyOf": [
             {
@@ -19602,6 +19758,7 @@
         "hint",
         "multi",
         "items",
+        "n",
         "head_action"
       ],
       "type": "object"
@@ -19676,6 +19833,18 @@
           "type": "string",
           "x-shown": true
         },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song without a file, a batch, and in Missing files for a file that is missing (the group's head says it).",
+          "x-shown": true
+        },
         "badge": {
           "$ref": "#/$defs/TodoBadge",
           "description": "The row's quality badge: the track's; a question's is its file's; a batch's the one its tracks share, else MIXED.",
@@ -19730,6 +19899,23 @@
           "type": "string",
           "x-shown": true
         },
+        "dim": {
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert that waits; null on every other row and where those have no words.",
+          "x-shown": true
+        },
         "duration_s": {
           "description": "The length in seconds.",
           "type": "number",
@@ -19929,6 +20115,9 @@
         "name",
         "sub",
         "badge",
+        "away",
+        "dim",
+        "dim_text",
         "file_state"
       ],
       "type": "object"
@@ -19966,6 +20155,18 @@
           "type": "string",
           "x-shown": true
         },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song without a file, a batch, and in Missing files for a file that is missing (the group's head says it).",
+          "x-shown": true
+        },
         "badge": {
           "$ref": "#/$defs/TodoBadge",
           "description": "The row's quality badge: the track's; a question's is its file's; a batch's the one its tracks share, else MIXED.",
@@ -20013,6 +20214,23 @@
         "detail": {
           "description": "The row's short line (what to do, or why it is here).",
           "type": "string",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert that waits; null on every other row and where those have no words.",
           "x-shown": true
         },
         "duration_s": {
@@ -20197,6 +20415,9 @@
         "name",
         "sub",
         "badge",
+        "away",
+        "dim",
+        "dim_text",
         "file_state"
       ],
       "type": "object"
@@ -20232,6 +20453,18 @@
         "artist": {
           "description": "The artist.",
           "type": "string",
+          "x-shown": true
+        },
+        "away": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AwayMark"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the item's file isn't there to play, said in place of its badge; null for a file that is here, a song without a file, a batch, and in Missing files for a file that is missing (the group's head says it).",
           "x-shown": true
         },
         "badge": {
@@ -20281,6 +20514,23 @@
         "detail": {
           "description": "The row's short line (what to do, or why it is here).",
           "type": "string",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the row is dimmed, for its tooltip, where no tag says it: a song that left every playlist, a Convert that waits; null on every other row and where those have no words.",
           "x-shown": true
         },
         "duration_s": {
@@ -20482,6 +20732,9 @@
         "name",
         "sub",
         "badge",
+        "away",
+        "dim",
+        "dim_text",
         "file_state"
       ],
       "type": "object"

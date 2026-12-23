@@ -219,11 +219,12 @@ describe('the scenario missing_files', () => {
     const all = (await group(true))!;
     expect(all.items.map((i) => i.track_id)).toContain(set.hidden);
     const runnable = (a: string) => all.items.filter((i) => !i.hidden && [i.missing!, i.missing!.also].some((b) => b?.action === a && b.why_not === null)).length;
-    const label = `Select all · ${all.items.filter((i) => !i.hidden).length}`;
-    expect((all as { all: unknown }).all).toEqual({ download_again: runnable('download_again'), dont_want: runnable('dont_want'), label });
+    const ids = all.items.filter((i) => !i.hidden).map((i) => i.track_id);
+    const label = `Select all · ${ids.length}`;
+    expect((all as { all: unknown }).all).toEqual({ download_again: runnable('download_again'), dont_want: runnable('dont_want'), label, ids });
     // plain + parked can download again; those two (second button), never, own + ownParked can be forgotten (ownOffline's drive is away;
     // twice and the check are blocked); the link selects every song shown, the blocked ones too
-    expect((all as { all: unknown }).all).toEqual({ download_again: 2, dont_want: 5, label });
+    expect((all as { all: unknown }).all).toEqual({ download_again: 2, dont_want: 5, label, ids });
   });
 
   it('a song whose Download again was asked leaves To-do; its details say next sync and the Library row still lists it', async () => {

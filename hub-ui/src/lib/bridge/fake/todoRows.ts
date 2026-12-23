@@ -1,15 +1,18 @@
-// Fake mode only: a To-do item's row words as discjockey says them (views.todo_row; words.song_name, row_sub and
-// batch_tip_text): the window's own functions, moved here.
-import type { TodoItem } from '../types';
-import { artistTitle } from '../../format';
+// Fake mode only: a To-do item's row words and marks as discjockey says them (views.todo_row, todo_row_state, away_mark;
+// words.song_name, row_sub, batch_tip_text and row_dim_text): the window's own functions, moved here.
+import type { TodoGroupKey, TodoItem } from '../types';
+import { artistTitle, FILE_STATE_TAG, FILE_STATE_WORDS, rowAway } from '../../format';
+import { aiffBlockedText } from './actions';
 
 /** words.MIXED: the badge of a batch whose tracks differ in quality */
 export const MIXED = 'MIXED';
 
 /** The four fields `todoRow` adds. */
 type RowFields = 'item_key' | 'name' | 'sub' | 'badge';
-/** A To-do item before its row words. */
-export type RowSource = Omit<TodoItem, RowFields>;
+/** The three fields `todoRowState` adds. */
+type StateFields = 'away' | 'dim' | 'dim_text';
+/** A To-do item before its row words and marks. */
+export type RowSource = Omit<TodoItem, RowFields | StateFields>;
 
 /** words.song_name: "Artist – Title", a part that is empty left out; "?" for a song with neither. */
 export function songName(e: { artist?: string | null; title?: string | null } | undefined): string {
@@ -51,7 +54,46 @@ export function todoRow(item: RowSource, words?: { name: string; sub: string }):
     badge: rowBadge(item) };
 }
 
-/** The item with its row words. */
-export function withRow<T extends RowSource>(item: T, words?: { name: string; sub: string }): T & Pick<TodoItem, RowFields> {
-  return { ...item, ...todoRow(item, words) };
+/** views.away_mark: the mark of a row whose file isn't there; null for a file that is there and a song without one. */
+export function awayMark(file_state: TodoItem['file_state']): TodoItem['away'] {
+  const away = rowAway({ file_state });
+  return away ? { text: FILE_STATE_TAG[away], tip_text: FILE_STATE_WORDS[away] } : null;
+}
+
+const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
+
+/** words.row_dim_text: why a row whose file is here is dimmed: its song is in no playlist any more, or only in
+ *  switched-off ones (`playlists`: how many hold it). */
+export function rowDimText(off: boolean, here: boolean, playlists: number): string | null {
+  if (!off || !here) return null;
+  if (!playlists) return ROW_DIM_TEXT;
+  return playlists === 1 ? 'Its playlist is switched off' : 'Its playlists are switched off';
+}
+
+/** views.DIMMED_OFF_GROUPS: the groups whose rows dim for a song no playlist holds any more. */
+const DIMMED_OFF_GROUPS: TodoGroupKey[] = ['upgrade_ready', 'not_found', 'weak', 'good_lossy', 'fake', 'other'];
+
+/** views.todo_row_state: what a row shows of its file and playlists. A batch shows none of it. */
+export function todoRowState(i: RowSource, rb_state: string, running: boolean): Pick<TodoItem, StateFields> {
+  if (i.batch) return { away: null, dim: false, dim_text: null };
+  // in Missing files the group's head says that the file is missing
+  const away = i.group === 'missing_file' && i.file_state === 'file_missing' ? null : awayMark(i.file_state);
+  const off = DIMMED_OFF_GROUPS.includes(i.group) && !i.in_playlists && !i.own;
+  const waits = i.group === 'cdj' && !!i.aiff;
+  return { away, dim: off || !!away || waits,
+    dim_text: waits ? aiffBlockedText(i.aiff!, 'convert', rb_state, running) : rowDimText(off, !away, 0) };
+}
+
+/** views.group_all_ids: the songs a group's "all" button selects: not hidden, in `cdj` also with no reason to wait. */
+export function groupAllIds(group: TodoGroupKey, items: TodoItem[]): string[] {
+  return items.filter((i) => !i.hidden && (group !== 'cdj' || i.aiff === null)).map((i) => i.track_id);
+}
+
+/** rekordbox's cached state, as the marks ask for it; a CDJ file's alone does. */
+type Rekordbox = { state: string; running: boolean };
+
+/** The item with its row words and marks (views._with_row). */
+export function withRow<T extends RowSource>(item: T, words?: { name: string; sub: string },
+  rekordbox: Rekordbox = { state: 'ready', running: false }): T & Pick<TodoItem, RowFields | StateFields> {
+  return { ...item, ...todoRow(item, words), ...todoRowState(item, rekordbox.state, rekordbox.running) };
 }
