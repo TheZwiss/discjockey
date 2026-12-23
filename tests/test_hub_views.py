@@ -3759,16 +3759,60 @@ def test_a_batch_says_whether_the_syncs_last_phase_made_it_whichever_way_the_swi
 
 
 def test_a_batch_item_carries_the_rows_and_lists_words_so_the_window_prints_them():
-    swapped = batch_item(batch_state("swapped"), batch_kinds={8: "upgrade"})["batch"]
-    assert (swapped["row_name"], swapped["list_title"], swapped["card_summary"]) == (
+    swapped = batch_item(batch_state("swapped"), batch_kinds={8: "upgrade"})
+    assert (swapped["name"], swapped["batch"]["list_title"], swapped["batch"]["card_summary"]) == (
         "2 tracks upgraded", "Upgraded", "same tracks, cues kept")
-    assert swapped["placed_summary"] is None
-    assert swapped["row_sub"] == "13 Nov · Same track"
-    conv = batch_item(batch_state("converted", n=3), batch_kinds={8: "convert"})["batch"]
-    assert (conv["row_name"], conv["row_sub"].split(" · ")[1], conv["list_title"]) == ("3 tracks", "Made AIFF", "Made AIFF")
-    names = batch_item(batch_state("renamed"), batch_kinds={8: "convert"})["batch"]
-    assert (names["row_sub"].split(" · ")[1], names["list_title"]) == ("Clean name", "Clean names")
-    assert batch_item(batch_state("converted"), batch_kinds={8: "mixed"})["batch"]["row_name"] == "2 tracks"
+    assert swapped["batch"]["placed_summary"] is None
+    assert swapped["sub"] == "13 Nov · Same track"
+    conv = batch_item(batch_state("converted", n=3), batch_kinds={8: "convert"})
+    assert (conv["name"], conv["sub"].split(" · ")[1], conv["batch"]["list_title"]) == ("3 tracks", "Made AIFF", "Made AIFF")
+    names = batch_item(batch_state("renamed"), batch_kinds={8: "convert"})
+    assert (names["sub"].split(" · ")[1], names["batch"]["list_title"]) == ("Clean name", "Clean names")
+    assert batch_item(batch_state("converted"), batch_kinds={8: "mixed"})["name"] == "2 tracks"
+
+
+def test_a_batch_item_says_its_own_four_row_words_never_its_first_tracks():
+    item = batch_item(batch_state("swapped"), batch_kinds={8: "upgrade"})
+    assert (item["item_key"], item["badge"]) == ("rekordbox_check/batch:8", {"tone": "lossless", "text": "LOSSLESS"})
+    assert item["batch"]["tip_text"] == "Artist – Song 0\nArtist – Song 1"
+    first = item["batch"]["tracks"][0]
+    assert (first["item_key"], first["name"]) == ("rekordbox_check/t0", "Artist – Song 0")
+    mixed = state(t0=e(rekordbox_check={"reason": "swapped", "since": "2026-11-13", "batch": 8}),
+                  t1=e("not_lossless", cutoff=16000,
+                       rekordbox_check={"reason": "swapped", "since": "2026-11-13", "batch": 8}))
+    assert batch_item(mixed)["badge"] == {"tone": "muted", "text": "MIXED"}
+
+
+ROW_FIELDS = ("item_key", "name", "sub", "badge")
+
+
+def test_every_item_of_an_answer_has_its_four_row_words_and_its_key_is_unique():
+    st = state(
+        up=e("not_lossless", upgrade={"file": "Upgrades ready/x.aiff", "alignment": {"result": "exact"}}),
+        checked=e("not_lossless", cutoff=16000, rekordbox_check={"reason": "swapped", "since": "2026-10-19"}),
+        b1=e(title="One", rekordbox_check={"reason": "swapped", "since": "2026-10-19", "batch": 8}),
+        b2=e(title="Two", rekordbox_check={"reason": "swapped", "since": "2026-10-19", "batch": 8}),
+        gone=e(missing_since="2026-10-01"), none=e("missing"), good=e("not_lossless", cutoff=20000),
+        fake=e("fake_lossless", cutoff=16000), t1=e("missing"), **{"local:1": own(), "local:2": own(path="/Volumes/Example/b.mp3")})
+    dup = DuplicateGroup("dup:4-5", "same_audio", (4, 5))
+    files = {"dup:4-5": (dup_file(4), dup_file(5))}
+    out = views.todo(st, None, False, {}, TODAY, None, [question(), question(own_key="local:2", file_id=8)], [dup], files)
+    items = [i for g in out["groups"] for i in g["items"]]
+    assert {g["key"] for g in out["groups"]} >= {"rekordbox_check", "same_song", "duplicate", "upgrade_ready", "weak"}
+    assert all(set(ROW_FIELDS) <= set(i) for i in items)
+    keys = [i["item_key"] for i in items]
+    assert len(keys) == len(set(keys))
+    assert {"rekordbox_check/checked", "weak/checked", "same_song/t1/local:1", "same_song/t1/local:2",
+            "duplicate/dup:4-5"} <= set(keys)
+
+
+def test_a_songs_decision_item_has_its_row_words():
+    st = state(a=e(rekordbox_check={"reason": "swapped", "since": "2026-10-19", "batch": 8}),
+               b=e(rekordbox_check={"reason": "swapped", "since": "2026-10-19", "batch": 8}))
+    assert views.open_check_item(st, "a")["item_key"] == "rekordbox_check/a"
+    dup = DuplicateGroup("dup:4-5", "same_audio", (4, 5))
+    (item,) = views.duplicate_items([dup], {"dup:4-5": (dup_file(4), dup_file(5))}, state())
+    assert (item["item_key"], item["sub"]) == ("duplicate/dup:4-5", item["detail"])
 
 
 def test_a_batch_row_says_today_yesterday_or_the_day():
@@ -3776,7 +3820,7 @@ def test_a_batch_row_says_today_yesterday_or_the_day():
                         ("2026-01-02", words.short_day(date(2026, 1, 2), TODAY))):
         st = state(**{f"t{i}": e(rekordbox_check={"reason": "swapped", "since": since, "batch": 8}, title=f"S{i}")
                       for i in range(2)})
-        assert batch_item(st)["batch"]["row_sub"] == f"{want} · Same track"
+        assert batch_item(st)["sub"] == f"{want} · Same track"
 
 
 def placed_state(reasons):
@@ -3788,16 +3832,16 @@ def test_a_batch_of_placements_says_so_in_every_word_of_its_row_and_card():
     for by in ("download_again", "auto_upgrade"):
         b = batch_item(placed_state(["placed_missing"] * 3), batch_kinds={8: "upgrade"}, started_by={8: by})
         assert b["detail"] == "2026-11-13 · Better versions put in during your sync"
-        assert (b["batch"]["row_name"], b["batch"]["list_title"], b["batch"]["card_summary"]) == (
+        assert (b["name"], b["batch"]["list_title"], b["batch"]["card_summary"]) == (
             "3 better versions put in", "Better versions put in", "better versions in")
-        assert b["batch"]["row_sub"].endswith(" · Better versions put in during your sync")
+        assert b["sub"].endswith(" · Better versions put in during your sync")
     assert views._batch_row_name(1, "upgrade", 1) == "1 better version put in"
 
 
 def test_a_batch_of_placements_and_upgrades_is_a_batch_of_changes():
     b = batch_item(placed_state(["placed_missing", "swapped", "swapped"]), batch_kinds={8: "upgrade"},
                    started_by={8: "auto_upgrade"})
-    assert (b["batch"]["row_name"], b["batch"]["list_title"], b["batch"]["card_summary"]) == (
+    assert (b["name"], b["batch"]["list_title"], b["batch"]["card_summary"]) == (
         "3 tracks changed", "Changed", "same tracks, cues kept")
     assert b["detail"] == "2026-11-13 · Upgraded during your sync"
 

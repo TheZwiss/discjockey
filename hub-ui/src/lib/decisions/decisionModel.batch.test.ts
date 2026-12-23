@@ -4,13 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import type { AiffBatchResult, ItemResult, TodoItem, Upgrade } from '$lib/bridge/types';
 import { withWays } from '$lib/bridge/fake/upgradeWays';
+import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   QUIT_REKORDBOX, batchEnd, beforeLine, canTryAgain, endNoteSaysCount, runLabel, runUnit, upgradeAllShown, waysTitle, NO_REKORDBOX, discardConfirm, discardLabel, endGroups, endNote, endRows, endWords,
   focusAfterDrop, focusAfterRowGone, goes, panelFocus, progressRows, replaceManyLabel, resumeLabel, runRow, sameTrackWhy, selectedTitle, selectionWays, upgradeAllLabel,
   upgradeWays, type RunRow,
 } from './decisionModel';
 
-const item = (id: string, same_track: string | null, extra: Partial<TodoItem> = {}): TodoItem => ({
+const item = (id: string, same_track: string | null, extra: Partial<TodoItem> = {}): TodoItem => withRow({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless', quality: 'weak',
   quality_label: '16.0 kHz', cutoff_hz: 16000, source: 'youtube', source_name: 'YouTube', in_playlists: true, own: false,
   hidden: false, upgrade_ready: true, path: `Library/Hard_Bounce/A - ${id}.aiff`, added: null, cover_url: null, rev: null,

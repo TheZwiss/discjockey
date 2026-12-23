@@ -47,6 +47,9 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
 # things elsewhere
 FILE_KEYS = frozenset(FileSide.__annotations__)
 FILE_REPEATS = frozenset({"name", "folder_text", "format_text", "recommended"})
+# a To-do item (known by its `item_key`): the row's name, second line and badge are its artist, title, folder, detail and
+# quality again, and the key is how the window tells the rows apart
+ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
 # under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)
@@ -119,7 +122,10 @@ def _hidden(key: str, verbose: bool) -> bool:
 
 def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
     """The fields of an object with these keys that only say again what it says elsewhere (without `--verbose`)."""
-    return FILE_REPEATS if not verbose and FILE_KEYS <= frozenset(keys) else frozenset()
+    if verbose:
+        return frozenset()
+    keys = frozenset(keys)
+    return (FILE_REPEATS if FILE_KEYS <= keys else frozenset()) | (ITEM_REPEATS if "item_key" in keys else frozenset())
 
 
 def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
@@ -159,7 +165,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
         repeated |= {"target"}
     repeated |= _repeats(keys, verbose)
     shown = [k for k in keys if verbose or (not _worded(k, keys, verbose) and not _hidden(k, verbose)
-                                            and k not in drawing | repeated)]
+                                            and k.split(".")[0] not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
     headers = BUTTON_HEADERS if buttons and not verbose else {}

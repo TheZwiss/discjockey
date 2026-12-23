@@ -21,6 +21,7 @@ import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
+import { batchTipText, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoFacts, upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
@@ -1957,7 +1958,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const hiddenIn: Record<string, number> = {};
     const open = new Map<number, FakeTrack[]>();
     for (const t of s.tracks) if (t.rekordbox_check?.batch) open.set(t.rekordbox_check.batch, [...(open.get(t.rekordbox_check.batch) ?? []), t]);
-    const checkItem = (t: FakeTrack, size = 1): TodoItem => ({ ...trackRow(t), group: 'rekordbox_check',
+    const checkItem = (t: FakeTrack, size = 1): TodoItem => withRow({ ...trackRow(t), group: 'rekordbox_check',
       detail: checkStatus(t.rekordbox_check), check: checkView(t.rekordbox_check!, size), free: false,
       file_state: todoFileState(t), can_undo: !!t.rekordbox_check!.undo && !t.upgrade });
     const asked = new Set(s.imp.questions.map((q) => q.song_key));
@@ -1976,10 +1977,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             const kind = record?.kind ?? (tracks.some((x) => ['converted', 'renamed'].includes(x.check!.reason)) ? 'convert' : 'upgrade');
             const from_sync = started_by === 'auto_upgrade' || started_by === 'download_again';   // views.SYNC_STARTERS
             const w = batchWords(tracks.map((x) => x.check!), kind, from_sync, started, s.now);
-            items.rekordbox_check.unshift({ ...tracks[0], track_id: key, key, rev: null, detail: `${started ?? ''} · ${w.how}`,
+            items.rekordbox_check.unshift(withRow({ ...tracks[0], track_id: key, key, rev: null, detail: `${started ?? ''} · ${w.how}`,
               batch: { id, aiff_id: `aiff:${id}`, size: group.length, started, started_by, from_sync, kind, tracks,
-                row_name: w.row_name, row_sub: w.row_sub, list_title: w.list_title, card_summary: w.card_summary,
-                placed_summary: w.placed_summary } });
+                tip_text: batchTipText(tracks), list_title: w.list_title, card_summary: w.card_summary,
+                placed_summary: w.placed_summary } }, w));
             chips.rekordbox_check++;
             counted.add(key);
           }
@@ -1993,10 +1994,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!g) continue;
       if (t.hidden) { hidden_count++; hiddenIn[g] = (hiddenIn[g] ?? 0) + 1; }
       else { chips[g]++; counted.add(t.track_id); }
-      if (!t.hidden || show_hidden) items[g].push({ ...trackRow(t), group: g, detail: g === 'missing_file' ? itemDetail(s, t)
+      if (!t.hidden || show_hidden) items[g].push(withRow({ ...trackRow(t), group: g, detail: g === 'missing_file' ? itemDetail(s, t)
         : todoDetail(t, g, g === 'upgrade_ready' ? (plain) => autoDetail(s, t, sameTrackReason(t), plain) : undefined), free: todoFree(t, g),
         file_state: todoFileState(t), ...(g === 'upgrade_ready' ? { same_track: sameTrackReason(t) } : {}),
-        ...(g === 'missing_file' ? { missing: missingView(s, t)! } : {}) });
+        ...(g === 'missing_file' ? { missing: missingView(s, t)! } : {}) }));
     }
     // stage D: the files CDJs play badly (a song listed there only, hidden as any item)
     const members = cdjMembers(s, true);
@@ -2006,8 +2007,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!problem) continue;
       if (t.hidden) { hidden_count++; hiddenIn.cdj = (hiddenIn.cdj ?? 0) + 1; }
       else { chips.cdj++; counted.add(t.track_id); }
-      if (!t.hidden || show_hidden) items.cdj.push({ ...trackRow(t), group: 'cdj', detail: problem.short, free: false,
-        file_state: todoFileState(t), cdj: problem, aiff: why.get(t.track_id) ?? null });
+      if (!t.hidden || show_hidden) items.cdj.push(withRow({ ...trackRow(t), group: 'cdj', detail: problem.short, free: false,
+        file_state: todoFileState(t), cdj: problem, aiff: why.get(t.track_id) ?? null }));
     }
     for (const q of questionItems(s)) { items.same_song.push(q); chips.same_song++; counted.add(q.track_id); }
     for (const d of duplicateItems(s)) { items.duplicate.push(d); chips.duplicate++; counted.add(d.track_id); }

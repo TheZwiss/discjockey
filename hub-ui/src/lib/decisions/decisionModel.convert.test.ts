@@ -2,6 +2,7 @@
 // batch of converts, and what an undo asks and says.
 import { describe, expect, it } from 'vitest';
 import type { RekordboxCheckView, TodoItem } from '$lib/bridge/types';
+import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   CONVERTED_BATCH_LEAD, NOT_IN_REKORDBOX, USB_STEP, batchCheckCard, checkCard, checkRow, doneLabel, isOwnCheck,
   replacedCard, undoAsk, undoLabel, undoTitle,
@@ -11,7 +12,7 @@ const view = (extra: Partial<RekordboxCheckView> = {}): RekordboxCheckView => ({
   match: null, offset_ms: null, moved: false, aligned: false, relocate: false, text: 'Your file is now an AIFF with a clean name and tags.',
   old_path: 'Superseded/Hard_Bounce/A - x.flac', reload_tag: true, batch: { id: 7, size: 3 }, rekordbox: { entries: 1, kept: [] },
   old_name: null, undo_text: 'Undo the conversion', person_steps: [], ...extra });
-const check = (id: string, c: Partial<RekordboxCheckView> = {}): TodoItem => ({
+const check = (id: string, c: Partial<RekordboxCheckView> = {}): TodoItem => withRow({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'lossless', quality: 'lossless',
   quality_label: 'LOSSLESS', cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
   hidden: false, upgrade_ready: false, path: `Library/Hard_Bounce/A - ${id}.aiff`, added: null, cover_url: null, rev: null,

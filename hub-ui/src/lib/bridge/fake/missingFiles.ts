@@ -9,6 +9,7 @@ import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
 import { NEVER_BACK } from './switches';
 import { skippedWhy } from './questions';
+import { songName } from './todoRows';
 import type { Confirm, MissingAction, MissingAll, MissingAlso, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
   MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
@@ -245,8 +246,6 @@ const noneText = (s: FakeState, ids: string[]): string | null => noneLine(ids.ma
   const t = s.tracks.find((x) => x.track_id === id);
   return { main: t?.missing ? missingAction(s, t) : null, runs: !!t && MISSING_ACTIONS.some((a) => whyNot(s, t, a) === null) };
 }));
-
-const songName = (t: { artist?: string; title?: string } | undefined): string => `${t?.artist || '?'} – ${t?.title || '?'}`;
 
 /** missing.preview: what `action` would do for `ids`, one item per song in the order asked (a key that is no song is
  *  `not_missing`). Reads only. */

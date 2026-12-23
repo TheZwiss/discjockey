@@ -171,6 +171,9 @@ REGISTRY = {
     # what a song waits for (E1b1a): its check, a duplicate group or a parked upgrade
     "track_decision": views.track_decision,
     "group_all_ids": views.group_all_ids,
+    # a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1)
+    "todo_row": views.todo_row,
+    "batch_tip_text": words.batch_tip_text,
     "library_actions": actions.library_actions,
     # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
     "track_actions": actions.track_actions,

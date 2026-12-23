@@ -469,9 +469,25 @@ def keep_all_hint_text(n: int) -> str:
     return f"{'All' if n > 2 else 'Both'} stay; this to-do goes away"
 
 
-def song_name(e: dict) -> str:
-    """A song's "Artist – Title" (the house dash) for a line that names it."""
-    return f"{e.get('artist') or '?'} – {e.get('title') or '?'}"
+def song_name(e: Mapping) -> str:
+    """A song's "Artist – Title" (the house dash) for a line or row that names it, as the window's `artistTitle` words
+    it: a part that is empty is left out; "?" for a song with neither (one the records no longer know)."""
+    parts = (e.get("artist"), e.get("title"))
+    return " – ".join(p for p in parts if p and str(p).strip()) or "?"
+
+
+# the badge of a batch whose tracks differ in quality
+MIXED = "MIXED"
+
+
+def row_sub(folder: str, detail: str) -> str:
+    """A To-do row's second line, "folder · detail"; a part that is empty is left out."""
+    return " · ".join(p for p in (folder, detail) if p)
+
+
+def batch_tip_text(tracks: Sequence[Mapping]) -> str:
+    """The tooltip of a batch's row: the names of its tracks, a line each."""
+    return "\n".join(song_name(t) for t in tracks)
 
 
 def new_version_failed(adding: bool, song: str) -> str:

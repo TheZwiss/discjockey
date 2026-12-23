@@ -8,8 +8,9 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { FileSide, PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade,
-  MissingAction, MissingPreview } from '../types';
-import { fileAwayWords, qualityWords } from '../../format';
+  MissingAction, MissingPreview, TodoItem } from '../types';
+import { artistTitle, fileAwayWords, qualityWords } from '../../format';
+import { itemKey, rowBadge, rowSub } from '../../../pages/todo/todoModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
@@ -101,7 +102,9 @@ const ENGINE_ONLY_FNS = new Set([
   // `by_quality_text`
   'strip_words',
   // the one reason a selection with nothing to undo shares (V6.3, E3b1a): the window reads `why_text`
-  'skipped_why']);
+  'skipped_why',
+  // a batch row's tooltip (V6.3/V6.4, E3c1): the window joins the names inline in the page's template
+  'batch_tip_text']);
 
 // Cases of a function the window has that its copy does not know the rule of: the window's `selectionWays` and
 // `beforeLine` have no Mac without rekordbox (V6.3, E3b1b): the engine and the fake have these.
@@ -192,6 +195,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   },
   upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>
     ({ reason: c.reason!, rekordbox: { entries: c.in_rekordbox ? 1 : 0, kept: [] } })))),
+  // a To-do row's words (V6.3/V6.4, E3c1): the window joins the name in the page's template, and takes a batch's from
+  // the answer
+  todo_row: (i: TodoItem, name?: string, sub?: string) => {
+    const badge = rowBadge(i);
+    return { item_key: itemKey(i), name: name ?? artistTitle(i.artist, i.title), sub: sub ?? rowSub(i),
+      badge: { tone: badge.quality, text: badge.label } };
+  },
   // a duplicate group's file words (V6.3/V6.4, E3b2): the window reads the format from the path, joins "Keep the …" to
   // the file's words, and writes the hint under its "keep all" row in the component
   file_format: fileFormat,

@@ -12,6 +12,7 @@ import { toneUrl } from './audio';
 import { fileNames, keepAllWords, keepFileText } from './duplicateWords';
 import { CHANGED, failed as fail } from './problemWords';
 import { cratesIn, listedCounts } from './library';
+import { withRow } from './todoRows';
 import { doneLine, folderTexts, type FolderFacts, phaseLine, phaseShare, removeWords, stoppedLine } from './importWords';
 
 // ---------- the engine's words ----------
@@ -117,7 +118,7 @@ type Named = Pick<TrackRow, 'folder' | 'artist' | 'title'>;   // `TodoItemBase.o
 const byName = (a: Named, b: Named) => `${a.folder}\u0000${a.artist}\u0000${a.title}`
   .localeCompare(`${b.folder}\u0000${b.artist}\u0000${b.title}`);
 export function questionItems(s: FakeState): QuestionItem[] {
-  return s.imp.questions.map((q): QuestionItem => ({
+  return s.imp.questions.map((q): QuestionItem => withRow({
     ...row(q.song_key, q.track.artist, q.track.title, q.track.folder, q.track.duration_s, null, true),
     rev: recordRev('missing', null, null),
     group: 'same_song', detail: QUESTION_WORDS(q.why, q.delta_s), free: false, file_state: q.file.online ? 'here' : 'offline',
@@ -127,9 +128,9 @@ export function questionItems(s: FakeState): QuestionItem[] {
 export function duplicateItems(s: FakeState): DuplicateItem[] {
   return s.imp.duplicates.map((g): DuplicateItem => {
     const first = g.files.find((f) => f.in_playlist) ?? g.files[0];
-    return { ...row(g.group_id, first.artist, first.title, '', first.duration_s, first, first.in_playlist, !first.in_playlist),
+    return withRow({ ...row(g.group_id, first.artist, first.title, '', first.duration_s, first, first.in_playlist, !first.in_playlist),
       group: 'duplicate', detail: DUPLICATE_WORDS(g.why, g.files.length), free: false, file_state: 'here',
-      pair: duplicatePair(g) };
+      pair: duplicatePair(g) });
   }).sort(byName);
 }
 

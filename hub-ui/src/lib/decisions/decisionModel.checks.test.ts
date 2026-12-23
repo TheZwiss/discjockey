@@ -2,6 +2,7 @@
 // steps and rows, several checks selected, an undo of several, and the Library finding a batch's track.
 import { describe, expect, it } from 'vitest';
 import type { AutoRefused, BatchCheckItem, RekordboxCheckView, TodoItem, TrackDetail, Upgrade } from '$lib/bridge/types';
+import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   AUTO_WAITS_HINT, NOT_IN_REKORDBOX, UNDO_SYNC_LABEL, USB_STEP, autoNotes, isAutoBatch, batchCheckCard, checkCard, checkRow, checkTracks, checksTitle,
   inRekordbox, keptLine, replacedCard, tracksSummary, undoAllLabel, undoFoot, undoManyConfirm, undoManyLabel, undoProblem, undoProblemLine,
@@ -11,7 +12,7 @@ import {
 const view = (extra: Partial<RekordboxCheckView> = {}): RekordboxCheckView => ({ reason: 'repointed', since: '2026-11-08',
   match: 'exact', offset_ms: 0, moved: false, aligned: true, relocate: true, text: 'the engine text', old_path: 'Superseded/Hard_Bounce/A - x.mp3',
   reload_tag: false, batch: { id: 7, size: 3 }, rekordbox: { entries: 1, kept: [] }, old_name: null, undo_text: 'Undo the replace', person_steps: [], ...extra });
-const check = (id: string, c: Partial<RekordboxCheckView> = {}, extra: Partial<TodoItem> = {}): TodoItem => ({
+const check = (id: string, c: Partial<RekordboxCheckView> = {}, extra: Partial<TodoItem> = {}): TodoItem => withRow({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'lossless', quality: 'lossless',
   quality_label: 'LOSSLESS', cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
   hidden: false, upgrade_ready: false, path: `Library/Hard_Bounce/A - ${id}.aiff`, added: null, cover_url: null, rev: null,
@@ -134,7 +135,7 @@ describe('the batch card', () => {
 describe('several checks selected, and their undo', () => {
   const batch: BatchCheckItem = { ...check('batch:7', {}, { key: 'batch:7' }), group: 'rekordbox_check', key: 'batch:7',
     batch: { id: 7, size: 2, started: '2026-11-08', started_by: 'user', from_sync: false, kind: 'upgrade',
-      row_name: '2 tracks upgraded', row_sub: 'today · Same track', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')] } };
+      tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')] } };
   it('a batch stands for its tracks', () => {
     expect(checkTracks([batch, check('c1')]).map((t) => t.track_id)).toEqual(['b1', 'b2', 'c1']);
   });

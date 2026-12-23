@@ -45,21 +45,21 @@ export function cardSummary(checks: { reason: string; rekordbox: { entries: numb
 /** views.batch_how and `_batch_how`, _batch_row_name, _batch_list_title, _day_words and the card's summaries: the words of a To-do batch
  *  item, from its checks, its kind, who started it and the day of its first check. */
 export function batchWords(checks: { reason: string; rekordbox: { entries: number } | null }[], kind: 'upgrade' | 'convert' | 'mixed',
-  fromSync: boolean, started: string | null, now: Date): { how: string; row_name: string; row_sub: string; list_title: string;
+  fromSync: boolean, started: string | null, now: Date): { how: string; name: string; sub: string; list_title: string;
   card_summary: string | null; placed_summary: string | null } {
   const reasons = checks.map((c) => c.reason);
   const n = reasons.length;
   const placed = reasons.filter((r) => r === 'placed_missing').length;
   const how = placed === n ? BATCH_PLACED : fromSync ? AUTO_BATCH_DETAIL : kind === 'upgrade' ? 'Same track'
     : reasons.every((r) => r === 'renamed') ? 'Clean name' : 'Made AIFF';
-  const row_name = placed === n ? `${n} better ${n === 1 ? 'version' : 'versions'} put in` : placed ? `${n} tracks changed`
+  const name = placed === n ? `${n} better ${n === 1 ? 'version' : 'versions'} put in` : placed ? `${n} tracks changed`
     : kind === 'upgrade' ? `${n} tracks upgraded` : `${n} tracks`;
   const list_title = reasons.every((r) => r === 'converted') ? 'Made AIFF' : reasons.every((r) => r === 'renamed') ? 'Clean names'
     : placed === n ? 'Better versions put in'
       : reasons.some((r) => ['converted', 'renamed', 'placed_missing'].includes(r)) ? 'Changed' : 'Upgraded';
   const today = dateOnly(now), yesterday = dateOnly(new Date(now.getTime() - 86400000));
   const day = !started ? '' : started.slice(0, 10) === today ? 'today' : started.slice(0, 10) === yesterday ? 'yesterday' : shortDay(started, now);
-  return { how, row_name, row_sub: day ? `${day} · ${how}` : how, list_title, card_summary: cardSummary(checks),
+  return { how, name, sub: day ? `${day} · ${how}` : how, list_title, card_summary: cardSummary(checks),
     placed_summary: placed ? PLACED_SUMMARY : null };
 }
 /** batches.progress_words: the phase's words for a BatchProgress, from the actions of the batch's items. */

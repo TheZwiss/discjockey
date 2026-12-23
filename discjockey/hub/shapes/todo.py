@@ -10,7 +10,7 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 
 from .common import (Action, Confirm, EmptyKind, FailNext, FailPersonStep, Outcome, PlaylistService, Quality, Result, SourceHow,
                      TrackRow, WaitMark)
-from .kernel import F, alias, shape
+from .kernel import F, alias, shape, values
 
 TodoGroupKey = alias(
     "TodoGroupKey",
@@ -298,6 +298,17 @@ class RekordboxCheckView(TypedDict):
                                                     "leaves nothing to do.")]
 
 
+BadgeTone = alias("BadgeTone", Literal[(*values("Quality"), "muted")],
+                  doc="The colour of a To-do row's badge: a quality class, or `muted` for a batch whose tracks differ.")
+
+
+@shape
+class TodoBadge(TypedDict):
+    """The badge in a To-do row's quality column."""
+    tone: Annotated[BadgeTone, F("Its colour.")]
+    text: Annotated[str, F("Its words: \"LOSSLESS\", \"16.0 kHz\", \"MIXED\".")]
+
+
 @shape
 class TodoItemBase(TrackRow):
     """One song of a To-do group: the row plus the group's own words. `pair`, `can_undo` and the others are set only on
@@ -305,6 +316,15 @@ class TodoItemBase(TrackRow):
     the window's types call both always there)."""
     group: Annotated[TodoGroupKey, F("The group the item is in.")]
     detail: Annotated[str, F("The row's short line (what to do, or why it is here).")]
+    item_key: Annotated[str, F("The item's key, unique over all groups: `<group>/<track_id>`, a question "
+                               "`same_song/<song key>/<own key>`, a duplicate group `duplicate/<group id>`.",
+                               shown=False)]
+    name: Annotated[str, F("The row's name: the song's \"Artist – Title\" (a part that is empty is left out), a batch's "
+                           "\"3 tracks upgraded\".", shown=False)]
+    sub: Annotated[str, F("The row's second line: \"folder · detail\" (a part that is empty is left out), a batch's "
+                          "\"today · Same track\".", shown=False)]
+    badge: Annotated[TodoBadge, F("The row's quality badge: the track's; a question's is its file's; a batch's the one "
+                                  "its tracks share, else MIXED.", shown=False)]
     free: NotRequired[Annotated[bool, F("The artist gives it away: a not found, weak, good lossy or fake track with a "
                                         "free download (the row's FREE tag). Not sent by the engine on a "
                                         "`rekordbox_check` item (finding).")]]
@@ -426,9 +446,7 @@ class BatchCheck(TypedDict):
     kind: Annotated[Literal["upgrade", "convert", "mixed"] | None,
                     F("The batch's own kind (`aiff_batches.kind`): a Convert batch says \"Made AIFF\"; null when "
                       "unknown.")]
-    row_name: Annotated[str, F("The To-do row's name (\"3 tracks upgraded\", \"3 better versions put in\", \"3 tracks "
-                               "changed\").")]
-    row_sub: Annotated[str, F("The row's sub line (\"today · Same track\").")]
+    tip_text: Annotated[str, F("The names of its tracks, a line each: the row's tooltip.")]
     list_title: Annotated[str, F("The title of the batch's list.")]
     card_summary: Annotated[str | None, F("The summary of the \"In rekordbox\" card (\"same track(s), cues kept\", "
                                           "\"better versions in\"); null when the card has no steps.")]

@@ -30,6 +30,7 @@ import { noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
+import { batchTipText, todoRow, type RowSource } from './todoRows';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
 /** What the cutoff card reads of a song's record, as the fake's track has it. */
@@ -44,6 +45,11 @@ const fakeTrackOf = (id: string, e: SongRecord) => ({ track_id: id, status: e.st
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
+  // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
+  // second line are given
+  todo_row: (item: RowSource, name?: string, sub?: string) =>
+    todoRow(item, name === undefined || sub === undefined ? undefined : { name, sub }),
+  batch_tip_text: batchTipText,
   // the Library's row fields (V6.1, E1a1)
   row_state: rowState,
   row_place: rowPlace,

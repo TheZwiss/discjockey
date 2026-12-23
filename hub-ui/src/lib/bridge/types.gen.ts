@@ -883,6 +883,15 @@ export type RekordboxCheckView = {
    */
   person_steps: FailPersonStep[];
 };
+/** The colour of a To-do row's badge: a quality class, or `muted` for a batch whose tracks differ. */
+export type BadgeTone = 'lossless' | 'good_lossy' | 'weak' | 'fake' | 'missing' | 'muted';
+/** The badge in a To-do row's quality column. */
+export type TodoBadge = {
+  /** Its colour. */
+  tone: BadgeTone;
+  /** Its words: "LOSSLESS", "16.0 kHz", "MIXED". */
+  text: string;
+};
 /**
  * One song of a To-do group: the row plus the group's own words. `pair`, `can_undo` and the others are set
  * only on the groups that use them. `free` and `own` are NotRequired because the engine leaves them off some
@@ -898,6 +907,26 @@ export type TodoItemBase = Omit<TrackRow, 'own'> & {
   group: TodoGroupKey;
   /** The row's short line (what to do, or why it is here). */
   detail: string;
+  /**
+   * The item's key, unique over all groups: `<group>/<track_id>`, a question `same_song/<song key>/<own key>`,
+   * a duplicate group `duplicate/<group id>`.
+   */
+  item_key: string;
+  /**
+   * The row's name: the song's "Artist – Title" (a part that is empty is left out), a batch's "3 tracks
+   * upgraded".
+   */
+  name: string;
+  /**
+   * The row's second line: "folder · detail" (a part that is empty is left out), a batch's "today · Same
+   * track".
+   */
+  sub: string;
+  /**
+   * The row's quality badge: the track's; a question's is its file's; a batch's the one its tracks share, else
+   * MIXED.
+   */
+  badge: TodoBadge;
   /**
    * The artist gives it away: a not found, weak, good lossy or fake track with a free download (the row's FREE
    * tag). Not sent by the engine on a `rekordbox_check` item (finding).
@@ -1049,10 +1078,8 @@ export type BatchCheck = {
   from_sync: boolean;
   /** The batch's own kind (`aiff_batches.kind`): a Convert batch says "Made AIFF"; null when unknown. */
   kind: 'upgrade' | 'convert' | 'mixed' | null;
-  /** The To-do row's name ("3 tracks upgraded", "3 better versions put in", "3 tracks changed"). */
-  row_name: string;
-  /** The row's sub line ("today · Same track"). */
-  row_sub: string;
+  /** The names of its tracks, a line each: the row's tooltip. */
+  tip_text: string;
   /** The title of the batch's list. */
   list_title: string;
   /**

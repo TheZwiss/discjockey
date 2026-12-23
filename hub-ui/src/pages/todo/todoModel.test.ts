@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  DuplicateItem, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
+  DuplicateItem, DuplicatePair, Fail, FileSide, QuestionItem, QuestionPair, Todo, TodoGroup, TodoGroupKey, TodoItem, TrackDetail, Upgrade,
 } from '$lib/bridge/types';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { withWays } from '$lib/bridge/fake/upgradeWays';
+import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   canRetryAdd,
   dropDecision,
@@ -22,10 +23,10 @@ import { stepChoice } from '$lib/components/choiceModel';
 import { rowAway } from '$lib/format';
 
 function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem {
-  return { track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless',
+  return withRow({ track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless',
     quality: 'weak', quality_label: '16.0 kHz', cutoff_hz: 16000, source: 'youtube', source_name: 'YouTube',
     in_playlists: true, own: false, hidden: false, upgrade_ready: false, path: 'Library/Hard_Bounce/A - x.aiff', added: null,
-    cover_url: null, rev: null, group, detail: '', free: false, file_state: 'here', ...extra };
+    cover_url: null, rev: null, group, detail: '', free: false, file_state: 'here', ...extra });
 }
 function todo(groups: [TodoGroupKey, string[]][]): Todo {
   const chips = { all: 0, rekordbox_check: 0, missing_file: 0, same_song: 0, duplicate: 0, cdj: 0, upgrade_ready: 0, not_found: 0, weak: 0, good_lossy: 0, fake: 0, other: 0 };
@@ -216,14 +217,15 @@ function question(song_key: string, own: number, extra: Partial<QuestionPair> = 
     track: { artist: 'Neon Riot', title: 'Hands Up', duration_s: 194, folder: 'Hard_Bounce', link: null },
     file: side(own, { artist: 'Neonriot', title: 'Hands Up', duration_s: 194, quality: 'weak', quality_label: '16.0 kHz' }),
     ...extra };
-  return { ...item(song_key, 'same_song'), group: 'same_song', status: 'missing', quality: 'missing',
-    quality_label: 'NOT FOUND', pair };
+  const row = item(song_key, 'same_song', { status: 'missing', quality: 'missing', quality_label: 'NOT FOUND', pair });
+  return { ...row, group: 'same_song', pair };
 }
 function dupe(ids: number[]): DuplicateItem {
   const group_id = `dup:${ids.join('-')}`;
   const files = ids.map((id) => ({ ...side(id), recommended: false, keep_text: 'Keep this file' }));
-  return { ...item(group_id, 'duplicate'), group: 'duplicate', pair: { group_id, why: 'same_audio', files, recommended: null,
-    recommended_why: null, keep_all_text: 'Keep both', keep_all_hint_text: 'Both stay; this to-do goes away' } };
+  const pair: DuplicatePair = { group_id, why: 'same_audio', files, recommended: null, recommended_why: null,
+    keep_all_text: 'Keep both', keep_all_hint_text: 'Both stay; this to-do goes away' };
+  return { ...item(group_id, 'duplicate', { pair }), group: 'duplicate', pair };
 }
 const flatOf = (...items: TodoItem[]) => items;
 
@@ -798,7 +800,7 @@ describe('multi-select of the rekordbox checks', () => {
     quality_label: 'LOSSLESS', ...extra });
   const batch: BatchCheckItem = { ...check('batch:7', { key: 'batch:7' }), group: 'rekordbox_check', key: 'batch:7',
     batch: { id: 7, size: 2, started: '2026-11-08', started_by: 'user', from_sync: false, kind: 'upgrade',
-      row_name: '2 tracks upgraded', row_sub: 'today · Same track', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')] } };
+      tip_text: 'A – b1\nA – b2', list_title: 'Upgraded', card_summary: 'same tracks, cues kept', placed_summary: null, tracks: [check('b1'), check('b2')] } };
   const list = [batch, check('c1'), check('c2'), check('c3'), item('u1', 'upgrade_ready'), item('w1', 'weak')];
   const order = list.map(itemKey);
   const scopeOf = multiScope(groupsOf(list));

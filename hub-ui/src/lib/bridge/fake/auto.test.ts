@@ -395,9 +395,9 @@ describe('fake sync: the placements for missing songs', () => {
     const card = checks.find((i): i is TodoItem => isBatch(i))!;
     expect(card.batch).toMatchObject({ size: 2, started_by: 'download_again', kind: 'upgrade' });
     expect(card.detail).toMatch(/ · Better versions put in during your sync$/);
-    expect(card.batch).toMatchObject({ row_name: '2 better versions put in', list_title: 'Better versions put in',
-      card_summary: 'better versions in' });
-    expect(card.batch!.row_sub).toMatch(/^today · Better versions put in during your sync$/);
+    expect(card.name).toBe('2 better versions put in');
+    expect(card.batch).toMatchObject({ list_title: 'Better versions put in', card_summary: 'better versions in' });
+    expect(card.sub).toMatch(/^today · Better versions put in during your sync$/);
     const words = m.evs.filter((e): e is Ev<'BatchProgress'> => e.type === 'BatchProgress').map((e) => [e.lead, e.count]);
     expect(words.at(-1)).toEqual(['Putting in better versions', '2 of 2 put in']);
   });

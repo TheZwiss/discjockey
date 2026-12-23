@@ -402,3 +402,17 @@ def test_the_questions_count_with_thousands_and_name_the_one_reason_shared_by_al
     assert words.undo_many_question(["converted"] * 1200)[0] == "Undo 1,200 conversions?"
     assert words.skipped_why(["a", "a"]) == "a."  # said as a sentence, also when a reason ends without a stop
     assert words.skipped_why(["a", "b"]) is None and words.skipped_why([]) is None
+
+
+def test_a_song_is_named_by_the_parts_it_has_and_a_question_mark_only_without_both():
+    assert words.song_name({"artist": "Artist", "title": "Song"}) == "Artist – Song"
+    assert words.song_name({"artist": "", "title": "Song"}) == "Song"
+    assert words.song_name({"artist": "Artist", "title": None}) == "Artist"
+    assert words.song_name({"artist": "  ", "title": ""}) == "?"
+    assert words.song_name({}) == "?"
+
+
+def test_a_rows_second_line_leaves_out_an_empty_part():
+    assert words.row_sub("Techno", "128 kbps") == "Techno · 128 kbps"
+    assert words.row_sub("", "128 kbps") == "128 kbps"
+    assert words.row_sub("Techno", "") == "Techno"

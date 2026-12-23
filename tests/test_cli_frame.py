@@ -894,6 +894,18 @@ def test_a_fact_whose_words_are_null_prints_itself_and_the_first_text_field_is_s
     assert [line.split() for line in table.splitlines()[1:4]] == [["N", "B"], ["one", "no"], ["2", "yes"]]
 
 
+def test_a_todo_items_row_words_say_again_what_its_columns_say_so_only_verbose_prints_them():
+    from discjockey.cli.render import generic, layout
+    item = {"track_id": "t1", "artist": "X", "folder": "F", "quality_label": "LOSSLESS", "item_key": "weak/t1",
+            "name": "X – Y", "sub": "F · d", "badge": {"tone": "lossless", "text": "LOSSLESS"}}
+    plain = layout.render(generic.page({"items": [item]}))
+    assert "Track id" in plain and not any(word in plain for word in ("Item key", "Name", "Sub", "Badge", "weak/t1", "X – Y"))
+    assert "Item key" not in layout.render(generic.page({"item": item}))
+    full = layout.render(generic.page({"items": [item]}, verbose=True))
+    assert all(word in full for word in ("Item key", "Name", "Sub", "Badge tone", "X – Y"))
+    assert "Name" in layout.render(generic.page({"items": [{"name": "Safari"}]}))  # `name` says other things elsewhere
+
+
 def test_what_a_row_carries_nested_prints_under_its_table_never_as_one_cell():
     from discjockey.cli.render import generic, layout
     payload = {"routes": [{"from": "A", "to": "B", "tracks": [{"track_id": "t3", "artist": "X", "note_text": None},

@@ -2879,8 +2879,9 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
             "track": {"artist": track.first_artist, "title": track.title,
                       "duration_s": round((track.duration_ms or 0) / 1000, 1), "folder": q.folder, "link": track.link},
             "file": side}
-    return {**track_row(q.song_key, e, cover), "group": "same_song", "detail": question_why(q), "free": False,
+    item = {**track_row(q.song_key, e, cover), "group": "same_song", "detail": question_why(q), "free": False,
             "file_state": row_file_state(own, away), "pair": pair}
+    return {**item, **todo_row(item)}
 
 
 def _duplicate_online(g: DuplicateGroup, files: Sequence[DupFile], away: Mapping[str, str] | None
@@ -2933,10 +2934,12 @@ def _duplicate_item(g: DuplicateGroup, files: Sequence[DupFile], state: dict, co
     n = len(sides)
     keep, why = recommend(files)
     pair_files = [{**s, "recommended": s["file_id"] == keep, "keep_text": words.keep_file_text(s, sides)} for s in sides]
-    return {**row, "group": "duplicate", "file_state": "here", "detail": (DUPLICATE_AUDIO if g.why == "same_audio" else DUPLICATE_SONG).format(n=n),
-            "free": False, "pair": {"group_id": g.id, "why": g.why, "files": pair_files, "recommended": keep,
-                                     "recommended_why": why, "keep_all_text": words.keep_all_text(n),
-                                     "keep_all_hint_text": words.keep_all_hint_text(n)}}
+    item = {**row, "group": "duplicate", "file_state": "here",
+            "detail": (DUPLICATE_AUDIO if g.why == "same_audio" else DUPLICATE_SONG).format(n=n), "free": False,
+            "pair": {"group_id": g.id, "why": g.why, "files": pair_files, "recommended": keep,
+                     "recommended_why": why, "keep_all_text": words.keep_all_text(n),
+                     "keep_all_hint_text": words.keep_all_hint_text(n)}}
+    return {**item, **todo_row(item)}
 
 
 RECOMMEND_QUALITY = "Recommended: best quality"
@@ -3068,22 +3071,53 @@ def _batch_item(batch_id: int, tracks: list[dict], started_by: str | None = None
     `started_by`: who started the batch (`aiff_batches.started_by`; None when unknown): a batch of the sync's
     Auto-upgrade says "Upgraded during your sync" in place of "Same track". `kind`: the batch's own (`aiff_batches.kind`
     `upgrade` | `convert` | `mixed`; None when unknown): a Convert batch says "Made AIFF" (`_batch_how`).
-    The batch carries the row's and the list's words, so the window prints them as they are: `row_name`, `row_sub`
-    ("{day} · {how}", the day against `today`), `list_title`; `card_summary` is the summary of its "In rekordbox" card
-    (`_card_summary`; null when it has no steps) and `placed_summary` ("better versions in") the one of the placements
-    among its checks, null with none: a panel held after an undo may show the placements alone."""
+    The item's row words are the batch's, not its first track's (`todo_row`): its name (`_batch_row_name`) over
+    "{day} · {how}" (the day against `today`). The batch carries the list's words too, so the window prints them as
+    they are: `list_title`, `tip_text` (the tracks' names, the row's tooltip), `card_summary` (the summary of its "In
+    rekordbox" card, `_card_summary`; null when it has no steps) and `placed_summary` ("better versions in", the one of
+    the placements among its checks, null with none: a panel held after an undo may show the placements alone)."""
     started = min((t["check"]["since"] for t in tracks if t["check"]["since"]), default=None)
     key = f"batch:{batch_id}"
     how = _batch_how(started_by, kind, tracks)
     placed = _placed(tracks)
     day = _day_words(started, today)
-    return {**tracks[0], "track_id": key, "key": key, "rev": None, "group": "rekordbox_check",  # a batch has no record
+    item = {**tracks[0], "track_id": key, "key": key, "rev": None, "group": "rekordbox_check",  # a batch has no record
             "detail": f"{started or ''} · {how}".strip(" ·"),
             "batch": {"id": batch_id, "aiff_id": f"aiff:{batch_id}", "size": len(tracks), "started": started, "started_by": started_by, "kind": kind,
                       "from_sync": started_by in SYNC_STARTERS, "tracks": tracks,
-                      "row_name": _batch_row_name(len(tracks), kind, placed),
-                      "row_sub": f"{day} · {how}" if day else how, "list_title": _batch_list_title(tracks),
+                      "tip_text": words.batch_tip_text(tracks), "list_title": _batch_list_title(tracks),
                       "card_summary": _card_summary(tracks), "placed_summary": PLACED_CARD_SUMMARY if placed else None}}
+    return {**item, **todo_row(item, name=_batch_row_name(len(tracks), kind, placed),
+                               sub=f"{day} · {how}" if day else how)}
+
+
+def todo_row(item: Mapping, name: str | None = None, sub: str | None = None) -> dict:
+    """The row words of a To-do item as built: `item_key` (unique over all groups), `name`, `sub` and `badge`. Every item
+    builder calls it last.
+
+    A question is keyed by its playlist song and the user's file it asks about (one song can be asked about more than
+    one file), a duplicate group by its id, every other item by its group and song (a song can be in two groups). The
+    badge is the quality of the item's track; of a question, its file's (the playlist song has none); of a batch, the
+    one its tracks share, else `words.MIXED`. A batch is named by what it did, so its `name` and `sub` are given; a
+    song's are its "Artist – Title" and "folder · detail"."""
+    group = item["group"]
+    pair = item.get("pair")
+    if group == "same_song":
+        key = f"same_song/{pair['song_key']}/{pair['own_key']}"
+    elif group == "duplicate":
+        key = f"duplicate/{pair['group_id']}"
+    else:
+        key = f"{group}/{item['track_id']}"
+    batch = item.get("batch")
+    if batch:
+        badges = {(t["badge"]["tone"], t["badge"]["text"]) for t in batch["tracks"]}
+        tone, text = badges.pop() if len(badges) == 1 else ("muted", words.MIXED)
+    else:
+        seen = pair["file"] if group == "same_song" else item
+        tone, text = seen["quality"], seen["quality_label"]
+    return {"item_key": key, "name": words.song_name(item) if name is None else name,
+            "sub": words.row_sub(item["folder"], item["detail"]) if sub is None else sub,
+            "badge": {"tone": tone, "text": text}}
 
 
 def group_all_ids(group: str, items: Sequence[Mapping]) -> list[str]:
@@ -3122,8 +3156,9 @@ def _cdj_item(k: str, e: dict, problem: cdj_rule.CdjProblem, cover: Url | None, 
     _action, verdict = eligible.aiff_action(e, None, rb or UNKNOWN_REKORDBOX, None,
                                             present=(present or {}).get(k) or present_of(state_of))  # type: ignore[arg-type]
     aiff = (waits or {}).get(k) or (verdict.reason if isinstance(verdict, eligible.Skip) else None)
-    return {**track_row(k, e, cover), "group": "cdj", "detail": problem.short, "free": False, "file_state": state_of,
+    item = {**track_row(k, e, cover), "group": "cdj", "detail": problem.short, "free": False, "file_state": state_of,
             "cdj": {"reason": problem.reason, "short": problem.short, "words": problem.words}, "aiff": aiff}
+    return {**item, **todo_row(item)}
 
 
 def cdj_counts(plan: Mapping) -> tuple[int, int]:
@@ -3170,9 +3205,10 @@ def _check_item(k: str, e: dict, size: int, cover: Url | None, away: Mapping[str
                 root: Path | None) -> dict:
     """A song's open rekordbox check as a To-do item (`size`: how many open checks its batch has, 1 without one)."""
     check = e["rekordbox_check"]
-    return {**track_row(k, e, cover), "group": "rekordbox_check", "detail": check_status(check),
+    item = {**track_row(k, e, cover), "group": "rekordbox_check", "detail": check_status(check),
             "check": check_view(check, size, k, _absolute(root, e.get("path"))), "can_undo": can_undo(e),
             "file_state": row_file_state(e, away)}
+    return {**item, **todo_row(item)}
 
 
 def open_check_item(state: dict, key: str, cover: Url | None = None, away: Mapping[str, str] | None = None,
@@ -3365,7 +3401,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
             item["missing"] = missing_rule.view(k, e, state, place, today)
         if group == "upgrade_ready":
             item["same_track"] = same
-        items[group].append(item)
+        items[group].append({**item, **todo_row(item)})
         listed.add(k)
     for rows in items.values():
         rows.sort(key=_item_order)

@@ -437,10 +437,10 @@
 {#snippet row(i: TodoItem, multi: boolean)}
   {@const key = itemKey(i)}
   {@const batch = isBatch(i) ? i.batch : null}
-  <!-- a batch's row: the first track's cover, the engine's `row_name` over its `row_sub` -->
+  <!-- a batch's row: the first track's cover, the engine's `name` over its `sub` -->
   {#snippet lead()}<Cover url={i.cover_url} seed={batch?.tracks[0]?.track_id ?? i.track_id} size={28} />{/snippet}
-  {#snippet name()}{batch ? batch.row_name : artistTitle(i.artist, i.title)}{/snippet}
-  {#snippet sub()}{batch ? batch.row_sub : rowSub(i)}{/snippet}
+  {#snippet name()}{batch ? i.name : artistTitle(i.artist, i.title)}{/snippet}
+  {#snippet sub()}{batch ? i.sub : rowSub(i)}{/snippet}
   {#snippet trailing()}
     {@const b = rowBadge(i)}
     {@const away = batch ? null : rowAwayTag(i)}
