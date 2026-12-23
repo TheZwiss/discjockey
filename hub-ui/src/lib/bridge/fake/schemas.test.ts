@@ -70,7 +70,7 @@ const SAMPLE_ARGS: Record<string, Args> = {
   set_crates_shown: [['/Users/you/Music/Rekordbox Library/Hardtechno'], null],
   stop_refresh: [], stop: [], stop_sign_in: [], refresh: [false], start_sync: startSyncArgs, save_limits: ['qobuz', 60, 0],
   mark_warnings_seen: ['qobuz'], rescan_library: [],
-  todo: ['all', true], track: ['t2'], missing_files_preview: [['t1', 't2'], 'download_again'], move_to_trash_preview: [['t1', 't2']],
+  todo: ['all', true], track: ['t2'], missing_files_preview: [['t1', 't2'], 'download_again'], move_to_trash_preview: [['t1', 't2']], upgrade_preview: [['t1', 't2']],
   hide: [['t2'], true], never_download: async (b) => [[await planned(b)], true], upgrade: [['t2'], 'same_track'], undo_upgrade: [['t2']],
   upgrade_all: [], rekordbox_checked: [['t2']], missing_files: [['t1', 't2'], 'download_again'], move_to_trash: async (b) => [[await lastTrack(b)]],
   add_bought_file: ['t2', '/Users/you/Downloads/t2.flac'], use_candidate: ['t2', CANDIDATE],

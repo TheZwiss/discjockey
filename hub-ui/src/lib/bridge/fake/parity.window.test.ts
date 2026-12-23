@@ -11,7 +11,8 @@ import type { PlaylistService, ReadStatus, TrackAiff, TrackDetail, Upgrade } fro
 import { fileAwayWords, qualityWords } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
-import { canSwap, replaceLabel, upgradeWays, waysTitle } from '../../decisions/decisionModel';
+import { beforeLine, canSwap, goes, replaceLabel, replaceManyLabel, sameTrackWhy, selectionWays, upgradeWays, waysTitle } from '../../decisions/decisionModel';
+import type { SelectionRow } from './upgradeWays';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -94,6 +95,10 @@ const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** A case's row as the window's `TodoItem` says it. */
+const windowItem = (r: SelectionRow) => ({ same_track: r.same_track, path: r.aiff ? '/x.aiff' : '/x.mp3',
+  detail: r.lossless ? 'Lossless ready' : '320 kbps ready' });
+
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
@@ -122,6 +127,23 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       options: w.options.map((o) => ({ way: way(o.key), label: o.name, summary_text: o.summary,
         outcomes: w.choice ? o.outcomes : w.fixed, button: { label: replaceLabel(up) } })) };
   },
+  // several upgrades selected (V6.3, E3a2): the window takes `same_track`, a path for "is it an AIFF" and the row's line
+  // for "lossless" (the engine asks the parked version, so a waiting or refused lossless row's line is no case here); its
+  // card has `fixed` where there is no choice, and `swap` / `add_new` for the engine's `same_track` / `new_track`
+  selection_ways: (rows: SelectionRow[]) => {
+    const items = rows.map(windowItem);
+    const w = selectionWays(items);
+    const way = (key: 'swap' | 'add_new') => (key === 'swap' ? 'same_track' : 'new_track');
+    return { choice: w.choice, way: way(w.way), title_text: waysTitle(w), reason_text: w.reason, tip_text: w.tip,
+      options: w.options.map((o) => {
+        const going = items.filter((i) => goes(i, o.key));
+        return { way: way(o.key), label: o.name, summary_text: o.summary, outcomes: w.choice ? o.outcomes : w.fixed,
+          button: { label: replaceManyLabel(w.count[o.key], going), blocked: !w.count[o.key],
+            blocked_text: w.count[o.key] ? null : 'None of these can be replaced this way' } };
+      }) };
+  },
+  selection_before: (rows: SelectionRow[]) => beforeLine(selectionWays(rows.map(windowItem))),
+  same_track_short: sameTrackWhy,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
 };

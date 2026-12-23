@@ -475,7 +475,7 @@ from batch_helpers import make_lib, needs_ffmpeg, use  # noqa: E402
 from convert_helpers import EXACT  # noqa: E402
 from discjockey import align  # noqa: E402
 from discjockey.rekordbox import process  # noqa: E402
-from test_cli_upgrade import inline_workers  # noqa: E402,F401 - the aiff dry runs are read jobs: a worker answers them
+from test_cli_upgrade import inline_workers, run  # noqa: E402,F401 - the aiff dry runs are read jobs: a worker answers them
 from test_hub_api_playlists import SC_SET  # noqa: E402
 
 KINDS = ["mp3", "stale", "aiff", "mp3_plain"]
@@ -519,7 +519,8 @@ def test_upgrade_apply_all_dry_run_lists_what_upgrade_all_would_run(upgrades):
     assert (first["state"], first["action"], first["file"], first["new_file"], first["superseded"]) == (
         "planned", "same_track", str(root / lib.olds[0]), str(root / "Library/A/Artist - Song 0.aiff"),
         str(root / "Superseded/A/Old 0.mp3"))
-    assert set(first) == {"key", "action", "state", "reason", "file", "new_file", "superseded"}
+    assert set(first) == {"key", "action", "state", "reason", "what_text", "file", "new_file", "superseded"}
+    assert first["what_text"] == "Same track" and data["ids"] == wanted
     [place] = data["space"]
     assert set(place) == {"drive", "needed", "free", "enough"} and place["needed"] > 0 and place["enough"] is True
     assert data["rekordbox"] == {"state": "ready", "running": False, "needs_rekordbox_closed": False}
@@ -561,6 +562,24 @@ def test_the_new_track_preview_names_the_files_it_would_add(upgrades):
     assert answer["ok"] and answer["mode"] == "new_track" and answer["planned"] == 2
     assert {r["action"] for r in answer["items"]} == {"add_new"} and all(r["new_file"] for r in answer["items"])
     assert answer["rekordbox"]["needs_rekordbox_closed"] is False  # New track never writes rekordbox
+
+
+@needs_ffmpeg
+def test_the_dry_runs_text_page_leaves_the_selection_panels_fields_to_json_and_verbose(upgrades, capsys):
+    """The rows say each fact once (state, reason); the panel's card, buttons, ids, row words and before-line say it
+    again, so the page leaves them out."""
+    apply = ["upgrade", "apply", *upgrades.tracks, "--way", "same-track", "--dry-run"]
+    _, page, _ = run(apply, capsys)
+    assert "needs_choice" in page
+    for words_of_the_panel in ("needs your choice", "keep their cues", "Ways", "Replace ", "Discard ", "What text"):
+        assert words_of_the_panel not in page, words_of_the_panel
+    _, verbose, _ = run([*apply, "--verbose"], capsys)
+    assert "needs your choice" in verbose and "keep their cues" in verbose and "Ways" in verbose
+    _, out, _ = run([*apply, "--json"], capsys)
+    data = json.loads(out)["data"]
+    assert data["ids"] and data["ways"] and data["before_text"] and data["discard"]["command"]
+    _, page, _ = run(["upgrade", "discard", *upgrades.tracks, "--dry-run"], capsys)
+    assert "Ids" not in page
 
 
 # --- T9: a dry run changes no byte outside plans/, cache/ and jobs/ (and a read job's `jobs/`) ---

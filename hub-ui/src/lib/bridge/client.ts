@@ -4,7 +4,7 @@ import type {
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, ProblemWords, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
-  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope,
+  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope, UpgradePreviewAnswer,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
 } from './types';
 import { CONTRACT_METHODS } from './contract';
@@ -37,6 +37,7 @@ export interface Bridge {
   /** What Download again (`download_again`) or Don't want it (`dont_want`) would do for songs whose file is missing
    *  (issue 43): one item per song, `will` and the sentence; reads only. An unknown action is `bad_args` */
   missing_files_preview(track_ids: string[], action: MissingAction): Promise<Res<MissingPreview>>;
+  upgrade_preview(track_ids: string[] | null, mode?: 'same_track' | 'new_track' | 'discard', all?: boolean): Promise<Res<UpgradePreviewAnswer>>;
   /** What Move to Trash would do for songs whose file is there (issue 51): one item per song, `will` and the sentence, the
    *  question to ask (`confirm`: the files that go and the rekordbox note) and what rekordbox's collection holds of them.
    *  Reads only; no library lock */

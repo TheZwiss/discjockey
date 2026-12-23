@@ -83,7 +83,7 @@ from .models import FileAudio
 from .library import (
     DRIVE_GONE, NameReserver, Paths, Recovered, Waits, deferred_interrupt, drive_away, end_op, file_sha256,
     journal_crossings, journal_op, mark_op, move_path, recover_renames, remove_staged, short_path, waits_offline,
-    watched_root, watched_roots,
+    watched_roots,
 )
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .planner import folder_dir, replacement_dir, superseded_dir
@@ -203,11 +203,12 @@ def check_space(paths: Paths, source: Path, new: str) -> None:
                           {"needed": need, "free": free})
 
 
-def plan_names(paths: Paths, state: dict, track_id: str, e: dict, upgrade: dict) -> tuple[str, str]:
+def plan_names(paths: Paths, state: dict, track_id: str, e: dict, upgrade: dict,
+               names: NameReserver | None = None) -> tuple[str, str]:
     """The names Same track gives a track whose current file isn't an AIFF, without writing anything: the new AIFF
     (next to the old file or in its playlist folder, `replacement_dir`) and where the old file goes to (Superseded/).
     Both relative to the music folder, free names at this moment (what `same_track` would reserve)."""
-    names = NameReserver(paths.root, state)
+    names = names or NameReserver(paths.root, state)  # a dry run passes its own
     old_rel = e["path"]
     new = names.choose(replacement_dir(e, upgrade.get("status", "lossless")), expected_stem(e["artist"], e["title"]),
                        ".aiff", track_id)
@@ -228,7 +229,7 @@ def plan_file_names(paths: Paths, state: dict, track_id: str, e: dict, names: Na
 
 def _superseded_name(paths: Paths, names: NameReserver, track_id: str, old_rel: str) -> str:
     stem, ext = split_name(strip_id_suffix(PurePosixPath(old_rel).name, track_id))
-    return names.choose(superseded_dir(old_rel, watched_root(paths, old_rel)), stem, ext, track_id)
+    return names.choose(superseded_dir(old_rel, names.watched_root(paths, old_rel)), stem, ext, track_id)
 
 
 # --- the timeline and the plan ---

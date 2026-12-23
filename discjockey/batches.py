@@ -48,6 +48,7 @@ rekordbox write when its file is in rekordbox's library, whatever its format; op
 """
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -65,7 +66,8 @@ from .rekordbox.eligible import Skip
 from .rekordbox.preview import REASON_WORDS
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
-from .upgrades import NeedsChoice, UndoRefused, UpgradeProblem
+from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
+from .words import same_track_short, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -313,14 +315,15 @@ def _close_planned_elsewhere(paths, tracks: set[str], now: Callable[[], datetime
         _close_finished(paths, now)
 
 
-def present(paths, e: dict) -> eligible.Present:
-    """Whether the track's file is `here`, `away` (its drive is not connected) or `missing` (`eligible.Present`)."""
+def present(paths, e: dict, roots: Callable[[], list[Path]] | None = None) -> eligible.Present:
+    """Whether the track's file is `here`, `away` (its drive is not connected) or `missing` (`eligible.Present`).
+    `roots`: `library.watched_roots`, for a caller that asks about many songs and reads them once."""
     if not e.get("path"):
         return "missing"
     file = paths.root / e["path"]
     if file.is_file():
         return "here"
-    return "missing" if library.online(file, library.watched_roots(paths)) else "away"
+    return "missing" if library.online(file, roots() if roots else library.watched_roots(paths)) else "away"
 
 
 # --- the dry run of an upgrade (what `upgrade apply --dry-run` answers: the Same track and New track ways) ---
@@ -328,28 +331,50 @@ def present(paths, e: dict) -> eligible.Present:
 PREVIEW_MODES = {"same_track": "same_track", "new_track": "add_new"}  # the bridge's mode -> the action the plan names
 
 
-def quick_reason(paths, e: dict | None, rb: rekordbox.Status) -> str | None:
+def quick_reason(paths, e: dict | None, rb: rekordbox.Status, file: eligible.Present | None = None) -> str | None:
     """Same track's quick answer for a song's entry (`eligible.same_track_quick`: no file is decoded): None when it can
-    run, else the reason."""
-    verdict = Skip("no_upgrade") if e is None else eligible.same_track_quick(e, rb, present(paths, e))
+    run, else the reason. `file`: what `present` says, when the caller has asked."""
+    verdict = Skip("no_upgrade") if e is None else eligible.same_track_quick(e, rb, file or present(paths, e))
     return verdict.reason if isinstance(verdict, Skip) else None
 
 
-def preview_row(paths, state: dict, key: str, e: dict | None, mode: str, reason: str | None) -> dict:
-    """One song of an upgrade dry run: `planned` or `skipped` (with its `reason`), and the files a run would make. `key`
-    is the song's key, the id the row is addressed by (a plan's item)."""
-    row = {"key": key, "action": PREVIEW_MODES[mode], "state": "skipped" if reason else "planned", "reason": reason,
+def selection_rows(paths, state: dict, tracks: Sequence[str], rb: rekordbox.Status) -> list[dict]:
+    """The facts of each song of an upgrade dry run (each song once, its file asked once), what `views.selection_ways`
+    words: `{key, same_track, new_track, aiff, lossless}`. `same_track` / `new_track`: why that way can't replace it
+    (Same track: `quick_reason`; New track needs a parked version and the file there), None when it can; `aiff`: the
+    file takes the new audio in place (`upgrades.swap_possible`); `lossless`: the parked version is lossless."""
+    roots = functools.cache(functools.partial(library.watched_roots, paths))
+    rows = []
+    for key in dict.fromkeys(tracks):
+        e = state["tracks"].get(key)
+        up = (e or {}).get("upgrade")
+        file = present(paths, e, roots) if up else None
+        rows.append({"key": key, "same_track": quick_reason(paths, e, rb, file),
+                     "new_track": {"away": "away", "missing": "file_missing"}.get(file) if up else "no_upgrade",
+                     "aiff": bool(e) and upgrades.swap_possible(e),
+                     "lossless": bool(up) and upgrades.upgrade_name(up) == LOSSLESS_VERSION})
+    return rows
+
+
+def preview_row(paths, state: dict, key: str, e: dict | None, mode: str, reason: str | None,
+                names: library.NameReserver) -> dict:
+    """One song of an upgrade dry run: `planned` or `skipped` (with its `reason`), the files a run would make (their
+    names asked of `names`, which this song's row reserves in) and the row's few words. `key` is the song's key, the id
+    the row is addressed by (a plan's item)."""
+    action = PREVIEW_MODES[mode]
+    row = {"key": key, "action": action, "state": "skipped" if reason else "planned", "reason": reason,
+           "what_text": same_track_short(reason) if reason else way_label(mode, None),
            "file": str(paths.root / e["path"]) if e and e.get("path") else None, "new_file": None, "superseded": None}
     if reason or e is None:
         return row
     try:
         if mode == "new_track":
-            new, old = upgrades.add_new_names(paths, state, key, e, e["upgrade"].get("status", "lossless"))
+            new, old = upgrades.add_new_names(paths, state, key, e, e["upgrade"].get("status", "lossless"), names)
         elif upgrades.swap_possible(e):
             new = e["path"]
-            old = upgrades.swap_backup_name(paths, library.NameReserver(paths.root, state), key, e["path"])
+            old = upgrades.swap_backup_name(paths, names, key, e["path"])
         else:
-            new, old = convert.plan_names(paths, state, key, e, e["upgrade"])
+            new, old = convert.plan_names(paths, state, key, e, e["upgrade"], names)
     except (FileExistsError, KeyError, ValueError):  # no free name now: the run finds out
         return row
     row["new_file"], row["superseded"] = str(paths.root / new), str(paths.root / old)
@@ -358,43 +383,40 @@ def preview_row(paths, state: dict, key: str, e: dict | None, mode: str, reason:
 
 def preview_space(paths, state: dict, rows: Sequence[dict]) -> list[dict]:
     """What the new AIFF files of the planned `rows` need, per drive: the sum over the songs that become a new file (a
-    swap writes into the file it replaces and renders in .discjockey/.tmp). `{drive, needed, free, enough}` each."""
+    swap writes into the file it replaces and renders in .discjockey/.tmp). `{drive, needed, free, enough}` each. A
+    parked download is an AIFF of the very format the new file has, so its size is the need: nothing is probed."""
     need: dict[int, list] = {}
     for row in rows:
         e = state["tracks"][row["key"]]
         if row["action"] == "same_track" and upgrades.swap_possible(e) or not row["new_file"]:
             continue
         try:
-            places = convert.space_needed(paths, paths.root / e["upgrade"]["file"],
-                                          Path(row["new_file"]).relative_to(paths.root).as_posix())
-        except (RuntimeError, OSError):  # the download can't be probed: the run says so for that song
+            nbytes = (paths.root / e["upgrade"]["file"]).stat().st_size
+        except OSError:  # the download isn't there: the run says so for that song
             continue
-        for folder, nbytes in places:
+        for folder in convert.space_places(paths, row["new_file"]):
             entry = need.setdefault(library.device(folder), [folder, 0])
             entry[1] += nbytes
     return [{"drive": str(folder), "needed": n, "free": (free := convert.free_space(folder)), "enough": free >= n}
             for folder, n in need.values()]
 
 
-def upgrade_preview(paths, state: dict, tracks: Sequence[str], mode: str, rb: rekordbox.Status) -> dict:
+def upgrade_preview(paths, state: dict, tracks: Sequence[str], mode: str, rb: rekordbox.Status,
+                    rows: Sequence[dict] | None = None) -> dict:
     """What an upgrade of `tracks` would do (`mode`: `same_track` or `new_track`), asked the way the run
     asks it first, without a file decoded: `{mode, total, planned, skipped, items, space, rekordbox}`. Each item is a
     song's `preview_row`; `space` the free space per drive; `rekordbox.needs_rekordbox_closed` whether a Same track
-    that is not a swap would need rekordbox closed. Reads only."""
-    rows = []
-    for key in dict.fromkeys(tracks):
-        e = state["tracks"].get(key)
-        if mode == "same_track":
-            reason = quick_reason(paths, e, rb)
-        else:
-            reason = "no_upgrade" if not e or not e.get("upgrade") else \
-                {"away": "away", "missing": "file_missing"}.get(present(paths, e))
-        rows.append(preview_row(paths, state, key, e, mode, reason))
-    planned = [r for r in rows if r["state"] == "planned"]
+    that is not a swap would need rekordbox closed. `rows`: `selection_rows` of `tracks`, when the caller has them.
+    Reads only."""
+    rows = selection_rows(paths, state, tracks, rb) if rows is None else rows
+    names = library.NameReserver(paths.root, state, library.watched_lookup(paths))  # each row reserves in its own fork
+    items = [preview_row(paths, state, r["key"], state["tracks"].get(r["key"]), mode, r[mode], names.fork())
+             for r in rows]
+    planned = [r for r in items if r["state"] == "planned"]
     needs_closed = rb.running and mode == "same_track" and any(
         not upgrades.swap_possible(state["tracks"][r["key"]]) for r in planned)
-    return {"mode": mode, "total": len(rows), "planned": len(planned), "skipped": len(rows) - len(planned),
-            "items": rows, "space": preview_space(paths, state, planned),
+    return {"mode": mode, "total": len(items), "planned": len(planned), "skipped": len(items) - len(planned),
+            "items": items, "space": preview_space(paths, state, planned),
             "rekordbox": {"state": rb.state, "running": rb.running, "needs_rekordbox_closed": needs_closed}}
 
 

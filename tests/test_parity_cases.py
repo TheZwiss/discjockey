@@ -207,6 +207,9 @@ REGISTRY = {
         "tone": views.check_tone(check), "unreadable": views.check_unreadable(service, browser, profile, check)},
     # a parked better version's ways and buttons (V6.3, E3a1)
     "upgrade_ways": views.upgrade_ways,
+    "selection_ways": views.selection_ways,
+    "selection_before": views.selection_before,
+    "same_track_short": words.same_track_short,
 }
 
 

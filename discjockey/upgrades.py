@@ -41,7 +41,7 @@ from .content_key import content_key
 from .events import Result
 from .library import (
     NameReserver, Paths, deferred_interrupt, delete_parked, end_op, forget_undo, fsync_dir, full_fsync, journal_op,
-    mark_op, op_paths, run_op, safe_rename, save_state, upgrade_undo, watched_root,
+    mark_op, op_paths, run_op, safe_rename, save_state, upgrade_undo,
 )
 from .models import SOURCE_NAMES
 from .names import expected_stem, fold, split_name, strip_id_suffix
@@ -175,14 +175,15 @@ def undo_keys(paths: Paths, new: str, old: str | None) -> dict | None:
         return None
 
 
-def add_new_names(paths: Paths, state: dict, track_id: str, e: dict, status: str) -> tuple[str, str]:
+def add_new_names(paths: Paths, state: dict, track_id: str, e: dict, status: str,
+                  names: NameReserver | None = None) -> tuple[str, str]:
     """The names New track gives (relative to the music folder; the dry run asks it too): the new AIFF with the
     correct name in the current file's folder (a 256 kbps version stays in a playlist folder's `not_lossless/`,
     `replacement_dir`; the target name itself when the old file has it, which moves away first, else a free name) and
     where the old file goes to in `Superseded/`."""
-    names = NameReserver(paths.root, state)
+    names = names or NameReserver(paths.root, state)  # a dry run passes its own
     stem, ext = split_name(strip_id_suffix(PurePosixPath(e["path"]).name, track_id))
-    old = names.choose(superseded_dir(e["path"], watched_root(paths, e["path"])), stem, ext, track_id)
+    old = names.choose(superseded_dir(e["path"], names.watched_root(paths, e["path"])), stem, ext, track_id)
     folder = replacement_dir(e, status)
     target = f"{folder}/{expected_stem(e['artist'], e['title'])}.aiff"
     if fold(e["path"]) == fold(target):
@@ -534,7 +535,7 @@ def swap_backup_name(paths: Paths, names: NameReserver, track_id: str, target: s
     """Where a swap keeps the old file: `Superseded/<its folder>/<stem> (lossy)<ext>` (a free name; the dry run asks
     it too)."""
     stem, ext = split_name(strip_id_suffix(PurePosixPath(target).name, track_id))
-    return names.choose(superseded_dir(target, watched_root(paths, target)), f"{stem} (lossy)", ext, track_id)
+    return names.choose(superseded_dir(target, names.watched_root(paths, target)), f"{stem} (lossy)", ext, track_id)
 
 
 def swap(paths: Paths, state: dict, track_id: str, upgrade: dict, compare: Compare = align.compare_files,

@@ -12,7 +12,8 @@
 // edit_favourites (issue 39 V6.1, the window's Favourites operations): +1;
 // job_events (issue 39 E4a, the window's follow of another process's job): +1;
 // move_to_trash_preview and move_to_trash (issue 51): +2; import_status (issue 39 V6.11, the import card as data): +1;
-// the whole-list Favourites save gone (issue 39 V6.1, edit_favourites took its place): -1.)
+// the whole-list Favourites save gone (issue 39 V6.1, edit_favourites took its place): -1;
+// upgrade_preview for the selection panel (issue 39 V6.3, before it was the command line's alone): +1.)
 export const CONTRACT_METHODS = [
   // read, any time
   'dashboard', 'sidebar', 'sync_preview', 'refresh', 'stop_refresh', 'job_status', 'job_events', 'library', 'track', 'todo',
@@ -25,6 +26,8 @@ export const CONTRACT_METHODS = [
   'missing_files_preview',
   // what Move to Trash would do for songs whose file is there (issue 51)
   'move_to_trash_preview',
+  // what an upgrade of a selection would do, and what its card says (issue 39 V6.3)
+  'upgrade_preview',
   // brief saves (no job): Favourites and the crate switches
   'edit_favourites', 'set_crate_shown', 'set_crates_shown',
   // read with network
@@ -69,7 +72,7 @@ export const LIBRARY_METHODS = [
   'tidy_preview', 'move_batches', 'undo_preview', 'tidy_up', 'undo_moves',
   'watched_folders', 'import_status', 'edit_favourites', 'set_crate_shown', 'set_crates_shown', 'check_import_folder', 'removal_preview',
   'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song', 'keep_duplicates', 'keep_file',
-  'add_liked_music', 'missing_files_preview', 'missing_files', 'move_to_trash_preview', 'move_to_trash',
+  'add_liked_music', 'missing_files_preview', 'missing_files', 'move_to_trash_preview', 'move_to_trash', 'upgrade_preview',
 ] as const satisfies readonly ContractMethod[];
 
 /**

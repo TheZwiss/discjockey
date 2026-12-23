@@ -383,3 +383,14 @@ def test_the_replace_button_names_the_result_and_how_many():
     assert words.replace_label(True, 3) == "Replace 3 with lossless"
     assert words.replace_label(False, 1240) == "Replace 1,240 with the better versions"
     assert words.moved_text(1200) == "Moved 1,200 ms to sit on your cues"
+
+
+def test_the_words_of_a_selection_count_with_thousands_and_say_one_in_the_singular():
+    assert (words.way_label("same_track", None), words.way_label("new_track", 1240)) == ("Same track", "New track · 1,240")
+    assert words.keeps_text(1) == "1 keeps its cues, playlists and history"
+    assert words.keeps_text(1240) == "1,240 keep their cues, playlists and history"
+    assert words.may_differ_text(1240) == "1,240 may be another edit: listen first"
+    assert words.before_text(1240, 1, 0) == "1,240 upgrades keep their cues. 1 needs your choice and stays."
+    assert words.before_text(1, 0, 2) == "1 upgrade keeps its cues. 2 wait for something else."
+    assert words.before_text(0, 2, 2) is None and words.before_text(3, 0, 0) is None
+    assert (words.discard_label(1), words.discard_label(1240)) == ("Discard the new version", "Discard 1,240 new versions")

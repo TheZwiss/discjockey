@@ -1605,6 +1605,8 @@ export type UpgradePreviewItem = {
   state: 'planned' | 'skipped';
   /** Why not, an `EligibleReason` key. */
   reason: string | null;
+  /** The row's few words: "Same track" or "New track", or why it stays. */
+  what_text: string;
   /** The current file's absolute path. */
   file: string | null;
   /** The file it would make, an absolute path; null when none. */
@@ -1640,8 +1642,8 @@ export type UpgradePreviewSpace = {
 };
 /**
  * What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's
- * items are the current file that stays and the parked download that is deleted, and it has no `space` or
- * `rekordbox`. Reads only.
+ * items are the current file that stays and the parked download that is deleted, and it has no `space`,
+ * `rekordbox`, `discard`, `ways` or `before_text`. Reads only.
  */
 export type UpgradePreviewAnswer = {
   /** The mode asked. */
@@ -1654,6 +1656,19 @@ export type UpgradePreviewAnswer = {
   skipped: number;
   /** One item per song. */
   items: (UpgradePreviewItem | DiscardPreviewItem)[];
+  /** The songs a run of this mode would do, in the order asked (`planned` of them). */
+  ids: string[];
+  /** That one song's rev when exactly one would run, else null: what `upgrade(…, expect)` takes. */
+  rev: string | null;
+  /** Delete the parked versions of the selection (not for Discard). */
+  discard?: Action;
+  /** The "In rekordbox" card of the selection, the same for both ways (not for Discard). */
+  ways?: UpgradeWays;
+  /**
+   * What Same track does for the selection and what stays; null when nothing stays or none can be Same track
+   * (not for Discard).
+   */
+  before_text?: string | null;
   /** What the new files need per drive (not for Discard). */
   space?: UpgradePreviewSpace[];
   /** rekordbox's state (not for Discard). */

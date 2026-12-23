@@ -7,11 +7,13 @@ from collections.abc import Callable
 from functools import partial
 
 from ...hub import catalog
-from . import generic, report, todo, track
+from . import generic, report, todo, track, upgrade
 
 HAND_PAGES: dict[str, Callable] = {"todo list": todo.page, "upgrade list": todo.page, "check list": todo.page,
                                    "missing list": todo.page,
                                    "track show": track.page, "report show": report.page}
+# the generic page with a change of its own: these keep the headline the shape marks
+ON_GENERIC: dict[str, Callable] = {"upgrade apply": upgrade.page, "upgrade discard": upgrade.page}
 
 
 def headline_key(command: str | None, dry_run: bool = False) -> str | None:
@@ -28,4 +30,4 @@ def page_for(command: str | None, dry_run: bool = False) -> Callable:
     """The function that makes the page of `command` (an envelope's `command`): `page(payload, *, message, verbose,
     limit, offset)`. The generic one knows the field its shape marks as the headline."""
     hand = HAND_PAGES.get(command or "")
-    return hand or partial(generic.page, headline_key=headline_key(command, dry_run))
+    return hand or partial(ON_GENERIC.get(command or "", generic.page), headline_key=headline_key(command, dry_run))

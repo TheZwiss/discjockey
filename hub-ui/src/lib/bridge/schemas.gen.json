@@ -22300,8 +22300,33 @@
     },
     "UpgradePreviewAnswer": {
       "additionalProperties": false,
-      "description": "What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's items are the current file that stays and the parked download that is deleted, and it has no `space` or `rekordbox`. Reads only.",
+      "description": "What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's items are the current file that stays and the parked download that is deleted, and it has no `space`, `rekordbox`, `discard`, `ways` or `before_text`. Reads only.",
       "properties": {
+        "before_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What Same track does for the selection and what stays; null when nothing stays or none can be Same track (not for Discard).",
+          "x-shown": true
+        },
+        "discard": {
+          "$ref": "#/$defs/Action",
+          "description": "Delete the parked versions of the selection (not for Discard).",
+          "x-shown": true
+        },
+        "ids": {
+          "description": "The songs a run of this mode would do, in the order asked (`planned` of them).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "items": {
           "description": "One item per song.",
           "items": {
@@ -22336,6 +22361,18 @@
           "description": "rekordbox's state (not for Discard).",
           "x-shown": true
         },
+        "rev": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "That one song's rev when exactly one would run, else null: what `upgrade(…, expect)` takes.",
+          "x-shown": false
+        },
         "skipped": {
           "description": "How many would not.",
           "type": "integer",
@@ -22353,6 +22390,11 @@
           "description": "How many songs.",
           "type": "integer",
           "x-shown": true
+        },
+        "ways": {
+          "$ref": "#/$defs/UpgradeWays",
+          "description": "The \"In rekordbox\" card of the selection, the same for both ways (not for Discard).",
+          "x-shown": true
         }
       },
       "required": [
@@ -22360,7 +22402,9 @@
         "total",
         "planned",
         "skipped",
-        "items"
+        "items",
+        "ids",
+        "rev"
       ],
       "type": "object"
     },
@@ -22368,6 +22412,31 @@
       "additionalProperties": false,
       "description": "`upgrade apply --dry-run`: what it would do, and the id `--plan` runs it by.",
       "properties": {
+        "before_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What Same track does for the selection and what stays; null when nothing stays or none can be Same track (not for Discard).",
+          "x-shown": true
+        },
+        "discard": {
+          "$ref": "#/$defs/Action",
+          "description": "Delete the parked versions of the selection (not for Discard).",
+          "x-shown": true
+        },
+        "ids": {
+          "description": "The songs a run of this mode would do, in the order asked (`planned` of them).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "items": {
           "description": "One item per song.",
           "items": {
@@ -22407,6 +22476,18 @@
           "description": "rekordbox's state (not for Discard).",
           "x-shown": true
         },
+        "rev": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "That one song's rev when exactly one would run, else null: what `upgrade(…, expect)` takes.",
+          "x-shown": false
+        },
         "skipped": {
           "description": "How many would not.",
           "type": "integer",
@@ -22424,6 +22505,11 @@
           "description": "How many songs.",
           "type": "integer",
           "x-shown": true
+        },
+        "ways": {
+          "$ref": "#/$defs/UpgradeWays",
+          "description": "The \"In rekordbox\" card of the selection, the same for both ways (not for Discard).",
+          "x-shown": true
         }
       },
       "required": [
@@ -22431,7 +22517,9 @@
         "total",
         "planned",
         "skipped",
-        "items"
+        "items",
+        "ids",
+        "rev"
       ],
       "type": "object"
     },
@@ -22504,6 +22592,11 @@
           ],
           "description": "Where the old file would go, an absolute path; null when none.",
           "x-shown": true
+        },
+        "what_text": {
+          "description": "The row's few words: \"Same track\" or \"New track\", or why it stays.",
+          "type": "string",
+          "x-shown": true
         }
       },
       "required": [
@@ -22511,6 +22604,7 @@
         "action",
         "state",
         "reason",
+        "what_text",
         "file",
         "new_file",
         "superseded"

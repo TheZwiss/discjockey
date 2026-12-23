@@ -24,7 +24,7 @@ import {
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
-import { upgradeWays } from './upgradeWays';
+import { sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
@@ -221,4 +221,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   removal_confirm: (preview: Pick<RemovalPreview, 'name' | 'files' | 'redownload'>, where: string | null) => removeWords(preview, where),
   // a parked better version's ways and buttons (V6.3, E3a1)
   upgrade_ways: upgradeWays,
+  selection_ways: selectionWays,
+  selection_before: selectionBefore,
+  same_track_short: sameTrackShort,
 };

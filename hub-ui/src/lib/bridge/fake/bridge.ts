@@ -9,7 +9,7 @@ import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
   cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
-  type FakeTrack,
+  type FakeTrack, recordRev,
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
@@ -19,7 +19,7 @@ import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, 
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
-import { withWays } from './upgradeWays';
+import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
@@ -1554,6 +1554,38 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         for (const b of aiff) if (b.state === 'stopped' && !b.items.some((i) => i.state === 'planned')) b.state = 'done';
         finish(true, { results, checked: have, not_checked: ids.filter((id) => !have.includes(id)), recovered: [] });
       }, 300 / speed));
+    },
+    // the dry run the selection panel reads (`batches.upgrade_preview`, `discard_preview` and the selection's card), with
+    // no delay of its own, as `missing_files_preview`; its file names, room and rekordbox are not worked out here
+    async upgrade_preview(track_ids: string[] | null, mode: 'same_track' | 'new_track' | 'discard' = 'same_track', all = false) {
+      if (!['same_track', 'new_track', 'discard'].includes(mode)) return badArgs('mode must be one of same_track, new_track, discard.');
+      if (all && track_ids?.length) return badArgs('Name the songs, or ask for all of them: not both.');
+      if (all && mode !== 'same_track') return badArgs('Upgrade all is Same track: name the songs for a New track or a Discard.');
+      if (!all && !Array.isArray(track_ids)) return badArgs('Name the songs, or ask for all of them.');
+      const asked = [...new Set(all ? readyTracks(s).map((t) => t.track_id) : track_ids!)];
+      const rows: SelectionRow[] = asked.map((key) => {
+        const t = track(key);
+        const up = t?.upgrade;
+        return { key, same_track: t ? sameTrackReason(t) : 'no_upgrade',
+          new_track: !up ? 'no_upgrade' : t.missing || t.away === 'file_missing' ? 'file_missing' : t.away ? 'away' : null,
+          aiff: !!t && /\.aiff?$/i.test(pathOf(t) ?? ''), lossless: up?.what === 'lossless version' };
+      });
+      const items = rows.map((r) => {
+        const t = track(r.key);
+        const reason = mode === 'discard' ? (t?.upgrade ? null : 'no_upgrade') : r[mode];
+        const base = { key: r.key, state: (reason ? 'skipped' : 'planned') as 'skipped' | 'planned', reason, file: t ? pathOf(t) : null };
+        return mode === 'discard' ? { ...base, action: 'discard' as const, parked: t?.upgrade?.file ?? null }
+          : { ...base, action: mode === 'new_track' ? 'add_new' : 'same_track', new_file: null, superseded: null,
+            what_text: reason ? sameTrackShort(reason) : mode === 'new_track' ? 'New track' : 'Same track' };
+      });
+      const ids = items.filter((i) => i.state === 'planned').map((i) => i.key);
+      const one = ids.length === 1 ? track(ids[0]) : undefined;
+      const rest = { mode, total: items.length, planned: ids.length, skipped: items.length - ids.length, items, ids,
+        rev: one ? recordRev(one.status, pathOf(one), one.upgrade?.file ?? null) : null };
+      if (mode === 'discard') return ok(rest);
+      const parked = rows.filter((r) => r.new_track !== 'no_upgrade').map((r) => r.key);
+      return ok({ ...rest, space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed: false },
+        ways: selectionWays(rows), discard: discardButton(parked, asked), before_text: selectionBefore(rows) });
     },
     async upgrade(track_ids: string[], way: 'same_track' | 'new_track' | 'discard', _plan_id?: string | null, _expect?: string | null) {
       const ids = listOf(track_ids);

@@ -48,6 +48,26 @@ describe('the fake bridge: Same track batches', () => {
     expect(await f.batch_resume(99)).toMatchObject({ ok: false, kind: 'refused' });
   });
 
+  it('the selection preview names the songs the job does, words each and answers one card for both ways', async () => {
+    const { f, run, group } = setup();
+    const items = (await group('upgrade_ready'))!.items;
+    const asked = [...items.map((i) => i.track_id), 'nope'];
+    const preview = async (mode: 'same_track' | 'new_track') => {
+      const p = await f.upgrade_preview(asked, mode);
+      if (!p.ok) throw new Error(p.message);
+      return p;
+    };
+    const same = await preview('same_track');
+    const added = await preview('new_track');
+    expect(same.ids).toEqual(items.filter((i) => i.same_track === null).map((i) => i.track_id));
+    expect(same.items.map((i) => 'what_text' in i && i.what_text).slice(-1)).toEqual(['no new version waiting']);
+    expect([same.ways, same.before_text, same.discard]).toEqual([added.ways, added.before_text, added.discard]);
+    expect(same.ways!.options[0].label).toBe(`Same track · ${same.ids.length}`);
+    expect(await f.upgrade_preview(asked, 'swap' as never)).toMatchObject({ ok: false, kind: 'bad_args' });
+    const done = await run(f.upgrade(same.ids, 'same_track', null));
+    expect((done.result as AiffBatchResult).results.map((r) => r.state)).toEqual(same.ids.map(() => 'done'));
+  });
+
   it('Upgrade all runs one batch with progress; its checks are one item; Undo all puts them back', async () => {
     const { evs, f, run, group } = setup();
     const before = await group('upgrade_ready');

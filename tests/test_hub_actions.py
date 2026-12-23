@@ -112,6 +112,15 @@ def test_discard_names_the_song_and_is_not_the_main_button(key):
     assert not button["primary"] and button["label"] == "Discard the new version" and button["tip_text"]
 
 
+def test_discard_for_several_songs_names_them_and_with_none_to_discard_is_blocked():
+    button = actions.discard_button(["local:a", "local:b"], ["local:a", "local:b", "local:c"])
+    assert button["label"] == "Discard 2 new versions" and button["tip_text"].startswith("Deletes the new versions")
+    assert parsed(button["command"]).args["track_ids"] == ["local:a", "local:b"] and not button["blocked"]
+    none = actions.discard_button([], ["local:c"])
+    assert (none["blocked"], none["blocked_text"]) == (True, "None of these has a new version")
+    assert parsed(none["command"]).args["track_ids"] == ["local:c"]
+
+
 def test_the_rules_hold_for_every_mix_of_facts():
     steps = [None, *({"action": act, "why_not": why, "lossy": lossy, "cdj": cdj} for act, why, lossy, cdj in (
         ("convert", None, False, None), ("convert", None, True, None), ("convert", None, True, {"short": "x"}),

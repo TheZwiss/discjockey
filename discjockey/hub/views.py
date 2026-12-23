@@ -1538,17 +1538,59 @@ def upgrade_ways(up: Mapping, key: str) -> dict:
         reason = words.same_track_reason_text(up["why_not"], result)
 
     lossless = up["what"] == LOSSLESS_VERSION
-    options = [{"way": way,
-                "label": words.SAME_TRACK if way == "same_track" else words.NEW_TRACK,
-                "summary_text": (words.SAME_TRACK_SUMMARY if way == "same_track"
-                                 else words.new_track_summary(fits, new_aiff)),
-                "outcomes": [{"tone": tone, "text": text} for tone, text in lines],
-                "recommended": way == "same_track" and len(offered) == 2,
-                "button": actions.upgrade_button(way, [key], words.replace_label(lossless))}
+    options = [_way_option(way, words.way_label(way, None),
+                           words.SAME_TRACK_SUMMARY if way == "same_track" else words.new_track_summary(fits, new_aiff),
+                           lines, recommended=way == "same_track" and len(offered) == 2,
+                           button=actions.upgrade_button(way, [key], words.replace_label(lossless)))
                for way, lines in offered]
     return {"choice": len(offered) == 2, "way": offered[0][0], "options": options,
             "title_text": words.THE_NEW_FILE if reason == words.NO_REKORDBOX else words.IN_REKORDBOX,
             "reason_text": reason, "tip_text": tip}
+
+
+def _way_option(way: str, label: str, summary: str, lines: Sequence[tuple[str, str]], *, recommended: bool,
+                button: dict) -> dict:
+    """One way of the card (`UpgradeWay`)."""
+    return {"way": way, "label": label, "summary_text": summary,
+            "outcomes": [{"tone": tone, "text": text} for tone, text in lines], "recommended": recommended,
+            "button": button}
+
+
+def selection_ways(rows: Sequence[Mapping]) -> dict:
+    """The "In rekordbox" card (`UpgradeWays`) for several upgrades, a row per song (`batches.selection_rows`). Same
+    track runs for the songs it can replace, New track for every song with a parked version and its file there; with
+    none for Same track there is no choice. Each button names the songs its way replaces; one with none is blocked and
+    names them all, which answers each as it stands."""
+    from . import actions  # at call time: actions imports catalog, which imports this module
+    same = [r for r in rows if r["same_track"] is None]
+    added = [r for r in rows if r["new_track"] is None]
+    needs = sum(r["same_track"] == "needs_choice" for r in rows)
+    converts = [] if all(r["aiff"] for r in same) else [("file", words.FILES_BECOME_AIFF)]
+    fresh = [("step", words.NEW_REKORDBOX_TRACKS),
+             ("step", words.may_differ_text(needs) if needs else words.CUES_LAND)]
+    offered = [("new_track", added, words.CUES_MAY_NEED_SETTING if needs else words.new_track_summary(True, True), fresh)]
+    reason = None
+    if same:
+        keeps = [("kept", words.keeps_text(len(same))), *converts, ("step", words.QUIT_REKORDBOX)]
+        offered.insert(0, ("same_track", same, words.SAME_TRACK_SUMMARY, keeps))
+    else:
+        reason = words.SAME_EDIT_NEEDED if needs and needs == len(rows) else words.NONE_SAME_TRACK
+    options = []
+    for way, going, summary, lines in offered:
+        button = actions.upgrade_button(
+            way, [r["key"] for r in going or rows], words.replace_label(all(r["lossless"] for r in going), len(going)),
+            None if going else words.NONE_THIS_WAY)
+        options.append(_way_option(way, words.way_label(way, len(going)), summary, lines,
+                                   recommended=way == "same_track" and len(offered) == 2, button=button))
+    return {"choice": len(offered) == 2, "way": offered[0][0], "options": options, "title_text": words.IN_REKORDBOX,
+            "reason_text": reason, "tip_text": None}
+
+
+def selection_before(rows: Sequence[Mapping]) -> str | None:
+    """What Same track does for the selected songs and what stays (`words.before_text`)."""
+    keeps = sum(r["same_track"] is None for r in rows)
+    needs = sum(r["same_track"] == "needs_choice" for r in rows)
+    return words.before_text(keeps, needs, len(rows) - keeps - needs)
 
 
 def file_state(e: dict, away: Mapping[str, str] | None = None, exists: bool = True) -> str:

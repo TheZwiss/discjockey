@@ -707,7 +707,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("batch_detail", "batch show", "R", "batch show aiff:1", params={"batch": _positional("batch")}, cli_first=True,
        built=True),
     _e("select_listing", "", "R", cli_first=True, built=True, locks={"rekordbox_r"}),
-    _e("upgrade_preview", "", "R", cli_first=True, built=True, locks={"rekordbox_r"}),
+    _e("upgrade_preview", "", "R", built=True, locks={"rekordbox_r"}),
     _e("undo_upgrade_preview", "", "R", cli_first=True, built=True),
     _e("batch_undo_preview", "", "R", cli_first=True, built=True),
     _e("result_words", "", "R", cli_first=True, built=True),

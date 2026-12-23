@@ -138,7 +138,7 @@ LIBRARY_METHODS = frozenset((
     "tidy_preview", "move_batches", "undo_preview", "tidy_up", "undo_moves",
     "watched_folders", "import_status", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
-    "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash",
+    "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "upgrade_preview",
 ))
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
@@ -3858,6 +3858,42 @@ class HubApi:
             return [outcomes.person_step("allow_finder", app=self._app_name())]
         return []
 
+    @bridge
+    def upgrade_preview(self, track_ids: list[str] | None = None, mode: str = "same_track", all: bool = False) -> dict:
+        """What an upgrade would do, answered before it runs (design §7.1: the dry run of `upgrade apply`, and what Upgrade
+        all would start): `{mode, total, planned, skipped, items, ids, rev, space, rekordbox}` (`batches.upgrade_preview`)
+        and, for a way, the card of the selection (`ways`), its Discard button and the line before them. One
+        item per song, `{key, action, state: planned | skipped, reason, what_text, file, new_file, superseded}`; `space` is what the
+        new files need per drive; `rekordbox.needs_rekordbox_closed` says a Same track must wait for rekordbox to be
+        quit. `mode` `same_track`, `new_track` or `discard` (Discard's items: the current file that stays and the parked
+        download that is deleted); `all` the songs Upgrade all would run (Same track
+        only), instead of `track_ids`. Reads only: no file is decoded, nothing is stored."""
+        if mode not in (*batches.PREVIEW_MODES, "discard"):
+            raise BadId("usage", f"mode must be one of {', '.join((*batches.PREVIEW_MODES, 'discard'))}.")
+        if all and track_ids:
+            raise BadId("conflicting_flags", "Name the songs, or ask for all of them: not both.")
+        if all and mode != "same_track":
+            raise BadId("conflicting_flags", select.ALL_IS_SAME_TRACK)
+        state = self._state()
+        if all:
+            ids = self._upgrade_all_ids(state)
+        elif track_ids is None:
+            raise BadId("usage", "Name the songs, or ask for all of them.")  # `[]` is a list that picked none
+        else:
+            ids = self._track_list(track_ids) if track_ids else []  # no songs (a selection that found none): total 0
+        if mode == "discard":
+            answer = batches.discard_preview(self._paths, state, ids)
+        else:
+            rb = self._rekordbox_status()
+            rows = batches.selection_rows(self._paths, state, ids, rb)
+            parked = [r["key"] for r in rows if r["new_track"] != "no_upgrade"]
+            answer = {**batches.upgrade_preview(self._paths, state, ids, mode, rb, rows),
+                      "ways": views.selection_ways(rows), "before_text": views.selection_before(rows),
+                      "discard": actions.discard_button(parked, [r["key"] for r in rows])}
+        planned = [r["key"] for r in answer["items"] if r["state"] == "planned"]
+        return {**answer, "ids": planned,
+                "rev": models.rev(state["tracks"][planned[0]]) if len(planned) == 1 else None}
+
     def _plan_run(self, plan_id: str, mode: str, ids: list[str], state: dict, typed: set[str] | None = None
                   ) -> tuple[list[str], list[batches.ItemResult], dict]:
         """A run with a plan (design §7.1): the songs of `ids` that still stand as the dry run saw them (`_bind_plan`
@@ -6952,32 +6988,6 @@ class CliApi(HubApi):
             except ValueError:
                 return str(path)
         return PurePosixPath(os.path.normpath(typed)).as_posix()
-
-    @cli_first
-    def upgrade_preview(self, track_ids: list[str] | None = None, mode: str = "same_track", all: bool = False) -> dict:
-        """What an upgrade would do, answered before it runs (design §7.1: the dry run of `upgrade apply`, and what Upgrade
-        all would start): `{mode, total, planned, skipped, items, space, rekordbox}` (`batches.upgrade_preview`). One
-        item per song, `{key, action, state: planned | skipped, reason, file, new_file, superseded}`; `space` is what the
-        new files need per drive; `rekordbox.needs_rekordbox_closed` says a Same track must wait for rekordbox to be
-        quit. `mode` `same_track`, `new_track` or `discard` (Discard's items: the current file that stays and the parked
-        download that is deleted); `all` the songs Upgrade all would run (Same track
-        only), instead of `track_ids`. Reads only: no file is decoded, nothing is stored."""
-        if mode not in (*batches.PREVIEW_MODES, "discard"):
-            raise BadId("usage", f"mode must be one of {', '.join((*batches.PREVIEW_MODES, 'discard'))}.")
-        if all and track_ids:
-            raise BadId("conflicting_flags", "Name the songs, or ask for all of them: not both.")
-        if all and mode != "same_track":
-            raise BadId("conflicting_flags", select.ALL_IS_SAME_TRACK)
-        state = self._state()
-        if all:
-            ids = self._upgrade_all_ids(state)
-        elif track_ids is None:
-            raise BadId("usage", "Name the songs, or ask for all of them.")  # `[]` is a list that picked none
-        else:
-            ids = self._track_list(track_ids) if track_ids else []  # no songs (a selection that found none): total 0
-        if mode == "discard":
-            return batches.discard_preview(self._paths, state, ids)
-        return batches.upgrade_preview(self._paths, state, ids, mode, self._rekordbox_status())
 
     @cli_first
     def undo_upgrade_preview(self, track_ids: list[str]) -> dict:

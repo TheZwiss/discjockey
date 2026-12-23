@@ -873,6 +873,7 @@ class UpgradePreviewItem(TypedDict):
     action: Annotated[str, F("What the plan names: same_track or add_new.")]
     state: Annotated[Literal["planned", "skipped"], F("Whether it would run.")]
     reason: Annotated[str | None, F("Why not, an `EligibleReason` key.")]
+    what_text: Annotated[str, F("The row's few words: \"Same track\" or \"New track\", or why it stays.")]
     file: Annotated[str | None, F("The current file's absolute path.")]
     new_file: Annotated[str | None, F("The file it would make, an absolute path; null when none.")]
     superseded: Annotated[str | None, F("Where the old file would go, an absolute path; null when none.")]
@@ -901,13 +902,22 @@ class UpgradePreviewSpace(TypedDict):
 @shape
 class UpgradePreviewAnswer(TypedDict):
     """What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's items
-    are the current file that stays and the parked download that is deleted, and it has no `space` or `rekordbox`.
-    Reads only."""
+    are the current file that stays and the parked download that is deleted, and it has no `space`, `rekordbox`,
+    `discard`, `ways` or `before_text`. Reads only."""
     mode: Annotated[Literal["same_track", "new_track", "discard"], F("The mode asked.")]
     total: Annotated[int, F("How many songs.")]
     planned: Annotated[int, F("How many would run.")]
     skipped: Annotated[int, F("How many would not.")]
     items: Annotated[list[UpgradePreviewItem | DiscardPreviewItem], F("One item per song.")]
+    ids: Annotated[list[str], F("The songs a run of this mode would do, in the order asked (`planned` of them).",
+                                shown=False)]
+    rev: Annotated[str | None, F("That one song's rev when exactly one would run, else null: what `upgrade(…, expect)` "
+                                 "takes.", shown=False)]
+    discard: NotRequired[Annotated[Action, F("Delete the parked versions of the selection (not for Discard).")]]
+    ways: NotRequired[Annotated[UpgradeWays, F("The \"In rekordbox\" card of the selection, the same for both ways "
+                                               "(not for Discard).")]]
+    before_text: NotRequired[Annotated[str | None, F("What Same track does for the selection and what stays; null when "
+                                                     "nothing stays or none can be Same track (not for Discard).")]]
     space: NotRequired[Annotated[list[UpgradePreviewSpace], F("What the new files need per drive (not for Discard).")]]
     rekordbox: NotRequired[Annotated[UpgradePreviewRekordbox, F("rekordbox's state (not for Discard).")]]
 

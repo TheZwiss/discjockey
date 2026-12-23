@@ -113,8 +113,10 @@ export function autoPreview(s: FakeState, ready: number, placing: FakeTrack[]): 
 export function sameTrackReasonOf(s: FakeState, t: FakeTrack): string | null {
   const up = t.upgrade;
   if (!up) return 'no_upgrade';
+  // as `eligible.same_track_quick`: whether the file is there comes before the measurement
+  if (t.missing || t.away === 'file_missing') return 'file_missing';
+  if (t.away) return 'away';   // its drive or folder isn't there: the quick check knows that much
   if (!up.swap_safe) return 'needs_choice';
-  if (t.away) return 'away';   // its drive isn't connected: the quick check knows that much
   return (s.rekordbox_state ?? 'ready') === 'unreadable' && up.swap_how === 'new_aiff' ? 'rekordbox_unreadable' : null;
 }
 

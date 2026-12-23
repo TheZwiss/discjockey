@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import functools
 import hashlib
 import itertools
 import json
@@ -344,11 +345,28 @@ def watched_root(paths: Paths, path: str) -> str | None:
     from . import db
     if not PurePosixPath(path).is_absolute() or not paths.db_file.exists():
         return None
+    return db.innermost_root(_import_roots(paths), path)
+
+
+def _import_roots(paths: Paths) -> list[str]:
+    from . import db
     try:
         with db.connect(paths.db_file, read_only=True) as conn:
-            return db.watched_root(conn, path)
+            return db.import_roots(conn)
     except sqlite3.Error as e:
         raise db.unreadable(e) from None
+
+
+def watched_lookup(paths: Paths) -> Callable[[str], str | None]:
+    """`watched_root` for many files: the import folders are read once, at the first absolute path."""
+    from . import db
+    roots = functools.cache(functools.partial(_import_roots, paths))
+
+    def of(path: str) -> str | None:
+        if not PurePosixPath(path).is_absolute() or not paths.db_file.exists():
+            return None
+        return db.innermost_root(roots(), path)
+    return of
 
 
 def _v1_snapshot(paths: Paths, state: dict) -> dict:
@@ -692,10 +710,12 @@ def delete_parked(paths: Paths, rel: str | None) -> None:
 
 
 class NameReserver:
-    """Picks final file names at execution time; never reuses a name on disk, in state or from this run."""
+    """Picks final file names at execution time; never reuses a name on disk, in state or from this run. `watched`
+    (`watched_lookup`): the import folder of a path, for a caller that asks about many files."""
 
-    def __init__(self, root: Path, state: dict):
+    def __init__(self, root: Path, state: dict, watched: Callable[[str], str | None] | None = None):
         self.root = root
+        self.watched = watched
         self.taken: set[str] = set()
         for e in state["tracks"].values():
             if e.get("path"):
@@ -709,6 +729,17 @@ class NameReserver:
 
     def is_taken(self, rel: str) -> bool:
         return fold(rel) in self.taken or (self.root / rel).exists()
+
+    def fork(self) -> NameReserver:
+        """A reserver that knows the same names as taken and reserves on its own, without reading the records again (a
+        dry run asks one per song)."""
+        other = object.__new__(type(self))
+        other.root, other.watched, other.taken = self.root, self.watched, set(self.taken)
+        return other
+
+    def watched_root(self, paths: Paths, path: str) -> str | None:
+        """`watched_root` of `path`, through this reserver's lookup when it has one."""
+        return self.watched(path) if self.watched else watched_root(paths, path)
 
     def release(self, rel: str) -> None:
         self.taken.discard(fold(rel))

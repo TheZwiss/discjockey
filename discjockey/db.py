@@ -12,7 +12,7 @@ import os
 import sqlite3
 import unicodedata
 import uuid
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, fields
 from datetime import date, datetime, timezone
@@ -1019,12 +1019,19 @@ def watched_root(conn: sqlite3.Connection, path: str) -> str | None:
     """The import folder a snapshot path is in, as its absolute path (the innermost one), for mirroring the file's
     place in Superseded/ and Upgrades ready/ (planner.mirror_dir's `watched`); None for a Library/ path or one in no
     import folder."""
+    return innermost_root(import_roots(conn), path) if PurePosixPath(path).is_absolute() else None
+
+
+def import_roots(conn: sqlite3.Connection) -> list[str]:
+    """The import folders' absolute paths."""
+    return [root for (root,) in conn.execute("SELECT path FROM watched_folders WHERE kind = 'import'")]
+
+
+def innermost_root(roots: Iterable[str], path: str) -> str | None:
+    """The innermost of `roots` that holds the absolute `path` (`watched_root`'s answer), else None."""
     p = PurePosixPath(path)
-    if not p.is_absolute():
-        return None
-    roots = [root for (root,) in conn.execute("SELECT path FROM watched_folders WHERE kind = 'import'")
-             if p.is_relative_to(root)]
-    return max(roots, key=len) if roots else None
+    inside = [root for root in roots if p.is_relative_to(root)]
+    return max(inside, key=len) if inside else None
 
 
 def online_file(conn: sqlite3.Connection, file_id: int) -> tuple[Path, str] | None:

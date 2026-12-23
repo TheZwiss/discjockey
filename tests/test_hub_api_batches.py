@@ -4,13 +4,15 @@ To-do, the upgrade block's new fields and the cached rekordbox state. A fixture 
 (`batch_helpers.make_lib`); the services are replaced, so nothing real is touched."""
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
 from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
-from convert_helpers import EXACT
-from discjockey import db, rekordbox
+from convert_helpers import EXACT, FIXTURES, NOW, song
+from discjockey import batches, db, rekordbox
 from discjockey.events import BatchProgress
-from discjockey.library import load_state
+from discjockey.library import load_state, save_state
 from discjockey.rekordbox.lock import writer_lock
 from hub_helpers import window, make_api, wait_job
 
@@ -287,3 +289,109 @@ def test_no_rekordbox_on_this_mac_is_an_answer_not_a_problem(tmp_path, monkeypat
     f = wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
     assert f.ok and f.result["done"] == 1 and f.result["results"][0]["rekordbox"] is None
     assert DIFFERENT.result == "different"                  # (the stale kind above stores this alignment)
+
+
+# --- the dry run the selection panel reads (`upgrade_preview`) ---
+
+def preview_of(api, tracks, mode):
+    answer = api.upgrade_preview(tracks, mode)
+    assert answer["ok"], answer
+    return answer
+
+
+@pytest.mark.parametrize("mode", ["same_track", "new_track", "discard"])
+def test_the_previews_ids_are_the_songs_the_job_does(hub, mode):
+    lib, rb, api, rec = hub(["mp3", "aiff", "stale", "mp3"])
+    (lib.paths.root / lib.entry(3)["path"]).unlink()  # a missing file goes neither way, only Discard reaches it
+    asked = [*lib.tracks, "nope"]
+    seen = preview_of(api, asked, mode)
+    assert seen["ids"] == [r["key"] for r in seen["items"] if r["state"] == "planned"] and seen["ids"]
+    assert len(seen["ids"]) == seen["planned"]
+    assert seen["ids"] == {"same_track": lib.tracks[:2], "new_track": lib.tracks[:3], "discard": lib.tracks}[mode]
+    f = wait_job(api, rec, api.upgrade(seen["ids"], mode))
+    assert f.ok and [r["state"] for r in f.result["results"]] == ["done"] * len(seen["ids"]), f.result
+
+
+def test_a_preview_words_each_song_and_answers_the_same_card_for_both_ways(hub):
+    lib, rb, api, rec = hub(["mp3", "aiff", "stale"])
+    (lib.paths.root / lib.olds[2]).unlink()
+    asked = [*lib.tracks, "nope"]
+    same, new = preview_of(api, asked, "same_track"), preview_of(api, asked, "new_track")
+    assert [r["what_text"] for r in same["items"]] == [
+        "Same track", "Same track", "its file is missing", "no new version waiting"]
+    assert [r["what_text"] for r in new["items"]] == [
+        "New track", "New track", "its file is missing", "no new version waiting"]
+    for key in ("ways", "before_text", "discard"):
+        assert same[key] == new[key], key
+    assert same["before_text"] == "2 upgrades keep their cues. 2 wait for something else."
+    options = same["ways"]["options"]
+    assert [(o["way"], o["label"], o["button"]["label"], o["button"]["command"]) for o in options] == [
+        ("same_track", "Same track · 2", "Replace 2 with lossless",
+         f"upgrade apply {' '.join(lib.tracks[:2])} --way same-track"),
+        ("new_track", "New track · 2", "Replace 2 with lossless",
+         f"upgrade apply {' '.join(lib.tracks[:2])} --way new-track")]
+    assert [r["key"] for r in same["items"] if r["state"] == "planned"] == lib.tracks[:2]
+    assert same["discard"]["label"] == "Discard 3 new versions"  # a missing file's parked version can be discarded
+    assert same["discard"]["command"] == f"upgrade discard {' '.join(lib.tracks)}"
+    gone = preview_of(api, asked, "discard")
+    assert "ways" not in gone and "before_text" not in gone and "discard" not in gone
+    assert all("what_text" not in r for r in gone["items"]) and gone["ids"] == lib.tracks
+
+
+def test_one_planned_song_comes_with_the_rev_upgrade_expects(hub):
+    lib, rb, api, rec = hub(["mp3", "stale"])
+    seen = preview_of(api, lib.tracks, "same_track")
+    assert seen["ids"] == lib.tracks[:1] and seen["rev"]
+    assert preview_of(api, lib.tracks, "new_track")["rev"] is None  # two songs would run
+    assert preview_of(api, ["nope"], "same_track")["rev"] is None
+    state = load_state(lib.paths)
+    state["tracks"][lib.tracks[0]]["upgrade"]["found"] = "2026-10-11"  # the record changed meanwhile
+    save_state(lib.paths, state)
+    f = wait_job(api, rec, api.upgrade(seen["ids"], "same_track", None, seen["rev"]))
+    assert (f.ok, f.problem) == (False, "changed")
+
+
+def test_each_songs_names_are_asked_on_their_own(hub):
+    """A row's names don't depend on the other songs in the list: a plan made of two same-named songs holds for one."""
+    lib, rb, api, rec = hub(["mp3", "mp3"])
+    state = load_state(lib.paths)
+    for track in lib.tracks:
+        state["tracks"][track]["title"] = "Same Name"
+    save_state(lib.paths, state)
+    both = preview_of(api, lib.tracks, "new_track")["items"]
+    assert both[0]["new_file"] == both[1]["new_file"]
+    assert preview_of(api, lib.tracks[1:], "new_track")["items"][0]["new_file"] == both[1]["new_file"]
+
+
+def test_a_preview_asks_each_songs_file_once(hub, monkeypatch):
+    lib, rb, api, rec = hub(["mp3", "aiff"])
+    asked = []
+    present = batches.present
+    monkeypatch.setattr(batches, "present", lambda *a: asked.append(a[1]["path"]) or present(*a))
+    preview_of(api, lib.tracks, "same_track")
+    assert sorted(asked) == sorted(lib.olds)
+
+
+def test_a_song_in_an_imported_folder_previews_its_files_and_the_room_they_need(hub, tmp_path):
+    lib, rb, api, rec = hub(["mp3"])
+    crates = (tmp_path / "crates").resolve()
+    old = crates / "A/Mine.mp3"
+    old.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURES / "clicks-lame.mp3", old)
+    parked = "Upgrades ready/A/Artist - Mine.aiff"
+    shutil.copyfile(lib.paths.root / lib.entry(0)["upgrade"]["file"], lib.paths.root / parked)
+    with db.connect(lib.paths.db_file) as conn:
+        db.add_watched_folder(conn, crates, NOW)
+    state = load_state(lib.paths)
+    state["tracks"]["t9aaaaaaa"] = song(str(old), title="Mine",
+                                        upgrade={"file": parked, "source": "qobuz", "source_id": "q9",
+                                                 "source_format": "flac", "found": "2026-10-10",
+                                                 "alignment": EXACT.to_dict()})
+    save_state(lib.paths, state)
+    for mode in ("same_track", "new_track"):
+        seen = preview_of(api, ["t9aaaaaaa"], mode)
+        [item] = seen["items"]
+        assert item["new_file"] == str(crates / "A/Artist - Mine.aiff")
+        assert item["superseded"] == str(lib.paths.root / "Superseded/crates/A/Mine.mp3")
+        [place] = seen["space"]
+        assert place["needed"] == (lib.paths.root / parked).stat().st_size and place["enough"]

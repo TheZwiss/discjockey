@@ -2540,6 +2540,66 @@ SAME_TRACK_NOT_NOW = "Same track isn't possible for this track right now"
 AIFF_FILE_NEEDED = "Same track needs an AIFF file"
 DISCARD_NEW_VERSION = "Discard the new version"
 DISCARD_TIP = "Deletes the new version; it isn't offered again"
+DISCARD_TIP_MANY = "Deletes the new versions; they aren't offered again"
+NOTHING_TO_DISCARD = "None of these has a new version"
+# several upgrades selected (`UpgradePreviewAnswer`): the card's words and the rows' few words. The row's words are the
+# window's `SAME_TRACK_WHY`, verbatim (merging them with `rekordbox.preview.REASON_WORDS` is the batch's work)
+SAME_TRACK_SHORT = {
+    "needs_choice": "needs your choice", "no_upgrade": "no new version waiting", "file_missing": "its file is missing",
+    "away": "drive not connected", "rekordbox_unreadable": "rekordbox's library can't be opened",
+    "timing": "analyse it again in rekordbox", "not_analysed": "not analysed in rekordbox yet",
+    "cloud": "in rekordbox's Cloud Library Sync", "rekordbox_open": "rekordbox is open",
+    "busy": "rekordbox is being changed elsewhere", "unclean": "rekordbox didn't close normally",
+    "changed": "changed in rekordbox meanwhile", "space": "not enough free space",
+    "rename_blocked": "can't be renamed now",
+}
+NOT_UPGRADEABLE_NOW = "can't be upgraded right now"
+FILES_BECOME_AIFF = "Files that aren't AIFF become AIFF files"
+NEW_REKORDBOX_TRACKS = "rekordbox lists them as new tracks"
+CUES_MAY_NEED_SETTING = "Cues may need setting again"
+NONE_SAME_TRACK = "None of these can stay the same track: each row says why"
+NONE_THIS_WAY = "None of these can be replaced this way"
+
+
+def same_track_short(reason: str | None) -> str:
+    """Why a selected song stays, in a few words; "Same track" when nothing keeps it (`reason` None)."""
+    if not reason:
+        return SAME_TRACK
+    return SAME_TRACK_SHORT.get(reason, NOT_UPGRADEABLE_NOW)
+
+
+def way_label(way: str, n: int | None) -> str:
+    """A way's name, with the number of songs it replaces for a selection: "Same track", "New track · 3"."""
+    name = SAME_TRACK if way == "same_track" else NEW_TRACK
+    return name if n is None else f"{name} · {count(n)}"
+
+
+def keeps_text(n: int) -> str:
+    """Same track's outcome for a selection, "2 keep their cues, playlists and history"."""
+    return plural(n, "1 keeps its cues, playlists and history", "{n:,} keep their cues, playlists and history")
+
+
+def may_differ_text(n: int) -> str:
+    """New track's outcome for the songs of a selection that may be another edit."""
+    return f"{count(n)} may be another edit: listen first"
+
+
+def before_text(n: int, m: int, k: int) -> str | None:
+    """What Same track does for a selection and what stays: `n` keep their cues, `m` need your choice, `k` wait for
+    something else. None when nothing stays (the card says it) or nothing can be Same track (the card says why)."""
+    if not n or not (m or k):
+        return None
+    parts = [plural(n, "1 upgrade keeps its cues.", "{n:,} upgrades keep their cues.")]
+    if m:
+        parts.append(plural(m, "1 needs your choice and stays.", "{n:,} need your choice and stay."))
+    if k:
+        parts.append(plural(k, "1 waits for something else.", "{n:,} wait for something else."))
+    return " ".join(parts)
+
+
+def discard_label(n: int) -> str:
+    """The button that deletes the parked versions of `n` songs: the one-song words for one, else the count."""
+    return DISCARD_NEW_VERSION if n == 1 else f"Discard {count(n)} new versions"
 
 
 def moved_text(ms: int) -> str:
