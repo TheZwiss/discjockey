@@ -14,12 +14,11 @@ import { compareLines, freeHint, itemKey, rowAwayTag, rowBadge, rowDim, rowSub, 
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import {
-  fileFormat, keepLabel, keepWords, sameTrackWhy, undoAsk,
+  fileFormat, keepLabel, keepWords, sameTrackWhy,
 } from '../../decisions/decisionModel';
 import { missingButtons } from '../../decisions/missingModel';
 import { summary } from './missingFiles';
 import { canUse, lengthTone, matchTone, previewOffer, secondLine } from '../../../pages/todo/candidates';
-import type { UndoFacts } from './questions';
 import { CASES, type ParityCase } from './parityCases';
 
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
@@ -108,6 +107,8 @@ const ENGINE_ONLY_FNS = new Set([
   // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
   // dry run's `ways`, `before_text` and `confirm`
   'selection_ways', 'selection_before', 'discard_confirm',
+  // Undo's question (V6.3, E3b1a): the window reads `undo_upgrade_preview`'s `confirm`
+  'upgrade_undo_confirm',
   // a group's head button (V6.4): the window draws `head_action`
   'group_action']);
 
@@ -129,10 +130,6 @@ const ENGINE_ONLY_IDS = new Set([
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-
-/** The window's question in the engine's field names; a window without a tone leaves it out. */
-const asConfirm = (q: { title: string; body?: string; confirmLabel?: string; tone?: string }) =>
-  ({ title: q.title, body: q.body, confirm_label: q.confirmLabel, ...(q.tone ? { tone: q.tone } : {}) });
 
 /** A file that is away, as the window's `AwayTag` says it. */
 const windowMark = (a: ReturnType<typeof rowAway>) => (a ? { text: FILE_STATE_TAG[a], tip_text: FILE_STATE_WORDS[a] } : null);
@@ -169,9 +166,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   todo_filters: (chips: Record<TodoFilter, number>, asked: TodoFilter[]) => segOptions(chips, asked[0] ?? 'all'),
   free_hint: (direct: boolean) => freeHint([{ direct } as FreeDownload]),
   same_track_short: sameTrackWhy,
-  // Undo's question (V6.3, E3b1a): the window names the button `confirmLabel`; Undo takes the check, not its facts
-  upgrade_undo_confirm: (checks: UndoFacts[]) => asConfirm(undoAsk(checks.map((c) =>
-    ({ reason: c.reason!, rekordbox: { entries: c.in_rekordbox ? 1 : 0, kept: [] } })))),
   // a To-do row's words (V6.3/V6.4, E3c1): the window joins the name in the page's template, and takes a batch's from
   // the answer
   todo_row: (i: TodoItem, name?: string, sub?: string) => {

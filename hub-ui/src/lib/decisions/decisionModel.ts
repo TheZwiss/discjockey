@@ -495,26 +495,6 @@ export function undoFoot(tracks: Pick<TodoItem, 'track_id' | 'can_undo'>[], refu
   return { ids, label: ids.length === tracks.length ? all : undoManyLabel(ids.length),
     cant: none ? `${none} can't be undone` : null };
 }
-/** What an undo asks and what its button says, by what is undone: an upgrade's replace (its new version waits again), a
- *  Convert (the old file comes back) or a clean name (the old name comes back); a mix of kinds says the common words.
- *  `confirmLabel` is the button's. One check: its own question, with the rekordbox clause only for a track that is in
- *  rekordbox; several: how many. */
-export function undoAsk(checks: (Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined)[]): { title: string; body: string; confirmLabel: string } {
-  const own = checks.filter(isOwnCheck).length;
-  const n = checks.length;
-  if (!own) return n === 1 ? { title: 'Undo the replace?', confirmLabel: 'Undo the replace',
-    body: checks[0]?.reason === 'swapped' ? 'Your old audio goes back in the file. The new version waits in Upgrades ready again.'
-      : 'Your old file goes back where it was. The new version waits in Upgrades ready again.' } : undoManyConfirm(n);
-  const reasons = new Set(checks.map((c) => c?.reason));
-  if (n === 1 && reasons.has('converted')) return { title: 'Undo the conversion?', confirmLabel: 'Undo the conversion',
-    body: `Your old file goes back where it was${inRekordbox(checks[0]) ? ', and your rekordbox track plays it again' : ''}.` };
-  if (n === 1) return { title: 'Undo the clean name?', confirmLabel: 'Undo the clean name',
-    body: `Your file gets its old name back${inRekordbox(checks[0]) ? ', and your rekordbox track follows it' : ''}.` };
-  const what = own === n && reasons.size === 1 ? (reasons.has('converted') ? 'conversions' : 'clean names') : 'changes';
-  return { title: `Undo ${n} ${what}?`, confirmLabel: `Undo ${n}`,
-    body: own === n && reasons.size === 1 ? (reasons.has('converted') ? 'Your old files go back where they were.' : 'Your files get their old names back.')
-      : 'Your old files and names go back where they were.' };
-}
 /** What the undo button's tooltip promises, in the kind's words: an upgrade's new version waits again, a Convert puts the
  *  old file back, a clean name the old name back; a mix says the common words. Works for one check or several. */
 export function undoTitle(checks: (Pick<RekordboxCheckView, 'reason'> | undefined)[]): string {
@@ -533,12 +513,6 @@ export function undoTitle(checks: (Pick<RekordboxCheckView, 'reason'> | undefine
 export function doneLabel(checks: (Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined)[]): string {
   return checks.length && checks.every((c) => isOwnCheck(c) && !inRekordbox(c)) ? 'Done' : 'Done, checked in rekordbox';
 }
-/** The single check's undo button: "Undo the replace" for an upgrade, "Undo the conversion", "Undo the clean name". */
-export const undoLabel = (c: Pick<RekordboxCheckView, 'reason' | 'rekordbox'> | undefined): string => undoAsk([c]).confirmLabel;
-export const undoManyConfirm = (n: number) => ({ title: `Undo ${n} ${noun(n, 'replace')}?`,
-  body: n === 1 ? 'Your old file goes back where it was. The new version waits in Upgrades ready again.'
-    : 'Your old files go back where they were. The new versions wait in Upgrades ready again.',
-  confirmLabel: `Undo ${n}` });
 /** The toast after an undo of several, by how many came back (one: the single undo's own words). */
 export const undoneToast = (n: number): string => (n === 1 ? 'Upgrade undone. Your old file is back.'
   : `${n} upgrades undone. Old files are back.`);
@@ -554,7 +528,7 @@ export type UndoProblem = { line: string; rows: Record<string, string>; tone: 'w
 export function undoProblemLine(p: UndoProblem, nameOf: (id: string) => string): string {
   return p.track ? `${nameOf(p.track)} not undone` : p.line;
 }
-export function undoProblem(out: { ok: boolean; kind?: ProblemKind; message?: string; result?: UndoResult | null }):
+export function undoProblem(out: { ok: boolean; kind?: ProblemKind; message?: string | null; result?: UndoResult | null }):
   UndoProblem | null {
   const r = out.result ?? null;
   const rows: Record<string, string> = {};

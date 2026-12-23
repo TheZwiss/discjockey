@@ -348,9 +348,9 @@
   }
   // confirm() with a list and a note: Move to Trash's question over twelve files, rekordbox holding them
   const TRASH_FILES = sampleTracks(now).slice(0, 12).map((x) => ({ name: `${x.artist} - ${x.title}.aiff`, place: x.folder || 'Music' }));
-  const trashQuestion = () => confirm({ title: 'Move 12 files to the Trash?', tone: 'danger', confirmLabel: 'Move to Trash',
+  const trashQuestion = () => confirm({ title: 'Move 12 files to the Trash?', tone: 'danger', confirm_label: 'Move to Trash',
     body: "Discjockey forgets their songs, your answers about them and any better version waiting for them. Finder's Put Back returns a file to where it was; Discjockey then adds it as a song of your own.",
-    items: TRASH_FILES, note: { title: 'In your rekordbox collection', text: 'rekordbox has 12 of these files and will show them as missing. Put a file back from the Trash and rekordbox finds it again with its cues. Removing a track in rekordbox deletes its beat grid and cues.' } });
+    files: TRASH_FILES, note: { title: 'In your rekordbox collection', text: 'rekordbox has 12 of these files and will show them as missing. Put a file back from the Trash and rekordbox finds it again with its cues. Removing a track in rekordbox deletes its beat grid and cues.' } });
   let folded = $state(false);
   // the sortable table demo (Surface `columns` + SortHeader) and the playable cover
   let gSort = $state<{ col: 'track' | 'length'; desc: boolean }>({ col: 'track', desc: false });
@@ -1452,8 +1452,8 @@
     {@render head('Dialog · confirm()', 'A modal stays centred and only fades; a confirm only for what can\'t be undone')}
     <div class="row">
       <Button onclick={() => (dialogOpen = true)} data-test="open-dialog">Open dialog</Button>
-      <Button onclick={async () => (answer = (await confirm({ title: 'Swap the file?', body: 'The old file goes to Superseded.', confirmLabel: 'Swap' })) ? 'yes' : 'no')}>confirm()</Button>
-      <Button variant="danger" onclick={async () => (answer = (await confirm({ title: 'Discard the upgrade?', confirmLabel: 'Discard', tone: 'danger' })) ? 'yes' : 'no')}>confirm() danger</Button>
+      <Button onclick={async () => (answer = (await confirm({ title: 'Swap the file?', body: 'The old file goes to Superseded.', confirm_label: 'Swap' })) ? 'yes' : 'no')}>confirm()</Button>
+      <Button variant="danger" onclick={async () => (answer = (await confirm({ title: 'Discard the upgrade?', confirm_label: 'Discard', tone: 'danger' })) ? 'yes' : 'no')}>confirm() danger</Button>
       <Button variant="danger" onclick={async () => (answer = (await trashQuestion()) ? 'yes' : 'no')} data-test="g-confirm-list">confirm() list + note</Button>
       {#if answer}<span class="note">answer: {answer}</span>{/if}
     </div>

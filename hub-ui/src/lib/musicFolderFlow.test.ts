@@ -18,11 +18,11 @@ function fake(scenario: string) {
   return { f, s };
 }
 /** answers the next confirm() with `ok` and hands back what it asked: its words, button and tone */
-function answerNext(ok: boolean): Promise<{ title: string; body?: string; confirmLabel?: string; tone?: string }> {
+function answerNext(ok: boolean): Promise<{ title: string; body?: string; confirm_label?: string; tone?: string }> {
   return new Promise((resolve) => {
     const stop = confirmRequest.subscribe((p) => {
       if (!p) return;
-      queueMicrotask(() => { stop(); resolve({ title: p.title, body: p.body, confirmLabel: p.confirmLabel, tone: p.tone }); answerConfirm(ok); });
+      queueMicrotask(() => { stop(); resolve({ title: p.title, body: p.body, confirm_label: p.confirm_label, tone: p.tone }); answerConfirm(ok); });
     });
   });
 }
@@ -32,7 +32,7 @@ async function sentQuestion(path: string) {
   const r = await checkFolder(path);
   if (!r.ok || !r.confirm) throw new Error('the check sent no question');
   const c = r.confirm;
-  return { title: c.title, body: c.body, confirmLabel: c.confirm_label, tone: c.tone };
+  return { title: c.title, body: c.body, confirm_label: c.confirm_label, tone: c.tone };
 }
 
 afterEach(() => { vi.restoreAllMocks(); answerConfirm(false); });
@@ -69,7 +69,7 @@ describe('musicFolderFlow', () => {
     });
     const asked = answerNext(false);
     expect(await useFolder('/Users/you/Music/Discjockey')).toEqual({ ok: true, result: 'cancelled' });
-    expect(await asked).toEqual({ title: 'Sent title', body: 'Sent body', confirmLabel: 'Sent label', tone: 'primary' });
+    expect(await asked).toEqual({ title: 'Sent title', body: 'Sent body', confirm_label: 'Sent label', tone: 'primary' });
     expect(s.setup.music.state).toBe('not_chosen');
     // the same folder with the check's own answer "no yes needed": nothing is asked
     vi.spyOn(f, 'check_music_folder').mockImplementation(async (path: string) => {

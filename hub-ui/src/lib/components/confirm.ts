@@ -1,21 +1,12 @@
-// confirm({title, body, confirmLabel, tone}) → Promise<boolean>, shown by ConfirmHost (mounted once in App.svelte).
+// confirm(question) → Promise<boolean>, shown by ConfirmHost (mounted once in App.svelte).
 import { writable, type Readable } from 'svelte/store';
-import type { Confirm, Tone, TrashConfirm } from '$lib/bridge/types';
+import type { Tone } from '$lib/bridge/types';
 
-/** `items`: the things the question is about, listed under the body (Move to Trash's files: name and where it is).
- *  `note`: a warning card under the list (the rekordbox note). Both are the engine's words, shown as they come. */
-export type ConfirmOptions = { title: string; body?: string; confirmLabel?: string; cancelLabel?: string;
-  tone?: Tone; items?: { name: string; place: string }[]; note?: { title: string; text: string } };
-
-/** The question as the engine words it (`Confirm`, `TrashConfirm`) turned into what the dialog shows. Nothing
- *  is worded here: each field is the engine's, and the list and the note come only when the engine sends them. */
-export function confirmOptions(c: Confirm | TrashConfirm): ConfirmOptions {
-  const o: ConfirmOptions = { title: c.title, body: c.body, confirmLabel: c.confirm_label, tone: c.tone };
-  if (!('files' in c)) return o;
-  o.items = c.files.map((f) => ({ name: f.name, place: f.place }));
-  if (c.note) o.note = { title: c.note.title, text: c.note.text };
-  return o;
-}
+/** A question in the engine's field names, shown as it comes: the engine's `Confirm` and `TrashConfirm` go in as sent,
+ *  and a page's own fixed words take the same shape. `files`: the things the question is about, listed under the body
+ *  (Move to Trash's files: name and where it is). `note`: a warning card under the list (the rekordbox note). */
+export type ConfirmOptions = { title: string; body?: string; confirm_label?: string; cancel_label?: string; tone?: Tone;
+  files?: { name: string; place: string }[]; note?: { title: string; text: string } | null };
 type Pending = ConfirmOptions & { resolve: (ok: boolean) => void };
 const pending = writable<Pending | null>(null);
 export const confirmRequest: Readable<Pending | null> = { subscribe: pending.subscribe };

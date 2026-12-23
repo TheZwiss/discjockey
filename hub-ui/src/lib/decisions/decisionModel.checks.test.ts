@@ -5,7 +5,7 @@ import type { AutoRefused, BatchCheckItem, RekordboxCheckView, TodoItem, TrackDe
 import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   AUTO_WAITS_HINT, NOT_IN_REKORDBOX, UNDO_SYNC_LABEL, USB_STEP, isAutoBatch, batchCheckCard, checkCard, checkRow, checkTracks, checksTitle,
-  inRekordbox, keptLine, replacedCard, tracksSummary, undoAllLabel, undoFoot, undoManyConfirm, undoManyLabel, undoProblem, undoProblemLine,
+  inRekordbox, keptLine, replacedCard, tracksSummary, undoAllLabel, undoFoot, undoManyLabel, undoProblem, undoProblemLine,
   undoneToast,
 } from './decisionModel';
 
@@ -139,12 +139,9 @@ describe('several checks selected, and their undo', () => {
   it('a batch stands for its tracks', () => {
     expect(checkTracks([batch, check('c1')]).map((t) => t.track_id)).toEqual(['b1', 'b2', 'c1']);
   });
-  it('the words: title, Undo all n / Undo n, the question', () => {
+  it('the words: title, Undo all n / Undo n', () => {
     expect(checksTitle(4)).toBe('4 checks selected');
     expect([undoAllLabel(3), undoManyLabel(2)]).toEqual(['Undo all 3', 'Undo 2']);
-    expect(undoManyConfirm(3)).toMatchObject({ title: 'Undo 3 replaces?', confirmLabel: 'Undo 3',
-      body: 'Your old files go back where they were. The new versions wait in Upgrades ready again.' });
-    expect(undoManyConfirm(1).title).toBe('Undo 1 replace?');
   });
   it('the list counts its tracks next to the checks selected (a batch among them has several)', () => {
     expect([tracksSummary(1), tracksSummary(5)]).toEqual(['1 track', '5 tracks']);

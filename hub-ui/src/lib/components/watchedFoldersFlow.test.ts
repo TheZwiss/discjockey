@@ -42,11 +42,11 @@ function fakeWindow(over: Record<string, (...a: any[]) => any> = {}) {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const names = () => calls.map(([n]) => n);
 /** answers the next confirm() with `ok` and hands back what it asked */
-function answerNext(ok: boolean): Promise<{ title: string; body?: string; confirmLabel?: string; tone?: string }> {
+function answerNext(ok: boolean): Promise<{ title: string; body?: string; confirm_label?: string; tone?: string }> {
   return new Promise((resolve) => {
     const stop = confirmRequest.subscribe((p) => {
       if (!p) return;
-      queueMicrotask(() => { stop(); resolve({ title: p.title, body: p.body, confirmLabel: p.confirmLabel, tone: p.tone }); answerConfirm(ok); });
+      queueMicrotask(() => { stop(); resolve({ title: p.title, body: p.body, confirm_label: p.confirm_label, tone: p.tone }); answerConfirm(ok); });
     });
   });
 }
@@ -118,7 +118,7 @@ describe('WatchedFoldersFlow', () => {
     const asked = answerNext(true);
     const p = f.remove(f.data!.folders[1]);
     // the dialog's danger style is the engine's tone, passed through
-    expect(await asked).toEqual({ title: 'Remove Music?', confirmLabel: 'Remove folder', tone: 'danger',
+    expect(await asked).toEqual({ title: 'Remove Music?', confirm_label: 'Remove folder', tone: 'danger',
       body: 'Discjockey forgets its 1,240 files. The files stay where they are.' });
     await flush();
     dispatch({ type: 'JobFinished', job_id: 'job:00000006', kind: 'remove_watched_folder', ok: true, problem: null, message: '', result: null } as any);

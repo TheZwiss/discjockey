@@ -9,7 +9,7 @@
   import type { CardTone, Fail, SetupStatus, SetupTools, ToolsChange } from '$lib/bridge/types';
   import {
     Button, CopyCode, ExternalLink, FolderField, Hint, KeyValue, NoteCard, ProblemCard, SecretField, Skeleton, Spinner, StatusMark, Surface, WriteButton,
-    confirm, confirmOptions,
+    confirm,
   } from '$lib/components';
   import { Panel } from '$lib/frames';
   import { SAVED_MESSAGE, chooseFolder, useFolder } from '$lib/musicFolderFlow';
@@ -48,7 +48,7 @@
   }
   async function signOut() {
     const yes = await confirm({ title: 'Sign out of Spotify?', body: 'Discjockey stops reading your playlists until you '
-      + 'connect again.', confirmLabel: 'Sign out', tone: 'danger' });
+      + 'connect again.', confirm_label: 'Sign out', tone: 'danger' });
     if (!yes) return;
     spotifyError = null;
     const r = await runJob(api.spotify_sign_out(), { quiet: true });
@@ -90,7 +90,7 @@
   const update = () => change(() => api.update_tools(), (on) => (updating = on));
   async function goBack() {
     if (!tools?.back_confirm) return;
-    if (await confirm(confirmOptions(tools.back_confirm))) await change(() => api.rollback_tools(), (on) => (goingBack = on));
+    if (await confirm(tools.back_confirm)) await change(() => api.rollback_tools(), (on) => (goingBack = on));
   }
   async function quit() {
     quitting = true;

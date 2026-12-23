@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The one confirm dialog (confirm.ts), mounted once in App.svelte. Under the body: `items`, the things the question is
+  // The one confirm dialog (confirm.ts), mounted once in App.svelte. Under the body: `files`, the things the question is
   // about (Move to Trash's files), as a list of name and place with a fixed height of four rows and a half, so a dozen
   // files scroll inside it with faded ends and the dialog keeps its buttons in view; then `note`, a warn NoteCard right
   // above the buttons, where the person decides (the rekordbox note). The confirm button is `primary` (the page under the
@@ -9,6 +9,7 @@
   import ListRow from './ListRow.svelte';
   import NoteCard from './NoteCard.svelte';
   import Surface from './Surface.svelte';
+  import { titleLines } from '$lib/format';
   import { answerConfirm, confirmRequest } from './confirm';
   let open = $state(false);
   $effect(() => { open = !!$confirmRequest; });
@@ -27,10 +28,10 @@
   {@const c = $confirmRequest}
   <Dialog bind:open title={c.title} onclose={() => answerConfirm(false)}>
     {#if c.body}<p class="body">{c.body}</p>{/if}
-    {#if c.items?.length}
+    {#if c.files?.length}
       <Surface kind="list" fade bind:scroller={listEl} class="confirm-items" style="--row-cols: minmax(0, 1fr)" data-test="confirm-items">
-        {#each c.items as it, i (i)}
-          <ListRow title={it.place ? `${it.name}\n${it.place}` : it.name} test="confirm-item">
+        {#each c.files as it, i (i)}
+          <ListRow title={titleLines(it.name, it.place)} test="confirm-item">
             {#snippet name()}{it.name}{/snippet}
             {#snippet sub()}{it.place}{/snippet}
           </ListRow>
@@ -39,9 +40,9 @@
     {/if}
     {#if c.note}<NoteCard tone="warn" title={c.note.title} data-test="confirm-note">{c.note.text}</NoteCard>{/if}
     {#snippet footer()}
-      <Button variant="secondary" onclick={() => answerConfirm(false)}>{c.cancelLabel ?? 'Cancel'}</Button>
+      <Button variant="secondary" onclick={() => answerConfirm(false)}>{c.cancel_label ?? 'Cancel'}</Button>
       <Button variant={c.tone === 'danger' ? 'danger' : 'primary'} onclick={() => answerConfirm(true)} data-autofocus>
-        {c.confirmLabel ?? 'OK'}</Button>
+        {c.confirm_label ?? 'OK'}</Button>
     {/snippet}
   </Dialog>
 {/if}

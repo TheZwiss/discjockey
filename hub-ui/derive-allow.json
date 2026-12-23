@@ -134,21 +134,6 @@
    "why": "SA ComparePlayer: audio playback (plan v2 §8.2, stays)"
   },
   {
-   "file": "src/lib/components/ConfirmHost.svelte",
-   "at": "effect",
-   "count": 1,
-   "reason": "focus",
-   "why": "§8.2 focus: the open question's file list takes Tab and is named by the question's sent title"
-  },
-  {
-   "file": "src/lib/components/ConfirmHost.svelte",
-   "at": "template",
-   "count": 1,
-   "reason": "debt",
-   "row": 6,
-   "group": "V6.3/V6.4"
-  },
-  {
    "file": "src/lib/components/ContextMenu.svelte",
    "at": "left",
    "count": 1,
@@ -778,14 +763,6 @@
    "why": "§9.1 selection: copies a sent command line to the clipboard (browser API); its true/false is that click's own outcome"
   },
   {
-   "file": "src/lib/components/confirm.ts",
-   "at": "confirmOptions",
-   "count": 2,
-   "reason": "debt",
-   "row": null,
-   "group": "V6.3/V6.4"
-  },
-  {
    "file": "src/lib/components/dayBarModel.ts",
    "at": "dayBar",
    "count": 7,
@@ -1062,14 +1039,6 @@
   },
   {
    "file": "src/lib/decisions/BatchCheckCards.svelte",
-   "at": "byId",
-   "count": 1,
-   "reason": "debt",
-   "row": 20,
-   "group": "V6.5/V6.6"
-  },
-  {
-   "file": "src/lib/decisions/BatchCheckCards.svelte",
    "at": "effect",
    "count": 1,
    "reason": "debt",
@@ -1087,7 +1056,7 @@
   {
    "file": "src/lib/decisions/BatchCheckCards.svelte",
    "at": "template",
-   "count": 4,
+   "count": 3,
    "reason": "debt",
    "row": 20,
    "group": "V6.5/V6.6"
@@ -1773,14 +1742,6 @@
   },
   {
    "file": "src/lib/decisions/decisionModel.ts",
-   "at": "undoAsk",
-   "count": 4,
-   "reason": "debt",
-   "row": 6,
-   "group": "V6.3/V6.4"
-  },
-  {
-   "file": "src/lib/decisions/decisionModel.ts",
    "at": "undoFoot",
    "count": 3,
    "reason": "debt",
@@ -1861,10 +1822,10 @@
   {
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "ChecksFlow.undo",
-   "count": 4,
+   "count": 3,
    "reason": "debt",
    "row": null,
-   "group": "V6.3/V6.4"
+   "group": "V6.5/V6.6"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",

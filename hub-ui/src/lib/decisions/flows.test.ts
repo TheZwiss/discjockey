@@ -36,10 +36,10 @@ const name = (i: TodoItem) => artistTitle(i.artist, i.title);
 /** What a dry run that would run all of `items` names (the flow needs no more of it to run them). */
 const answer = (items: TodoItem[]) => ({ ids: items.map((i) => i.track_id), rev: items.length === 1 ? items[0].rev : null });
 const press = (yes: boolean) => {
-  const asked: { title: string; body?: string; confirmLabel?: string; tone?: string }[] = [];
+  const asked: { title: string; body?: string; confirm_label?: string; tone?: string }[] = [];
   const stop = confirmRequest.subscribe((p) => {
     if (!p) return;
-    asked.push({ title: p.title, body: p.body, confirmLabel: p.confirmLabel, tone: p.tone });
+    asked.push({ title: p.title, body: p.body, confirm_label: p.confirm_label, tone: p.tone });
     queueMicrotask(() => { stop(); answerConfirm(yes); });
   });
   return asked;
@@ -214,7 +214,7 @@ describe('UpgradeBatchFlow', () => {
     const real = await f.upgrade_preview(items.map((i) => i.track_id), 'discard') as { ok: true; confirm: any };
     const asked = press(false);
     await flow.discard(items, name);
-    expect(asked).toEqual([{ title: real.confirm.title, body: real.confirm.body, confirmLabel: 'Discard', tone: 'danger' }]);
+    expect(asked).toEqual([{ title: real.confirm.title, body: real.confirm.body, confirm_label: 'Discard', tone: 'danger' }]);
     expect(run).not.toHaveBeenCalled();
     expect(flow.view).toBeNull();
   });
@@ -379,6 +379,138 @@ describe('ChecksFlow', () => {
     expect(onact).not.toHaveBeenCalled();
     await flow.checked(checks.map((t) => t.track_id));
     expect(onact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Undo asks the engine first (`undo_upgrade_preview`)', () => {
+  const withChecks = async () => {
+    const env = setup('todo:check-batch', 1000);
+    const batch = (await env.group('rekordbox_check'))!.items.find((i) => i.batch)!;
+    return { ...env, ids: batch.batch!.tracks.map((t) => t.track_id) };
+  };
+  /** The fake's own answer for `ids`, with `over` in place: what the preview says, and the two calls spied on. */
+  const answered = async (f: ReturnType<typeof setup>['f'], ids: string[], over: Record<string, unknown> = {}) => {
+    const real = await f.undo_upgrade_preview(ids) as Extract<Awaited<ReturnType<typeof api.undo_upgrade_preview>>, { ok: true }>;
+    const sent = { ...real, ...over };
+    return { sent, preview: vi.spyOn(api, 'undo_upgrade_preview').mockResolvedValue(sent), run: vi.spyOn(api, 'undo_upgrade') };
+  };
+  /** Every question the dialog got, whole, each answered `yes`. */
+  const dialog = (yes: boolean) => {
+    const got: Record<string, unknown>[] = [];
+    const stop = confirmRequest.subscribe((p) => {
+      if (!p) return;
+      const { resolve: _resolve, ...question } = p;
+      got.push(question);
+      queueMicrotask(() => answerConfirm(yes));
+    });
+    return { got, stop };
+  };
+  const words = { title: 'Sent title', body: 'Sent body', confirm_label: 'Sent label', tone: 'primary' as const };
+
+  it('the dialog gets the question as sent; Cancel runs nothing; a yes runs over the songs it was read for', async () => {
+    const { f, ids } = await withChecks();
+    const { preview, run } = await answered(f, ids, { confirm: words });
+    const onact = vi.fn();
+    const flow = new ChecksFlow({ onact });
+    const no = dialog(false);
+    await flow.undo(ids);
+    no.stop();
+    expect(no.got).toEqual([words]);
+    expect(run).not.toHaveBeenCalled();
+    expect(onact).not.toHaveBeenCalled();
+    const yes = dialog(true);
+    await flow.undo(ids);
+    yes.stop();
+    expect(preview.mock.calls).toEqual([[ids], [ids]]);
+    expect(run.mock.calls).toEqual([[ids]]);
+    expect(onact).toHaveBeenCalledTimes(1);
+  });
+
+  it('a row\'s undo asks about its one song, and so does the single card\'s', async () => {
+    const { f, ids } = await withChecks();
+    const { preview, run } = await answered(f, [ids[0]], { confirm: words });
+    const q = dialog(false);
+    await new ChecksFlow().undo([ids[0]], true);
+    await new UpgradeFlow().undo(ids[0]);
+    q.stop();
+    expect(preview.mock.calls).toEqual([[[ids[0]]], [[ids[0]]]]);
+    expect(q.got).toEqual([words, words]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('without a question nothing is asked or run, and why_text stands where a refusal stands', async () => {
+    const { f, ids } = await withChecks();
+    const { run } = await answered(f, ids, { confirm: null, why_text: 'Sent why.' });
+    const onact = vi.fn();
+    const q = dialog(true);
+    const checks = new ChecksFlow({ onact });
+    await checks.undo(ids);
+    expect(checks.problem).toEqual({ line: 'Sent why.', rows: {}, tone: 'warn', track: null });
+    expect(checks.busy).toBeNull();
+    const single = new UpgradeFlow({ onact });
+    await single.undo(ids[0]);
+    expect(single.undoProblem).toBe('Sent why.');
+    expect(single.busy).toBeNull();
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+    expect(onact).not.toHaveBeenCalled();
+  });
+
+  it('a second press while the question is read asks once', async () => {
+    const { f, ids } = await withChecks();
+    const { preview } = await answered(f, ids);
+    const q = dialog(false);
+    const checks = new ChecksFlow();
+    await Promise.all([checks.undo(ids), checks.undo(ids), checks.undo([ids[0]], true)]);
+    const single = new UpgradeFlow();
+    await Promise.all([single.undo(ids[0]), single.undo(ids[0])]);
+    expect(preview.mock.calls).toEqual([[ids], [[ids[0]]]]);
+    expect(q.got).toHaveLength(2);
+    await checks.undo(ids);                     // the answer given, the next press asks again
+    q.stop();
+    expect(preview).toHaveBeenCalledTimes(3);
+  });
+
+  it('a question read for a panel that has moved on, or past a Done, is not asked', async () => {
+    const { f, ids } = await withChecks();
+    const { run } = await answered(f, ids);
+    const q = dialog(true);
+    const checks = new ChecksFlow();
+    checks.follow('a');
+    const moved = checks.undo(ids);
+    checks.follow('b');
+    await moved;
+    const done = checks.undo(ids);
+    await checks.checked(ids);
+    await done;
+    const single = new UpgradeFlow();
+    single.follow(ids[0]);
+    const other = single.undo(ids[0]);
+    single.follow(ids[1]);
+    await other;
+    const after = single.undo(ids[1]);
+    await single.checked(ids[1]);
+    await after;
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a question that can\'t be read says its message, and nothing is asked or run', async () => {
+    const { ids } = await withChecks();
+    const preview = vi.spyOn(api, 'undo_upgrade_preview').mockResolvedValueOnce(failed('busy', 'Wait.') as any);
+    const run = vi.spyOn(api, 'undo_upgrade');
+    const q = dialog(true);
+    await new ChecksFlow().undo(ids);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
+    toasts.clear();
+    preview.mockRejectedValueOnce(new Error('gone'));
+    await new UpgradeFlow().undo(ids[0]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('crashed', null, null) }]);
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 
@@ -668,7 +800,7 @@ describe('Undo of a Convert and a clean name (issue 33 stage D §6.3)', () => {
     expect(one.check!.reason).toBe('converted');
     const flow = new ChecksFlow();
     const title = asked();
-    await flow.undo(['own:13'], one.check);
+    await flow.undo(['own:13'], true);
     expect(title()).toBe('Undo the conversion?');
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: 'Conversion undone. Your old file is back.' }]);
   });
@@ -678,15 +810,15 @@ describe('Undo of a Convert and a clean name (issue 33 stage D §6.3)', () => {
     const tracks = batch.batch!.tracks;
     const flow = new ChecksFlow();
     const title = asked();
-    await flow.undo(tracks.map((t) => t.track_id), undefined, tracks.map((t) => t.check));
+    await flow.undo(tracks.map((t) => t.track_id));
     expect(title()).toBe('Undo 3 conversions?');
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: 'Undone. Your old files are back.' }]);
   });
   it('the single card\'s undo (UpgradeFlow) toasts the same words', async () => {
     const { group } = setup('todo:check-renamed', 1000);
-    const one = (await group('rekordbox_check'))!.items.find((i) => i.track_id === 'own:7')!;
+    await group('rekordbox_check');
     yes();
-    await new UpgradeFlow().undo('own:7', one.check);
+    await new UpgradeFlow().undo('own:7');
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: 'Clean name undone. Your old name is back.' }]);
   });
 });
@@ -718,7 +850,7 @@ describe('UpgradeFlow', () => {
     await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
     expect(preview.mock.calls).toEqual([[[a.track_id], 'discard']]);
     expect(asked).toEqual([{ title: 'Throw away the new version?',
-      body: 'Your current file stays. This version is not offered again.', confirmLabel: 'Discard', tone: 'danger' }]);
+      body: 'Your current file stays. This version is not offered again.', confirm_label: 'Discard', tone: 'danger' }]);
     expect(run).not.toHaveBeenCalled();
     press(true);
     await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
@@ -809,7 +941,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     expect(onact).not.toHaveBeenCalled();
     expect(s.tracks.some((t: any) => t.track_id === ids.own)).toBe(true);
     let asked = '';
-    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
+    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirm_label}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     await flow.dontWant([ids.own]);
     expect(asked).toBe('Don\'t want this song?|Don\'t want it|danger');   // the engine's words, asked for at the press
     expect(call).toHaveBeenCalledWith([ids.own], 'dont_want');
@@ -837,7 +969,7 @@ describe('MissingFlow (Download again and Don\'t want it, issues 43 and 51)', ()
     await flow.previews.read([ids.own, ids.ownParked, ids.ownCheck]);
     const ok = flow.previews.value!.dont_want!;
     let asked = '';
-    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirmLabel}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
+    const stop = confirmRequest.subscribe((p) => { if (p) { asked = `${p.title}|${p.confirm_label}|${p.tone}`; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     preview.mockClear();
     await flow.dontWant(ok.items.filter((i) => i.will).map((i) => i.track_id), { panel: true, confirm: ok.confirm });
     expect(asked).toBe('Don\'t want these 2 songs?|Don\'t want it|danger');
@@ -979,8 +1111,8 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(flow.busy).toBe(false);
     const engine = (await asked.mock.results[0].value).confirm;
     expect(asked).toHaveBeenCalledWith([here[0]]);
-    expect(q.p).toMatchObject({ title: engine.title, body: engine.body, confirmLabel: engine.confirm_label, tone: 'danger',
-      items: engine.files, note: engine.note });
+    expect(q.p).toMatchObject({ title: engine.title, body: engine.body, confirm_label: engine.confirm_label, tone: 'danger',
+      files: engine.files, note: engine.note });
     expect(q.p.title).toBe('Move this file to the Trash?');
     expect(ran).toHaveBeenCalledWith([here[0]]);
     expect(titles()).toEqual(['Moved 1 file to the Trash.']);
@@ -1003,7 +1135,7 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     const q: { p?: any } = {};
     const stop = confirmRequest.subscribe((p) => { if (p) { q.p = p; queueMicrotask(() => { stop(); answerConfirm(true); }); } });
     await new TrashFlow().run(ids);
-    expect(q.p.items).toHaveLength(12);
+    expect(q.p.files).toHaveLength(12);
     expect(q.p.title).toBe('Move 12 files to the Trash?');
     expect(titles()).toEqual(['Moved 12 files to the Trash.']);
   });
