@@ -2206,6 +2206,31 @@ def cutoff_text(value: str | None, label: str) -> str:
     return f"{value} kHz · {label}" if value else label
 
 
+def checked_line(lossless: int, checked: int, tracks: int, songs: Mapping | None) -> str:
+    """Under the strip's lossless share: "290 of 460 checked tracks". A read playlist (`songs`: its `listed` and
+    `with_file`) also says how many of its songs have a file, "9 of 13 checked · 13 of 18 downloaded". Without a share
+    (no `tracks`, or none `checked` yet) the line names it: "lossless · none checked yet"."""
+    if not tracks:
+        line = "lossless · no tracks yet"
+    elif not checked:
+        line = "lossless · none checked yet"
+    else:
+        line = f"{count(lossless)} of {count(checked)} checked{'' if songs else ' tracks'}"
+    return f"{line} · {downloaded_of(songs['with_file'], songs['listed'])}" if songs else line
+
+
+_SPLIT_WORDS = {"lossless": "lossless", "good_lossy": "good lossy", "weak": "weak", "fake": "fake", "missing": "missing"}
+
+
+def quality_split(by_quality: Mapping[str, int], waiting: int) -> str | None:
+    """The quality bar in words, in its order: "9 lossless · 2 weak · 5 waiting" (`waiting`: songs with no file yet).
+    None when the bar is empty."""
+    parts = [f"{count(by_quality[q])} {word}" for q, word in _SPLIT_WORDS.items() if by_quality.get(q)]
+    if waiting:
+        parts.append(f"{count(waiting)} waiting")
+    return " · ".join(parts) or None
+
+
 def in_todo_text(in_todo: int, not_lossless: int) -> str | None:
     """Beside the strip's "Not lossless yet": how many of them are in To-do. None with none at all ("· none in To-do"
     beside a 0 says nothing)."""

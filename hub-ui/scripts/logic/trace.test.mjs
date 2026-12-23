@@ -254,3 +254,38 @@ describe('a string a block cuts into pieces (PathText: `whole`)', () => {
     expect(pieces(['Example Drive › Music/Sets/Alpha – Beta', 'Made up/'], '→ Somewhere else/Made up/')).toEqual(['Made up/']);
   });
 });
+
+describe("a tooltip that repeats the payload's parts (the page header's)", () => {
+  const pool = [{ title: 'All tracks', subtitle: ['1,470 tracks', 'every folder', 'Library'] }];
+  const fails = (text, from = 'title', literals = []) => trace({
+    texts: [{ text, from, item: null, where: 'w' }], attrs: [], lists: [], pool,
+    fixed: { ...fixedBase, literals }, fmtAtoms: [],
+  }).length > 0;
+
+  it('passes the whole list joined, alone or after a heading of the payload or the source', () => {
+    expect(fails('1,470 tracks · every folder · Library')).toBe(false);
+    expect(fails('All tracks\n1,470 tracks · every folder · Library')).toBe(false);
+    expect(fails('Not in a playlist\n1,470 tracks · every folder · Library', 'title', ['Not in a playlist'])).toBe(false);
+  });
+
+  it('refuses what the window made of it: a heading, a word, an order or a choice of its own', () => {
+    expect(fails('Every track\n1,470 tracks · every folder · Library')).toBe(true);
+    expect(fails('All tracks\n1,470 tracks · every folder · Library · synced')).toBe(true);
+    expect(fails('All tracks\nevery folder · 1,470 tracks · Library')).toBe(true);
+    expect(fails('All tracks\n1,470 tracks · Library')).toBe(true);
+    expect(fails('All tracks\n1,470 tracks, every folder, Library')).toBe(true);
+  });
+
+  it('is a rule for tooltips only', () => {
+    for (const from of ['text', 'aria-label', null]) {
+      expect(fails('All tracks\n1,470 tracks · every folder · Library', from)).toBe(true);
+    }
+  });
+
+  it("takes no list whose parts are not in the row's scope", () => {
+    const rows = [{ rows: [{ id: 'a', parts: ['one', 'two', 'three'] }, { id: 'b', parts: ['four'] }] }];
+    const found = trace({ texts: [{ text: 'one · two · three', from: 'title', item: 'b', where: 'w' }], attrs: [],
+      lists: [], pool: rows, fixed: fixedBase, fmtAtoms: [] });
+    expect(found.map((x) => x.detail)).toEqual(['one · two · three']);
+  });
+});

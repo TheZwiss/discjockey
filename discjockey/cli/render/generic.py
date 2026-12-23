@@ -28,11 +28,13 @@ TEXT = "_text"
 # beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
 # collection row's addresses for Show in Finder and the switches around it, `reveal_path` and `around`, and the words
 # its crate search adds, `search_words`); and the window's short forms of numbers the page prints (the Library strip's
-# To-do words beside `to_do` and `not_lossless`, the count in the head over a playlist's other files). A raw fact whose
+# To-do words beside `to_do` and `not_lossless`, its line under the share and its quality bar in words beside
+# `by_quality` and `songs`, the count in the head over a playlist's other files). A raw fact whose
 # words are among these prints itself. And a row's dimming (`dim`, `dim_text`): it says again what `enabled`,
 # `in_playlists` and `file_state` say
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
-                          "search_words", "to_do_text", "to_do_tip_text", "also_count_text", "dim", "dim_text"})
+                          "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
+                          "by_quality_text", "also_count_text", "dim", "dim_text"})
 # a button's row (`Action`): `id` and `primary` only say how the window draws it, a person reads its words and command
 # under headings of their own; a tip or a block no button has gets no column, and a button without one an empty cell
 BUTTON_KEYS = frozenset(Action.__annotations__)

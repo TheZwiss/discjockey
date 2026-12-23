@@ -9206,6 +9206,18 @@
           "description": "The checked files by quality class.",
           "x-shown": true
         },
+        "by_quality_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`by_quality` in words, ending in a read playlist's songs without a file (\"9 lossless · 2 weak · 5 waiting\"); null when there is neither.",
+          "x-shown": true
+        },
         "lossless_share": {
           "anyOf": [
             {
@@ -9216,6 +9228,11 @@
             }
           ],
           "description": "The share of the checked files that are lossless; null when none is checked.",
+          "x-shown": true
+        },
+        "lossless_share_text": {
+          "description": "The line under the share: how many of the checked files are lossless (\"290 of 460 checked tracks\"), or why there is no share (\"lossless · none checked yet\"); a read playlist's also says its songs with a file (\"9 of 13 checked · 13 of 18 downloaded\").",
+          "type": "string",
           "x-shown": true
         },
         "not_lossless": {
@@ -9271,7 +9288,9 @@
       "required": [
         "tracks",
         "lossless_share",
+        "lossless_share_text",
         "by_quality",
+        "by_quality_text",
         "upgrades_ready",
         "to_do",
         "not_lossless_in_todo",

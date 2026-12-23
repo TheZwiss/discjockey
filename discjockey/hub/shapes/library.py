@@ -876,7 +876,14 @@ class LibrarySummary(TypedDict):
     tracks: Annotated[int, F("The songs with a file.")]
     lossless_share: Annotated[float | None, F("The share of the checked files that are lossless; null when none is "
                                               "checked.")]
+    lossless_share_text: Annotated[str, F(
+        "The line under the share: how many of the checked files are lossless (\"290 of 460 checked tracks\"), or why "
+        "there is no share (\"lossless · none checked yet\"); a read playlist's also says its songs with a file "
+        "(\"9 of 13 checked · 13 of 18 downloaded\").")]
     by_quality: Annotated[ByQuality, F("The checked files by quality class.")]
+    by_quality_text: Annotated[str | None, F(
+        "`by_quality` in words, ending in a read playlist's songs without a file (\"9 lossless · 2 weak · 5 "
+        "waiting\"); null when there is neither.")]
     upgrades_ready: Annotated[int, F("Better versions waiting.")]
     to_do: Annotated[int, F("The view's files with something to do for their own state, not hidden (To-do's groups; "
                             "an open \"same song\" question doesn't count).")]

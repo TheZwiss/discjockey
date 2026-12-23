@@ -677,11 +677,29 @@ export function toDoWords(m: number, notLossless: number): Pick<Library['summary
   const to_do_tip_text = m < notLossless ? `${m === 0 ? 'None' : count(m)} of them in To-do: files of your own in no playlist and hidden tracks aren't` : null;
   return { to_do_text, to_do_tip_text };
 }
+/** words.downloaded_of: a read playlist's count, "13 of 18 downloaded". */
+const downloadedOf = (withFile: number, listed: number): string => `${count(withFile)} of ${count(listed)} downloaded`;
+/** words.quality_split's words, in the bar's order. */
+const SPLIT_WORDS: [Quality, string][] = [['lossless', 'lossless'], ['good_lossy', 'good lossy'], ['weak', 'weak'],
+  ['fake', 'fake'], ['missing', 'missing']];
+/** views.strip_words: the strip's line under the share (words.checked_line) and the quality bar in words
+ *  (words.quality_split), where a read playlist's songs without a file are "waiting". */
+export function stripWords(by: Library['summary']['by_quality'], tracks: number, songs: Library['songs'])
+  : Pick<Library['summary'], 'lossless_share_text' | 'by_quality_text'> {
+  const checked = Object.values(by).reduce((n, c) => n + c, 0);
+  const line = !tracks ? 'lossless · no tracks yet' : !checked ? 'lossless · none checked yet'
+    : `${count(by.lossless)} of ${count(checked)} checked${songs ? '' : ' tracks'}`;
+  const waiting = songs ? Math.max(0, songs.listed - songs.with_file) : 0;
+  const split = SPLIT_WORDS.filter(([q]) => by[q] > 0).map(([q, word]) => `${count(by[q])} ${word}`);
+  if (waiting) split.push(`${count(waiting)} waiting`);
+  return { lossless_share_text: songs ? `${line} · ${downloadedOf(songs.with_file, songs.listed)}` : line,
+    by_quality_text: split.join(' · ') || null };
+}
 export function headerSubtitle(subtitle: string[], songs: Library['songs'], strip: boolean): string[] {
   if (!songs || subtitle.length < 2) return [...subtitle];
   if (strip) return subtitle.filter((_, i) => i !== 1);
   if (songs.listed <= songs.with_file) return [...subtitle];
-  return subtitle.map((p, i) => (i === 1 ? `${count(songs.with_file)} of ${count(songs.listed)} downloaded` : p));
+  return subtitle.map((p, i) => (i === 1 ? downloadedOf(songs.with_file, songs.listed) : p));
 }
 export function folderCrates(kind: Library['folder_kind'], below: number, rows: readonly Pick<LibraryRow, 'subfolder'>[])
   : Pick<Library, 'has_subfolders' | 'too_many_text'> {
@@ -864,8 +882,10 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const notLossless = notLosslessOf(by);
   const listed = have.filter((e) => hasStateToDo(e.t, asked, s.never));
   const lossyListed = notLosslessOf(byQuality(listed.map((e) => e.t!)));
+  const strip = stripWords(by, have.length, songs);
   const summary = { tracks: have.length, lossless_share: counted ? round4(by.lossless / counted) : null,
-    by_quality: by, upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
+    lossless_share_text: strip.lossless_share_text, by_quality: by, by_quality_text: strip.by_quality_text,
+    upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
     not_lossless: notLossless, to_do: listed.length, not_lossless_in_todo: lossyListed,
     ...toDoWords(lossyListed, notLossless) };
   // the search ignores case and accents (names.search_fold, as the engine's library search and `track find`)

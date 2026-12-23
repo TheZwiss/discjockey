@@ -20,7 +20,7 @@ import {
 } from './playlists';
 import { cutoffOf, cutoffText, type FakeTrack } from './data';
 import {
-  alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
+  alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, groupAllIds, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, libraryActions, trackActions } from './actions';
@@ -57,6 +57,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   header_subtitle: headerSubtitle,
   applied_sort: appliedSort,
   to_do_words: toDoWords,
+  strip_words: stripWords,
   cutoff: (e: CutoffRecord) => cutoffOf(cutoffTrack(e)),
   cutoff_text: (e: CutoffRecord) => cutoffText(cutoffOf(cutoffTrack(e))),
   library_filters: libraryFilters,

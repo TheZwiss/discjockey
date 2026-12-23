@@ -153,6 +153,7 @@ REGISTRY = {
     # the order the rows are in, the strip's To-do words and the cutoff card (V6.1, FX1-E1b)
     "applied_sort": views.applied_sort,
     "to_do_words": views.to_do_words,
+    "strip_words": views.strip_words,
     "cutoff": views.cutoff,
     "cutoff_text": lambda e: views.cutoff_text(views.cutoff(e)),
     "folder_crates": views.folder_crates,

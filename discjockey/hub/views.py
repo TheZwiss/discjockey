@@ -38,7 +38,7 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      SPOTIFY_STATE_NO_NAME, SWITCHED_OFF_DIM, SWITCH_OFF_HEADLINE, TIDY_EMPTY, TIDY_NO_PLAYLISTS, TODO_EMPTY, TODO_GROUP_EMPTY,
                      TOOLS_BACK_BODY, TOOLS_BACK_LABEL, TOOLS_FIX_TEXT, UNKNOWN_HEADLINE, account_compact, account_row, account_sub,
                      account_title, add_headline, also_text, backlog_line, backlog_unit, bought_target, browser_label, card_status_text,
-                     check_downloads, checklist_text, clears_text, count as count_words, cutoff_label,
+                     check_downloads, checked_line, checklist_text, clears_text, count as count_words, cutoff_label,
                      cutoff_text as cutoff_phrase, crate_tip, crates_too_many, crates_too_many_note, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
                      folder_check_line,
@@ -51,7 +51,7 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      minutes_estimate, music_close_body, names_text, next_try_text, no_file_text, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
-                     playlist_setup_line, playlist_tip, playlist_track_note, plural, problem_words, qobuz_share_text, quality_text, removal_body, removal_title,
+                     playlist_setup_line, playlist_tip, playlist_track_note, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
                      read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
                      save_headline, settings_row_line,
                      setup_step_blocked, short_day, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
@@ -2117,6 +2117,15 @@ def to_do_words(in_todo: int, not_lossless: int) -> dict:
     return {"to_do_text": in_todo_text(in_todo, not_lossless), "to_do_tip_text": in_todo_tip(in_todo, not_lossless)}
 
 
+def strip_words(by_quality: Mapping[str, int], tracks: int, songs: Mapping | None) -> dict:
+    """The strip's two sentences: `lossless_share_text`, the line under the share, and `by_quality_text`, the quality
+    bar in words. `tracks`: the view's songs with a file; `songs`: a read playlist's `{listed, with_file}`, else None.
+    Its songs without a file are the bar's "waiting"."""
+    waiting = max(0, songs["listed"] - songs["with_file"]) if songs else 0
+    return {"lossless_share_text": checked_line(by_quality["lossless"], sum(by_quality.values()), tracks, songs),
+            "by_quality_text": quality_split(by_quality, waiting)}
+
+
 def library(state: dict, view: str, key: str | None, query: str, filt: str, sort: str | None, cover: Url | None = None,
             away: Mapping[str, str] | None = None, *, today: date, lines: Sequence[pf.Row],
             records: Mapping[str, PlaylistRecord] | None = None, watched: Sequence[WatchedFolder] = (),
@@ -2239,8 +2248,10 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     not_lossless = _not_lossless(by)  # checked files: the strip's "Not lossless yet" row
     listed = [e for r, e in zip(have, entries) if has_state_to_do(r["track_id"], e, held, never)]
     lossy_listed = _not_lossless(quality_counts(listed))  # To-do also lists lossless files (a better version waits)
+    strip = strip_words(by, len(have), songs)
     summary = {"tracks": len(have), "lossless_share": round(by["lossless"] / counted, 4) if counted else None,
-               "by_quality": by, "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
+               "lossless_share_text": strip["lossless_share_text"], "by_quality": by,
+               "by_quality_text": strip["by_quality_text"], "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
                "not_lossless": not_lossless, "to_do": len(listed), "not_lossless_in_todo": lossy_listed,
                **to_do_words(lossy_listed, not_lossless)}
     q = search_query(query)

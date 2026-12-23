@@ -688,6 +688,8 @@ def test_library_folder_chips_and_sort():
     assert [r["title"] for r in lib["rows"]] == ["Balling (LÄUFF Remix)", "Get Naughty", "Gimme Gimme", "Old Favourite"]
     assert lib["chips"] == {"all": 4, "lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "upgrade_ready": 1}
     assert lib["summary"] == {"tracks": 4, "lossless_share": 0.5, "upgrades_ready": 1, "to_do": 2, "not_lossless": 2,
+                              "lossless_share_text": "2 of 4 checked tracks",
+                              "by_quality_text": "2 lossless · 1 good lossy · 1 weak",
                               "not_lossless_in_todo": 2, "to_do_text": "all in To-do", "to_do_tip_text": None,
                               "by_quality": {"lossless": 2, "good_lossy": 1, "weak": 1, "fake": 0, "missing": 0}}
     assert lib["empty"] is None

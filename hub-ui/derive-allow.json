@@ -921,7 +921,7 @@
   {
    "file": "src/lib/components/summaryStripModel.ts",
    "at": "stripView",
-   "count": 8,
+   "count": 5,
    "reason": "debt",
    "row": 32,
    "group": "V6.7/V6.8"

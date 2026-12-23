@@ -5,9 +5,9 @@
 // string: wording or a number the window made up, which the redesign rules forbid (the engine writes words).
 //
 //     trace(input) → Problem[]
-//       input   { texts: { text, item, where, whole? }[], attrs: { name, value, item, where }[],
+//       input   { texts: { text, item, where, from?, whole? }[], attrs: { name, value, item, where }[],
 //                 lists: { where, items, sortView }[], pool: unknown[], fixed: <fixedText's result>,
-//                 fmtAtoms: <fmtAtoms' result> }       (extra keys, `from` and `main` of a text, are ignored)
+//                 fmtAtoms: <fmtAtoms' result> }       (extra keys, `main` of a text, are ignored)
 //       Problem { kind: 'string' | 'attr' | 'list', where, detail } + `name`, `value` on an attr, `items` on a list
 //     fmtAtoms(fmtCalls, pool, fmt) → { text, inputs }[]
 //       what the window's own formatting functions (src/lib/format.ts, `fmt` = that module, imported in the page so
@@ -25,11 +25,14 @@
 // `value` hole takes '' (Svelte prints null as nothing), any fixed literal or an atom in scope, a `view` hole takes
 // anything; every split is tried. A text with no letter or digit (separators) is skipped; numbers are kept, a
 // computed "3" is what this check exists for. A text with a `whole` (a block cut one string into elements, e.g. a path
-// at its slashes) also passes when that whole string does, judged the same way. An attribute (`data-tone`, `data-dim`,
-// `data-badge`) passes when its value is a scalar of its scope (rules.mjs runs attr-site.mjs first: an attribute a
-// static site wrote never reaches this check, and it judges only what the site pass left to the payload). A list passes
-// when some payload array holds every shown id in the shown order (skipped: fewer than two rows, or a list whose own
-// sort the user picks, `sortView`).
+// at its slashes) also passes when that whole string does, judged the same way. A tooltip (`from: 'title'`) also
+// passes when it repeats a list of parts the payload holds, all of them in their order joined by " · " as the window
+// draws them, alone or after a heading that is a literal or an atom: the page header's tooltip says what a narrow
+// header drops (design §5a). Nothing else joins a list: the same words as visible text still fail. An attribute
+// (`data-tone`, `data-dim`, `data-badge`) passes when its value is a scalar of its scope (rules.mjs runs attr-site.mjs
+// first: an attribute a static site wrote never reaches this check, and it judges only what the site pass left to the
+// payload). A list passes when some payload array holds every shown id in the shown order (skipped: fewer than two
+// rows, or a list whose own sort the user picks, `sortView`).
 //
 // Known limits (the plan's design, not bugs): a small number may pass by coincidence, since outside a row every
 // scalar of the pool is in scope and inside one the page-level scalars are ("3 tracks" counted from an array passes
@@ -137,6 +140,15 @@ export function trace(input) {
   };
   const passes = (text, scope) => literals.has(text) || isAtom(text, scope)
     || patterns.some((p) => p.need.every((n) => text.includes(n)) && matches(p, text, scope));
+  const partLists = arrays.filter((a) => a.length > 1 && a.every((e) => typeof e === 'string'));
+  const repeatsParts = (text, scope) => partLists.some((parts) => {
+    if (!parts.every((e) => scope.raw.has(e))) return false;
+    const joined = norm(parts.join(' · '));
+    if (text === joined) return true;
+    if (!text.endsWith(` ${joined}`)) return false;
+    const heading = text.slice(0, -joined.length - 1);
+    return literals.has(heading) || isAtom(heading, scope);
+  });
 
   // ---- the problems
   const problems = [];
@@ -150,7 +162,9 @@ export function trace(input) {
     const text = norm(t.text);
     if (!/[\p{L}\p{N}]/u.test(text)) continue;
     const scope = scopeOf(t.item);
-    if (!passes(text, scope) && !(t.whole && passes(norm(t.whole), scope))) add({ kind: 'string', where: t.where, detail: text });
+    const traced = passes(text, scope) || (t.whole && passes(norm(t.whole), scope))
+      || (t.from === 'title' && repeatsParts(text, scope));
+    if (!traced) add({ kind: 'string', where: t.where, detail: text });
   }
 
   for (const a of attrs) {

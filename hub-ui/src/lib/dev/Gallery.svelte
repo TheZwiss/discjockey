@@ -7,7 +7,7 @@
   import { markReady } from '../ready';
   import { PROBLEM_KINDS, type Library, type WatchedFolderRow, type DownloadsView, type EmptyKind, type FindLogins, type FolderCheck, type LoginBrowser, type Service, type UsageZone, type ReadStatus as ReadStatusT, type TrackRow as Row } from '../bridge/types';
   import { sampleTracks, trackRow, coverUri, makeUpgrade, dateOnly } from '../bridge/fake/data';
-  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, toDoWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
+  import { signInOffer, withOffers, withWords, folderCheckLine, folderTexts, importView, readWords, failed, toDoWords, stripWords, type DownloadsFacts, type FolderFacts, type UnreadableFacts } from './galleryWords';   // the fake's builders, logged for the rendered rule
   import { fakeSpectrum } from '../bridge/fake/spectrum';
   import { toneUrl } from '../bridge/fake/audio';
   import { toasts } from '../stores/toasts';
@@ -40,11 +40,12 @@
   const NAV_NAMES = { dashboard: 'Dashboard', sync: 'Sync', todo: 'To-do', playlists: 'Playlists', limits: 'Download limits',
     library: 'Library', settings: 'Settings' } as const;
   // SummaryStrip: a collection's summary in each state (the counts add up like the mockup's Rekordbox Library)
-  const strip = (o: Partial<Library['summary']> = {}): Library['summary'] => {
+  const STRIP_SONGS = { listed: 18, with_file: 13 };
+  const strip = (o: Partial<Library['summary']> = {}, songs: Library['songs'] = null): Library['summary'] => {
     const sum = { tracks: 472, lossless_share: 290 / 460,
       by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 }, upgrades_ready: 6, to_do: 41,
       not_lossless: 170, not_lossless_in_todo: 41, ...o };
-    return { ...sum, ...toDoWords(sum.not_lossless_in_todo, sum.not_lossless) };
+    return { ...sum, ...stripWords(sum.by_quality, sum.tracks, songs), ...toDoWords(sum.not_lossless_in_todo, sum.not_lossless) };
   };
   const STRIPS: [string, Library['summary'] | null, number][] = [
     ['fewer in To-do: files of your own in no playlist and hidden tracks aren\'t (tooltip)', strip(), 900],
@@ -637,8 +638,8 @@
       <div class="col tight" style="width: 900px; max-width: 100%" data-test="g-strip-waiting">
         <span class="cap">a playlist: 5 of its 18 songs have no file yet, the bar ends dashed</span>
         <SummaryStrip summary={strip({ tracks: 13, lossless_share: 9 / 13, upgrades_ready: 1, to_do: 4, not_lossless: 4,
-          by_quality: { lossless: 9, good_lossy: 1, weak: 2, fake: 1, missing: 0 } })} songs={{ listed: 18, with_file: 13 }}
-          onupgrades={() => {}} ontodo={() => {}} />
+          not_lossless_in_todo: 4, by_quality: { lossless: 9, good_lossy: 1, weak: 2, fake: 1, missing: 0 } }, STRIP_SONGS)}
+          songs={STRIP_SONGS} onupgrades={() => {}} ontodo={() => {}} />
       </div>
     </div>
   </section>

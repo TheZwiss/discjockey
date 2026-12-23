@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Library } from '../bridge/types';
-import { toDoWords } from '../bridge/fake/library';
+import { stripWords, toDoWords } from '../bridge/fake/library';
 import { stripView } from './summaryStripModel';
 
+// the engine's words are pinned by the parity cases (strip_words, to_do_words): here only what the strip does with them
 const sum = (o: Partial<Library['summary']> = {}): Library['summary'] => {
   const s = {
     tracks: 472, lossless_share: 290 / 460,
     by_quality: { lossless: 290, good_lossy: 120, weak: 41, fake: 9, missing: 0 },
     upgrades_ready: 6, to_do: 170, not_lossless: 170, not_lossless_in_todo: 170, ...o,
   };
-  return { ...s, ...toDoWords(s.not_lossless_in_todo, s.not_lossless) };
+  return { ...s, ...stripWords(s.by_quality, s.tracks, null), ...toDoWords(s.not_lossless_in_todo, s.not_lossless) };
 };
 
 describe('stripView', () => {
-  it('says the share, its checked tracks, and both rows as links', () => {
+  it('says the share, the line the engine sends under it, and both rows as links', () => {
     expect(stripView(sum())).toEqual({
       share: '63', line: '290 of 460 checked tracks',
       upgrades: { count: '6', link: true },
@@ -31,7 +32,6 @@ describe('stripView', () => {
     const v = stripView(sum({ tracks: 5318, lossless_share: 3776 / 5306,
       by_quality: { lossless: 3776, good_lossy: 900, weak: 500, fake: 130, missing: 0 }, not_lossless: 1530, to_do: 1530 }));
     expect(v.share).toBe('71');
-    expect(v.line).toBe('3,776 of 5,306 checked tracks');
     expect(v.notLossless.count).toBe('1,530');
   });
   it('says how many are in To-do when fewer, with the reason as the tooltip', () => {
@@ -51,22 +51,10 @@ describe('stripView', () => {
     expect(v.upgrades).toEqual({ count: '0', link: false });
     expect(v.notLossless).toEqual({ count: '0', link: false, todo: null, tip: null });
   });
-  it('waits with dashes, and says why a share is missing', () => {
+  it('waits with dashes, and has no share while nothing is checked or there are no tracks', () => {
     expect(stripView(null)).toMatchObject({ share: null, line: 'lossless', upgrades: { count: '—', link: false } });
-    expect(stripView(sum({ tracks: 0, lossless_share: null, not_lossless: 0, to_do: 0, upgrades_ready: 0,
-      by_quality: { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 } })).line).toBe('lossless · no tracks yet');
-    expect(stripView(sum({ lossless_share: null, by_quality: { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 },
-      not_lossless: 0, to_do: 0 }))).toMatchObject({ share: null, line: 'lossless · none checked yet' });
-  });
-});
-
-describe('stripView of a read playlist (sources round D10)', () => {
-  it('adds how many of its songs have a file to the caption', () => {
-    const s = sum({ tracks: 13, lossless_share: 9 / 13, by_quality: { lossless: 9, good_lossy: 1, weak: 2, fake: 1, missing: 0 } });
-    expect(stripView(s, { listed: 18, with_file: 13 }).line).toBe('9 of 13 checked · 13 of 18 downloaded');
-    expect(stripView(s, { listed: 13, with_file: 13 }).line).toBe('9 of 13 checked · 13 of 13 downloaded');
-    expect(stripView(s).line).toBe('9 of 13 checked tracks');
-    expect(stripView(sum({ tracks: 2, lossless_share: null }), { listed: 5, with_file: 2 }).line)
-      .toBe('lossless · none checked yet · 2 of 5 downloaded');
+    const none = { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 };
+    expect(stripView(sum({ tracks: 0, lossless_share: null, by_quality: none })).share).toBeNull();
+    expect(stripView(sum({ lossless_share: null, by_quality: none })).share).toBeNull();
   });
 });

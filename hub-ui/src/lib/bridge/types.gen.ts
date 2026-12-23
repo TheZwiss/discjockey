@@ -3027,8 +3027,19 @@ export type LibrarySummary = {
   tracks: number;
   /** The share of the checked files that are lossless; null when none is checked. */
   lossless_share: number | null;
+  /**
+   * The line under the share: how many of the checked files are lossless ("290 of 460 checked tracks"), or why
+   * there is no share ("lossless · none checked yet"); a read playlist's also says its songs with a file ("9
+   * of 13 checked · 13 of 18 downloaded").
+   */
+  lossless_share_text: string;
   /** The checked files by quality class. */
   by_quality: ByQuality;
+  /**
+   * `by_quality` in words, ending in a read playlist's songs without a file ("9 lossless · 2 weak · 5
+   * waiting"); null when there is neither.
+   */
+  by_quality_text: string | null;
   /** Better versions waiting. */
   upgrades_ready: number;
   /**

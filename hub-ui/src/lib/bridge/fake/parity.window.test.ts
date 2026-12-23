@@ -84,7 +84,10 @@ const ENGINE_ONLY_FNS = new Set([
   // the order a view's rows are in (V6.1): with nothing saved the page asks without one and reads `sort`
   'applied_sort',
   // the strip's words about To-do (V6.1): it reads `to_do_text` and `to_do_tip_text`
-  'to_do_words']);
+  'to_do_words',
+  // the strip's line under the share and its quality bar in words (V6.1): it reads `lossless_share_text` and
+  // `by_quality_text`
+  'strip_words']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
 
