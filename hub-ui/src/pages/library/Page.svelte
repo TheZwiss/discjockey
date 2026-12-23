@@ -37,7 +37,7 @@
   import type {
     Action, Fail, Library, LibraryFilter, LibrarySort, LibraryView, TrackDetail,
   } from '$lib/bridge/types';
-  import { filesVersion, hub } from '$lib/stores/hub';
+  import { bumpData, filesVersion, hub } from '$lib/stores/hub';
   import {
     batchSubject, detailsHidden, detailsShown, detailsSubject, pickTrack, showDetails, toggleInspector, trackOffTable,
   } from '$lib/stores/chrome';
@@ -426,7 +426,7 @@
         data-hidden={handHidden || undefined} />{/if}{/snippet}
   </PageHeader>
   {#if libError && !lib}
-    <ProblemCard kind={libError.kind} said={libError.said} onretry={() => { retry++; }} />
+    <ProblemCard kind={libError.kind} said={libError.said} onretry={bumpData} />
   {:else if !lib}
     <!-- waiting: the strip at its height with dashes, so nothing moves when the numbers come -->
     <SummaryStrip summary={null} onupgrades={() => {}} ontodo={() => {}} />

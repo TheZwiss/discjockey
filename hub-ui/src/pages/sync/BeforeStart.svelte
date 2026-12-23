@@ -12,7 +12,7 @@
   import { ListPanelFrame } from '$lib/frames';
   import { api, rekordboxStatus, runJob } from '$lib/bridge/client';
   import type { Fail, PlaylistRow, PreviewAction, RekordboxStatus, RunSummary, SyncPreview } from '$lib/bridge/types';
-  import { dataVersion, hub, readBlock, readBlocked, refreshHub, syncRunning, writeBlockedReason } from '$lib/stores/hub';
+  import { bumpData, dataVersion, hub, readBlock, readBlocked, refreshHub, syncRunning, writeBlockedReason } from '$lib/stores/hub';
   import { toasts } from '$lib/stores/toasts';
   import { getPref, setPref } from '$lib/prefs';
   import { markReady } from '$lib/ready';
@@ -275,7 +275,7 @@
       <Skeleton height={28} />
       <Skeleton lines={8} height={28} />
     {:else if problem}
-      <ProblemCard kind={problem.kind} said={problem.said} onretry={load} />
+      <ProblemCard kind={problem.kind} said={problem.said} onretry={bumpData} />
     {:else if preview}
       <!-- The read's problem is said here once (the banner stays off on this view): no Retry, since Read playlists
            sits in the header slot right above, its one place (spec §11) -->

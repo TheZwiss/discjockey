@@ -318,6 +318,33 @@ describe('a setup_status that fails', () => {
   });
 });
 
+describe('a sidebar read that fails', () => {
+  afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
+  it('is kept as sidebar_error until a read answers, so the column can say why it has no rows', async () => {
+    (globalThis as any).window = new EventTarget();
+    let fail = true;
+    installBridge({
+      job_status: async () => ({ ok: true, job: null, refresh_running: false, console_running: false, read_status: null,
+        sign_in: null }),
+      setup_status: async () => ({ ok: true, music: { state: 'ok', ready: true, path: '/Volumes/DJ', suggested: '/x' } }),
+      sidebar: async () => fail ? { ok: false, kind: 'config_invalid', message: "playlists.txt isn't readable as text." }
+        : { ok: true, todo: 4, favourites: [], playlists: [], folders: [] },
+      app_update: async () => ({ ok: true, state: 'unknown', current: '1.0.0', latest: null, url: null }),
+    });
+    await refreshHub();
+    expect(get(hub).sidebar_error).toMatchObject({ kind: 'config_invalid', message: "playlists.txt isn't readable as text." });
+    fail = false;
+    await refreshHub();
+    expect(get(hub).sidebar).toMatchObject({ todo: 4 });
+    expect(get(hub).sidebar_error).toBeNull();
+    // a later failed read says why but keeps the rows there are
+    fail = true;
+    await refreshHub();
+    expect(get(hub).sidebar).toMatchObject({ todo: 4 });
+    expect(get(hub).sidebar_error?.kind).toBe('config_invalid');
+  });
+});
+
 describe('the last sync in job_status', () => {
   afterEach(() => { _resetBridge(); delete (globalThis as any).window; });
   it('starts as none and is copied from the engine on every refresh', async () => {

@@ -147,6 +147,8 @@
      { "wait": "[data-test=library-table] [data-test^=row-]" }] },
  { "name": "library-browser-1100", "route": "#/library/folder/Old_Sets", "scenario": "library:browser", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar"], "width": 1100, "height": 700,
    "steps": [{ "wait": "[data-test=browser-row][data-key='folder:Library/Old_Sets'][aria-current=page]" }, { "wait": "[data-test=library-table] [data-test^=row-]" }] },
+ { "name": "library-browser-unread", "route": "#/library", "scenario": "library:unreadable_playlists", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar"], "width": 1280, "height": 800, "prefs": {"shell.browser.width": 200},
+   "steps": [{ "wait": "[data-test=browser-column][style*='200px'] [data-test=browser-unread][data-kind=config_invalid]" }, { "wait": "main [data-kind=config_invalid]" }, { "sleep": 300 }] },
  { "name": "library-inspector", "route": "#/library/playlist/Hard_Bounce", "scenario": "normal", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar", "spectrum", "track"], "mockup": "design-system/library-layout.html", "mockupState": "inspector", "mockupScale": 1, "width": 1280, "height": 800,
    "steps": [{ "wait": "[data-test=badge-t2]" }, { "click": "[data-test=badge-t2]" }, { "wait": "[data-test=upgrade-box]" }, { "sleep": 1000 }] },
  { "name": "library-inspector-1100", "route": "#/library/playlist/Hard_Bounce", "scenario": "normal", "reads": ["app_update", "job_status", "library", "setup_status", "sidebar", "spectrum", "track"], "mockup": "design-system/library-layout.html", "mockupState": "inspector-1100", "mockupScale": 1, "width": 1100, "height": 700,

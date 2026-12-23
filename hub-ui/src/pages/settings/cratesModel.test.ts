@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Crate, WatchedFolderRow } from '$lib/bridge/types';
+import { CRASHED } from '$lib/bridge/client';
+import type { Crate, Fail, Res, WatchedFolderRow } from '$lib/bridge/types';
 import { crateChanges, crateItems, crateSaves, pickedFolder } from './cratesModel';
 
 const W = '/Users/you/Music/Rekordbox Library';
@@ -56,7 +57,9 @@ describe('what a switch saves', () => {
 
 // the saves behind the switches: a fake store that answers when told, and the rows' pending state as the page sees it
 describe('the saves', () => {
-  type Call = { paths: string[]; shown: boolean; answer: (r: { ok: boolean }) => void };
+  type Call = { paths: string[]; shown: boolean; answer: (r: Res<unknown>) => void; throws: () => void };
+  const REFUSED: Fail = { ok: false, kind: 'busy', message: 'Wait until the current change is finished.',
+    said: { title_text: 'Discjockey is busy.', detail_text: null, action: null } };
   const rig = (f = folder()) => {
     const calls: Call[] = [];
     const log: string[] = [];
@@ -65,7 +68,8 @@ describe('the saves', () => {
     const failed = vi.fn();
     const save = crateSaves({
       folder: () => f,
-      send: (paths, shown) => new Promise<{ ok: boolean }>((answer) => calls.push({ paths, shown, answer })),
+      send: (paths, shown) => new Promise<Res<unknown>>((answer, reject) => calls.push({ paths, shown, answer,
+        throws: () => reject(new Error('no answer')) })),
       reload, pending: (p) => { pending = p; }, failed,
     });
     const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -113,7 +117,7 @@ describe('the saves', () => {
     void t.save([EDITS], false);            // and off again, before the first is answered
     expect(t.pending()).toEqual({ [EDITS]: false });
     await t.tick();
-    t.calls[0].answer({ ok: false });
+    t.calls[0].answer(REFUSED);
     await a; await t.tick();
     expect(t.pending()).toEqual({ [EDITS]: false });   // the later click still shows
     expect(t.failed).toHaveBeenCalledOnce();
@@ -145,15 +149,25 @@ describe('the saves', () => {
     expect(t.pending()).toEqual({});
   });
 
-  it('a refused All puts everything back, says so once and reads nothing again', async () => {
+  it('a refused All puts everything back, says why once and reads nothing again', async () => {
     const t = rig();
     const done = t.save([BOUNCE, HARD], false);
     await t.tick();
-    t.calls[0].answer({ ok: false });
+    t.calls[0].answer(REFUSED);
     await done;
     expect(t.pending()).toEqual({});
     expect(t.reload).not.toHaveBeenCalled();
-    expect(t.failed).toHaveBeenCalledOnce();
+    expect(t.failed).toHaveBeenCalledExactlyOnceWith(REFUSED);
+  });
+
+  it('a save that got no answer is put back like a refused one', async () => {
+    const t = rig();
+    const done = t.save([EDITS], true);
+    await t.tick();
+    t.calls[0].throws();
+    await done;
+    expect(t.pending()).toEqual({});
+    expect(t.failed).toHaveBeenCalledExactlyOnceWith(CRASHED);
   });
 
   it('queues a second All · None while the first runs: stored in order, the last click shows', async () => {

@@ -239,6 +239,38 @@ describe('WatchedFoldersFlow', () => {
     await f.load();
     expect(f.error).toBeNull();
   });
+  it('takes an answer while a later read is still out, and never an older one over a newer one', async () => {
+    // a crate switch waits for its own read back, so a later read that is still out must not drop it
+    const answers: ((r: unknown) => void)[] = [];
+    fakeWindow({ watched_folders: () => new Promise((r) => answers.push(r)) });
+    const f = new WatchedFoldersFlow();
+    const first = f.load();
+    const second = f.load();
+    await flush();
+    answers[0](list(LIB));
+    await first;
+    expect(f.data?.folders).toHaveLength(1);
+    const third = f.load();
+    await flush();
+    answers[2](list(LIB, row(), row({ id: 3 })));
+    await third;
+    answers[1](list(LIB, row()));
+    await second;
+    expect(f.data?.folders).toHaveLength(3);
+  });
+
+  it('a read still out when the page leaves lands nothing', async () => {
+    const answers: ((r: unknown) => void)[] = [];
+    fakeWindow({ watched_folders: () => new Promise((r) => answers.push(r)) });
+    const f = new WatchedFoldersFlow();
+    const off = f.mount();
+    await flush();
+    off();
+    for (const answer of answers) answer(list(LIB));
+    await flush();
+    expect(f.data).toBeNull();
+  });
+
   it('reads the import status with the folders and keeps what the engine says', async () => {
     fakeWindow();
     status = { ok: true, ...IDLE, state: 'stopped', waiting: 12, can_continue: true,

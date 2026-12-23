@@ -13,6 +13,7 @@
 import { get } from 'svelte/store';
 import { api, runJob } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
+import { newerOnly } from '$lib/latest';
 import type { Fail, ImportStatus, JobSnap, WatchedFolderRow, WatchedFolders } from '$lib/bridge/types';
 import { chooseFolder } from '$lib/musicFolderFlow';
 import { filesVersion, hub } from '$lib/stores/hub';
@@ -42,14 +43,16 @@ export class WatchedFoldersFlow {
   /** the folder whose removal is asked or under way */
   removing = $state<number | null>(null);
 
-  private turn = 0;
+  private reads = newerOnly();
   private lastPath: string | null = null;
 
-  /** Reads the folders and the import's status together; only the newest answer counts. */
+  /** Reads the folders and the import's status together. An older answer never goes over a newer one; a later read that
+   *  is still out drops nothing, since a crate switch waits for this one to show what it stored (`crateSaves`). */
   load = async (): Promise<void> => {
-    const t = ++this.turn;
+    const t = this.reads.next();
     const [r, s] = await Promise.all([api.watched_folders(), api.import_status()]);
-    if (t !== this.turn) return;
+    if (!this.reads.isNewer(t)) return;
+    this.reads.applied(t);
     if (r.ok) {
       const { ok: _ok, ...rest } = r;
       this.data = rest;
@@ -87,7 +90,7 @@ export class WatchedFoldersFlow {
       if (changed) reread();
     });
     const follow = setInterval(() => { if (followsForeign(this.status, get(hub).job)) void this.load(); }, REREAD_MS);
-    return () => { offEvents(); offData(); offHub(); clearInterval(follow); if (timer) clearTimeout(timer); this.turn++; };
+    return () => { offEvents(); offData(); offHub(); clearInterval(follow); if (timer) clearTimeout(timer); this.reads.close(); };
   }
 
   /** Add folder…: pick, check, add (the add starts the import). */

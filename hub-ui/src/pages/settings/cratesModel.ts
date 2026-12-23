@@ -2,7 +2,8 @@
 // is tested; FoldersPanel and CrateSwitches render it. A switch says whether the crate is a row in the sidebar's
 // Folders; the save is brief (`set_crates_shown`), so the rows show the new state at once (`pending`) and are put back
 // when the save is refused.
-import type { WatchedFolderRow } from '$lib/bridge/types';
+import { CRASHED } from '$lib/bridge/client';
+import type { Fail, Res, WatchedFolderRow } from '$lib/bridge/types';
 import type { ToggleItem } from '$lib/components/toggleModel';
 
 /** More crates than this and All needs a search first (D8's limit: past it the sidebar shows the folder as one row). */
@@ -32,13 +33,13 @@ export function crateChanges(f: WatchedFolderRow, keys: string[], on: boolean, p
 export type CrateSavesIO = {
   folder: () => WatchedFolderRow;
   /** stores the state asked for of these crates, all or nothing */
-  send: (paths: string[], shown: boolean) => Promise<{ ok: boolean }>;
+  send: (paths: string[], shown: boolean) => Promise<Res<unknown>>;
   /** reads the folders again, so the rows then show what is stored */
   reload: () => Promise<void>;
   /** the switches whose save is under way, by path: their value shows instead of the stored one */
   pending: (p: Record<string, boolean>) => void;
   /** a save was refused */
-  failed: () => void;
+  failed: (refusal: Fail) => void;
 };
 
 /**
@@ -61,10 +62,10 @@ export function crateSaves(io: CrateSavesIO): (keys: string[], on: boolean) => P
     io.pending({ ...pending });
   };
   async function run(paths: string[], on: boolean, mine: number) {
-    const r = await io.send(paths, on).catch(() => ({ ok: false }));
+    const r = await io.send(paths, on).catch(() => CRASHED);
     if (r.ok) { try { await io.reload(); } catch { /* the rows keep what they show */ } }
     release(paths, mine);
-    if (!r.ok) io.failed();
+    if (!r.ok) io.failed(r);
   }
   return (keys, on) => {
     const paths = crateChanges(io.folder(), keys, on, pending);

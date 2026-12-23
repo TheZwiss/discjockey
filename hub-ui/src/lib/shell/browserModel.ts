@@ -164,7 +164,7 @@ export function nameParts(text: string, m: Match): NamePart[] {
 }
 
 export const handoffTip = (text: string): string =>
-  `Search every track’s title and artist for “${text}” (All tracks)`;
+  `Search every track's title and artist for “${text}” (All tracks)`;
 export const sortTip = (az: boolean): string => (az ? 'Order: A–Z · click for download priority'
   : 'Order: download priority (change it on the Playlists page) · click for A–Z');
 export const foldWatchedTip = (open: boolean, name: string): string => `${open ? 'Hide' : 'Show'} the folders in ${name}`;

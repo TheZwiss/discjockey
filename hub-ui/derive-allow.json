@@ -2655,8 +2655,9 @@
    "file": "src/lib/stores/hub.ts",
    "at": "hubSyncRunning",
    "count": 1,
-   "reason": "loading",
-   "why": "§8.2 loading: the job this window follows is a sync and still runs"
+   "reason": "debt",
+   "row": 26,
+   "group": "V6.7/V6.8"
   },
   {
    "file": "src/lib/stores/hub.ts",

@@ -3,8 +3,9 @@
   // and readable in full on hover (`title`); anything that needs more than a line belongs in an InfoTip or a
   // NoteCard, and the rule checker flags a hint over 90 characters outside a surface. `data-hint` marks it. Other
   // attributes (`data-test`) go onto the line.
-  // `tone="problem"`: the error the user's own action just caused, beside that control (Stop safely's refusal): red,
-  // announced at once (`role=alert`), the backend's message verbatim. Its length is the backend's, not the page's, and
+  // `tone="problem"`: the error the user's own action just caused, beside that control (Stop safely's refusal), or why a
+  // list too narrow for a ProblemCard has no rows (the browser column): red, announced at once (`role=alert`), the
+  // backend's words verbatim. Its length is the backend's, not the page's, and
   // it stays one cut line, so the block marks it `data-note` (a page never writes the marker itself, final review I5).
   import type { HTMLAttributes } from 'svelte/elements';
 

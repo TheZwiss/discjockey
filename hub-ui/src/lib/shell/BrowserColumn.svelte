@@ -38,6 +38,9 @@
   // option with its own id (`bc-…`), and the field's `aria-activedescendant` names the highlighted one, so ↑ ↓ are
   // read out as they move. A switched-off playlist and an away folder say so in words, not only by their look.
   //
+  // Before the first answer the column has no rows; a first read that failed says so in their place, and its Try again
+  // reads the page's data with it.
+  //
   // On Sync (issues 36, 37) the column stands too, the same rows in the same places, with one change: every
   // playlist's and folder's count gives its place to a switch that puts the collection in or out of the sync
   // (`syncScope`), and the whole row is that switch (a ToggleRow's hit area), its tooltip saying what the collection
@@ -54,7 +57,7 @@
   import { cubicOut } from 'svelte/easing';
   import { get } from 'svelte/store';
   import { api } from '../bridge/client';
-  import { hub, saveCrateShown, saveFavourites } from '../stores/hub';
+  import { bumpData, hub, saveCrateShown, saveFavourites } from '../stores/hub';
   import { saveQueue } from '../stores/saveQueue';
   import { go, libraryTarget, link, route } from '../router';
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
@@ -62,8 +65,9 @@
   import { listen } from '../listen';
   import { count as thousands } from '../format';
   import { getPref } from '../prefs';
+  import { COULDNT_SAVE } from '../copy';
   import { LEGACY_SORT_KEY, playQueue, sortKey, viewSort } from '../../pages/library/libraryModel';
-  import { Button, ContextMenu, ListSection, SearchField, Switch, tip } from '../components';
+  import { Button, ContextMenu, Hint, ListSection, SearchField, Switch, tip } from '../components';
   import { syncRunning } from '../stores/hub';
   import { planCounts, syncScope, toggleCollection } from '../stores/syncScope';
   import { folderSwitch, switchTip as collectionTip } from '../../pages/sync/planModel';
@@ -240,12 +244,12 @@
   // ---------- saving: Favourites and crate switches (brief saves, D15), shown at once, put back on a refusal ----------
   const favQueue = saveQueue<string[]>({
     pending: (keys) => { pendingFavs = keys; },
-    failed: (r) => toasts.show({ tone: 'problem', title: 'Couldn’t save your favourites.', body: r.message }),
+    failed: (r) => toasts.show({ tone: 'problem', title: "Couldn't save your favourites.", body: r.message }),
   });
   const saveFavs = (e: FavouriteEdit) => favQueue(e.shown, () => saveFavourites(e.op, e.key, e.to));
   const crateQueue = saveQueue<Record<string, boolean>>({
     pending: (p) => { pendingShown = p ?? {}; },
-    failed: () => toasts.show({ tone: 'problem', title: 'Couldn’t save that. Try again.' }),
+    failed: (r) => toasts.show({ tone: 'problem', title: COULDNT_SAVE, body: r.message }),
   });
   const saveShown = (path: string, show: boolean) =>
     crateQueue({ ...pendingShown, [path]: show }, () => saveCrateShown(path, show));
@@ -598,6 +602,14 @@
   <div class="list" id="bc-list" bind:this={scroller} role={listbox && filtering ? 'listbox' : undefined}
     aria-label={listbox && filtering ? 'Matches' : undefined} onclickcapture={clickCapture} data-test="browser-list"
     style:--count-w="{list.countCh}ch">
+    <!-- never read: the column says why it has no rows (a later failed read keeps the rows). The engine's headline only:
+         a ProblemCard beside its button doesn't fit the column, and the page next to it says the rest in one -->
+    {#if !side && $hub.sidebar_error}
+      <div class="unread" data-kind={$hub.sidebar_error.kind} data-test="browser-unread">
+        <Hint tone="problem" wrap text={$hub.sidebar_error.said.title_text} />
+        <Button variant="link" size="sm" onclick={bumpData}>Try again</Button>
+      </div>
+    {/if}
     {#each list.views as v (v.key)}
       <a class="row" class:on={at === v.key} class:menu-on={menu?.row.key === v.key} href={v.href} use:link
         draggable="false" onclick={() => opened(v)} oncontextmenu={(e) => openMenu(e, v)} onkeydown={(e) => menuKey(e, v)}
@@ -681,6 +693,8 @@
   .list { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px;
     overflow-y: auto; padding: 0 var(--s-2); scrollbar-width: none; }
   .list::-webkit-scrollbar { display: none; }
+  /* in the rows' place while they could not be read; on the rows' text edge */
+  .unread { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding: var(--s-1) var(--s-2); }
   /* a section's head stands a little apart from the rows above it */
   .list > :global([data-list-section]) { margin-top: var(--s-3); }
   /* a row's box in a section (with its chevron, if any); Favourites' rows in their own column, so they part as one */

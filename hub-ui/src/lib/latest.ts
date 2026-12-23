@@ -8,3 +8,22 @@ export function latestOnly() {
     isLatest: (ticket: number): boolean => ticket === n,
   };
 }
+
+/**
+ * For a read somebody waits for (a save and its read back): an answer is applied unless one to a later request is in
+ * place already, so a newer request that is still out does not make the older answer go to waste (`latestOnly` would
+ * drop it, and the waiting caller would go on with what was there before).
+ */
+export function newerOnly() {
+  let asked = 0;
+  let shown = 0;
+  return {
+    next: (): number => ++asked,
+    /** nothing later than `ticket` is in place */
+    isNewer: (ticket: number): boolean => ticket >= shown,
+    /** `ticket`'s answer is the one in place now */
+    applied: (ticket: number): void => { shown = ticket; },
+    /** no answer to a request made so far is applied any more */
+    close: (): void => { shown = ++asked; },
+  };
+}

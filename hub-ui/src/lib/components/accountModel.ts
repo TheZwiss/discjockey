@@ -15,9 +15,9 @@ export const RISK_NOTE: Record<Service, string> = {
   qobuz: "Downloading with streamrip is against Qobuz's terms. Discjockey keeps the risk low (pauses, daily limit, "
     + "automatic stop), but can't remove it.",
   youtube: "Downloading breaks YouTube's terms. YouTube is known to block accounts with unusual traffic, and for most "
-    + 'people that is their Google account, with Gmail. The daily limit and the pauses lower the risk but don’t '
+    + "people that is their Google account, with Gmail. The daily limit and the pauses lower the risk but don't "
     + 'remove it.',
-  soundcloud: "Downloading breaks SoundCloud's terms. The daily limit and the pauses lower the risk but don’t remove "
+  soundcloud: "Downloading breaks SoundCloud's terms. The daily limit and the pauses lower the risk but don't remove "
     + 'it. Discjockey never works around copy protection: Go+ tracks that are protected are skipped.',
 };
 

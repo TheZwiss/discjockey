@@ -148,7 +148,7 @@ describe('browserList while filtering', () => {
   it('puts the hand-off last, with the text as typed (trimmed)', () => {
     const l = list({ query: ' Bou ' });
     expect(l.handoff).toMatchObject({ kind: 'handoff', text: 'Bou', href: '#/library?q=Bou',
-      tip: 'Search every track’s title and artist for “Bou” (All tracks)' });
+      tip: "Search every track's title and artist for “Bou” (All tracks)" });
   });
 
   it('with no match leaves only the hand-off, which carries the highlight', () => {

@@ -4,6 +4,7 @@ import { onEvent } from '../bridge/events';
 import { api, onNoLibrary } from '../bridge/client';
 import type { AppUpdate, ConsoleHolder, Fail, CrateSaved, CratesSaved, FavouritesEdited, JobSnap, LastSync, PlaylistService, SetupStatus, Sidebar, ReadStatus, Res } from '../bridge/types';
 import { WRITE_BLOCKED } from '../copy';
+import { newerOnly } from '../latest';
 /** The update check's last answer as the window keeps it: what the AppUpdate event carries (the sidebar's link, About). */
 export type UpdateNotice = Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url' | 'about_text' | 'link_text' | 'panel_text'>;
 
@@ -19,6 +20,8 @@ export type HubState = {
    *  (`text`, "Sync running in the Terminal · 4 of 60") next to what they name; null while none does */
   console: ConsoleState | null;
   read_status: ReadStatus | null;  setup: SetupStatus | null;  sidebar: Sidebar | null;
+  /** why the last sidebar read failed (null: it answered), so the browser column can say why it has no rows */
+  sidebar_error: Fail | null;
   /** why the last `setup_status` read failed (null: it answered), so a page can tell "not read yet" from "could not be read" */
   setup_error: Fail | null;
   /** while Spotify is read (a refresh or a sync's start): which playlist, from ReadingPlaylist */
@@ -42,7 +45,8 @@ const consoleOf = (c: ConsoleHolder | null): ConsoleState | null =>
   c ? { job: c.job, kind: c.kind, line: c.line, text: c.text, sentence_text: c.sentence_text, where: c.where } : null;
 export type ReadProgress = { index: number; total: number; folder: string };
 export const EMPTY_HUB: HubState = { booted: false, fake: false, job: null, sign_in: null, last_sync: null, refresh_running: false,
-  console_running: false, console: null, read_status: null, setup: null, setup_error: null, sidebar: null, read_progress: null, read_stopped: false, app_update: null,
+  console_running: false, console: null, read_status: null, setup: null, setup_error: null, sidebar: null, sidebar_error: null,
+  read_progress: null, read_stopped: false, app_update: null,
   app_update_seq: 0, console_seq: 0 };
 
 const state = writable<HubState>({ ...EMPTY_HUB });
@@ -164,17 +168,17 @@ onEvent((e) => {
 
 let inflight: Promise<void> | null = null;
 let again = false;
-/** Numbers every sidebar question, whoever asks (refreshHub or refreshSidebar): an answer is kept unless one to a
- *  later question is in place already. Two readers with their own counters let an older full refresh, answering after a
- *  save, put the sidebar from before the save back; and dropping an answer only because a later question is under way
- *  left a save's caller with the old sidebar until that one answered. */
-let sidebarAsked = 0;
-let sidebarShown = 0;
-/** Takes the answer to question `turn` if nothing later is in place. */
-function newerSidebar(turn: number): boolean {
-  if (turn < sidebarShown) return false;
-  sidebarShown = turn;
-  return true;
+/** Every sidebar question, whoever asks (refreshHub or refreshSidebar): two readers with their own counters let an
+ *  older full refresh, answering after a save, put the sidebar from before the save back; and dropping an answer only
+ *  because a later question is under way left a save's caller with the old sidebar until that one answered. */
+const sidebarReads = newerOnly();
+/** What the answer to question `turn` changes: the rows, or why they could not be read; nothing when a later question
+ *  has its rows in place. A failed read keeps the rows there are. */
+function sidebarAnswer(turn: number, r: Res<Sidebar>): Partial<HubState> {
+  if (!sidebarReads.isNewer(turn)) return {};
+  if (!r.ok) return { sidebar_error: r };
+  sidebarReads.applied(turn);
+  return { sidebar: stripOk(r), sidebar_error: null };
 }
 
 /** `no_library` from any call means the music folder is gone (or not chosen). The shell's gate reads it from
@@ -195,7 +199,7 @@ export function refreshHub(): Promise<void> {
       again = false;
       const updateSeq = get(state).app_update_seq;  // an event during the calls beats app_update()'s older answer
       const consoleSeq = get(state).console_seq;    // a ConsoleBusy during the calls beats job_status's older console
-      const turn = ++sidebarAsked;
+      const turn = sidebarReads.next();
       const [js, setup, side, upd] = await Promise.all([api.job_status(), api.setup_status(), api.sidebar(), api.app_update()]);
       state.update((s) => ({
         ...s,
@@ -205,7 +209,7 @@ export function refreshHub(): Promise<void> {
           sign_in: js.sign_in ?? (s.sign_in && !s.sign_in.running ? s.sign_in : null) } : {}),
         setup: setup.ok ? stripOk(setup) : s.setup,
         setup_error: setup.ok ? null : setup,
-        sidebar: side.ok && newerSidebar(turn) ? stripOk(side) : s.sidebar,
+        ...sidebarAnswer(turn, side),
         app_update: upd.ok && s.app_update_seq === updateSeq ? stripOk(upd) : s.app_update,
       }));
     } while (again);
@@ -218,11 +222,12 @@ function stripOk<T extends { ok: true }>(r: T): Omit<T, 'ok'> {
 }
 
 /** Reads only the sidebar again (a save of the Favourites or a crate switch changes nothing else), without waiting for
- *  job_status, setup_status or app_update. When it resolves, the sidebar in place was asked for no earlier than this. */
+ *  job_status, setup_status or app_update. When its read answers, the sidebar in place was asked for no earlier than
+ *  this. */
 async function refreshSidebar(): Promise<void> {
-  const turn = ++sidebarAsked;
+  const turn = sidebarReads.next();
   const side = await api.sidebar();
-  if (side.ok && newerSidebar(turn)) state.update((s) => ({ ...s, sidebar: stripOk(side) }));
+  state.update((s) => ({ ...s, ...sidebarAnswer(turn, side) }));
 }
 
 /** One change of the Favourites (`to`: the place, counted from 1), then the sidebar read again. A brief save, not a
@@ -250,7 +255,9 @@ export async function saveCratesShown(paths: string[], shown: boolean): Promise<
 export function markBooted(fake: boolean): void {
   state.update((s) => ({ ...s, booted: true, fake }));
 }
-/** Pages that changed Spotify's state through their own call (e.g. ReadStatus Stop) can poke the hub. */
+/** Everything on screen is read again (every page's data and the hub's own): after a page changed Spotify's state through
+ *  its own call (e.g. ReadStatus Stop), and on a Try again beside the browser column, where what broke one read (a file
+ *  nobody can read) broke the column's too, so one press brings both back. */
 export function bumpData(): void {
   version.update((v) => v + 1);
   void refreshHub();
