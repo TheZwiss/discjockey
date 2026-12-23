@@ -1594,23 +1594,46 @@ def _way_option(way: str, label: str, summary: str, lines: Sequence[tuple[str, s
             "button": button}
 
 
-def selection_ways(rows: Sequence[Mapping]) -> dict:
+def _new_aiff(row: Mapping) -> bool:
+    """Whether Same track can replace the song of a selection row and makes a new AIFF for it (`swap_how` `new_aiff`)."""
+    return row["same_track"] is None and not row["aiff"]
+
+
+def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
     """The "In rekordbox" card (`UpgradeWays`) for several upgrades, a row per song (`batches.selection_rows`). Same
     track runs for the songs it can replace, New track for every song with a parked version and its file there; with
     none for Same track there is no choice. Each button names the songs its way replaces; one with none is blocked and
-    names them all, which answers each as it stands."""
+    names them all, which answers each as it stands. `rekordbox_state` is `RekordboxStatus.state`: without rekordbox on
+    this Mac (`none`) there is no track to keep, as on one song's card (`upgrade_ways`). So when every song that can go
+    would become a new AIFF by Same track, there is no choice; with others among them, Same track promises only what
+    holds for them: the AIFFs keep their cues, the rest become AIFF files."""
     from . import actions  # at call time: actions imports catalog, which imports this module
     same = [r for r in rows if r["same_track"] is None]
     added = [r for r in rows if r["new_track"] is None]
     needs = sum(r["same_track"] == "needs_choice" for r in rows)
-    converts = [] if all(r["aiff"] for r in same) else [("file", words.FILES_BECOME_AIFF)]
-    fresh = [("step", words.NEW_REKORDBOX_TRACKS),
-             ("step", words.may_differ_text(needs) if needs else words.CUES_LAND)]
-    offered = [("new_track", added, words.CUES_MAY_NEED_SETTING if needs else words.new_track_summary(True, True), fresh)]
-    reason = None
+    new_aiffs = sum(_new_aiff(r) for r in rows)
+    no_rekordbox = rekordbox_state == "none"
+    clean_only = no_rekordbox and bool(same) and all(map(_new_aiff, added))
+
+    if clean_only:
+        offered, reason = [], words.NO_REKORDBOX if len(same) == 1 else words.NO_REKORDBOX_MANY
+        title = words.THE_NEW_FILE if len(same) == 1 else words.THE_NEW_FILES
+    else:
+        fresh = [("step", words.NEW_REKORDBOX_TRACKS),
+                 ("step", words.may_differ_text(needs) if needs else words.CUES_LAND)]
+        offered = [("new_track", added, words.CUES_MAY_NEED_SETTING if needs else words.new_track_summary(True, True),
+                    fresh)]
+        reason, title = None, words.IN_REKORDBOX
     if same:
-        keeps = [("kept", words.keeps_text(len(same))), *converts, ("step", words.QUIT_REKORDBOX)]
-        offered.insert(0, ("same_track", same, words.SAME_TRACK_SUMMARY, keeps))
+        kept = len(same) - new_aiffs  # the files that stay the same AIFF; the rest become new ones
+        if no_rekordbox:  # no track, playlists or history, and no rekordbox to quit
+            outcomes = [("kept", words.keeps_cues_text(kept))] if kept else []
+            if new_aiffs:
+                outcomes.append(("file", words.FILES_BECOME_AIFF if kept else words.become_aiff_text(new_aiffs)))
+        else:
+            converts = [("file", words.FILES_BECOME_AIFF)] if new_aiffs else []
+            outcomes = [("kept", words.keeps_text(len(same))), *converts, ("step", words.QUIT_REKORDBOX)]
+        offered.insert(0, ("same_track", same, words.SAME_TRACK_SUMMARY, outcomes))
     else:
         reason = words.SAME_EDIT_NEEDED if needs and needs == len(rows) else words.NONE_SAME_TRACK
     options = []
@@ -1620,15 +1643,17 @@ def selection_ways(rows: Sequence[Mapping]) -> dict:
             None if going else words.NONE_THIS_WAY)
         options.append(_way_option(way, words.way_label(way, len(going)), summary, lines,
                                    recommended=way == "same_track" and len(offered) == 2, button=button))
-    return {"choice": len(offered) == 2, "way": offered[0][0], "options": options, "title_text": words.IN_REKORDBOX,
+    return {"choice": len(offered) == 2, "way": offered[0][0], "options": options, "title_text": title,
             "reason_text": reason, "tip_text": None}
 
 
-def selection_before(rows: Sequence[Mapping]) -> str | None:
-    """What Same track does for the selected songs and what stays (`words.before_text`)."""
+def selection_before(rows: Sequence[Mapping], rekordbox_state: str) -> str | None:
+    """What Same track does for the selected songs and what stays (`words.before_text`); `rekordbox_state` as
+    `selection_ways` reads it."""
     keeps = sum(r["same_track"] is None for r in rows)
     needs = sum(r["same_track"] == "needs_choice" for r in rows)
-    return words.before_text(keeps, needs, len(rows) - keeps - needs)
+    new_files = rekordbox_state == "none" and any(map(_new_aiff, rows))
+    return words.before_text(keeps, needs, len(rows) - keeps - needs, cues=not new_files)
 
 
 def file_state(e: dict, away: Mapping[str, str] | None = None, exists: bool = True) -> str:

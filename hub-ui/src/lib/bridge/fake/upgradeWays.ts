@@ -102,6 +102,10 @@ export type SelectionRow = { key: string; same_track: string | null; new_track: 
 /** `words.count` */
 const count = (n: number): string => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', count(n)));
+/** `words.become_aiff_text` */
+const becomeAiff = (n: number): string => plural(n, BECOMES_AIFF.text, 'Become AIFF files');
+/** `views._new_aiff` */
+const newAiffRow = (r: SelectionRow): boolean => r.same_track === null && !r.aiff;
 
 /** `words.SAME_TRACK_SHORT` */
 const SAME_TRACK_SHORT: Record<string, string> = {
@@ -115,23 +119,36 @@ const SAME_TRACK_SHORT: Record<string, string> = {
 export const sameTrackShort = (reason: string | null): string =>
   !reason ? 'Same track' : SAME_TRACK_SHORT[reason] ?? "can't be upgraded right now";
 
-export function selectionWays(rows: SelectionRow[]): UpgradeWays {
+export function selectionWays(rows: SelectionRow[], rekordboxState: string): UpgradeWays {
   const same = rows.filter((r) => r.same_track === null);
   const added = rows.filter((r) => r.new_track === null);
   const needs = rows.filter((r) => r.same_track === 'needs_choice').length;
-  const converts: Outcome[] = same.every((r) => r.aiff) ? []
-    : [{ tone: 'file', text: "Files that aren't AIFF become AIFF files" }];
-  const fresh: Outcome[] = [{ tone: 'step', text: 'rekordbox lists them as new tracks' },
-    { tone: 'step', text: needs ? `${count(needs)} may be another edit: listen first`
-      : 'Cues set at the same times land on the same beats' }];
-  const offered: [UpgradeWayKey, SelectionRow[], string, Outcome[]][] = [['new_track', added,
-    needs ? 'Cues may need setting again' : 'Set the cues again, on the same beats', fresh]];
+  const newAiffs = rows.filter(newAiffRow).length;
+  const noRekordbox = rekordboxState === 'none';
+  const cleanOnly = noRekordbox && same.length > 0 && added.every(newAiffRow);
+
+  let offered: [UpgradeWayKey, SelectionRow[], string, Outcome[]][] = [];
   let reason: string | null = null;
+  let title = 'In rekordbox';
+  if (cleanOnly) {
+    reason = same.length === 1 ? NO_REKORDBOX : 'No rekordbox on this Mac: the new files are new tracks';
+    title = same.length === 1 ? 'The new file' : 'The new files';
+  } else {
+    const fresh: Outcome[] = [{ tone: 'step', text: 'rekordbox lists them as new tracks' },
+      { tone: 'step', text: needs ? `${count(needs)} may be another edit: listen first`
+        : 'Cues set at the same times land on the same beats' }];
+    offered = [['new_track', added, needs ? 'Cues may need setting again' : 'Set the cues again, on the same beats', fresh]];
+  }
   if (same.length) {
-    offered.unshift(['same_track', same, 'Cues and beatgrid stay', [
-      { tone: 'kept', text: plural(same.length, '1 keeps its cues, playlists and history',
+    const kept = same.length - newAiffs;
+    const converts: Outcome = { tone: 'file', text: "Files that aren't AIFF become AIFF files" };
+    const outcomes: Outcome[] = noRekordbox
+      ? [...(kept ? [{ tone: 'kept' as const, text: plural(kept, '1 keeps its cues', '{n} keep their cues') }] : []),
+        ...(newAiffs ? [kept ? converts : { tone: 'file' as const, text: becomeAiff(newAiffs) }] : [])]
+      : [{ tone: 'kept', text: plural(same.length, '1 keeps its cues, playlists and history',
         '{n} keep their cues, playlists and history') },
-      ...converts, { tone: 'step', text: QUIT_REKORDBOX }]]);
+      ...(newAiffs ? [converts] : []), { tone: 'step', text: QUIT_REKORDBOX }];
+    offered.unshift(['same_track', same, 'Cues and beatgrid stay', outcomes]);
   } else {
     reason = needs && needs === rows.length ? 'Same track needs the same edit'
       : 'None of these can stay the same track: each row says why';
@@ -143,16 +160,18 @@ export function selectionWays(rows: SelectionRow[]): UpgradeWays {
       `Replace ${count(going.length)} with ${going.every((r) => r.lossless) ? 'lossless' : 'the better versions'}`,
       going.length ? null : 'None of these can be replaced this way'),
   }));
-  return { choice: offered.length === 2, way: offered[0][0], options, title_text: 'In rekordbox', reason_text: reason,
+  return { choice: offered.length === 2, way: offered[0][0], options, title_text: title, reason_text: reason,
     tip_text: null };
 }
 
-export function selectionBefore(rows: SelectionRow[]): string | null {
+export function selectionBefore(rows: SelectionRow[], rekordboxState: string): string | null {
   const n = rows.filter((r) => r.same_track === null).length;
   const m = rows.filter((r) => r.same_track === 'needs_choice').length;
   const k = rows.length - n - m;
   if (!n || !(m || k)) return null;
-  return [plural(n, '1 upgrade keeps its cues.', '{n} upgrades keep their cues.'),
+  const replaced = rekordboxState === 'none' && rows.some(newAiffRow);
+  return [replaced ? plural(n, '1 upgrade can be replaced.', '{n} upgrades can be replaced.')
+      : plural(n, '1 upgrade keeps its cues.', '{n} upgrades keep their cues.'),
     ...(m ? [plural(m, '1 needs your choice and stays.', '{n} need your choice and stay.')] : []),
     ...(k ? [plural(k, '1 waits for something else.', '{n} wait for something else.')] : [])].join(' ');
 }

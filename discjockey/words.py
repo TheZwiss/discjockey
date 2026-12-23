@@ -2527,10 +2527,12 @@ NEW_TRACK = "New track"
 SAME_TRACK_SUMMARY = "Cues and beatgrid stay"
 IN_REKORDBOX = "In rekordbox"
 THE_NEW_FILE = "The new file"  # no rekordbox on this Mac: "In rekordbox" would sit over "No rekordbox on this Mac"
+THE_NEW_FILES = "The new files"  # ... for several upgrades
 KEEPS_CUES = "Your track keeps its cues"
 KEEPS_EVERYTHING = "Your track keeps its cues, playlists and history"
 BECOMES_AIFF = "Becomes an AIFF file"
 NO_REKORDBOX = "No rekordbox on this Mac: the new file is a new track"
+NO_REKORDBOX_MANY = "No rekordbox on this Mac: the new files are new tracks"
 QUIT_REKORDBOX = "Quit rekordbox before you replace"  # where a rekordbox write follows (design §8's console tip)
 NEW_REKORDBOX_TRACK = "rekordbox lists it as a new track"
 CUES_LAND = "Cues set at the same times land on the same beats"
@@ -2594,17 +2596,30 @@ def keeps_text(n: int) -> str:
     return plural(n, "1 keeps its cues, playlists and history", "{n:,} keep their cues, playlists and history")
 
 
+def keeps_cues_text(n: int) -> str:
+    """Same track's outcome for the files of a selection that stay AIFF on a Mac without rekordbox: there are no
+    playlists or history to keep."""
+    return plural(n, "1 keeps its cues", "{n:,} keep their cues")
+
+
+def become_aiff_text(n: int) -> str:
+    """The outcome of `n` songs whose new version is filed as a new AIFF: one song's card says the same."""
+    return plural(n, BECOMES_AIFF, "Become AIFF files")
+
+
 def may_differ_text(n: int) -> str:
     """New track's outcome for the songs of a selection that may be another edit."""
     return f"{count(n)} may be another edit: listen first"
 
 
-def before_text(n: int, m: int, k: int) -> str | None:
-    """What Same track does for a selection and what stays: `n` keep their cues, `m` need your choice, `k` wait for
-    something else. None when nothing stays (the card says it) or nothing can be Same track (the card says why)."""
+def before_text(n: int, m: int, k: int, *, cues: bool = True) -> str | None:
+    """What Same track does for a selection and what stays: `n` keep their cues (`cues` False: some become new files
+    with no rekordbox track to keep cues on, so they only can be replaced), `m` need your choice, `k` wait for something
+    else. None when nothing stays (the card says it) or nothing can be Same track (the card says why)."""
     if not n or not (m or k):
         return None
-    parts = [plural(n, "1 upgrade keeps its cues.", "{n:,} upgrades keep their cues.")]
+    parts = [plural(n, "1 upgrade keeps its cues.", "{n:,} upgrades keep their cues.") if cues
+             else plural(n, "1 upgrade can be replaced.", "{n:,} upgrades can be replaced.")]
     if m:
         parts.append(plural(m, "1 needs your choice and stays.", "{n:,} need your choice and stay."))
     if k:

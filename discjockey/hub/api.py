@@ -3890,7 +3890,7 @@ class HubApi:
             rows = batches.selection_rows(self._paths, state, ids, rb)
             parked = [r["key"] for r in rows if r["new_track"] != "no_upgrade"]
             answer = {**batches.upgrade_preview(self._paths, state, ids, mode, rb, rows),
-                      "ways": views.selection_ways(rows), "before_text": views.selection_before(rows),
+                      "ways": views.selection_ways(rows, rb.state), "before_text": views.selection_before(rows, rb.state),
                       "discard": actions.discard_button(parked, [r["key"] for r in rows])}
         planned = [r["key"] for r in answer["items"] if r["state"] == "planned"]
         return {**answer, "ids": planned,

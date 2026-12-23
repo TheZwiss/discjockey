@@ -10,7 +10,7 @@ import pytest
 
 from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, FIXTURES, NOW, song
-from discjockey import batches, db, rekordbox
+from discjockey import batches, db, rekordbox, words
 from discjockey.events import BatchProgress
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox.lock import writer_lock
@@ -351,6 +351,19 @@ def test_a_preview_words_each_song_and_answers_the_same_card_for_both_ways(hub):
     gone = preview_of(api, asked, "discard")
     assert "ways" not in gone and "before_text" not in gone and "discard" not in gone
     assert all("what_text" not in r for r in gone["items"]) and gone["ids"] == lib.tracks
+
+
+def test_without_rekordbox_the_selections_card_offers_no_choice_for_new_aiffs(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["mp3", "mp3"])
+    api, rec = make_api(lib.paths, compare=lambda a, b: EXACT, rekordbox_running=lambda: False,
+                        rekordbox_place=lambda: None)
+    seen = preview_of(api, lib.tracks, "same_track")
+    ways = seen["ways"]
+    assert (ways["choice"], ways["title_text"], ways["reason_text"]) == (
+        False, words.THE_NEW_FILES, words.NO_REKORDBOX_MANY)
+    assert [(o["way"], [x["text"] for x in o["outcomes"]]) for o in ways["options"]] == [
+        ("same_track", ["Become AIFF files"])]
+    assert seen["before_text"] is None and seen["ids"] == lib.tracks
 
 
 def test_one_planned_song_comes_with_the_rev_upgrade_expects(hub):

@@ -100,7 +100,14 @@ const ENGINE_ONLY_FNS = new Set([
   // the one reason a selection with nothing to undo shares (V6.3, E3b1a): the window reads `why_text`
   'skipped_why']);
 
-const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn);
+// Cases of a function the window has that its copy does not know the rule of: the window's `selectionWays` and
+// `beforeLine` have no Mac without rekordbox (V6.3, E3b1b): the engine and the fake have these.
+const ENGINE_ONLY_IDS = new Set([
+  'selection_no_rekordbox_all_convert', 'selection_no_rekordbox_one_convert', 'selection_no_rekordbox_some_aiff',
+  'selection_no_rekordbox_all_aiff', 'selection_no_rekordbox_needs_choice', 'selection_no_rekordbox_none_can_go',
+  'before_no_rekordbox_new_files', 'before_no_rekordbox_all_aiff']);
+
+const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -199,6 +206,7 @@ function subset(actual: unknown, expected: unknown): unknown {
 describe('parity cases on the window functions', () => {
   it('skips only functions that have cases, and every other case has an adapter', () => {
     expect([...ENGINE_ONLY_FNS].filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
+    expect([...ENGINE_ONLY_IDS].filter((id) => !CASES.some((c) => c.id === id))).toEqual([]);
     expect(CASES.filter((c) => !isEngineOnly(c) && !(c.fn in ADAPTERS)).map((c) => c.id)).toEqual([]);
     expect(Object.keys(ADAPTERS).filter((fn) => !CASES.some((c) => c.fn === fn))).toEqual([]);
   });

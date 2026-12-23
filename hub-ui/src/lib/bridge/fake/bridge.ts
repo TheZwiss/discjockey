@@ -1606,7 +1606,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (mode === 'discard') return ok(rest);
       const parked = rows.filter((r) => r.new_track !== 'no_upgrade').map((r) => r.key);
       return ok({ ...rest, space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed: false },
-        ways: selectionWays(rows), discard: discardButton(parked, asked), before_text: selectionBefore(rows) });
+        ways: selectionWays(rows, rekordboxStatus(s).state), discard: discardButton(parked, asked),
+        before_text: selectionBefore(rows, rekordboxStatus(s).state) });
     },
     async upgrade(track_ids: string[], way: 'same_track' | 'new_track' | 'discard', _plan_id?: string | null, _expect?: string | null) {
       const ids = listOf(track_ids);
