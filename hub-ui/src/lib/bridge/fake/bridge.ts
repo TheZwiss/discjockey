@@ -621,11 +621,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const before = t?.rekordbox_check?.undo;
         const refuse = s.undoRefuse?.[id];
         if (refuse) { results.push({ track: id, state: 'refused', reason: 'changed', message: refuse }); continue; }
+        const was = t?.rekordbox_check?.reason;
         if (!t || !before || t.upgrade) {
-          results.push({ track: id, state: 'refused', reason: null, message: NOTHING_TO_UNDO });
+          // as `upgrades.undo` refuses: nothing to undo, or a newer version waits
+          const step = was === 'converted' ? 'conversion' : was === 'renamed' ? 'clean-name change' : 'upgrade';
+          results.push({ track: id, state: 'refused', reason: null, message: before
+            ? `Another better version is waiting for this track now, so the ${step} can't be undone. Nothing was changed.`
+            : NOTHING_TO_UNDO });
           continue;
         }
-        const was = t.rekordbox_check?.reason;
         Object.assign(t, before);
         undone.push(was);
         results.push({ track: id, state: 'undone', reason: null, message: 'the old file is back; the new version waits again' });
