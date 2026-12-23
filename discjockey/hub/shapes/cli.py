@@ -540,8 +540,9 @@ class TidyPreviewDryRun(TidyPreview):
 @shape
 class UpgradeRunRow(ItemResult):
     """One song of a batch as the command line prints it: with the steps only a person can do for it."""
-    person_steps: Annotated[list[FailPersonStep], F("The steps only a person can do in rekordbox for this song; empty "
-                                                    "when there are none.")]
+    person_steps: Annotated[list[FailPersonStep], F("The numbered steps of this song's check card, in order; empty "
+                                                    "when there are none. The envelope says a batch's steps once, "
+                                                    "as the batch's card does.")]
 
 
 @shape

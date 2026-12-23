@@ -6,6 +6,6 @@ Hidden       0
 Check in rekordbox
 the file changed; rekordbox needs a hand
 Id  Artist       Title        Quality   Detail                     What to do
-t4  Pegassi      AEIOU        LOSSLESS  Reload Tag, analyse again  The lossless audio is in your file, so rekordbox keeps its cues. In rekordbox: Reload Tag, and analyse it again so the waveform shows the full sound.
-t1  Vatoz Locoz  Gimme Gimme  LOSSLESS  relocate, analyse again    This is the same edit, lined up with your old file to the sample. In rekordbox: relocate your old track to the new file (right-click › Relocate); its cues fit exactly.
+t4  Pegassi      AEIOU        LOSSLESS  Reload Tag, analyse again  1. Right-click the track › Reload Tag. 2. Analyse it again, so the waveform shows the full sound (lock the beatgrid first if you set it by hand). 3. On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig.
+t1  Vatoz Locoz  Gimme Gimme  LOSSLESS  relocate, analyse again    1. Right-click your old track › Relocate › choose the new file. The new file: <tmp>/Library/Hard_Bounce/Vatoz Locoz - Gimme Gimme.aiff 2. Analyse it again · your cues fit exactly.
 2 of 2 shown

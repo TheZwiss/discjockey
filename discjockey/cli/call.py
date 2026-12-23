@@ -289,9 +289,12 @@ def _dry_run(entry: Entry, command: str, kwargs: Mapping, api, flags: Flags | No
 
 def _with_words(env: dict, method: str, answer: Mapping, api) -> dict:
     """`env` (an ok answer of `method`) with what the command line says beside the answer's facts (`api.result_words`):
-    its `message`, its `person_steps` (`setup music`: reopen the window that shows another library) and the names it gives
-    `data` (`batch undo moves:N --dry-run`: `moves:<n>`)."""
+    its `next` (`batch undo aiff:N --dry-run`: the later batch to undo first), its `message`, its `person_steps`
+    (`setup music`: reopen the window that shows another library) and the names it gives `data` (`batch undo moves:N
+    --dry-run`: `moves:<n>`)."""
     words = api.result_words(method, answer)
+    if words.get("ok") and words.get("next"):
+        env["next"] = [*env["next"], *words["next"]]
     if words.get("ok") and words.get("message"):
         env["message"] = words["message"]
     if words.get("ok") and words.get("data"):
@@ -308,9 +311,11 @@ def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=No
     run) nothing is looked at."""
     dry = _dry_run(entry, command, kwargs, api, flags) if entry.dry_run and api is not None else None
     shown = dry is not None and dry["outcome"] == "ok"
+    # what the dry run says to do first (a later batch to undo) stands beside the line that does it (`yes_next`)
+    first = [n for n in dry["next"] if n["why"] == words.UNDO_LATER_WHY] if shown else []
     return envelope.problem(command, "refused", "needs_yes", catalog.confirm_words(entry),
                             data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None,
-                            page=dry["page"] if shown else None)
+                            page=dry["page"] if shown else None, next=first)
 
 
 YES_DROPPED = ("--json", "--jsonl", "--no-color", "--verbose")  # how the answer is printed, not what the line does
@@ -319,11 +324,13 @@ YES_STDIN = ("-", "--password-stdin")  # a line that reads stdin is not runnable
 
 
 def yes_next(argv: list[str], env: dict) -> dict:
-    """A `needs_yes` refusal that names no next step gets the line that does it: the typed line without the paging and
-    output flags, with `--yes` (design §4.3: every refusal carries `next`). No line for one that reads stdin (a `-`
-    word, `--args -`, `--args=-`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
-    run stores a plan (a catalog test keeps it so), so the line needs none."""
-    if env.get("outcome") != "refused" or env.get("reason") != "needs_yes" or env.get("next"):
+    """A `needs_yes` refusal that names no next step (beside a batch to undo first) gets the line that does it: the typed
+    line without the paging and output flags, with `--yes` (design §4.3: every refusal carries `next`). No line for one
+    that reads stdin (a `-` word, `--args -`, `--args=-`, `--password-stdin`): the person has to supply that again. No
+    `--plan`: no `needs_yes` entry's dry run stores a plan (a catalog test keeps it so), so the line needs none."""
+    named = env.get("next") or []
+    if env.get("outcome") != "refused" or env.get("reason") != "needs_yes" \
+            or any(n.get("why") != words.UNDO_LATER_WHY for n in named):
         return env
     line, skip = [], False
     for word in argv:
@@ -335,7 +342,7 @@ def yes_next(argv: list[str], env: dict) -> dict:
             line.append(word)
     if any(word in YES_STDIN or word.endswith("=-") for word in line):
         return env
-    return {**env, "next": [{"run": shlex.join([*line, "--yes"]), "why": words.YES_WHY}]}
+    return {**env, "next": [*named, {"run": shlex.join([*line, "--yes"]), "why": words.YES_WHY}]}
 
 
 def job_flags(flags: Flags, allowed: tuple[str, ...] = ()) -> list[str]:

@@ -301,9 +301,10 @@ class RekordboxCheckView(TypedDict):
                                             "person edited them, or that the file isn't in the collection; null when "
                                             "there is nothing to add.")]
     file_name: Annotated[str | None, F("The name of the song's file now; null without a file.")]
-    person_steps: Annotated[list[FailPersonStep], F("The steps only the person can do in rekordbox (the command "
-                                                    "line's; the window words its own); empty for a check that "
-                                                    "leaves nothing to do.")]
+    person_steps: Annotated[list[FailPersonStep], F("The card's numbered steps as the command line says them (the "
+                                                    "window draws `card.steps`), in order; a card without steps that "
+                                                    "waits for the person is one step with the whole note; empty for a "
+                                                    "check that leaves nothing to do.")]
 
 
 BadgeTone = alias("BadgeTone", Literal[(*values("Quality"), "muted")],

@@ -150,15 +150,22 @@ KIND_REASON = {**{kind: kind for kind in KIND_OUTCOME}, "busy": "library_lock", 
 
 @dataclass(frozen=True)
 class Step:
-    say: str   # a template; its fields are named in `person_step`'s call
+    say: str   # a template; its fields are named in `person_step`'s call. "": a step the check's card words (`words.py`)
     then: str | None  # the command to run once the person did it; None: run the same command again
 
 
 STEPS: dict[str, Step] = {
     "quit_rekordbox": Step("Quit rekordbox, then tell me to carry on.", None),
-    "relocate_new": Step("In rekordbox, relocate {tracks} to the new file.", "check done {tracks}"),
-    "reload_tag": Step("In rekordbox, reload the tags of {tracks}.", "check done {tracks}"),
-    "look": Step("In rekordbox, have a look at {tracks}.", "check done {tracks}"),
+    # a check's steps: the sentence is the card's own (`words.person_steps` puts it in); `look` is the whole note of a
+    # card without numbered steps
+    "relocate_new": Step("", "check done {tracks}"),
+    "add_new_track": Step("", "check done {tracks}"),
+    "auto_relocate": Step("", "check done {tracks}"),
+    "reload_tag": Step("", "check done {tracks}"),
+    "analyse_again": Step("", "check done {tracks}"),
+    "rebuild_usb": Step("", "check done {tracks}"),
+    "placed_missing": Step("", "check done {tracks}"),
+    "look": Step("", "check done {tracks}"),
     "folder_access": Step("Allow {app} to open {folder}: answer the macOS question, or turn it on in System Settings "
                           "› Privacy & Security › Files and Folders.", None),
     "connect_drive": Step("Connect the drive {drive}.", None),

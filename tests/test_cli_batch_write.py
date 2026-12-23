@@ -55,8 +55,8 @@ def test_a_stopped_batch_resumes_its_planned_items_and_names_what_is_left_to_do(
     assert [r["state"] for r in data["results"]] == ["done"] * 3
     assert env["message"] == "3 of 3 songs done."
     assert [n["run"] for n in env["next"]] == [cmd("batch show aiff:1"), cmd("check list")]
-    [step] = [s for s in env["person_steps"] if s["id"] == "step:look"]
-    assert step["then"] == cmd("check done --batch aiff:1")
+    assert [s["id"] for s in env["person_steps"]] == ["step:analyse_again", "step:rebuild_usb"]
+    assert {s["then"] for s in env["person_steps"]} == {cmd("check done --batch aiff:1")}
     assert all(found.entry(i)["path"].endswith(f"Song {i}.aiff") for i in range(3))
     assert [(b.id, b.state) for b in batches_of(found)] == [(1, "done")]  # the same batch, not a second one
 
@@ -244,9 +244,13 @@ def test_undo_of_a_batch_leaves_a_track_a_later_batch_did_again_and_names_that_b
     assert (code, env["outcome"]) == (OK, "ok")
     rows = {r["key"]: r for r in env["data"]["items"]}
     assert (rows[found.tracks[0]]["state"], rows[found.tracks[0]]["reason"]) == ("skipped", "newer_batch")
-    assert rows[found.tracks[0]]["message"] == batches.NEWER_BATCH.format(later=f"aiff:{later}")
+    assert rows[found.tracks[0]]["message"] == batches.NEWER_BATCH
+    assert cmd(f"batch undo aiff:{later}") in [n["run"] for n in env["next"]]  # the message names no batch
     assert (rows[found.tracks[1]]["state"], rows[found.tracks[1]]["reason"]) == ("planned", None)
     assert (env["data"]["planned"], env["data"]["skipped"]) == (1, 1) and untouched(found) == before
+    code, env = run_json(["batch", "undo", "aiff:1"], capsys)
+    assert env["reason"] == "needs_yes" and untouched(found) == before, env
+    assert [n["run"] for n in env["next"]] == [cmd(f"batch undo aiff:{later}"), cmd("batch undo aiff:1 --yes")]
     code, env = run_json(["batch", "undo", "aiff:1", "--yes"], capsys)
     assert (code, env["outcome"], env["message"]) == (PARTIAL, "partial", "1 of 2 tracks undone."), env
     states = {r["track"]: (r["state"], r["reason"]) for r in env["data"]["results"]}

@@ -18,6 +18,6 @@ t2aaaaaaa  rename   done   none    now named Artist - Song 2.aiff               
 2 of 2 shown
 
 Results › t0aaaaaaa · convert › Person steps
-Id         Say                                                                                                                                                                                                                                                           Then
-step:look  Your file is now an AIFF with a clean name and tags, and your rekordbox track plays it with its cues, playlists and history. The sound is the same. On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig.  check done t0aaaaaaa
+Id                Say                                                                                                       Then
+step:rebuild_usb  On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig.  check done t0aaaaaaa
 1 of 1 shown

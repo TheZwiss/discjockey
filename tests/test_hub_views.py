@@ -1452,7 +1452,11 @@ def test_todo_check_in_rekordbox_group_also_for_lossless_and_hidden_tracks():
                                 "reload_tag": True, "batch": None, "rekordbox": None, "in_rekordbox": False, "old_path": None, "old_name": None,
                                 "rekordbox_text": None, "file_name": None, "undo_text": "Undo the replace",
                                 "text": "This is a different edit. In rekordbox: analyse it again and set the cues again.",
-                                "person_steps": [{"id": "step:relocate_new", "say": "This is a different edit. In rekordbox: analyse it again and set the cues again.", "then": "check done h"}]}
+                                "person_steps": [
+                                    {"id": "step:add_new_track", "say": report.NO_RELOCATE, "then": "check done h"},
+                                    {"id": "step:analyse_again",
+                                     "say": "Analyse it again and set the cues again · it couldn't be compared.",
+                                     "then": "check done h"}]}
     assert out["chips"]["rekordbox_check"] == 2 and out["chips"]["all"] == 2 and out["hidden_count"] == 1
     both = views.todo(s, None, True, {}, TODAY)
     assert [g["key"] for g in both["groups"]] == ["rekordbox_check", "not_found"] and both["chips"]["all"] == 2

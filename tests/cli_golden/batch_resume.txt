@@ -18,11 +18,13 @@ t1aaaaaaa  same_track  done   none    matches exactly; the lossy file is kept as
 2 of 2 shown
 
 Results › t0aaaaaaa · same_track › Person steps
-Id         Say                                                                                                                                                                                                                                                                                                                                                         Then
-step:look  The better audio is in a new AIFF with a clean name, and your rekordbox track plays it with its cues, playlists and history. In rekordbox, analyse it again so the waveform shows the full sound (lock the beatgrid first if you set it by hand). On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig.  check done t0aaaaaaa
-1 of 1 shown
+Id                  Say                                                                                                       Then
+step:analyse_again  Analyse it again, so the waveform shows the full sound (lock the beatgrid first if you set it by hand).   check done t0aaaaaaa
+step:rebuild_usb    On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig.  check done t0aaaaaaa
+2 of 2 shown
 
 Results › t1aaaaaaa · same_track › Person steps
-Id         Say                                                                                                                                                                                   Then
-step:look  The lossless audio is in your file, so rekordbox keeps its cues, and Discjockey updated its names in rekordbox. In rekordbox: analyse it again so the waveform shows the full sound.  check done t1aaaaaaa
-1 of 1 shown
+Id                  Say                                                                                                       Then
+step:analyse_again  Analyse it again, so the waveform shows the full sound (lock the beatgrid first if you set it by hand).   check done t1aaaaaaa
+step:rebuild_usb    On a USB stick? The stick still plays the old file. Rebuild the stick in rekordbox before your next gig.  check done t1aaaaaaa
+2 of 2 shown

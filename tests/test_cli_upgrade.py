@@ -24,7 +24,7 @@ from hub_helpers import cmd
 
 from batch_helpers import make_lib, needs_ffmpeg, use
 from convert_helpers import EXACT
-from discjockey import batches, db, library, models, upgrades
+from discjockey import batches, db, library, models, upgrades, words
 from discjockey.cli import bind, call, parser, worker
 import discjockey.cli as cli
 from discjockey.hub import api as api_words, catalog, ids, select, views
@@ -134,11 +134,15 @@ def test_same_track_on_three_tracks_is_one_aiff_batch_that_the_result_names(lib,
     [row] = batches_of(found)
     assert (row.id, row.started_by, row.state) == (1, "user", "done")
     assert [n["run"] for n in env["next"]] == [cmd("batch show aiff:1"), cmd("check list")]
-    # every track's rekordbox text was written (or rekordbox has no such track): nothing to reload, just a look
-    assert [r["person_steps"][0]["id"] for r in data["results"]] == ["step:look"] * 3
-    [step] = env["person_steps"]
-    assert step["id"] == "step:look" and step["then"] == cmd("check done --batch aiff:1")
-    assert step["say"].startswith("In rekordbox, have a look at ") and all(t in step["say"] for t in found.tracks)
+    # every track's rekordbox text was written (or rekordbox has no such track): nothing to reload; analyse the two it
+    # holds and rebuild a stick, and nothing for the third
+    assert [[s["id"] for s in r["person_steps"]] for r in data["results"]] == [
+        ["step:analyse_again", "step:rebuild_usb"]] * 2 + [[]]
+    analyse, usb = env["person_steps"]
+    assert (analyse["id"], usb["id"]) == ("step:analyse_again", "step:rebuild_usb")
+    named = "; ".join(words.song_name(found.entry(i)) for i in (0, 1))
+    for step in (analyse, usb):  # the steps of the batch's card, each once, with the songs where it is not for all
+        assert step["then"] == cmd("check done --batch aiff:1") and step["say"].endswith(f" Songs: {named}.")
     assert found.row(0)["FolderPath"].endswith("Song 0.aiff")  # rekordbox's row points at the new file
     assert data["backup"]  # rekordbox's library was backed up before the batch wrote to it
     assert data["results"][2]["rekordbox"] is None  # rekordbox does not hold the third
@@ -162,7 +166,9 @@ def test_new_track_with_a_plan_runs_only_the_plans_items_and_says_where_to_reloc
     assert found.entry(2)["upgrade"] and not found.entry(0)["upgrade"]  # c stayed parked, a was added
     [step] = env["person_steps"]
     new_file = str(found.paths.root / data["results"][0]["path"])
-    assert step["id"] == "step:relocate_new" and new_file in step["say"] and step["then"] == cmd(f"check done {a}")
+    # the old file is no AIFF, so rekordbox can't relocate to the new one: add it, by its path
+    assert step["id"] == "step:add_new_track" and step["say"].endswith(f"The new file: {new_file}")
+    assert step["then"] == cmd(f"check done {a}")
     assert data["results"][0]["person_steps"] == [{**step, "then": f"check done {a}"}]  # the envelope's `then` is a full command line
     assert env["next"] == []  # a New track has no batch
     assert batches_of(found) == [] and rbbackup.backups(found.paths) == []  # no batch record, rekordbox never opened
@@ -481,15 +487,16 @@ def test_a_discard_gives_no_reload_step_even_for_a_song_with_an_open_check(lib, 
     assert words["ok"] and "person_steps" not in words and words["data"]["results"][0]["person_steps"] == []
     same = api.result_words("upgrade", {"batch": None, "total": 1, "done": 1, "skipped": 0, "failed": 0,
                                         "results": [{**done, "action": "same_track"}]})
-    assert [s["id"] for s in same["person_steps"]] == ["step:look"]  # Same track's repoint wrote rekordbox's text
+    # Same track's repoint wrote rekordbox's text, so there is no Reload Tag
+    assert [s["id"] for s in same["person_steps"]] == ["step:analyse_again", "step:rebuild_usb"]
     # a check whose text still has to be reloaded (a swap while rekordbox was open) keeps Reload Tag, apart from the looks
     state = library.load_state(found.paths)
     state["tracks"][found.tracks[0]]["rekordbox_check"]["reload_tag"] = True
     library.save_state(found.paths, state)
     mixed = api.result_words("upgrade", {"batch": 5, "total": 1, "done": 1, "skipped": 0, "failed": 0,
                                          "results": [{**done, "action": "same_track"}]})
-    assert [s["id"] for s in mixed["person_steps"]] == ["step:reload_tag"]
-    assert mixed["person_steps"][0]["then"] == "check done --batch aiff:5"
+    assert [s["id"] for s in mixed["person_steps"]] == ["step:reload_tag", "step:analyse_again", "step:rebuild_usb"]
+    assert {s["then"] for s in mixed["person_steps"]} == {"check done --batch aiff:5"}
 
 
 def test_track_undo_puts_new_tracks_back_and_a_second_undo_has_nothing_to_undo(lib, capsys):

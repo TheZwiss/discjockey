@@ -547,14 +547,15 @@ export function checkText(check: RekordboxCheck): string {
     return 'This track now plays the right song. In rekordbox: analyse it again and delete the old cues (they belong to the wrong song).';
   }
   const relocate = check.relocate === true;
-  if (check.aligned && (check.match === 'exact' || check.match === 'shifted')) {
+  const ms = Math.round(Math.abs(check.offset_ms ?? 0));
+  const match = check.match === 'shifted' && !ms ? 'exact' : check.match; // never "0 ms apart"
+  if (check.aligned && (match === 'exact' || match === 'shifted')) {
     return relocate
       ? 'This is the same edit, lined up with your old file to the sample. In rekordbox: relocate your old track to the new file (right-click › Relocate); its cues fit exactly.'
       : `This is the same edit, lined up with your old file to the sample, so cues set at the same times land on the same beats. ${NO_RELOCATE}`;
   }
-  if (check.match === 'exact') return relocate ? 'This is the same edit. In rekordbox: relocate the old entry to the new file, its cues fit.' : `This is the same edit. ${NO_RELOCATE}`;
-  if (check.match === 'shifted') {
-    const ms = Math.round(Math.abs(check.offset_ms ?? 0));
+  if (match === 'exact') return relocate ? 'This is the same edit. In rekordbox: relocate the old entry to the new file, its cues fit.' : `This is the same edit. ${NO_RELOCATE}`;
+  if (match === 'shifted') {
     return relocate ? `This is the same edit, ${ms} ms apart. In rekordbox: relocate the old entry to the new file, its cues fit to within ${ms} ms.`
       : `This is the same edit, ${ms} ms apart. ${NO_RELOCATE}`;
   }

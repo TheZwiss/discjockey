@@ -8,7 +8,7 @@ import pytest
 
 from batch_helpers import Lib, make_own_lib, needs_ffmpeg
 from convert_helpers import NOW, never
-from discjockey import audio, batches, convert, db, rbstep, rename, report
+from discjockey import audio, batches, convert, db, rbstep, rename
 from discjockey.events import CancelToken
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox import backup as rbbackup
@@ -454,12 +454,3 @@ def test_the_words_of_the_plan_for_the_reasons_a_file_item_meets():
     assert batches.words("rekordbox_unreadable") == "Same track needs a rekordbox library Discjockey can open. " \
                                                      "Nothing was changed."
     assert batches.words("away") == "Its drive isn't connected. Nothing was changed."
-
-
-def test_the_usb_step_is_for_a_converted_file_with_rekordbox_tracks_only():
-    entries = {"entries": ["1"], "kept": []}
-    assert report.usb_step({"reason": "converted", "rekordbox": entries}) == report.USB_STEP
-    assert report.usb_step({"reason": "repointed", "rekordbox": entries}) == report.USB_STEP
-    assert report.usb_step({"reason": "renamed", "rekordbox": entries}) is None
-    assert report.usb_step({"reason": "converted", "rekordbox": None}) is None
-    assert report.usb_step({"reason": "swapped"}) is None and report.usb_step(None) is None

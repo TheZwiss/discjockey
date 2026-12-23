@@ -2,13 +2,15 @@
 groups under the window's own names (the payload's `label` and `hint`), each a table of its items with their ids. It
 places what the window shows of an item: the quality words, and `detail` (the payload's own line: "Waits for rekordbox
 to be closed" for an upgrade that waits, "next try in 3 days", the question's words). A check also says what to do in
-rekordbox (`check.text`); a missing file what its button would do for it (`missing.will`), what its second button, Don't want it,
+rekordbox (the check's steps, `check.person_steps`, numbered from two on; a batch's row the steps of its card; a check
+with none, `check.text`); a missing file what its button would do for it (`missing.will`), what its second button, Don't want it,
 would do (`missing.also.will`, or `missing.also.words` when something holds that second button back) and, when something holds the first back, why (`missing.words`). Whatever the page does not place is printed by `generic.rest`; `--verbose` prints every
 field of every item as the generic table does."""
 from __future__ import annotations
 
 from collections.abc import Mapping
 
+from ... import words
 from . import generic
 from .layout import Page, Row, Section
 
@@ -36,11 +38,26 @@ def kept_note(check: Mapping) -> str | None:
     return check.get("rekordbox_text") if check.get("in_rekordbox") else None
 
 
+def _what_to_do(item: Mapping) -> str | None:
+    """What a check row says to do, in one cell: its steps in the order to do them (numbered from two on), else its
+    note. A batch's row says the steps of its card, not those of its first song; without any, its songs' rows say why."""
+    check = item.get("check") or {}
+    if batch := item.get("batch"):
+        says = [s["say"] for s in words.batch_person_steps(batch["tracks"], "")]
+    else:
+        says = [s["say"] for s in check.get("person_steps") or []]
+    if len(says) > 1:
+        return " ".join(f"{n}. {say}" for n, say in enumerate(says, 1))
+    if says:
+        return says[0]
+    return None if item.get("batch") else check.get("text")
+
+
 def _item(item: Mapping) -> dict:
     """An item's placed fields: the payload's own words, and for a check what to do in rekordbox. A batch of checks is
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
     placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"),
-              "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
+              "what_to_do": _what_to_do(item), "will": (item.get("missing") or {}).get("will"),
               "or": second_button(item.get("missing") or {}),
               "held_back": (item.get("missing") or {}).get("words")}
     if note := kept_note(item.get("check") or {}):

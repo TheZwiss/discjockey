@@ -522,8 +522,9 @@ discjockey job follow current                             # progress lines, then
 ```
 
 A different edit is never in `--all`: ask the person which songs to add as new tracks (`--way new-track` with the
-songs named). The answer may have `person_steps` such as `step:reload_tag` ("In rekordbox, reload the tags of …") with
-`then` `check done <tracks>`: tell the person, and run `then` only after they say they did it.
+songs named). The answer may have `person_steps`, the numbered steps in rekordbox such as `step:analyse_again` or
+`step:rebuild_usb`, each with its words (`say`) and `then` (`check done --batch aiff:<n>`; a New track's steps
+`check done <track>`): tell the person, and run `then` only after they say they did them all.
 
 **3. "Is everything ready for Saturday?"**
 

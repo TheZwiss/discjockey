@@ -75,7 +75,8 @@ function addedSteps(c: RekordboxCheckView): CheckStep[] {
   if (c.relocate) {
     return [step('relocate_new', 'Right-click your old track › Relocate › choose the new file', 'Relocate'), analyse];
   }
-  return sameEdit ? [step('add_new_track', NO_RELOCATE)] : [analyse];
+  const add = step('add_new_track', NO_RELOCATE); // rekordbox can't point the old track at it
+  return sameEdit ? [add] : [add, analyse];
 }
 
 /** `words.check_steps` */
@@ -85,11 +86,11 @@ function checkSteps(c: RekordboxCheckView): CheckStep[] {
   if (c.reason !== 'repointed' && c.reason !== 'swapped') return [];
   const reload = c.reload_tag ? [reloadTag()] : [];
   if (c.reason === 'repointed') return c.in_rekordbox ? [...reload, analyseAgain(), rebuildUsb()] : [];
-  if (c.moved) {
-    return [step('auto_relocate', 'The track shows as missing: Auto Relocate finds it by its name, cues and all',
-      'Auto Relocate'), ...reload, analyseAgain()];
-  }
-  return [...reload, analyseAgain()];
+  const steps = c.moved
+    ? [step('auto_relocate', 'The track shows as missing: Auto Relocate finds it by its name, cues and all',
+      'Auto Relocate'), ...reload, analyseAgain()]
+    : [...reload, analyseAgain()];
+  return c.in_rekordbox ? [...steps, rebuildUsb()] : steps; // the audio changed: a stick has the old
 }
 
 type BatchSong = Pick<TodoItem, 'artist' | 'title' | 'check'>;

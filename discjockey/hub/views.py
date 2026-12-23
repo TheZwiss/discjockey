@@ -1147,6 +1147,8 @@ def cue_text(alignment: dict | None, can_swap: bool = True) -> str:
     a = alignment or {}
     result = a.get("result")
     ms = words.whole_ms(a.get("offset_ms"))
+    if result == "shifted" and not ms:
+        result = "exact"  # under half a ms is no difference: never "0 ms apart"
     if result in ("exact", "shifted") and not can_swap:
         same = "same edit" if result == "exact" else f"same edit, {ms} ms apart"
         return f"{same}, but a new rekordbox entry: set its cues there"
@@ -1405,8 +1407,8 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
     (`library.undo_chain`); a `renamed` check has no old file (the same file kept its audio, only its name changed), so
     `old_path` is null and `old_name` says the name it had (the file's base name), null for every other check.
 
-    `person_steps` (the command line's, issue 39): the steps only the person can do in rekordbox, `{id, say, then}`
-    each (`words.person_steps`); `track_id` is the track the check is on. Without a `track_id` there are none.
+    `person_steps` (the command line's, issue 39): the steps of its card (`check_card`), `{id, say, then}` each
+    (`words.person_steps`); `track_id` is the track the check is on. Without a `track_id` there are none.
 
     `path` is the song's file as its record has it (the new file of an added one; `root`: the music folder, for the
     absolute path the person's steps name); `file_name` is its name, null without a file. `rekordbox_text`:
@@ -1422,7 +1424,7 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
     old_name = PurePosixPath(undo["old"]).name if c.get("reason") == "renamed" and undo.get("old") else None
     written = {"entries": len(rb.get("entries") or []), "kept": list(rb.get("kept") or [])} if rb else None
     in_rekordbox = written["entries"] > 0 if written else c.get("reason") == "swapped"
-    return {"reason": c.get("reason"), "since": c.get("since"), "match": c.get("match"),
+    view = {"reason": c.get("reason"), "since": c.get("since"), "match": c.get("match"),
             "offset_ms": c.get("offset_ms"), "moved": bool(c.get("moved")), "aligned": bool(c.get("aligned")),
             "relocate": c.get("relocate") is True,
             "reload_tag": c.get("reload_tag", True) is not False,
@@ -1434,8 +1436,10 @@ def check_view(check: dict | None, batch_size: int = 1, track_id: str | None = N
             "file_name": PurePosixPath(path).name if path else None,
             "text": check_text(c),
             "old_path": old_path, "old_name": old_name,
-            "undo_text": words.undo_text(c.get("reason")),
-            "person_steps": person_steps(track_id, c, _absolute(root, path)) if track_id else []}
+            "undo_text": words.undo_text(c.get("reason"))}
+    # the steps follow the card, which reads the view as built
+    view["person_steps"] = person_steps(track_id, view, _absolute(root, path)) if track_id else []
+    return view
 
 
 def undo_facts(key: str, undoable: bool, view: Mapping) -> dict:
@@ -3298,10 +3302,6 @@ def duplicate_items(duplicates: Sequence[DuplicateGroup], dup_files: Mapping[str
     return sorted((i for i in items if i is not None), key=_item_order)
 
 
-# the reasons that, with no step, leave nothing to do in rekordbox: a clean name, and a file rekordbox doesn't have
-_NOTHING_LEFT = ("converted", "renamed", "repointed")
-
-
 def check_card(check: Mapping) -> dict:
     """What is left to do in rekordbox for one open check, as its panel draws it (`CheckCard`), over the check as
     `check_view` built it: the numbered steps with their summary, or no step and the check's whole instruction as the
@@ -3310,7 +3310,7 @@ def check_card(check: Mapping) -> dict:
     reason = check["reason"]
     steps = words.check_steps(check)
     if not steps:
-        return {"tone": "info" if reason in _NOTHING_LEFT else "warn", "summary_text": None,
+        return {"tone": "info" if reason in words.NO_WORK_REASONS else "warn", "summary_text": None,
                 "lead_text": check["text"], "steps": [], "hint_text": None}
     kept = words.kept_text((check["rekordbox"] or {}).get("kept") or [])
     hint = None

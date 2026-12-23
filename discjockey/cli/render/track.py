@@ -104,9 +104,11 @@ def _waiting(track: Mapping) -> list[Section]:
     if kind == "check":
         check = item.get("check") or {}
         rows = _rows(item, (("detail", "Check in rekordbox"),))
-        for step in check.get("person_steps") or []:
-            rows += _rows(step, (("say", "Do"), ("then", "Then")))
-        if not check.get("person_steps"):
+        steps = check.get("person_steps") or []
+        rows += [Row(str(n), step["say"]) for n, step in enumerate(steps, 1)]
+        if steps:  # every step ends the same way: once they are all done
+            rows += _rows(steps[0], (("then", "Then"),))
+        else:
             rows += _rows(check, (("text", "Do"),))
         if note := kept_note(check):
             rows.append(Row("Note", note))

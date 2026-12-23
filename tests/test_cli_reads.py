@@ -4,6 +4,7 @@ golden and T7' harnesses of every built read are in tests/test_cli_golden.py (th
 cutoff sentence, and the pages' headings."""
 import json
 import re
+from datetime import date
 
 import pytest
 from hub_helpers import LOSSLESS, LOSSY, choose_music, cmd, entry, make_root, services, write, write_state
@@ -15,6 +16,8 @@ from discjockey.cli.render import layout, track as track_page
 from discjockey.hub import ids, views
 from discjockey.hub.api import CliApi
 
+
+TODAY = date(2026, 10, 20)
 
 
 def rich_library(tmp_path, monkeypatch):
@@ -55,33 +58,86 @@ def data_of(argv, capsys):
 
 # --- person steps (design §10.1) ---
 
-def test_a_new_track_check_gives_relocate_new_with_the_new_absolute_path(rich, capsys):
+def test_a_new_track_check_gives_the_cards_steps_with_the_new_absolute_path(rich, capsys):
     _, env = data_of(["check", "list"], capsys)
     item = next(i for g in env["data"]["groups"] for i in g["items"] if i["track_id"] == "t1")
-    (step,) = item["check"]["person_steps"]
-    assert step["id"] == "step:relocate_new"
-    assert step["say"].endswith(f"The new file: {rich.root / LOSSLESS}") and step["then"] == "check done t1"
+    relocate, analyse = item["check"]["person_steps"]
+    assert (relocate["id"], analyse["id"]) == ("step:relocate_new", "step:analyse_again")
+    assert relocate["say"].endswith(f"The new file: {rich.root / LOSSLESS}") and str(rich.root) not in analyse["say"]
+    assert relocate["then"] == analyse["then"] == "check done t1"
 
 
-def test_a_swap_check_gives_reload_tag_and_the_engines_own_sentence(rich, capsys):
+def test_a_swap_check_gives_the_cards_steps_with_the_cards_own_words(rich, capsys):
     _, env = data_of(["check", "list"], capsys)
     item = next(i for g in env["data"]["groups"] for i in g["items"] if i["track_id"] == "t4")
-    (step,) = item["check"]["person_steps"]
-    assert step == {"id": "step:reload_tag", "say": item["check"]["text"], "then": "check done t4"}
+    card = views.check_card(item["check"])
+    steps = item["check"]["person_steps"]
+    assert [s["id"] for s in steps] == [s["id"] for s in card["steps"]] == [
+        "step:reload_tag", "step:analyse_again", "step:rebuild_usb"]
+    for step, on_card in zip(steps, card["steps"]):
+        assert step["say"].startswith(words.step_text(on_card)) and step["then"] == "check done t4"
 
 
-def test_the_words_helper_covers_same_track_and_convert_and_leaves_a_clean_name_alone():
-    usb = {"reason": "repointed", "rekordbox": {"entries": [1]}}
-    (same,) = words.person_steps("k", usb)
-    assert same["id"] == "step:reload_tag" and same["say"].endswith("Rebuild the stick in rekordbox before your next gig.")
-    (convert,) = words.person_steps("k", {"reason": "converted", "rekordbox": {"entries": [1]}})
-    assert convert["id"] == "step:reload_tag" and convert["then"] == "check done k"
-    (committed,) = words.person_steps("k", {"reason": "converted", "reload_tag": False, "rekordbox": {"entries": [1]}})
-    assert committed["id"] == "step:look" and committed["then"] == "check done k" and committed["say"] == convert["say"]
-    (open_swap,) = words.person_steps("k", {"reason": "swapped", "reload_tag": True})
-    assert open_swap["id"] == "step:reload_tag"
-    assert words.person_steps("k", {"reason": "renamed"}) == [] and words.person_steps("k", None) == []
-    assert words.person_steps("k", {"reason": "added_as_new", "match": "different"}, None)[0]["id"] == "step:relocate_new"
+CARD_RECORDS = [
+    {"reason": "repointed", "rekordbox": {"entries": [1]}},
+    {"reason": "repointed", "rekordbox": {"entries": [1]}, "reload_tag": False},
+    {"reason": "swapped", "moved": True},
+    {"reason": "swapped", "reload_tag": False},
+    {"reason": "converted", "rekordbox": {"entries": [1]}},
+    {"reason": "added_as_new", "match": "exact", "aligned": True, "relocate": True},
+    {"reason": "added_as_new", "match": "exact", "aligned": True},
+    {"reason": "added_as_new", "match": "different", "relocate": True},
+    {"reason": "added_as_new", "match": "different"},
+]
+
+
+@pytest.mark.parametrize("record", CARD_RECORDS, ids=repr)
+def test_the_person_steps_are_the_cards_numbered_steps_in_order(record):
+    view = views.check_view(record, track_id="k", path="/m/new.aiff")
+    card = views.check_card(view)
+    assert card["steps"] and [s["id"] for s in view["person_steps"]] == [s["id"] for s in card["steps"]]
+    for step, on_card in zip(view["person_steps"], card["steps"]):
+        assert step["say"].startswith(words.step_text(on_card)) and step["then"] == "check done k"
+        assert "check done" not in step["say"]  # the command is in `then` only
+
+
+def test_a_new_edit_whose_old_file_is_no_aiff_is_added_first():
+    (add, analyse) = views.check_view({"reason": "added_as_new", "match": "different"}, track_id="k",
+                                      path="/m/new.aiff")["person_steps"]
+    assert (add["id"], analyse["id"]) == ("step:add_new_track", "step:analyse_again")
+    assert add["say"].endswith("The new file: /m/new.aiff") and "Add the new file to rekordbox" in add["say"]
+
+
+def test_a_card_without_steps_that_waits_is_one_step_with_the_whole_note():
+    view = views.check_view({"reason": "wrong_song"}, track_id="k")
+    (step,) = view["person_steps"]
+    assert step == {"id": "step:look", "say": view["text"], "then": "check done k"}
+    assert "analyse it again and delete the old cues" in step["say"]
+
+
+@pytest.mark.parametrize("record", [{"reason": "renamed"}, {"reason": "converted", "rekordbox": None},
+                                    {"reason": "converted", "rekordbox": {"entries": []}},
+                                    {"reason": "repointed", "rekordbox": {"entries": []}}, None], ids=repr)
+def test_a_check_with_nothing_left_in_rekordbox_has_no_step(record):
+    assert views.check_view(record, track_id="k")["person_steps"] == []
+
+
+def test_a_swap_that_changed_the_audio_says_the_usb_stick_and_a_clean_name_does_not():
+    swap = views.check_view({"reason": "swapped"}, track_id="k")
+    assert swap["person_steps"][-1]["say"].endswith("Rebuild the stick in rekordbox before your next gig.")
+    assert [s["id"] for s in views.check_card(swap)["steps"]][-1] == "step:rebuild_usb"
+    assert "step:rebuild_usb" not in [s["id"] for s in views.check_view(
+        {"reason": "swapped", "rekordbox": {"entries": []}}, track_id="k")["person_steps"]]
+
+
+@pytest.mark.parametrize("offset", [0.0, 0.4, -0.4])
+def test_a_shift_under_half_a_millisecond_is_never_said_as_zero_ms(offset):
+    record = {"reason": "added_as_new", "match": "shifted", "offset_ms": offset, "relocate": True}
+    view = views.check_view(record, track_id="k")
+    said = [view["text"], *(s["say"] for s in view["person_steps"])]
+    assert not [s for s in said if "0 ms" in s]
+    assert views.cue_text({"result": "shifted", "offset_ms": offset}) == views.cue_text({"result": "exact"})
+    assert views.cue_text({"result": "shifted", "offset_ms": offset}, False) == views.cue_text({"result": "exact"}, False)
 
 
 # --- the search ---
@@ -234,6 +290,33 @@ def test_the_todo_page_prints_a_groups_own_facts_under_its_name():
     assert "Stopped" not in nothing_stopped and "Upgrade ready › All" in nothing_stopped
 
 
+def test_the_check_list_says_a_checks_steps_in_one_cell_numbered_from_two_on():
+    one = {"reason": "wrong_song", "since": "2026-10-20"}
+    two = {"reason": "swapped", "since": "2026-10-19", "reload_tag": False, "rekordbox": {"entries": [1]}}
+    state = {"tracks": {"a": entry(artist="One", title="Step", folder="F", rekordbox_check=one),
+                        "b": entry(artist="Two", title="Steps", folder="F", rekordbox_check=two)},
+             "version": 1, "pending": [], "qobuz_usage": {"days": {}, "signals": []}}
+    text = todo_text(views.todo(state, None, False, {}, TODAY))
+    assert "1. Analyse it again, so the waveform" in text and "2. On a USB stick?" in text
+    assert "This track now plays the right song" in text and "1. This track now" not in text
+
+
+def test_the_batch_row_of_the_check_list_says_the_steps_of_its_card_and_each_song_its_own():
+    checks = {"reason": "swapped", "since": "2026-10-19", "batch": 4, "reload_tag": True, "rekordbox": {"entries": [1]}}
+    state = {"tracks": {k: entry(artist="Artist", title=k, folder="F",
+                                 rekordbox_check={**checks, "reload_tag": k == "a"}) for k in "ab"},
+             "version": 1, "pending": [], "qobuz_usage": {"days": {}, "signals": []}}
+    answer = views.todo(state, None, False, {}, TODAY)
+    (item,) = answer["groups"][0]["items"]
+    card = item["batch"]["card"]
+    said = [s["say"] for s in words.batch_person_steps(item["batch"]["tracks"], "")]
+    assert len(said) == len(card["steps"]) == 3 and said[0].endswith(" Song: Artist – a.")
+    assert [s.startswith(words.step_text(c)) for s, c in zip(said, card["steps"])] == [True] * 3
+    text = todo_text(answer)
+    row = next(line for line in text.splitlines() if "check done --batch aiff:4" in line)
+    assert all(f"{n}. {say}" in row for n, say in enumerate(said, 1))
+
+
 def test_the_todo_page_prints_a_groups_head_button_with_its_command():
     from discjockey.hub import actions
     group = {**todo_payload()["groups"][0], "stopped": None, "head_action": actions.group_action("upgrade_ready", 2, None)}
@@ -360,8 +443,8 @@ def test_the_track_page_of_a_check_says_what_to_do_and_the_command_that_ends_it(
     code, text, _ = run(["track", "show", LOSSLESS], capsys)
     assert code == 0
     waiting = text.split("\nWaiting for you\n")[1].split("\n\n")[0]
-    assert [line.split(None, 1)[0] for line in waiting.splitlines()] == ["Check", "Do", "Then"]
-    assert "relocate your old track" in waiting and waiting.endswith("check done t1")
+    assert [line.split(None, 1)[0] for line in waiting.splitlines()] == ["Check", "1", "2", "Then"]
+    assert "Right-click your old track" in waiting and waiting.endswith("check done t1")
     assert "step:" not in text and "added_as_new" not in text and "\nMore" not in text
 
 

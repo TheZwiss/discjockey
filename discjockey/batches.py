@@ -260,8 +260,8 @@ def result_of(paths, batch_id: int) -> BatchResult:
     return _batch_result(_row(paths, batch_id, read_only=True))
 
 
-NEWER_BATCH = ("A later batch ({later}) changed this track again, so this batch's step can't be undone first. "
-               "Undo that batch first.")  # the window shows it too: `batch undo <later>` is the command line's `next`
+NEWER_BATCH = ("A later batch changed this track again, so this batch's step can't be undone first. "
+               "Undo that batch first.")  # a row in the window shows it; `batch undo aiff:<n>` is the command line's `next`
 
 
 def _later_batch(conn, track: str, batch_id: int) -> int | None:
@@ -451,7 +451,7 @@ def track_undo_preview(state: dict, tracks: Sequence[str], rekordbox_running: bo
         e = state["tracks"].get(key)
         later = (newer or {}).get(key)
         blocked = "newer_batch" if later else upgrades.undo_blocker(e)
-        words = NEWER_BATCH.format(later=f"aiff:{later}") if later else upgrades.UNDO_BLOCKED.get(blocked)
+        words = NEWER_BATCH if later else upgrades.UNDO_BLOCKED.get(blocked)
         u = upgrades.upgrade_undo(e)
         rows.append({"key": key, "action": "undo", "state": "skipped" if blocked else "planned", "reason": blocked,
                      "message": words,
@@ -873,8 +873,7 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
                     with db.connect(paths.db_file, read_only=True) as conn:
                         later = _later_batch(conn, track, batch)
                     if later:  # the track's newest step is a later batch's: undoing now would put that one back
-                        results.append(UndoItem(track, "refused", "newer_batch",
-                                                NEWER_BATCH.format(later=f"aiff:{later}")))
+                        results.append(UndoItem(track, "refused", "newer_batch", NEWER_BATCH))
                         continue
                 kind = _undo_kind(e)
                 try:

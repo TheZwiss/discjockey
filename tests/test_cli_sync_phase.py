@@ -15,7 +15,7 @@ import pytest
 from hub_helpers import cmd
 
 from batch_helpers import needs_ffmpeg
-from discjockey import library
+from discjockey import library, report
 from discjockey import words as engine_words
 from discjockey.cli import bind, parser
 from discjockey.hub import catalog
@@ -63,7 +63,8 @@ def test_the_phase_alone_upgrades_two_same_edit_tracks_in_one_auto_upgrade_batch
     assert env["message"] == "Upgraded 2 tracks; your cues stayed."
     assert [n["run"] for n in env["next"]] == [cmd("batch show aiff:1"), cmd("check list"),
                                                      cmd(f"report show {env['data']['report']}")]
-    assert env["data"]["batch_id"] == "aiff:1" and [s["id"] for s in env["person_steps"]] == ["step:look"]
+    assert env["data"]["batch_id"] == "aiff:1" and [s["id"] for s in env["person_steps"]] == [
+        "step:analyse_again", "step:rebuild_usb"]
     # the report: a run of its own kind that holds the block
     code, shown = run_json(["report", "show", "last"], capsys)
     run_data = shown["data"]["run"]
@@ -406,8 +407,10 @@ def test_a_placement_of_a_different_edit_under_a_new_name_has_the_new_file_step_
     assert [(r["track"], r["state"], r["action"]) for r in env["data"]["auto_upgrade"]["results"]] == [
         (found.tracks[0], "done", "place"), (found.tracks[1], "done", "place")]
     new_file = str(found.paths.root / found.entry(0)["path"])
-    steps = {s["id"]: s for s in env["person_steps"]}
-    assert set(steps) == {"step:relocate_new", "step:look"}, steps
-    assert new_file in steps["step:relocate_new"]["say"] and steps["step:relocate_new"]["then"] == cmd(
-        f"check done {found.tracks[0]}")
-    assert found.tracks[1] in steps["step:look"]["say"] and new_file not in steps["step:look"]["say"]
+    # the batch's card: one step for each of the two sentences, each with its song; the new file to rekordbox is named
+    new_one, lined = env["person_steps"]
+    assert [new_one["id"], lined["id"]] == ["step:placed_missing"] * 2
+    assert new_one["say"].startswith(report.PLACED_NEW_FILE_CHECK) and new_one["say"].endswith(f"The new file: {new_file}")
+    assert engine_words.song_name(found.entry(0)) in new_one["say"]
+    assert engine_words.song_name(found.entry(1)) in lined["say"] and new_file not in lined["say"]
+    assert {s["then"] for s in env["person_steps"]} == {cmd("check done --batch aiff:1")}

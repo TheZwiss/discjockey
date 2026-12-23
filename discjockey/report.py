@@ -268,11 +268,14 @@ def check_text(check: dict) -> str:
         return RENAMED_CHECK if check.get("rekordbox") else RENAMED_NO_TRACK_CHECK
     if check.get("reason") == "added_as_new":
         relocate = bool(check.get("relocate"))  # the old file is an AIFF too; a record without it names no AIFF
-        if check.get("aligned") and check.get("match") in ("exact", "shifted"):
+        match = check.get("match")
+        if match == "shifted" and not whole_ms(check.get("offset_ms")):
+            match = "exact"  # under half a ms is no difference: never "0 ms apart"
+        if check.get("aligned") and match in ("exact", "shifted"):
             return ALIGNED_EDIT_CHECK if relocate else NO_RELOCATE_ALIGNED
-        if check.get("match") == "exact":
+        if match == "exact":
             return SAME_EDIT_CHECK if relocate else NO_RELOCATE_SAME
-        if check.get("match") == "shifted":
+        if match == "shifted":
             return (SHIFTED_EDIT_CHECK if relocate else NO_RELOCATE_SHIFTED).format(
                 ms=whole_ms(check.get("offset_ms")))
     return REKORDBOX_CHECK.get(check.get("reason"), "Check this track in rekordbox.")
@@ -288,16 +291,6 @@ def placed_check_text(check: dict) -> str:
     if check.get("match") in ("exact", "shifted"):
         return PLACED_CHECK
     return PLACED_NEW_FILE_CHECK if check.get("aligned", True) else PLACED_SAME_NAME_CHECK
-
-
-def usb_step(check: dict | None) -> str | None:
-    """The USB step a check card shows (design §8, result 3): for a repointed or converted file that rekordbox has
-    tracks of, whose USB sticks still play the old file; None for every other check (a clean name keeps the file
-    itself, so the stick still plays it)."""
-    check = check or {}
-    if check.get("reason") in ("repointed", "converted") and (check.get("rekordbox") or {}).get("entries"):
-        return USB_STEP
-    return None
 
 
 def rekordbox_checks(state: dict) -> list[tuple[str, dict]]:

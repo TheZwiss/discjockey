@@ -439,5 +439,5 @@ def test_every_refusal_of_an_undo_reads_as_a_sentence_in_its_row():
     """The window shows `UndoItem.message` as it comes: a capital at the start, a full stop at the end. rekordbox is
     written as it is, and a sentence about one file starts with the file's name."""
     said = [*upgrades.UNDO_REFUSED.values(), *upgrades.UNDO_REFUSED_RENAMED.values(), *upgrades.UNDO_BLOCKED.values(),
-            batches.NEWER_BATCH.format(later="aiff:1")]
+            batches.NEWER_BATCH]
     assert [s for s in said if not ((s[0].isupper() or s.startswith("rekordbox ")) and s.endswith("."))] == []

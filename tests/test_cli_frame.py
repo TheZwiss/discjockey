@@ -715,7 +715,7 @@ def test_the_track_page_of_a_check_says_its_steps_once_and_what_waits_behind_it(
     page = _track_page(song)
     assert list(page) == ["Example Artist - Example Song", "Head", "Current file", "Waiting for you",
                           "Waiting after that"]
-    assert [line.split(None, 1)[0] for line in page["Waiting for you"]] == ["Check", "Do", "Then"]
+    assert [line.split(None, 1)[0] for line in page["Waiting for you"]] == ["Check", "1", "Then"]
     text = "\n".join(line for block in page.values() for line in block)
     assert text.count("Reload Tag, then look.") == 1 and text.count("Example_Folder/") == 1
     for raw in ("rekordbox_check", "step:", "swapped", "in_place", "none"):
@@ -756,13 +756,15 @@ def test_the_track_page_of_a_check_says_what_was_replaced_and_what_was_kept():
 def test_the_check_list_says_what_was_kept_also_of_a_batchs_songs():
     from discjockey.cli.render import layout, todo
     song = {"track_id": "t1", "artist": "A", "title": "T", "check": {
-        "text": "Look.", "in_rekordbox": True, "rekordbox_text": "Kept your own title in rekordbox"}}
+        "reason": "swapped", "moved": False, "reload_tag": False, "text": "Look.", "in_rekordbox": True,
+        "rekordbox_text": "Kept your own title in rekordbox"}}
     batch = {"track_id": "batch:1", "check": {"text": "Look.", "in_rekordbox": False},
              "batch": {"aiff_id": "aiff:1", "size": 1, "tracks": [song]}}
     group = {"key": "rekordbox_check", "label": "Check in rekordbox", "items": [batch]}
     text = layout.render(todo.page({"groups": [group]}))
     assert "Note" in text and text.count("Kept your own title in rekordbox") == 1
-    assert next(line for line in text.splitlines() if line.startswith("aiff:1 ")).rstrip().endswith("Look.")  # an empty cell
+    row = next(line for line in text.splitlines() if line.startswith("aiff:1 ")).rstrip()
+    assert row.endswith("before your next gig.") and "Look." not in row  # the card's steps, and an empty note cell
     group["items"] = [{**song, "check": {**song["check"], "in_rekordbox": False}}]
     text = layout.render(todo.page({"groups": [group]}))
     assert "Kept your own" not in text and "What to do" in text

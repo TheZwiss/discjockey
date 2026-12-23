@@ -144,6 +144,10 @@ const ENGINE_ONLY_IDS = new Set([
   'buttons_no_check_at_all',
   // the window lists a step's songs even when they are every song of the batch; the engine names none then
   'batch_reload_all',
+  // the window's card says no USB stick step for one swapped file, only for a batch of them
+  'card_swapped', 'card_swapped_reload', 'card_swapped_moved', 'card_swapped_kept',
+  // the window leaves the "add the new file" step out for a different edit rekordbox can't relocate to
+  'card_added_different_other_type', 'card_added_not_compared_other_type',
   // the window asks about a placement for a missing file as about a replace, as if there were an old file to bring back
   'undo_placed', 'undo_placed_in_rekordbox', 'undo_many_placed', 'undo_placed_and_upgrade', 'undo_placed_and_converted']);
 

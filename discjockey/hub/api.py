@@ -4927,9 +4927,10 @@ class HubApi:
     def _result_words(self, method: str, result: dict) -> dict:
         """What the command line says beside a finished write's `result` (design §4.4, §8.3): `{message, data, next,
         person_steps}`, each left out when there is nothing to add. Upgrade's results (Same track, New track, Discard,
-        Upgrade all) name their batch as `aiff:<n>`, give each done song the steps only a person can do in rekordbox
-        (`results[].person_steps`: a New track's file to relocate to, a Same track's tag to reload) and say them once
-        for the whole run. An undo says how many tracks went back; "Done, checked" gives each track a row, `done` or
+        Upgrade all) name their batch as `aiff:<n>`, give each done song the numbered steps of its check's card
+        (`results[].person_steps`) and say them once for the whole run: a batch as its card does (`words.batch_person_steps`),
+        a New track list song by song. An undo says how many tracks went back, and the dry run of `batch undo` names the
+        later batches to undo first (`next`); "Done, checked" gives each track a row, `done` or
         `skipped` (nothing to check; `outcome: "ok"` when no track had one), and says that the undo ended. Read only: it looks at the records after the job. A
         method with no words says nothing. A `save_playlists` whose move batches skipped a file, or that left a chosen offer out
         (`skipped`: it changed since the plan), is `partial` (the file is saved) and says how many were not moved. Download again and Don't want it (and their preview) give their one line
@@ -4960,6 +4961,9 @@ class HubApi:
             return {"message": result["words"]}  # the rows already carry their words (`results[].words`, `items[].words`)
         if method in ("undo_upgrade", "batch_undo") and isinstance(result.get("results"), list):
             return self._undo_words(result)
+        if method == "batch_undo_preview" and isinstance(result.get("items"), list):
+            later = self._later_batches_next([i["key"] for i in result["items"] if i.get("reason") == "newer_batch"])
+            return {"next": later} if later else {}
         if method == "rekordbox_checked" and isinstance(result.get("checked"), list):
             return self._checked_words(result)
         if method in ("add_bought_file", "reject_current", "use_candidate", "use_link") \
@@ -5214,21 +5218,21 @@ class HubApi:
             out["message"] = ", ".join(parts) + "."
         tracks = library.load_state(self._paths)["tracks"] if self._paths and any(
             r.get("state") == "done" and r.get("action") != "discard" for r in results) else {}
-        steps, grouped, rows = [], {"reload_tag": [], "look": []}, []
+        steps, songs, rows = [], [], []
         for r in results:
             mine = []
             if r.get("state") == "done" and r.get("action") != "discard":  # a discard changes no file, so nothing to check
-                its = r.get("path") or (tracks.get(r["track"]) or {}).get("path")  # a placement's row carries none: the song's file now
-                new_file = str(self._paths.root / its) if r.get("action") in ("add_new", "place") and its else None
-                mine = engine_words.person_steps(r["track"], (tracks.get(r["track"]) or {}).get("rekordbox_check"), new_file)
-                for step in mine:
-                    (steps if step["id"] == "step:relocate_new" else grouped[step["id"].removeprefix("step:")]).append(step)
+                e = tracks.get(r["track"]) or {}
+                if check := e.get("rekordbox_check"):
+                    its = r.get("path") or e.get("path")  # a placement's row carries none: the song's file now
+                    view = views.check_view(check, track_id=r["track"], path=its, root=self._paths.root)
+                    mine = view["person_steps"]
+                    songs.append({"artist": e.get("artist"), "title": e.get("title"), "check": view,
+                                  "new_path": str(self._paths.root / its) if its else None})
+            steps += mine
             rows.append({**r, "person_steps": mine})
-        for name, group in grouped.items():  # one step per kind: reload the tags of these, have a look at those
-            if group:
-                keys = " ".join(step["then"].removeprefix("check done ") for step in group)
-                then = f"check done --batch aiff:{result['batch']}" if isinstance(result.get("batch"), int) else f"check done {keys}"
-                steps.append({**outcomes.person_step(name, tracks=keys), "then": then})
+        if isinstance(result.get("batch"), int):  # a batch says the steps of its card once, over the songs done
+            steps = engine_words.batch_person_steps(songs, f"check done --batch aiff:{result['batch']}")
         out["data"] = {**out.get("data", {}), "results": rows}
         if steps:
             out["person_steps"] = steps
@@ -5246,12 +5250,17 @@ class HubApi:
         next_ = []
         if any((tracks.get(t) or {}).get("upgrade") for t in undone):
             next_.append({"run": "upgrade list", "why": "the better versions wait there again"})
-        newer = [r["track"] for r in result["results"] if r.get("reason") == "newer_batch"]
-        if newer and self._paths:
-            with db.connect(self._paths.db_file, read_only=True) as conn:
-                later = dict.fromkeys(found[0] for t in newer if (found := db.aiff_item_of(conn, t)) is not None)
-            next_ += [{"run": f"batch undo aiff:{b}", "why": engine_words.UNDO_LATER_WHY} for b in later]
+        next_ += self._later_batches_next([r["track"] for r in result["results"] if r.get("reason") == "newer_batch"])
         return {**out, **({"next": next_} if next_ else {})}
+
+    def _later_batches_next(self, tracks: list[str]) -> list[dict]:
+        """`batch undo aiff:<n>` of each batch that did one of `tracks` after the one asked about, so it can be undone
+        first (the rows' words name no batch: a window row shows them too)."""
+        if not (tracks and self._paths):
+            return []
+        with db.connect(self._paths.db_file, read_only=True) as conn:
+            later = dict.fromkeys(found[0] for t in tracks if (found := db.aiff_item_of(conn, t)) is not None)
+        return [{"run": f"batch undo aiff:{b}", "why": engine_words.UNDO_LATER_WHY} for b in later]
 
     def _checked_words(self, result: dict) -> dict:
         """`check done`: a row per track (`done`, or `skipped` when it had nothing to check), what the answer says:

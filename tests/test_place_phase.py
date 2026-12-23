@@ -15,6 +15,7 @@ from discjockey import auto_upgrade, batches, convert, db, library, missing, rep
 from discjockey.align import Alignment
 from discjockey.auto_upgrade import PLACE_WAITS, Planned, plan, run_phase
 from discjockey.events import BatchProgress, CancelToken, Message, RunFinished
+from discjockey.hub import views
 from discjockey.library import load_state, save_state
 from discjockey.report import RunLog
 from discjockey.settings import Settings
@@ -113,7 +114,7 @@ def test_download_again_with_the_switch_off_places_the_parked_version_repoints_r
     check = e["rekordbox_check"]
     assert (check["reason"], check["aligned"], check["repointed"]) == ("placed_missing", True, True)
     assert report.check_text(check) == report.PLACED_LINED_CHECK
-    (step,) = words.person_steps(TID, check)
+    (step,) = views.check_view(check, track_id=TID)["person_steps"]
     assert step["say"].startswith(report.PLACED_LINED_CHECK) and step["id"] == "step:look"
     # the batch: the sync's last phase with the switch off, one placement, nothing else
     (batch,) = aiff_batches(env.paths)
@@ -493,21 +494,21 @@ def test_a_scan_that_finds_the_file_back_first_clears_the_mark_and_nothing_is_pl
 # --- the words of the check, the section, the step ---
 
 CHECKS = [
-    ({"repointed": True, "aligned": True, "match": "shifted"}, report.PLACED_LINED_CHECK, "look"),
-    ({"repointed": True, "aligned": False, "match": "shifted"}, report.PLACED_UNMEASURED_CHECK, "look"),
-    ({"repointed": False, "aligned": True, "match": "exact"}, report.PLACED_CHECK, "look"),  # no rekordbox track held it
-    ({"repointed": False, "aligned": True, "match": "different"}, report.PLACED_NEW_FILE_CHECK, "relocate_new"),
-    ({"repointed": False, "aligned": False, "match": "different"}, report.PLACED_SAME_NAME_CHECK, "look"),
+    ({"repointed": True, "aligned": True, "match": "shifted"}, report.PLACED_LINED_CHECK, False),
+    ({"repointed": True, "aligned": False, "match": "shifted"}, report.PLACED_UNMEASURED_CHECK, False),
+    ({"repointed": False, "aligned": True, "match": "exact"}, report.PLACED_CHECK, False),  # no rekordbox track held it
+    ({"repointed": False, "aligned": True, "match": "different"}, report.PLACED_NEW_FILE_CHECK, True),
+    ({"repointed": False, "aligned": False, "match": "different"}, report.PLACED_SAME_NAME_CHECK, False),
 ]
 
 
-@pytest.mark.parametrize("fields, text, step", CHECKS)
-def test_the_check_of_a_placement_has_its_words_and_step_for_each_case(fields, text, step):
+@pytest.mark.parametrize("fields, text, new_file", CHECKS)
+def test_the_check_of_a_placement_has_its_words_and_one_step_that_names_a_new_file(fields, text, new_file):
     check = {"reason": "placed_missing", "since": "2026-11-18", "reload_tag": False, **fields}
     assert report.check_text(check) == text
-    (found,) = words.person_steps("t1", check, "/music/Library/A/x.aiff")
-    assert found["id"] == f"step:{step}" and found["say"].startswith(text)
-    assert ("/music/Library/A/x.aiff" in found["say"]) is (step == "relocate_new")
+    (found,) = views.check_view(check, track_id="t1", path="/music/Library/A/x.aiff")["person_steps"]
+    assert found["id"] == "step:look" and found["say"].startswith(text)
+    assert ("/music/Library/A/x.aiff" in found["say"]) is new_file
     assert text.startswith("Its file was missing, so its better version took its place")
 
 
@@ -515,7 +516,6 @@ def test_the_report_has_the_section_after_swapped_and_the_run_summary_counts_it_
     keys = [k for k, _ in report.SECTIONS]
     assert keys.index("placed_missing") == keys.index("swapped") + 1
     assert dict(report.SECTIONS)["placed_missing"] == "Better versions put in (their files were missing)"
-    from discjockey.hub import views
     summary = views.run_summary("r", {"results": [{"section": "placed_missing", "status": "lossless"}]})
     assert summary["counts"]["lossless"] == 1
 

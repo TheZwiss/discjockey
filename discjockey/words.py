@@ -7,10 +7,10 @@ The module also holds the window's banner words for another process's job (`JOB_
 `holder_where`, `UNNAMED_HOLDER`, `HOLDER_PLACES`, `HOLDER_WHERE`): `Jobs._holder_of` makes them, and they reach the
 window as `ConsoleBusy.text` / `ConsoleBusy.where`, `JobStatus.console` and `Busy.data.holder`.
 
-`person_steps` turns one open rekordbox check into the steps of `HubApi.todo`'s `check.person_steps`: the step's `id`
-and `then` come from `outcomes.STEPS`, its `say` is the engine's own sentence for the check (`report.check_text`, with
-the USB step where the check has one: `report.usb_step`). The track's name is its key: `check done <key>` is the next
-command."""
+`person_steps` turns one open rekordbox check into the steps of `HubApi.todo`'s `check.person_steps`, one for each
+numbered step of its card (`check_steps`), and `batch_person_steps` does the same for a batch's card (`batch_steps`):
+the step's `id` is the card's, its `say` the card's sentence with its note. The track's name is its key: `check done
+<key>` is the next command (a batch: `check done --batch aiff:<n>`)."""
 from __future__ import annotations
 
 import re
@@ -702,7 +702,6 @@ def aiff_summary(results: list[dict], done: int, not_done: int) -> str:
     return " ".join([*lines, *([AIFF_LEFT.format(n=not_done)] if not_done else [])])
 
 
-SWAP_REASONS = ("swapped", "repointed", "converted")  # the old rekordbox track keeps its file: Reload Tag
 ADDED_REASON = "added_as_new"                          # a new file: the old rekordbox track is pointed at it by hand
 PLACED_REASON = "placed_missing"                       # Download again put the parked version in for a missing file
 
@@ -713,37 +712,49 @@ def rekordbox_words(state: str, problem: str | None) -> tuple[str, str | None]:
     return REKORDBOX_STATE[state], REKORDBOX_PROBLEM[problem] if problem else None
 
 
-def check_sentence(check: dict) -> str:
-    """What to do in rekordbox for `check` (a `rekordbox_check` record), as one sentence: `report.check_text`, then the
-    USB step when this check has one (a repointed or converted file that rekordbox has tracks of)."""
-    usb = report.usb_step(check)
-    return f"{report.check_text(check)} {usb}" if usb else report.check_text(check)
+def step_text(step: Mapping) -> str:
+    """A numbered step (`CheckStep`) as one sentence: its `step_parts` joined, then its note."""
+    sentence = "".join(part["text"] for part in step["step_parts"])
+    return f"{sentence} {step['note_text']}" if step["note_text"] else sentence
 
 
-def person_steps(track_id: str, check: dict | None, new_path: str | None = None) -> list[dict]:
-    """The steps for the open check of `track_id`: an added file (New track) is `step:relocate_new`, with the new
-    file's absolute path (`new_path`) at the end of its sentence; a swap, Same track or Convert is `step:reload_tag`
-    while rekordbox's text is still to be reloaded (`reload_tag`, true for a record without it), else `step:look`:
-    Discjockey wrote rekordbox's text itself, and a needless Reload Tag would replace the names the person changed.
-    Every step's `then` is `check done <track_id>`. A check that leaves the person nothing to do (a clean name, the
-    wrong song) has none."""
-    check = check or {}
-    reason = check.get("reason")
-    if reason == ADDED_REASON:
-        name, say = "relocate_new", check_sentence(check) + (f" The new file: {new_path}" if new_path else "")
-    elif reason == PLACED_REASON:
-        # a placement for a missing file (plan §5.4): the track was pointed at it (its text columns were never written,
-        # so a Reload Tag would replace the names the person changed: `look`), or it is a different edit that rekordbox
-        # takes as a new file (`relocate_new`), or nothing in rekordbox plays it by name (`look`)
-        new_file = not check.get("repointed") and check.get("aligned", True) and check.get("match") not in ("exact", "shifted")
-        name, say = ("relocate_new" if new_file else "look"), check_sentence(check)
-        if new_file and new_path:
-            say += f" The new file: {new_path}"
-    elif reason in SWAP_REASONS:
-        name, say = ("reload_tag" if check.get("reload_tag", True) is not False else "look"), check_sentence(check)
-    else:
+def _step_say(step: Mapping) -> str:
+    """`step_text` as a sentence of its own: the card's steps have no full stop, the Terminal's do."""
+    text = step_text(step)
+    return text if text.endswith((".", "!", "?")) else f"{text}."
+
+
+def _with_new_files(say: str, paths: Sequence[str]) -> str:
+    """`say` with the new file(s) it is about, by their absolute paths, at the end."""
+    return f"{say} The new file{'' if len(paths) == 1 else 's'}: {'; '.join(paths)}"
+
+
+def _names_new_file(check: Mapping) -> bool:
+    """Whether a placement's check is one for a new file to rekordbox: its words say so, and the person has to add it."""
+    return check["reason"] == PLACED_REASON and check["text"] == report.PLACED_NEW_FILE_CHECK
+
+
+# the reasons that, with no step, leave nothing to do in rekordbox: a clean name, and a file rekordbox doesn't have
+NO_WORK_REASONS = ("converted", "renamed", "repointed")
+
+
+def person_steps(track_id: str, check: Mapping, new_path: str | None = None) -> list[dict]:
+    """The steps for the open check of `track_id`, one for each numbered step of its card (`check_steps`) over the check
+    as `views.check_view` built it. A card without steps that waits for the person (a wrong song, a placement for a
+    missing file) is one step with the whole note; a card with nothing left to do has none. An added file's new file
+    (`new_path`, absolute) stands at the end of the step that brings it into rekordbox; a placement that is a new file
+    to rekordbox names it too. Every step's `then` is `check done <track_id>`."""
+    if not check.get("reason"):
         return []
-    return [{**person_step(name, tracks=track_id), "say": say}]
+    worded = [(s["id"].removeprefix("step:"), _step_say(s)) for s in check_steps(check)]
+    if not worded and check["reason"] not in NO_WORK_REASONS:
+        worded = [("look", check["text"])]
+    steps = []
+    for name, say in worded:
+        if new_path and (name in ("relocate_new", "add_new_track") or _names_new_file(check)):
+            say = _with_new_files(say, [new_path])
+        steps.append({**person_step(name, tracks=track_id), "say": say})
+    return steps
 
 
 # The To-do page's words for an empty list (`HubApi.todo`'s `empty_text`, from its `empty`); the window keeps its own copy
@@ -3085,7 +3096,8 @@ def _added_steps(check: Mapping) -> list[dict]:
     if check["relocate"]:
         return [_step("relocate_new", "Right-click your old track › Relocate › choose the new file", "Relocate"),
                 analyse]
-    return [_step("add_new_track", report.NO_RELOCATE)] if same_edit else [analyse]
+    add = _step("add_new_track", report.NO_RELOCATE)  # rekordbox can't point the old track at it
+    return [add] if same_edit else [add, analyse]
 
 
 def check_steps(check: Mapping) -> list[dict]:
@@ -3108,8 +3120,10 @@ def check_steps(check: Mapping) -> list[dict]:
     if check["moved"]:  # the file moved up out of not_lossless/: rekordbox shows the track as missing first
         relocate = _step("auto_relocate",
                          "The track shows as missing: Auto Relocate finds it by its name, cues and all", "Auto Relocate")
-        return [relocate, *reload, _analyse_again()]
-    return [*reload, _analyse_again()]
+        steps = [relocate, *reload, _analyse_again()]
+    else:
+        steps = [*reload, _analyse_again()]
+    return [*steps, _rebuild_usb()] if check["in_rekordbox"] else steps  # the audio changed: a stick has the old
 
 
 def _auto_relocate_many(songs: Sequence[str]) -> dict:
@@ -3127,34 +3141,59 @@ def _reload_tags(songs: Sequence[str]) -> dict:
                  "Reload Tag", "don't select all", songs=songs)
 
 
-def batch_steps(tracks: Sequence[Mapping]) -> list[dict]:
+def _batch_work(tracks: Sequence[Mapping]) -> list[tuple[dict, list[str]]]:
     """The numbered steps a batch's open checks (its songs as `views` built them: artist, title, `check`) leave the
-    person in rekordbox, each step once. Only the songs rekordbox has get the steps of an upgrade or a Convert: a clean
-    name adds none, a Convert only the USB stick (the sound is the same and the text is written). Auto Relocate and
-    Reload Tag name their songs, the other steps are for all. A better version put in for a missing file follows with
-    the check's own sentence, one step for each different one, with its songs. A step about every song of the batch
-    names none."""
+    person in rekordbox, each step once, each with the names of the songs it is about. Only the songs rekordbox has get
+    the steps of an upgrade or a Convert: a clean name adds none, a Convert only the USB stick (the sound is the same and
+    the text is written). Auto Relocate, Reload Tag and a version put in for a missing file name their songs, the other
+    steps are for all. A better version put in for a missing file follows with the check's own sentence, one step for
+    each different one."""
     checked = [(song_name(t), t["check"]) for t in tracks]
     here = [(name, c) for name, c in checked if c["reason"] != "placed_missing" and c["in_rekordbox"]]
     upgraded = [(name, c) for name, c in here if c["reason"] not in _OWN_FILE_REASONS]
     on_stick = [name for name, c in here if c["reason"] != "renamed"]
-    steps = []
+    work = []
     if on_stick:
         moved = [name for name, c in upgraded if c["reason"] == "swapped" and c["moved"]]
         reload = [name for name, c in upgraded if c["reload_tag"]]
         if moved:
-            steps.append(_auto_relocate_many(moved))
+            work.append((_auto_relocate_many(moved), moved))
         if reload:
-            steps.append(_reload_tags(reload))
+            work.append((_reload_tags(reload), reload))
         if upgraded:
-            steps.append(_analyse_again(len(upgraded) > 1))
-        steps.append(_rebuild_usb(len(on_stick) > 1))
+            work.append((_analyse_again(len(upgraded) > 1), [name for name, _ in upgraded]))
+        work.append((_rebuild_usb(len(on_stick) > 1), on_stick))
     placed = [(name, c["text"]) for name, c in checked if c["reason"] == "placed_missing"]
     for sentence in dict.fromkeys(text for _, text in placed):
-        steps.append(_step("placed_missing", sentence, songs=[name for name, text in placed if text == sentence]))
+        names = [name for name, text in placed if text == sentence]
+        work.append((_step("placed_missing", sentence, songs=names), names))
+    return work
+
+
+def batch_steps(tracks: Sequence[Mapping]) -> list[dict]:
+    """The numbered steps of a batch's card (`_batch_work`): a step about every song of the batch names none."""
+    steps = [step for step, _ in _batch_work(tracks)]
     for step in steps:
         if len(step["songs"]) == len(tracks):
             step["songs"] = []
+    return steps
+
+
+def batch_person_steps(tracks: Sequence[Mapping], then: str) -> list[dict]:
+    """The steps of a batch's card as the Terminal says them (`person_steps`' shape, `tracks` as for `batch_steps`; a
+    track may have `new_path`, the absolute path of its new file): a step about only some of the songs names them after
+    its sentence, the step for a new file rekordbox doesn't have names the files, `then` is on each."""
+    steps = []
+    for step, about in _batch_work(tracks):
+        say = _step_say(step)
+        if len(about) < len(tracks):
+            say = f"{say} {'Song' if len(about) == 1 else 'Songs'}: {'; '.join(about)}."
+        if step["id"] == "step:placed_missing":
+            files = [t["new_path"] for t in tracks
+                     if t.get("new_path") and t["check"]["text"] == step_text(step) and _names_new_file(t["check"])]
+            if files:
+                say = _with_new_files(say, files)
+        steps.append({**person_step(step["id"].removeprefix("step:"), tracks=""), "say": say, "then": then})
     return steps
 
 
