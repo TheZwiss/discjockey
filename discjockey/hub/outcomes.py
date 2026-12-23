@@ -26,6 +26,10 @@ PRECEDENCE = ("bad_args", "busy", "refused", "needs_person", "stopped", "failed"
 # The first sentences of two reasons, which head them in the window (`words.OWN_HEADLINES`)
 LIBRARY_JOB = "Another Discjockey job is working on your music folder."
 PLAN_OUTDATED = "Things changed since the plan was made."
+# A `--plan` or a window's plan that can't be run (`plan_store.PlanExpired`). It says only what happened, so it is true
+# where the window has read a new plan already and in the Terminal, whose `next` names the dry run
+PLAN_EXPIRED = "That plan is {why}, so nothing was done."
+PLAN_TOO_OLD = "more than a day old"
 
 
 @dataclass(frozen=True)
@@ -89,7 +93,7 @@ REASONS: dict[str, Reason] = {
         "needs_choice": "This needs a choice only you can make. Nothing was done.",
         "not_stopped": "That job is not stopped, so it cannot be carried on.",
         "not_running": "Nothing is running, so there is nothing to stop.",
-        "plan_expired": "That plan is more than a day old. Make a new one.",
+        "plan_expired": PLAN_EXPIRED.format(why=PLAN_TOO_OLD),
         "setting_off": "A choice in Settings that this needs is off.",
         "facts_missing": "Discjockey does not know enough about the files yet. Run a sync or a scan first.",
         "window_job": "That job belongs to the window, so only the window can do this to it.",

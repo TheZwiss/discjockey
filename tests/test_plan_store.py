@@ -61,7 +61,7 @@ def test_a_plan_of_another_music_folder_has_expired_and_names_its_dry_run(tmp_pa
     identifier = plan_store.save(tmp_path, "aiff convert", ROOT, ITEMS, {"command": "aiff convert"}, now=NOW)
     with pytest.raises(PlanExpired) as e:
         plan_store.load(tmp_path, identifier, "/music/b", now=NOW)
-    assert e.value.reason == "plan_expired" and "another music folder" in str(e.value)
+    assert e.value.reason == "plan_expired" and str(e.value) == "That plan is for another music folder, so nothing was done."
     assert [n["run"] for n in e.value.next] == ["aiff convert --dry-run"]
 
 
@@ -70,7 +70,8 @@ def test_a_plan_is_good_for_24_hours(tmp_path):
     plan_store.load(tmp_path, identifier, ROOT, now=NOW + timedelta(hours=24))
     with pytest.raises(PlanExpired) as e:
         plan_store.load(tmp_path, identifier, ROOT, now=NOW + timedelta(hours=24, seconds=1))
-    assert "more than a day old" in str(e.value) and e.value.next[0]["run"] == "aiff convert --dry-run"
+    assert str(e.value) == "That plan is more than a day old, so nothing was done."
+    assert e.value.next[0]["run"] == "aiff convert --dry-run"
 
 
 def test_saving_prunes_plans_a_week_old_and_keeps_a_day_old_one_so_it_says_expired(tmp_path):

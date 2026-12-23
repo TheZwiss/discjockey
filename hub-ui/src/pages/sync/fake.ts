@@ -196,7 +196,7 @@ export const overrides: PageFake['overrides'] = {
     ? failed('refused', "The sync didn't answer. It is still running; try again in a moment.")
     : base(job_id),
   start_sync: (ctx, base) => async (plan_id, selected, how_many) => ctx.s.scenario === 'sync:start-refused'
-    ? failed('refused', 'That plan is more than a day old. Make a new one.')
+    ? failed('refused', 'That plan is more than a day old, so nothing was done.')
     : base(plan_id, selected, how_many),
   run: (ctx, base) => async (run_id) => {
     if (ctx.s.scenario === 'sync:up-to-date-wait') await new Promise((r) => setTimeout(r, 60_000));

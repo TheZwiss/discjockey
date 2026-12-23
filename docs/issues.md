@@ -3,13 +3,6 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 56. A refused Start over an old plan tells the window to "make a new one" it has already made (found by issue 39 phase 6, fix part W4a, 2026-12-23)
-
-`plan_store.EXPIRED` ("That plan is … Make a new one.") is worded for the command line. The window shows it in the card
-above Start, but `BeforeStart.svelte` has read a new plan by then, and pressing Start again works. Rarely reached: the
-page saves its plan again every hour. Fix direction: the window's refusal says that the plan was read again and to press
-Start, the command line keeps its sentence.
-
 ## 54. Until the next sync, Library playlist rows don't know the songs the last read linked (found by issue 39 phase 6, fix part E1a, 2026-12-22)
 
 A read links a new playlist's track to a song you already have (by ISRC, or a Qobuz id) by adding an alias in the plan
