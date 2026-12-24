@@ -1,9 +1,10 @@
 // Fake scenarios of the To-do page (fake mode only). Open them with ?scenario=todo:<name>.
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
-import { asMp3, dateOnly, makeUpgrade, pathOf, qualityOf, toLossy, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
+import { asMp3, dateOnly, makeUpgrade, pathOf, qualityOf, rankCandidates, toLossy, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
+import { candidateWords } from '$lib/bridge/fake/candidateWords';
 import { markRefused, markWaiting, seedUpgrades } from '$lib/bridge/fake/auto';
-import { notChecked, sameAudio, sameSong, sampleQuestions } from '$lib/bridge/fake/folders';
+import { fakeBesideLossy, notChecked, sameAudio, sameSong, sampleQuestions } from '$lib/bridge/fake/folders';
 import { CRASHED_MESSAGE } from '$lib/copy';
 import { aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
 import type { Candidate } from '$lib/bridge/types';
@@ -23,12 +24,16 @@ function longList(base: Candidate[]): Candidate[] {
   const extra = base.filter((c) => !c.current && !c.rejected && !c.id.startsWith('drm'));
   const more = LONG.map((suffix, i): Candidate => {
     const c = extra[i % extra.length];
-    const diff = i % 2 ? 2 : 25 + i * 7;
-    return { ...c, id: `long${i}`, key: `${c.source}:long${i}`, cand_id: `cand:${c.source}:long${i}`, title: `${c.title} (${suffix})`,
-      artist: `${c.artist} feat. A Very Long Featured Artist Name`, score: Math.max(20, 85 - i * 8),
-      duration_s: c.duration_s === null ? null : c.duration_s + diff, length_diff_s: diff };
+    const longer = i % 2 ? 2 : 25 + i * 7;
+    const diff = c.length_diff_s === null ? null : c.length_diff_s + longer;
+    const length_ok = diff !== null && Math.abs(diff) <= 3;   // matching.length_fits
+    const row = { ...c, id: `long${i}`, key: `${c.source}:long${i}`, cand_id: `cand:${c.source}:long${i}`,
+      title: `${c.title} (${suffix})`, artist: `${c.artist} feat. A Very Long Featured Artist Name`,
+      score: Math.max(20, 85 - i * 8), duration_s: c.duration_s === null ? null : c.duration_s + longer,
+      length_diff_s: diff, length_ok, matches: c.matches && length_ok };
+    return { ...row, ...candidateWords(row) };
   });
-  return [...base, ...more];   // 6 + 7 = 13
+  return rankCandidates([...base, ...more]);   // 6 + 7 = 13
 }
 
 /** t2 (Armin Hermann – Get Naughty, Hard_Bounce) with an upgrade measured as `match`; `aiff` false: its file is an
@@ -187,6 +192,9 @@ const fake: PageFake = {
     'duplicates-tie'(s) { s.imp.duplicates = [sameAudio(2)]; },
     'duplicates'(s) { s.imp.duplicates = [sameAudio(2), sameSong(s)]; },
     'duplicates-three'(s) { s.imp.duplicates = [sameAudio(3)]; },
+    // A fake lossless file beside a lossy one (#/todo?filter=duplicate): "Keep the fake lossless file" and "Keep the
+    // lossy file"; the lossy one, of the full band, is picked.
+    'duplicates-fake'(s) { s.imp.duplicates = [fakeBesideLossy()]; },
     // An import stopped before its sound check: the file of a question (#/todo?track=q1) and one file of a duplicate
     // group (#/todo?filter=duplicate) are read but not checked, "Not checked" in place of their quality, and no pick.
     unchecked(s) {

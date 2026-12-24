@@ -372,7 +372,7 @@ export function qualityLine(t: FakeTrack): string {
 export const inMissingGroup = (t: FakeTrack): boolean => !t.fileGone || !!t.upgrade?.auto_refused?.message;
 
 /** words.TODO_SUB_*: the header's sentence parts, [one, many ({n})] (pinned by the `sub_*` parity cases) */
-export const TODO_SUB_WORDS = {
+const TODO_SUB_WORDS = {
   nothing: 'Nothing to do',
   tracks: ['1 track is not lossless yet', '{n} tracks are not lossless yet'],
   questions: ['1 question about your files', '{n} questions about your files'],
@@ -926,18 +926,25 @@ export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {
 }
 
 // ---------- candidates (Wrong song?) ----------
+/** candidates.SOURCE_RANK, best first */
+const SOURCE_RANK: Candidate['source'][] = ['qobuz', 'youtube_music', 'soundcloud', 'youtube'];
+/** As candidates.search sorts what it found: the version in the library first, then by match, then by source. */
+export const rankCandidates = <T extends Pick<Candidate, 'current' | 'score' | 'source'>>(found: T[]): T[] =>
+  [...found].sort((a, b) => Number(b.current) - Number(a.current) || (b.score ?? 0) - (a.score ?? 0)
+    || SOURCE_RANK.indexOf(a.source) - SOURCE_RANK.indexOf(b.source));
+
 export function sampleCandidates(t: FakeTrack): Candidate[] {
   const c = (source: Source, id: string, title: string, duration_s: number | null, more: Partial<Candidate>): Candidate => {
     const row = {
       source, id, title, artist: t.artist, duration_s, url: source === 'qobuz' ? null : `https://example.org/${source}/${id}`,
       isrc: null, album: null, label: null, image_url: null, key: `${source}:${id}`, cand_id: `cand:${source}:${id}`, source_name: SOURCE_NAMES[source],
-      length_diff_s: duration_s === null ? null : Math.round((duration_s - t.duration_s) * 10) / 10,
+      length_diff_s: duration_s && t.duration_s ? Math.round((duration_s - t.duration_s) * 10) / 10 : null,
       can_preview: source !== 'qobuz', score: null, matches: true, length_ok: true, current: false, rejected: false,
       ...more,
     };
     return { ...row, ...candidateWords(row) };
   };
-  return [
+  return rankCandidates([
     c(t.source ?? 'youtube', 'cur1', t.title, t.duration_s + 41, { current: true, score: 62, length_ok: false,
       matches: false }),
     c('youtube_music', 'ytm2', t.title, t.duration_s + 1, { score: 96, album: 'Hard Bounce Vol. 3' }),
@@ -948,7 +955,7 @@ export function sampleCandidates(t: FakeTrack): Candidate[] {
       rejected: true }),
     // DRM-protected upload: its preview answers "protected" and the dialog takes it off the list
     c('soundcloud', 'drm6', `${t.title} (Original Mix)`, t.duration_s, { score: 90 }),
-  ];
+  ]);
 }
 
 // ---------- the state per scenario ----------

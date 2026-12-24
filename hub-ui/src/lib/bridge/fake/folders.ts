@@ -110,15 +110,12 @@ export function removeFolder(s: FakeState, f: FakeFolder): { name: string; files
 
 // ---------- the To-do groups (W8) ----------
 const row = (id: string, artist: string, title: string, folder: string, duration_s: number, side: FileSide | null,
-  inPlaylists: boolean, own = false): TrackRow => ({
+  inPlaylists: boolean): TrackRow => ({
   track_id: id, artist, title, folder, duration_s, status: side?.quality === 'lossless' ? 'lossless' : side ? 'not_lossless' : 'missing',
   quality: side?.quality ?? 'missing', quality_label: side?.quality_label ?? 'NOT FOUND',
   sound_checked: side?.sound_checked ?? true, cutoff_hz: null, source: null,
-  source_name: null, in_playlists: inPlaylists, own, hidden: false, upgrade_ready: false, path: side?.path ?? null, added: null,
+  source_name: null, in_playlists: inPlaylists, own: false, hidden: false, upgrade_ready: false, path: side?.path ?? null, added: null,
   cover_url: null, rev: null });  // a question's or a duplicate group's row: its rev is the song's, set below
-type Named = Pick<TrackRow, 'folder' | 'artist' | 'title'>;   // `TodoItemBase.own` is optional: sort by what the order reads
-const byName = (a: Named, b: Named) => `${a.folder}\u0000${a.artist}\u0000${a.title}`
-  .localeCompare(`${b.folder}\u0000${b.artist}\u0000${b.title}`);
 /** Stands for a value that isn't there (`words.NO_VALUE`). */
 const NO_VALUE = '—';
 /** The folder a file is in ("/Volumes/Example Drive/Music/Old", "Library/Hard_Bounce"). */
@@ -145,15 +142,20 @@ export function questionItems(s: FakeState): QuestionItem[] {
     rev: recordRev('missing', null, null),
     group: 'same_song', detail: QUESTION_WORDS(q.why, q.delta_s), free: false, file_state: q.file.online ? 'here' : 'offline',
     pair: { id: `same:${q.song_key}~${q.own_key}`, song_key: q.song_key, own_key: q.own_key, why: q.why, delta_s: q.delta_s, track: { ...q.track },
-      file: { ...q.file }, lines: compareLines(q) } })).sort(byName);
+      file: { ...q.file }, lines: compareLines(q) } }));
 }
+/** `views._duplicate_item`: the playlist song's file names the group, and the row reads with that song's folder, status
+ *  and cutoff (a group of the user's own files has none of them). The engine's row says nothing of `own`. */
 export function duplicateItems(s: FakeState): DuplicateItem[] {
   return s.imp.duplicates.map((g): DuplicateItem => {
     const first = g.files.find((f) => f.in_playlist) ?? g.files[0];
-    return withRow({ ...row(g.group_id, first.artist, first.title, '', first.duration_s, first, first.in_playlist, !first.in_playlist),
+    const song = s.tracks.find((t) => t.track_id === first.song_key);
+    const { own: _own, ...files } = row(g.group_id, first.artist, first.title, song?.folder ?? '', first.duration_s, first,
+      first.in_playlist);
+    return withRow({ ...files, status: song?.status ?? 'lossless', cutoff_hz: song?.cutoff_hz ?? null,
       group: 'duplicate', detail: DUPLICATE_WORDS(g.why, g.files.length), free: false, file_state: 'here',
       pair: duplicatePair(g) });
-  }).sort(byName);
+  });
 }
 
 /** `views._duplicate_item`'s `pair`. */
@@ -361,6 +363,10 @@ export const sampleQuestions = (): FakeQuestion[] => [
 export const sameAudio = (n: number) => group('same_audio', [
   own(201, 'Neon Riot', 'Neonfieber', 229), own(202, 'Neon Riot', 'Neonfieber', 229, 'lossless', 'LOSSLESS', 'Music/Old'),
   ...(n > 2 ? [own(203, 'Neon Riot', 'Neonfieber', 229, 'lossless', 'LOSSLESS', 'Crates')] : [])]);
+/** A fake lossless file beside a lossy one of the full band, both AIFF: only their quality tells the two apart. */
+export const fakeBesideLossy = () => group('same_song', [
+  own(221, 'Neon Riot', 'Neonfieber', 229, 'fake', 'FAKE · 19.0 kHz'),
+  own(222, 'Neon Riot', 'Neonfieber', 229, 'good_lossy', 'LOSSY', 'Music/Old')]);
 /** A playlist song's lossless AIFF and a 16 kHz copy of it in an import folder. With the fake's state its side is a
  *  real track of the sample library (Bouncy's "Bis zum Morgen": its id, path, names and length), so the Library's
  *  details of that track show the group the way To-do does; without it (the fake's own tests) a made-up song. */

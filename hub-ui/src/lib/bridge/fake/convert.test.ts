@@ -158,14 +158,14 @@ describe('the fake bridge: the CDJ group in To-do', () => {
     expect(t.chips.all).toBeGreaterThanOrEqual(2);
     // a hidden member is counted as hidden and listed only with Show hidden
     const shown = (await f.todo('cdj', true)) as Todo & { ok: true };
-    expect(shown.groups[0].items.map((i) => i.track_id)).toEqual(['d7-mp3', 'd7-flac', 'd7-hid']);
+    expect(shown.groups[0].items.map((i) => i.track_id)).toEqual(['d7-flac', 'd7-hid', 'd7-mp3']);   // by title
     expect(shown.hidden_count).toBe(t.hidden_count);
     expect(shown.chips.cdj).toBe(2);
     const g = (await group('cdj'))!;
     expect(g).toMatchObject({ label: "Won't play well on CDJs", hint: 'CDJs refuse or stutter on these files', stopped: null });
     expect(g.all).toEqual({ n: 1, k: 1, ids: ['d7-mp3'] });                  // the away file waits
-    expect(g.items.map((i) => i.track_id)).toEqual(['d7-mp3', 'd7-flac']);
-    expect(g.items.map((i) => [i.detail === i.cdj!.short, i.aiff, i.file_state])).toEqual([[true, null, 'here'], [true, 'away', 'offline']]);
+    expect(g.items.map((i) => [i.track_id, i.detail === i.cdj!.short, i.aiff, i.file_state]))
+      .toEqual([['d7-flac', true, 'away', 'offline'], ['d7-mp3', true, null, 'here']]);
   });
 
   it('Convert all runs the group as one batch from To-do; its files leave the group and the batch is one check item', async () => {

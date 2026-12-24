@@ -50,7 +50,7 @@ describe('the foot of a song with a decision', () => {
     const f = createFakeBridge('todo_duplicates', { speed: 1000 });
     const list = await f.todo('all', true);
     if (!list.ok) throw new Error(list.message);
-    const group = list.groups.flatMap((g) => g.items).find(isDuplicate)!;
+    const group = list.groups.flatMap((g) => g.items).filter(isDuplicate).find((d) => d.pair.why === 'same_song')!;
     const r = await f.track(group.pair.files.find((x) => x.song_key)!.song_key!);
     if (!r.ok) throw new Error(r.message);
     expect(r.track.decision?.kind).toBe('duplicate');

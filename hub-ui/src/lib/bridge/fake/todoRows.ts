@@ -1,12 +1,13 @@
-// Fake mode only: a To-do item's row words and marks as discjockey says them (views.todo_row, todo_row_state, away_mark;
-// words.song_name, row_sub, batch_tip_text and row_dim_text): the window's own functions, moved here.
+// Fake mode only: a To-do item's row words, marks and place in its group as discjockey says them (views.todo_row,
+// todo_row_state, away_mark, _item_order; words.song_name, row_sub, batch_tip_text and row_dim_text).
 import type { TodoGroupKey, TodoItem } from '../types';
 import { artistTitle } from '../../format';
 import { FILE_STATE_WORDS } from './data';
 import { aiffBlockedText } from './actions';
+import { fold } from './names';
 
 /** words.MIXED: the badge of a batch whose tracks differ in quality */
-export const MIXED = 'MIXED';
+const MIXED = 'MIXED';
 
 /** The four fields `todoRow` adds. */
 type RowFields = 'item_key' | 'name' | 'sub' | 'badge';
@@ -23,7 +24,7 @@ export function named(e: { artist?: string | null; title?: string | null } | und
 export const songName = (e: { artist?: string | null; title?: string | null } | undefined): string => named(e, '?');
 
 /** words.row_sub: "folder · detail", a part that is empty left out. */
-export function rowSubText(folder: string, detail: string): string {
+function rowSubText(folder: string, detail: string): string {
   return [folder, detail].filter(Boolean).join(' · ');
 }
 
@@ -95,6 +96,20 @@ export function todoRowState(i: RowSource, rb_state: string, running: boolean): 
   const waitText = () => aiffBlockedText(i.aiff!, 'convert', rb_state, running)
     ?? (!away && i.aiff === 'no_name' ? AIFF_NO_NAME : null);
   return { away, dim: off || !!away || waits, dim_text: waits ? waitText() : rowDimText(off, !away, 0) };
+}
+
+/** What a row's place in its group is read from. */
+type Ordered = Pick<RowSource, 'folder' | 'artist' | 'title' | 'batch'>;
+
+/** views._item_order, the order of every group's rows: a batch first, then by folder, artist and title, each folded
+ *  (`names.fold`) and compared as it is then written, never by a language's rules (`localeCompare`). */
+export function itemOrder(a: Ordered, b: Ordered): number {
+  if (!a.batch !== !b.batch) return a.batch ? -1 : 1;
+  for (const part of ['folder', 'artist', 'title'] as const) {
+    const x = fold(a[part]), y = fold(b[part]);
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
 }
 
 /** views.group_all_ids: the songs a group's "all" button selects: not hidden, in `cdj` also with no reason to wait. */

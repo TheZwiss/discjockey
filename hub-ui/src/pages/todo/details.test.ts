@@ -183,7 +183,7 @@ describe("the song's actions, where no decision stands", () => {
     expect(draw(track, item).body).not.toContain('None of these');
   });
   it('a CDJ item: the AIFF card and Convert while the song offers it', async () => {
-    const { item, track } = await picked('todo:cdj', 'cdj');
+    const { item, track } = await picked('todo:cdj', 'cdj', 'own:13');   // one Convert can run on
     expect(track.actions.map((a) => a.id)).toContain('convert');
     const d = draw(track, item);
     expect(d.tests).toContain('aiff-card');

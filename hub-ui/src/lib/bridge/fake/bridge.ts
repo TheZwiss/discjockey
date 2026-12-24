@@ -22,7 +22,7 @@ import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeReason, withWays,
   type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
+import { batchTipText, groupAllIds, itemOrder, songName, withRow } from './todoRows';
 import { SEARCH_GAP, discardConfirm, discardSkipped, dryParked, rejectConfirm, skippedWhy, undoAway, undoFacts,
   upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
@@ -2092,7 +2092,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             const kind = record?.kind ?? (tracks.some((x) => ['converted', 'renamed'].includes(x.check!.reason)) ? 'convert' : 'upgrade');
             const from_sync = started_by === 'auto_upgrade' || started_by === 'download_again';   // views.SYNC_STARTERS
             const w = batchWords(tracks.map((x) => x.check!), kind, from_sync, started, s.now);
-            items.rekordbox_check.unshift(withRow({ ...tracks[0], track_id: key, key, rev: null, detail: `${started ?? ''} · ${w.how}`,
+            items.rekordbox_check.push(withRow({ ...tracks[0], track_id: key, key, rev: null, detail: `${started ?? ''} · ${w.how}`,
               batch: { id, aiff_id: `aiff:${id}`, size: group.length, started, started_by, from_sync, kind, tracks,
                 tip_text: batchTipText(tracks), list_title: w.list_title, card_summary: w.card_summary,
                 placed_summary: w.placed_summary } }, w));
@@ -2130,6 +2130,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     for (const q of questionItems(s)) { items.same_song.push(q); chips.same_song++; counted.add(q.track_id); }
     for (const d of duplicateItems(s)) { items.duplicate.push(d); chips.duplicate++; counted.add(d.track_id); }
     chips.all = counted.size;
+    for (const rows of Object.values(items)) rows.sort(itemOrder);
     const groups = order.filter((k) => items[k].length && (everything || wanted.includes(k)))
       .map((k) => {
         const bulk = k === 'upgrade_ready' ? upgradeAll(items[k]) : k === 'cdj' ? cdjAll(items[k]) : null;

@@ -25,6 +25,20 @@ const must = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
 };
 const items = (t: Todo, key: string) => t.groups.find((g) => g.key === key)?.items ?? [];
 
+describe('the fake\'s duplicate rows', () => {
+  it('a group that holds a playlist song reads with that song\'s folder, status and cutoff', async () => {
+    const t = must(await fake('todo_duplicates').f.todo('duplicate', false)) as Todo & { ok: true };
+    const all = items(t, 'duplicate') as DuplicateItem[];
+    const mixed = all.find((d) => d.pair.why === 'same_song')!;
+    expect(mixed).toMatchObject({ folder: 'Bouncy', status: 'lossless', cutoff_hz: null,
+      sub: 'Bouncy · 2 files of the same song' });
+    const own = all.find((d) => d.pair.why === 'same_audio')!;
+    expect(own).toMatchObject({ folder: '', sub: 'The same audio in 2 files' });
+    // the engine's row of a group of files says nothing of whose it is
+    expect(all.some((d) => 'own' in d)).toBe(false);
+  });
+});
+
 describe('fake watched folders', () => {
   it('lists the Library first and the import folders with their states', async () => {
     const normal = must(await fake('normal').f.watched_folders());

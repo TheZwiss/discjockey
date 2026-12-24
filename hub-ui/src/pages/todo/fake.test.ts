@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { CDJ_IDS } from '$lib/bridge/fake/aiffScenes';
-import { isBatch, type DuplicateItem, type QuestionItem, type Todo, type TodoFilter } from '$lib/bridge/types';
+import { isBatch, type Candidate, type DuplicateItem, type QuestionItem, type Todo, type TodoFilter } from '$lib/bridge/types';
 import { scenarios } from './fake';
 
 const bridge = (n: string) => createFakeBridge(`todo:${n}`, { speed: 1000 });
@@ -30,25 +30,50 @@ describe('the To-do fake scenarios', () => {
     expect(d.pair.hint_text).toContain('No file is clearly the better one.');
   });
 
+  it('duplicates-fake: a fake lossless file beside a lossy one, each button naming its file by its quality', async () => {
+    const [d] = (await group('duplicates-fake', 'duplicate'))!.items as DuplicateItem[];
+    expect(d.pair.files.map((f) => [f.format_text, f.quality, f.quality_label])).toEqual(
+      [['AIFF', 'fake', 'FAKE · 19.0 kHz'], ['AIFF', 'good_lossy', 'LOSSY']]);
+    expect(d.pair.files.map((f) => f.keep_text)).toEqual(['Keep the fake lossless file', 'Keep the lossy file']);
+    // the lossy file has no cutoff, so it reaches the full band: the better one (views.recommend)
+    expect(d.pair.recommended).toBe(d.pair.files[1].file_id);
+    expect(d.pair.recommended_why).toBe('Recommended: best quality');
+  });
+
+  it('long-candidates: thirteen versions in the search\'s order, each said as the engine says it', async () => {
+    const f = bridge('long-candidates');
+    const r = (await f.search_candidates('t17')) as { ok: true; candidates: Candidate[] };
+    const list = r.candidates;
+    expect(list).toHaveLength(13);
+    expect(list[0].current).toBe(true);
+    const rest = list.slice(1).map((c) => c.score!);
+    expect(rest).toEqual([...rest].sort((a, b) => b - a));
+    for (const c of list) {
+      expect(c.line_text, c.id).toContain(c.artist);
+      expect(c.length_tone, c.id).toBe(Math.abs(c.length_diff_s!) <= 3 ? 'good' : 'warn');
+    }
+  });
+
   it('the CDJ group: six files with their short reasons, five that Convert all can run now (Cloud Library Sync waits)', async () => {
     for (const n of ['cdj', 'cdj-item', 'cdj-multi', 'cdj-all']) {
       const g = (await group(n, 'cdj', 'cdj'))!;
-      expect(g.items.map((i) => i.track_id), n).toEqual(CDJ_IDS);
-      expect(g.all, n).toEqual({ n: 5, k: 1, ids: CDJ_IDS.filter((id) => g.items.some((i) => i.track_id === id && i.aiff === null)) });
+      expect(g.items.map((i) => i.track_id).sort(), n).toEqual(CDJ_IDS);
+      expect(g.all, n).toEqual({ n: 5, k: 1, ids: g.items.filter((i) => i.aiff === null).map((i) => i.track_id) });
       expect(g.all, n).toHaveProperty('ids.length', 5);
       expect(g.stopped, n).toBeNull();
     }
     const g = (await group('cdj', 'cdj', 'cdj'))!;
-    expect(g.items.map((i) => i.detail)).toEqual([
+    const rows = CDJ_IDS.map((id) => g.items.find((i) => i.track_id === id)!);
+    expect(rows.map((i) => i.detail)).toEqual([
       'FLAC 192 kHz · CDJs stop at 96 kHz', 'WAV 32-bit float · CDJs play 16/24-bit', "Opus · CDJs don't play it",
       'FLAC 176.4 kHz · CDJs stop at 96 kHz', 'AIFF 192 kHz · CDJs stop at 96 kHz', "Vorbis · CDJs don't play it"]);
-    expect(g.items.map((i) => i.aiff)).toEqual([null, null, null, 'cloud', null, null]);
+    expect(rows.map((i) => i.aiff)).toEqual([null, null, null, 'cloud', null, null]);
   });
 
   it('a stopped Convert all leaves Resume with the files left and takes the converted ones out of the group', async () => {
     const g = (await group('cdj-resume', 'cdj', 'cdj'))!;
     expect(g.stopped).toEqual({ batch_id: 1, left: 3 });
-    expect(g.items.map((i) => i.track_id)).toEqual(['own:15', 'own:16', 'own:17', 'own:18']);
+    expect(g.items.map((i) => i.track_id).sort()).toEqual(['own:15', 'own:16', 'own:17', 'own:18']);
     const batch = (await group('cdj-resume', 'rekordbox_check', 'rekordbox_check'))!.items.filter(isBatch);
     expect(batch.map((b) => b.batch.tracks.map((t) => t.track_id))).toEqual([['own:13', 'own:14']]);
   });

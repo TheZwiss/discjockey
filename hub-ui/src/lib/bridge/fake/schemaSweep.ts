@@ -53,6 +53,11 @@ async function batchId(b: Bridge): Promise<number> {
   const todo = (await b.todo('rekordbox_check', true)) as { groups?: { items?: { batch?: { id: number } | null }[] }[] };
   return todo.groups?.flatMap((g) => g.items ?? []).find((i) => i.batch)?.batch?.id ?? 1;
 }
+/** The stopped batch a group's head offers to resume, or `batchId` where none is stopped. */
+async function stoppedBatchId(b: Bridge): Promise<number> {
+  const todo = (await b.todo('all', true)) as { groups?: { stopped?: { batch_id: number } | null }[] };
+  return todo.groups?.find((g) => g.stopped)?.stopped?.batch_id ?? batchId(b);
+}
 /** The first track the sync plan holds (the fake refuses `never_download` for one it does not plan), or 't2'. */
 async function planned(b: Bridge): Promise<string> {
   const p = (await b.sync_preview()) as { groups?: { actions?: { track_id: string }[] }[]; never?: { track_id: string }[] };
@@ -95,7 +100,7 @@ export const SAMPLE_ARGS: Record<string, Args> = {
   keep_file: async (b) => { const d = await duplicate(b); return [d.group_id, d.files[0].file_id, d.files.map((f) => f.path)]; },
   keep_duplicates: async (b) => { const d = await duplicate(b); return [d.group_id, d.files.map((f) => f.path)]; },
   convert: [['t2'], 'library'], rename: [['t2']], make_aiff: [{ kind: 'lossless', view: 'all', key: null }],
-  batch_resume: async (b) => [await batchId(b)], batch_undo: async (b) => [await batchId(b)],
+  batch_resume: async (b) => [await stoppedBatchId(b)], batch_undo: async (b) => [await batchId(b)],
   save_playlists: async (b) => [LINES, ((await b.playlists()) as { version: string }).version, null],
   set_read_liked_music: [true], add_liked_music: [], set_auto_upgrade: [true],
   sync_scope: [], set_sync_scope: [[], ['kind:weekly']],

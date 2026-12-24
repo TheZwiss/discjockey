@@ -3,7 +3,7 @@ import { SEARCH_GAP } from './questions';
 import { createFakeBridge } from './bridge';
 import { Replay, STREAMS, SYNC_LINES, SYNC_START_LINE, freezeLine } from './replay';
 import { minutesByDownloads } from './minutes';
-import { checkText, playlistRef } from './data';
+import { checkText, makeState, playlistRef, rankCandidates, sampleCandidates } from './data';
 import { LIBRARY_METHODS } from '../contract';
 import type { HubEvent } from '../events';
 import { SETUP_STEPS, type DownloadsView, type SaveFiles, type SyncPreview } from '../types';
@@ -17,6 +17,26 @@ const until = (evs: HubEvent[], pred: (e: HubEvent) => boolean, ms = 3000) => ne
     setTimeout(tick, 5);
   };
   tick();
+});
+
+describe('fake "Wrong song?" versions', () => {
+  it('come as candidates.search sorts them: the current one, then by match, then by source', async () => {
+    const r = await createFakeBridge('normal', { speed: 1000 }).search_candidates('t2');
+    if (!r.ok) throw new Error();
+    expect(r.candidates.map((c) => [c.id, c.score])).toEqual(
+      [['cur1', 62], ['ytm2', 96], ['drm6', 90], ['448812', 88], ['sc3', 71], ['yt5', 40]]);
+  });
+
+  it('of two with the same match, the source that ranks first comes first', () => {
+    const versions = (['youtube', 'soundcloud', 'youtube_music', 'qobuz'] as const)
+      .map((source) => ({ source, score: 80, current: false }));
+    expect(rankCandidates(versions).map((c) => c.source)).toEqual(['qobuz', 'youtube_music', 'soundcloud', 'youtube']);
+  });
+
+  it('a song of unknown length has no length difference, so no tone for it', () => {
+    const t = { ...makeState('normal').tracks.find((x) => x.track_id === 't2')!, duration_s: 0 };
+    expect(sampleCandidates(t).map((c) => [c.length_diff_s, c.length_tone])).toEqual(Array(6).fill([null, null]));
+  });
 });
 
 describe('fake minutes table', () => {
