@@ -19,6 +19,10 @@ or only in switched-off playlists. Left open:
 - **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
   (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
   the drop zone says it when `upgrade` is set.
+- **Two sentences name a button that doesn't exist.** `missing.NEVER_BACK` and `words.DONT_WANT_CANT` say "choose
+  Download for it under Never download on the Sync page"; the button there reads "Download again"
+  (`sync/plan/PlanFolds.svelte`). Recommended: name the button as it reads (with `fake/switches.ts`, their tests and
+  the eval of the shot `todo-missing-also-confirm`).
 
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 
