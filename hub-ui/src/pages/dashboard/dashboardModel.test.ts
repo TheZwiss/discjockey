@@ -18,12 +18,12 @@ const EX: Dashboard = {
     actions: 2, duration_min: 5, qobuz_limit: 60, qobuz_needed: 2, qobuz_left: 80, qobuz_uses: 2,
     accounts: [{ service: 'qobuz', name: 'Qobuz', uses: 2, left: 80, limit: 60, about: false }],
     left: 80, limit: 60 },
-  needs_you: { upgrades: 1, swappable: 1, not_found: 1, weak: 1 },
+  needs_you: { upgrades: 1, upgrades_text: '1 upgrade ready', swappable: 1, not_found: 1, weak: 1 },
   folders: [],
   last_runs: [], has_more_runs: false, next_checks: 0, empty: 'not_set_up',
 };
 const run = (over: Partial<RunSummary> = {}): RunSummary => ({ run_id: '2026-10-19_214700', id: 'report:2026-10-19_214700',
-  started: '2026-10-19T21:47:00', finished: '2026-10-19T22:11:00', duration_s: 1440, exit_code: 0,
+  started: '2026-10-19T21:47:00', finished: '2026-10-19T22:11:00', when_text: 'Yesterday 21:47', duration_s: 1440, exit_code: 0,
   counts: { lossless: 9, lossy: 2, problems: 0, moved: 3 }, stopped_after: null, auto_upgrade: null, kind: 'sync', ...over });
 
 describe('needs you', () => {
@@ -38,12 +38,12 @@ describe('needs you', () => {
       tone: 'problem' });
   });
   it('leaves out rows that are zero', () => {
-    const rows = needsRows({ upgrades: 0, swappable: 0, not_found: 3, weak: 4 });
+    const rows = needsRows({ upgrades: 0, upgrades_text: null, swappable: 0, not_found: 3, weak: 4 });
     expect(rows.map((r) => r.label)).toEqual(['Not found', 'Weak versions']);
-    expect(needsRows({ upgrades: 0, swappable: 0, not_found: 0, weak: 0 })).toEqual([]);
+    expect(needsRows({ upgrades: 0, upgrades_text: null, swappable: 0, not_found: 0, weak: 0 })).toEqual([]);
   });
   it('says plural upgrades, and "listen and decide" when none can be swapped', () => {
-    expect(needsRows({ upgrades: 3, swappable: 0, not_found: 0, weak: 0 })[0]).toMatchObject({ label: 'Upgrades ready',
+    expect(needsRows({ upgrades: 3, upgrades_text: '3 upgrades ready', swappable: 0, not_found: 0, weak: 0 })[0]).toMatchObject({ label: 'Upgrades ready',
       sub: 'listen and decide' });
   });
 });

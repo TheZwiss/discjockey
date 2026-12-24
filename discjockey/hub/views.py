@@ -54,6 +54,7 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_tip, playlist_track_note, playlists_count, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
                      read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, run_when,
+                     upgrades_ready,
                      save_headline, settings_row_line,
                      setup_step_blocked, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
@@ -386,7 +387,7 @@ def auto_upgrade_view(block: object) -> dict | None:
     return {**block, "line": auto_upgrade_line(block)}
 
 
-def run_summary(run_id: str, data: dict) -> dict:
+def run_summary(run_id: str, data: dict, today: date) -> dict:
     results = data.get("results") or []
 
     def count(sections) -> int:
@@ -405,18 +406,19 @@ def run_summary(run_id: str, data: dict) -> dict:
         # every "queued" result was not done: stopped before it, left out by the user, or over the daily limit
         stopped_after = sum(1 for r in results if r.get("track_id") and r.get("section") != "queued")
     return {"run_id": run_id, "id": f"report:{run_id}", "started": started, "finished": finished, "duration_s": seconds, "exit_code": code,
+            "when_text": run_when(started, today) if started else None,
             "kind": data.get("kind") or "sync",
             "counts": {"lossless": lossless, "lossy": lossy, "problems": count(PROBLEM_SECTIONS),
                        "moved": count(MOVED_SECTIONS)},
             "stopped_after": stopped_after, "auto_upgrade": auto_upgrade_view(data.get("auto_upgrade"))}
 
 
-def runs(reports: list[tuple[str, dict]]) -> list[dict]:
+def runs(reports: list[tuple[str, dict]], today: date) -> list[dict]:
     """Newest first. `reports`: (run id = file stem, the .json content)."""
-    return [run_summary(rid, data) for rid, data in sorted(reports, key=lambda r: r[0], reverse=True)]
+    return [run_summary(rid, data, today) for rid, data in sorted(reports, key=lambda r: r[0], reverse=True)]
 
 
-def run_detail(run_id: str, data: dict, state: dict, cover: Url | None = None,
+def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | None = None,
                folder_order: list[str] | None = None) -> dict:
     """The end screen of a run: totals, what needs the user, what changed for rekordbox, upgrades waiting. With
     `cover`, every row that is shown one by one gets its `cover_url` (not the tracks still waiting); `folder_order`: the
@@ -433,7 +435,7 @@ def run_detail(run_id: str, data: dict, state: dict, cover: Url | None = None,
     needs = [r for r in results if r.get("section") in PROBLEM_SECTIONS and r.get("track_id")]
     new_files = [r["path"] for r in results if r.get("section") in NEW_FILE_SECTIONS and r.get("path")]
     folders = sorted({p.rsplit("/", 1)[0] for p in new_files})
-    return {**run_summary(run_id, data), "sections": sections, "needs_you": needs,
+    return {**run_summary(run_id, data, today), "sections": sections, "needs_you": needs,
             "for_rekordbox": {"new_files": len(new_files), "folders": folders},
             "upgrades_ready": sum(1 for e in state["tracks"].values() if e.get("upgrade") and e.get("in_playlists")),
             "report_md": f"reports/{run_id}.md", "queued": len(sections.get("queued", [])),
@@ -467,7 +469,7 @@ def needs_you(state: dict) -> dict:
     live = [(k, e) for k, e in state["tracks"].items() if e.get("in_playlists") and not e.get("hidden")]
     ups = [e for e in state["tracks"].values() if e.get("upgrade") and e.get("in_playlists")]
     swappable = sum(1 for e in ups if (e["upgrade"].get("alignment") or {}).get("result") in ("exact", "shifted"))
-    return {"upgrades": len(ups), "swappable": swappable,
+    return {"upgrades": len(ups), "upgrades_text": upgrades_ready(len(ups)), "swappable": swappable,
             "not_found": sum(1 for k, e in live if e.get("status") == "missing" and k not in never),
             "weak": sum(1 for _, e in live if quality_class(e) == "weak")}
 
@@ -483,7 +485,7 @@ def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tup
     if prep is not None:
         ready = {"counts": plan_counts(todo), "actions": len(todo),
                  **estimate(todo, gate(m), split(downloads_in(todo), m))}
-    history = runs(reports)
+    history = runs(reports, today)
     empty = None
     if not setup["playlists"]:
         empty = "no_playlists"
@@ -2722,18 +2724,22 @@ def collection_switch(target: str, name: str, around: Sequence[Mapping], hidden:
     """The Sync switch of one playlist or folder (`CollectionSwitch`), its tooltips under the `name` its row says.
     `around`: the folders around it, outer to inner (`target`, `name`); `off`: the targets switched off. `enabled`: the
     playlists.txt line is switched on; `read`: the stored read was made while it was on, so the plan may hold rows of a
-    line switched off since and its switch works as any other (folders are always `enabled`). A folder around it that
+    line switched off since and its switch works as any other (folders are always `enabled`). `dim` is the row
+    switched off on the Playlists page with nothing of it in the plan (neither `enabled` nor `read`), never a folder.
+    A folder around it that
     is off keeps it off, whatever its own setting, which is kept. A `hidden` crate has no switch of its own: it goes
     with the innermost folder around it."""
-    def switch(on: bool, can: bool, state: str, by: str | None = None, *, held: bool = True) -> dict:
+    def switch(on: bool, can: bool, state: str, by: str | None = None, *, held: bool = True,
+               dim: bool = False) -> dict:
         """`held`: the switch is its own, so it says what a plan without a row of it holds and how it stands while a
-        sync runs; else its `tip_text` holds then too."""
-        return {"on": on, "can": can, "tip_text": words.switch_tip(name, state, by),
+        sync runs; else its `tip_text` holds then too. `dim`: the row is drawn as switched off."""
+        return {"on": on, "can": can, "dim": dim, "dim_text": SWITCHED_OFF_DIM if dim else None,
+                "tip_text": words.switch_tip(name, state, by),
                 "empty_tip_text": words.switch_tip(name, "empty") if held and on else None,
                 "locked_tip_text": words.switch_tip(name, "locked_on" if on else "locked_off") if held else None}
 
     if not (enabled or read):
-        return switch(False, False, "off_on_playlists", held=False)
+        return switch(False, False, "off_on_playlists", held=False, dim=True)
     off_around = next((f for f in around if f["target"] in off), None)
     if hidden:
         return switch(off_around is None, False, "follows", around[-1]["name"], held=False)

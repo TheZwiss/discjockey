@@ -10,6 +10,7 @@ import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, too
   updateWords } from './settingsWords';
 import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords, tooManyText } from './importWords';
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
+import { neverTitle } from './switches';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
 import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
@@ -37,7 +38,7 @@ import { fold, searchFold } from './names';
 import { collectionSwitch } from './scope';
 import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
   runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
-  upToDateLine } from './syncPlan';
+  upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
@@ -82,6 +83,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   left_out_where: leftOutWhere,
   limits_line: limitsLine,
   plan_fold: planFold,
+  upgrades_ready: upgradesReady,
+  never_title: neverTitle,
   up_to_date_line: upToDateLine,
   collection_switch: collectionSwitch,
   blocks_of: blocksOf,

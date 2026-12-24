@@ -2,6 +2,7 @@
 // one row per song, the one line over them, every song skipped ends the job `changed` with the result kept. The words are
 // the engine's (discjockey/words.py SWITCH_*; fake/switches.test.ts reads words.py and pins each one).
 import type { SwitchItemResult, SwitchResult } from '../types';
+import { songName } from './todoRows';
 
 type Switch = SwitchResult['switch'];
 
@@ -33,11 +34,20 @@ const plural = (n: number, [one, many]: [string, string]) => (n === 1 ? one : ma
 /** One row of a switch result: a song done (or already as asked) or skipped with its words. */
 export type SwitchRow = Pick<SwitchItemResult, 'track_id' | 'artist' | 'title' | 'state' | 'words'>;
 
+/** `words.never_title` */
+export function neverTitle(never: boolean, songs: readonly { artist?: string | null; title?: string | null }[]): string {
+  if (songs.length === 1) return `${never ? "Won't download " : 'Back in the plan: '}${songName(songs[0])}`;
+  const n = songs.length.toLocaleString('en-US');
+  return never ? `${n} songs won't be downloaded` : `${n} songs are back in the plan`;
+}
+
 /** `SwitchResult` for `rows` (words.py: the count line, then the skipped count when some were skipped). */
 export function switchResult(sw: Switch, rows: SwitchRow[]): SwitchResult {
   const results: SwitchItemResult[] = rows.map((r) => ({ ...r, reason: r.state === 'skipped' ? 'changed' : null }));
   const done = results.filter((r) => r.state === 'done').map((r) => r.track_id);
   const skipped = results.filter((r) => r.state === 'skipped').map((r) => r.track_id);
   const words = [...(done.length ? [plural(done.length, COUNT[sw])] : []), ...(skipped.length ? [plural(skipped.length, SKIPPED)] : [])];
-  return { switch: sw, results, done, skipped, words: words.join(' '), recovered: [] };
+  const title_text = done.length && (sw === 'never' || sw === 'download')
+    ? neverTitle(sw === 'never', results.filter((r) => r.state === 'done')) : null;
+  return { switch: sw, results, done, skipped, words: words.join(' '), title_text, recovered: [] };
 }

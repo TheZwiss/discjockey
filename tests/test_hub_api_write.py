@@ -48,6 +48,7 @@ def test_hide_through_the_bridge(root):
     assert [(r["track_id"], r["state"], r["words"]) for r in f.result["results"]] == [
         ("t2", "done", engine_words.SWITCH_DONE["hide"])]
     assert load_state(root)["tracks"]["t2"]["hidden"] is True
+    assert f.result["title_text"] is None  # its line is `words`
     assert oplog(root)[-1]["operation"] == "hide" and "(hidden)" in root.not_lossless_md.read_text()
     assert [g["key"] for g in api.todo()["groups"]] == ["not_found"]
     assert api.todo("all", True)["hidden_count"] == 1
@@ -2720,6 +2721,7 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
         ("t4", "never download"), ("t5", "never download")]
     f = wait_job(api, rec, api.never_download(["t4", "t5"], False))
     assert f.ok and f.result["switch"] == "download" and f.result["words"] == "2 songs can download again."
+    assert f.result["title_text"] == "2 songs are back in the plan"
     assert load_state(root)["never"] == {}
     assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
     mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
@@ -2728,7 +2730,9 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
         "1 song is skipped.")
     assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
         ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
-    assert mixed.result["results"][0]["artist"] and mixed.result["results"][0]["title"]
+    one = mixed.result["results"][0]
+    assert one["artist"] and one["title"]
+    assert mixed.result["title_text"] == f"Won't download {engine_words.song_name(one)}"  # the song skipped is not named
     lines = len(oplog(root))
     again = wait_job(api, rec, api.never_download(["t4"], True))  # already never: done, nothing logged
     assert again.ok and again.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["never"]

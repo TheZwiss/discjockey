@@ -903,6 +903,10 @@ class SwitchResult(TypedDict):
     done: Annotated[list[str], F("The keys of the songs done.", shown=False)]
     skipped: Annotated[list[str], F("The keys of the songs skipped.", shown=False)]
     words: Annotated[str, F("The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").")]
+    title_text: Annotated[str | None, F(
+        "What heads the answer to `never_download`: \"Won't download Artist – Title\" or \"Back in the plan: Artist – "
+        "Title\", the number of songs for several; null for `hide` and `unhide`, whose line is `words`, and with no "
+        "song done.", shown=False)]
     recovered: Annotated[list[tuple[str, bool]], F("What a recovery of an earlier crash put right, `[what, ok]` per "
                                                    "line.")]
 

@@ -281,6 +281,10 @@ export function planFold(fold: keyof typeof FOLD_WORDS | 'notes', n: number): st
   return `${tracksCount(n)} · ${FOLD_WORDS[fold][n === 1 ? 0 : 1]}`;
 }
 
+/** `words.upgrades_ready` */
+export const upgradesReady = (n: number): string | null =>
+  (n ? (n === 1 ? '1 upgrade ready' : `${n.toLocaleString('en-US')} upgrades ready`) : null);
+
 /** `words.up_to_date_line` */
 export const upToDateLine = (playlists: number, tracks: number): string =>
   `${playlistsCount(playlists)} · ${tracksCount(tracks)}`;

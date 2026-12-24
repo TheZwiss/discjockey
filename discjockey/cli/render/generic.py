@@ -21,7 +21,8 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from ...hub.shapes.cli import Blocks
 from ...hub.shapes.common import Action, Outcome
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
-from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
+from ...hub.shapes.todo import (CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, SwitchResult,
+                              TrackLink)
 from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
@@ -55,6 +56,9 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           "end",
                           # the window's own cue to start its automatic read: no command reads by itself
                           "auto_read_due",
+                          # a run's start in few words ("Today 21:47"): the plain page prints the time itself (`started`,
+                          # and a move batch's `at`)
+                          "when_text",
                           "chip_text", "stands_for", "outlook",
                           # the column's Sync switches and their tooltips: tables headed by ids that only say again which
                           # rows are on (`sync scope show`) and what the groups of the plan hold
@@ -99,6 +103,9 @@ PREVIEW_REPEATS = frozenset({"sections", "weekly_kinds", "left_out_where_text", 
 # Auto-upgrade before a start (`SyncPreviewAutoUpgrade`, known by its `start_note`): the sentences for each state of
 # rekordbox are the window's to pick from; `start_note` says the one that holds
 AUTO_PREVIEW_REPEATS = frozenset({"place_notes", "notes"})
+# the result of a switch job (`SwitchResult`): a toast's heading says `words` and the rows again
+SWITCH_KEYS = frozenset(SwitchResult.__annotations__)
+SWITCH_REPEATS = frozenset({"title_text"})
 # a kind of the Sync plan (`PlanKind`): its label stands for the key, and the tooltip, the why words and the ⊘ are the
 # page's; its weekly pair only says again two of the kinds (`sync scope show` says their switches), and the counts by
 # kind are the kinds' table (with the switches' collections taken into account)
@@ -221,6 +228,7 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (AIFF_SPACE_REPEATS if keys == AIFF_SPACE_KEYS else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset())
             | (PREVIEW_ROW_REPEATS if PREVIEW_ROW_KEYS <= keys else frozenset())
+            | (SWITCH_REPEATS if SWITCH_KEYS <= keys else frozenset())
             | (PLAN_KIND_REPEATS if keys == PLAN_KIND_KEYS else frozenset()))
 
 

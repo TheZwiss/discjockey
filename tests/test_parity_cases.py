@@ -280,6 +280,9 @@ REGISTRY = {
     "limits_line": words.limits_line,
     "plan_fold": words.plan_fold,
     "up_to_date_line": words.up_to_date_line,
+    # the upgrades that wait and the heading of "Never download" (V6.7/V6.8, E7b4)
+    "upgrades_ready": words.upgrades_ready,
+    "never_title": words.never_title,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
     "waiting_answers_text": words.waiting_answers_text,
     "deferred_checks_text": words.deferred_checks_text,

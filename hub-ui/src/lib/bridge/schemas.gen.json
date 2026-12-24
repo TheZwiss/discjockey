@@ -5156,6 +5156,23 @@
           "type": "boolean",
           "x-shown": true
         },
+        "dim": {
+          "description": "Its row is drawn as switched off: a playlist switched off on the Playlists page of which the sync plan holds nothing (never a folder or a crate; a read made while it was on keeps it bright). Away from the Sync page the row's own `dim` stands.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "dim_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"switched off\", what a dimmed row says; null without `dim`.",
+          "x-shown": true
+        },
         "empty_tip_text": {
           "anyOf": [
             {
@@ -5194,6 +5211,8 @@
       "required": [
         "on",
         "can",
+        "dim",
+        "dim_text",
         "tip_text",
         "empty_tip_text",
         "locked_tip_text"
@@ -5836,6 +5855,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "upgrades_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`upgrades` in words, \"3 upgrades ready\"; null with none.",
+          "x-shown": true
+        },
         "weak": {
           "description": "Songs of weak quality.",
           "type": "integer",
@@ -5844,6 +5875,7 @@
       },
       "required": [
         "upgrades",
+        "upgrades_text",
         "swappable",
         "not_found",
         "weak"
@@ -16575,6 +16607,18 @@
           "description": "Upgrades waiting now.",
           "type": "integer",
           "x-shown": true
+        },
+        "when_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`started` in few words: \"Today 21:47\", \"Yesterday 21:47\", else \"Mon 13 Oct\" (with the year when it is not this one); null for a report without a start.",
+          "x-shown": true
         }
       },
       "required": [
@@ -16582,6 +16626,7 @@
         "id",
         "started",
         "finished",
+        "when_text",
         "duration_s",
         "exit_code",
         "counts",
@@ -16735,6 +16780,18 @@
           ],
           "description": "For a stopped run: how many songs it had done; null otherwise.",
           "x-shown": true
+        },
+        "when_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`started` in few words: \"Today 21:47\", \"Yesterday 21:47\", else \"Mon 13 Oct\" (with the year when it is not this one); null for a report without a start.",
+          "x-shown": true
         }
       },
       "required": [
@@ -16742,6 +16799,7 @@
         "id",
         "started",
         "finished",
+        "when_text",
         "duration_s",
         "exit_code",
         "counts",
@@ -19650,6 +19708,18 @@
           ],
           "x-shown": true
         },
+        "title_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What heads the answer to `never_download`: \"Won't download Artist – Title\" or \"Back in the plan: Artist – Title\", the number of songs for several; null for `hide` and `unhide`, whose line is `words`, and with no song done.",
+          "x-shown": false
+        },
         "words": {
           "description": "The one line (\"2 songs are hidden from the to-do list. 1 song is skipped.\").",
           "type": "string",
@@ -19662,6 +19732,7 @@
         "done",
         "skipped",
         "words",
+        "title_text",
         "recovered"
       ],
       "type": "object"

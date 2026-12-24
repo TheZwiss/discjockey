@@ -36,11 +36,13 @@ export const switchCountTip = (name: string, tracks: number): string =>
 /** `views.collection_switch`: the Sync switch of one playlist or folder. */
 export function collectionSwitch(target: string, name: string, around: readonly FolderRef[], hidden: boolean,
   enabled: boolean, off: readonly string[], read = false): CollectionSwitch {
-  const say = (on: boolean, can: boolean, state: keyof typeof SWITCH_TIPS, by = '', held = true): CollectionSwitch => ({
-    on, can, tip_text: switchTip(name, state, by), empty_tip_text: held && on ? switchTip(name, 'empty') : null,
+  const say = (on: boolean, can: boolean, state: keyof typeof SWITCH_TIPS, by = '', held = true,
+    dim = false): CollectionSwitch => ({
+    on, can, dim, dim_text: dim ? 'switched off' : null, tip_text: switchTip(name, state, by),
+    empty_tip_text: held && on ? switchTip(name, 'empty') : null,
     locked_tip_text: held ? switchTip(name, on ? 'locked_on' : 'locked_off') : null,
   });
-  if (!(enabled || read)) return say(false, false, 'off_on_playlists', '', false);
+  if (!(enabled || read)) return say(false, false, 'off_on_playlists', '', false, true);
   const offAround = around.find((f) => off.includes(f.target));
   if (hidden) return say(!offAround, false, 'follows', around[around.length - 1].name, false);
   if (offAround) return say(false, false, 'under', offAround.name);

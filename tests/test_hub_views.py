@@ -395,9 +395,11 @@ REPORT = {"started": "2026-10-19T21:47:00", "finished": "2026-10-19T22:11:00", "
 
 
 def test_run_summary():
-    s = views.run_summary("2026-10-19_214700", REPORT)
+    s = views.run_summary("2026-10-19_214700", REPORT, TODAY)
     assert s["duration_s"] == 24 * 60 and s["exit_code"] == 1 and s["stopped_after"] is None
     assert s["counts"] == {"lossless": 1, "lossy": 2, "problems": 2, "moved": 1}
+    assert s["when_text"] == "Yesterday 21:47"
+    assert views.run_summary("x", {}, TODAY)["when_text"] is None  # a report without a start
 
 
 def test_stopped_run_says_after_how_many_tracks():
@@ -405,17 +407,17 @@ def test_stopped_run_says_after_how_many_tracks():
         {"section": "queued", "track_id": "t7", "note": "stopped before this track was done"},
         {"section": "queued", "track_id": "t8", "note": "left out of this run by you"},
         {"section": "queued", "track_id": "t9", "note": "left out of this run by you"}]}
-    assert views.run_summary("x", data)["stopped_after"] == 6  # unticked tracks are not "after N tracks"
+    assert views.run_summary("x", data, TODAY)["stopped_after"] == 6  # unticked tracks are not "after N tracks"
 
 
 def test_runs_newest_first():
-    assert [r["run_id"] for r in views.runs([("2026-10-12_100000", REPORT), ("2026-10-19_214700", REPORT)])] == [
+    assert [r["run_id"] for r in views.runs([("2026-10-12_100000", REPORT), ("2026-10-19_214700", REPORT)], TODAY)] == [
         "2026-10-19_214700", "2026-10-12_100000"]
 
 
 def test_run_detail_for_the_end_screen():
     s = state(u=e("not_lossless", upgrade={"file": "Upgrades ready/A/x.aiff", "alignment": {"result": "exact"}}))
-    d = views.run_detail("2026-10-19_214700", REPORT, s)
+    d = views.run_detail("2026-10-19_214700", REPORT, s, TODAY)
     assert [r["track_id"] for r in d["needs_you"]] == ["t5", "t6"]
     assert d["for_rekordbox"] == {"new_files": 3, "folders": ["Library/A", "Library/A/not_lossless",
                                                               "Library/B/not_lossless"]}
@@ -433,7 +435,7 @@ def test_run_detail_gives_each_row_its_cover_and_the_playlist_order():
     def cover(track_id, e):
         asked.append(track_id)
         return f"cover/{track_id}" if track_id != "t2" else None
-    d = views.run_detail("x", data, state(t1=e()), cover=cover, folder_order=["B", "A"])
+    d = views.run_detail("x", data, state(t1=e()), TODAY, cover=cover, folder_order=["B", "A"])
     assert d["sections"]["new_lossless"][0]["cover_url"] == "cover/t1"
     assert d["sections"]["new_not_lossless"][0]["cover_url"] is None
     assert d["needs_you"][0]["cover_url"] == "cover/t5"
@@ -451,7 +453,8 @@ def test_dashboard():
     assert d["tiles"]["lossless"]["share"] == 0.25 and d["tiles"]["qobuz_today"]["used"] == 37
     assert d["tiles"]["still_to_load"] == {"count": 1, "days": 1, "fits_today": True}
     assert d["ready"]["counts"]["new"] == 1 and d["ready"]["duration_min"] == 5 and d["ready"]["actions"] == 3
-    assert d["needs_you"] == {"upgrades": 1, "swappable": 1, "not_found": 1, "weak": 1}
+    assert d["needs_you"] == {"upgrades": 1, "upgrades_text": "1 upgrade ready", "swappable": 1, "not_found": 1,
+                              "weak": 1}
     assert d["folders"][0]["folder"] == "A" and d["folders"][0]["tracks"] == 4
     assert d["last_runs"][0]["run_id"] == "2026-10-19_214700" and d["next_checks"] == 1
 
@@ -4144,7 +4147,7 @@ def test_a_batch_item_without_a_step_or_a_day_has_neither():
 
 
 def test_run_detail_sends_the_reports_own_titles_of_its_sections_and_parts():
-    d = views.run_detail("x", {"results": []}, state())
+    d = views.run_detail("x", {"results": []}, state(), TODAY)
     assert d["section_labels"] == dict(report.SECTIONS) and d["section_labels"]["placed_missing"] == (
         "Better versions put in (their files were missing)")
     assert d["part_labels"] == {"upgraded": "Upgraded", "waiting": "Still waiting", "refused": "Couldn't go in"}

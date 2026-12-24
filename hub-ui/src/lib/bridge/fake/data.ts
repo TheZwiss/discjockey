@@ -173,7 +173,8 @@ export type FakeImport = {
 };
 export const emptyImport = (): FakeImport => ({ folders: [], nextId: 2, unreadable: [], stopped: false, skipped: false,
   questions: [], duplicates: [], deferred: 0, phase: null });
-export type FakeRun = RunDetail;
+/** A run as the fake keeps it: `when_text` is said when it is answered, since it follows the fake's clock. */
+export type FakeRun = Omit<RunDetail, 'when_text'>;
 export type FakePlaylist = { folder: string; link: string; enabled: boolean; info: PlaylistInfo | null };
 export type FakeState = {
   scenario: string;
@@ -856,7 +857,7 @@ export const SECTION_LABELS: Record<string, string> = {
 };
 export const PART_LABELS: RunDetail['part_labels'] = { upgraded: 'Upgraded', waiting: 'Still waiting', refused: "Couldn't go in" };
 export function runDetail(id: string, started: Date, duration_s: number, exit_code: number, results: Result[],
-  stopped_after: number | null, upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): RunDetail {
+  stopped_after: number | null, upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
   const sections: Record<string, Result[]> = {};
   for (const r of results) (sections[r.section] ??= []).push(r);
   const newFiles = results.filter((r) => NEW_FILE_SECTIONS.includes(r.section) && r.path).map((r) => r.path!);

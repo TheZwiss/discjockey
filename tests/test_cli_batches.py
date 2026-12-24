@@ -3,7 +3,7 @@ built read are in tests/test_cli_golden.py (they run these entries too, on `with
 particular to them: the typed ids of the two batch kinds, newest first with `total`, the items' paths and rekordbox
 part, a bare number refused, and the report ids (`last`, `report:<stamp>`)."""
 import json
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 from hub_helpers import choose_music, make_root
@@ -211,7 +211,7 @@ def test_report_show_prints_the_typed_id_that_parses_back(lib, capsys):
     code, env = data_of(["report", "show", f"report:{stamp}"], capsys)
     assert code == 0 and env["outcome"] == "ok" and env["data"]["run"]["id"] == f"report:{stamp}"
     from discjockey.hub import views
-    assert views.runs([(stamp, {})])[0]["id"] == f"report:{stamp}"  # the list's rows carry it too
+    assert views.runs([(stamp, {})], date(2026, 11, 9))[0]["id"] == f"report:{stamp}"  # the list's rows carry it too
 
 
 def test_report_show_prints_the_id_once_and_verbose_prints_both_forms(lib, capsys):

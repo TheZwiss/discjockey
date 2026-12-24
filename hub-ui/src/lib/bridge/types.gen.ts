@@ -1698,6 +1698,12 @@ export type SwitchResult = {
   skipped: string[];
   /** The one line ("2 songs are hidden from the to-do list. 1 song is skipped."). */
   words: string;
+  /**
+   * What heads the answer to `never_download`: "Won't download Artist – Title" or "Back in the plan: Artist –
+   * Title", the number of songs for several; null for `hide` and `unhide`, whose line is `words`, and with no
+   * song done.
+   */
+  title_text: string | null;
   /** What a recovery of an earlier crash put right, `[what, ok]` per line. */
   recovered: [string, boolean][];
 };
@@ -2389,6 +2395,11 @@ export type RunSummary = {
   started: string;
   /** When it finished; null while it never did. */
   finished: string | null;
+  /**
+   * `started` in few words: "Today 21:47", "Yesterday 21:47", else "Mon 13 Oct" (with the year when it is not
+   * this one); null for a report without a start.
+   */
+  when_text: string | null;
   /** How long it ran, in seconds; null when start or finish is not known. */
   duration_s: number | null;
   /** How it ended: 0 well, 1 some failed, 130 stopped. */
@@ -2604,6 +2615,8 @@ export type DashboardReady = Estimate & {
 export type DashboardNeedsYou = {
   /** Better versions waiting. */
   upgrades: number;
+  /** `upgrades` in words, "3 upgrades ready"; null with none. */
+  upgrades_text: string | null;
   /** Of them, those a swap keeps the cues for. */
   swappable: number;
   /** Songs nobody has. */
@@ -2840,6 +2853,14 @@ export type CollectionSwitch = {
    * made while it was on, a crate under a folder that is off, or a crate hidden from the sidebar).
    */
   can: boolean;
+  /**
+   * Its row is drawn as switched off: a playlist switched off on the Playlists page of which the sync plan
+   * holds nothing (never a folder or a crate; a read made while it was on keeps it bright). Away from the Sync
+   * page the row's own `dim` stands.
+   */
+  dim: boolean;
+  /** "switched off", what a dimmed row says; null without `dim`. */
+  dim_text: string | null;
   /** Its tooltip. */
   tip_text: string;
   /**

@@ -6,7 +6,7 @@ rekordbox and a tmp music folder (`batch_helpers.make_lib`); the services are re
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -379,22 +379,24 @@ def test_a_run_carries_its_auto_upgrade_block_and_the_line(tmp_path):
                          "track_id": "t2", "status": "lossless", "note": "n", "path": None},
                         {"section": "upgrade_waits", "folder": "Hard_Bounce", "artist": "C", "title": "D",
                          "track_id": "t1", "status": "lossless", "note": "w", "path": None}]}
-    summary = views.run_summary("2026-11-09_210000", data)
+    summary = views.run_summary("2026-11-09_210000", data, date(2026, 11, 9))
     assert summary["auto_upgrade"] == {**block, "line": "Upgraded 2 tracks; your cues stayed. 1 waits for rekordbox "
                                                         "to be closed."}
     assert summary["counts"] == {"lossless": 1, "lossy": 0, "problems": 0, "moved": 0}   # an upgrade is lossless
-    detail = views.run_detail("2026-11-09_210000", data, load_state(paths))
+    detail = views.run_detail("2026-11-09_210000", data, load_state(paths), date(2026, 11, 9))
     assert detail["auto_upgrade"]["line"] == summary["auto_upgrade"]["line"]
     assert [r["section"] for s in detail["sections"].values() for r in s] == ["upgraded", "upgrade_waits"]
     assert detail["for_rekordbox"] == {"new_files": 0, "folders": []}                    # not a new file for rekordbox
 
 
 def test_a_run_without_the_block_has_none_and_an_empty_block_has_no_line():
-    plain = views.run_summary("2026-11-09_210000", {"started": "2026-11-09T21:00:00", "exit_code": 0, "results": []})
+    plain = views.run_summary("2026-11-09_210000", {"started": "2026-11-09T21:00:00", "exit_code": 0, "results": []},
+                              date(2026, 11, 9))
     assert plain["auto_upgrade"] is None
     empty = {"batch": None, "backup": None, "done": 0, "waiting": 0, "refused": 0, "failed": 0, "stopped": False,
              "dry_run": False, "results": []}
-    out = views.run_summary("2026-11-09_210000", {"exit_code": 0, "results": [], "auto_upgrade": empty})
+    out = views.run_summary("2026-11-09_210000", {"exit_code": 0, "results": [], "auto_upgrade": empty},
+                              date(2026, 11, 9))
     assert out["auto_upgrade"] == {**empty, "line": None}
 
 

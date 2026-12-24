@@ -5,6 +5,7 @@ built, with the row waiting as the scan leaves it."""
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 
@@ -516,7 +517,7 @@ def test_the_report_has_the_section_after_swapped_and_the_run_summary_counts_it_
     keys = [k for k, _ in report.SECTIONS]
     assert keys.index("placed_missing") == keys.index("swapped") + 1
     assert dict(report.SECTIONS)["placed_missing"] == "Better versions put in (their files were missing)"
-    summary = views.run_summary("r", {"results": [{"section": "placed_missing", "status": "lossless"}]})
+    summary = views.run_summary("r", {"results": [{"section": "placed_missing", "status": "lossless"}]}, date(2026, 11, 9))
     assert summary["counts"]["lossless"] == 1
 
 

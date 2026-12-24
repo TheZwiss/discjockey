@@ -68,6 +68,9 @@ const ENGINE_ONLY_FNS = new Set([
   // the line under the day bar, the closed lists' lines and the up-to-date line (V6.7/V6.8, E7b3): written in
   // RunPanel, PlanFolds and UpToDate, which no adapter reaches
   'limits_line', 'plan_fold', 'up_to_date_line',
+  // the upgrades that wait and the heading of "Never download" (V6.7/V6.8, E7b4): written in UpToDatePanel's labels and
+  // BeforeStart's toasts, which no adapter reaches
+  'upgrades_ready', 'never_title',
   // the move log's words (V6.11/V6.12, E2a): when a batch ran, what its Undo says, the undo preview's and a result's undo words;
   // the window's reads of them follow in W2a (`save_headline` keeps a window twin: the save question's heading follows the switches)
   'run_when', 'batch_undo', 'undo_texts', 'undo_blocked',

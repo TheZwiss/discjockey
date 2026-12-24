@@ -22,7 +22,7 @@ import { fold } from './names';
 import { batchBody } from './batchEnd';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { autoReadDue, deferredChecksText, syncOutlook, waitingAnswersText, type OutlookRow } from './syncPlan';
+import { autoReadDue, deferredChecksText, syncOutlook, upgradesReady, waitingAnswersText, type OutlookRow } from './syncPlan';
 import type { Money } from './limitsWords';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
@@ -55,7 +55,7 @@ import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE
 import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
-  counted, saveCount, saveHeadline, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
+  counted, runWhenText, saveCount, saveHeadline, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
 import { AIFF_NONE_NOW, NONE_CHANGEABLE, aiffCard, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
@@ -454,7 +454,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return { count, days: daysToLoad(count, budget(s).remaining, s.qobuz.limit),
       fits_today: count <= budget(s).remaining };
   };
+  const runWhenNow = (started: string) => runWhenText(started, dateOnly(s.now));
   const summary = (r: (typeof s.runs)[number]) => ({ run_id: r.run_id, id: `report:${r.run_id}`, started: r.started, finished: r.finished,
+    when_text: runWhenNow(r.started),
     duration_s: r.duration_s, exit_code: r.exit_code, counts: r.counts, stopped_after: r.stopped_after,
     auto_upgrade: r.auto_upgrade, kind: 'sync' as const });
   const opResult = (t: FakeTrack, section: string, note: string, more: Partial<Result> = {}) => ({
@@ -930,6 +932,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           account_today: cards(s).find((c) => c.set_up) ?? null },
         ready: s.previewRead ? { counts: p.counts, actions: p.actions, ...dashboardEstimate(p.estimate) } : null,
         needs_you: { upgrades: inPl.filter((t) => t.upgrade).length,
+          upgrades_text: upgradesReady(inPl.filter((t) => t.upgrade).length),
           swappable: inPl.filter((t) => t.upgrade?.swap_safe).length,
           not_found: inPl.filter((t) => qualityOf(t) === 'missing' && !t.hidden).length,
           weak: inPl.filter((t) => qualityOf(t) === 'weak' && !t.hidden).length },
@@ -1134,8 +1137,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const withCover = (x: Result) => x.track_id && x.section !== 'queued'
         ? { ...x, cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
       const sections = Object.fromEntries(Object.entries(r.sections).map(([k, v]) => [k, v.map(withCover)]));
-      return ok({ run: { ...r, sections, needs_you: r.needs_you.map(withCover), queued: r.sections.queued?.length ?? 0,
-        folder_order: folderList(s).map((f) => f.folder) } });
+      return ok({ run: { ...r, when_text: runWhenNow(r.started), sections, needs_you: r.needs_you.map(withCover),
+        queued: r.sections.queued?.length ?? 0, folder_order: folderList(s).map((f) => f.folder) } });
     },
     async spectrum(track_id: string, which: Which) {
       const t = track(track_id);

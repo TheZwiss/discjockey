@@ -123,6 +123,9 @@ class RunSummary(TypedDict):
                          shown=False)]
     started: Annotated[str, F("When the run started, an ISO time.")]
     finished: Annotated[str | None, F("When it finished; null while it never did.")]
+    when_text: Annotated[str | None, F("`started` in few words: \"Today 21:47\", \"Yesterday 21:47\", else "
+                                       "\"Mon 13 Oct\" (with the year when it is not this one); null for a report "
+                                       "without a start.")]
     duration_s: Annotated[int | None, F("How long it ran, in seconds; null when start or finish is not known.")]
     exit_code: Annotated[int, F("How it ended: 0 well, 1 some failed, 130 stopped.")]
     counts: Annotated[RunCounts, F("What it did.")]
@@ -287,6 +290,7 @@ class DashboardReady(Estimate):
 class DashboardNeedsYou(TypedDict):
     """What waits for the user."""
     upgrades: Annotated[int, F("Better versions waiting.")]
+    upgrades_text: Annotated[str | None, F("`upgrades` in words, \"3 upgrades ready\"; null with none.")]
     swappable: Annotated[int, F("Of them, those a swap keeps the cues for.")]
     not_found: Annotated[int, F("Songs nobody has.")]
     weak: Annotated[int, F("Songs of weak quality.")]
@@ -441,6 +445,10 @@ class CollectionSwitch(TypedDict):
     can: Annotated[bool, F("It can be switched (never for a playlist switched off on the Playlists page unless the "
                            "stored read was made while it was on, a crate under a folder that is off, or a crate hidden "
                            "from the sidebar).")]
+    dim: Annotated[bool, F("Its row is drawn as switched off: a playlist switched off on the Playlists page of which "
+                           "the sync plan holds nothing (never a folder or a crate; a read made while it was on keeps "
+                           "it bright). Away from the Sync page the row's own `dim` stands.")]
+    dim_text: Annotated[str | None, F("\"switched off\", what a dimmed row says; null without `dim`.")]
     tip_text: Annotated[str, F("Its tooltip.")]
     empty_tip_text: Annotated[str | None, F("The tooltip when a plan holds nothing of it; null while it is off, and "
                                             "where `tip_text` holds whatever the plan says.")]

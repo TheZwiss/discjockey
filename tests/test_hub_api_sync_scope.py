@@ -122,7 +122,7 @@ def switch_of(api, target):
 
 def test_the_sidebar_says_every_collections_switch_and_follows_a_new_one(tmp_path):
     api, rec = make_api(make_root(tmp_path))
-    on = {"on": True, "can": True, "tip_text": "Hard_Bounce · in the sync",
+    on = {"on": True, "can": True, "dim": False, "dim_text": None, "tip_text": "Hard_Bounce · in the sync",
           "empty_tip_text": "Hard_Bounce · nothing to sync",
           "locked_tip_text": "Hard_Bounce · in this sync · switch it once the sync ends"}
     assert switch_of(api, BOUNCE) == on
@@ -144,7 +144,8 @@ def test_a_line_switched_off_since_the_read_still_switches_until_a_read_leaves_i
     paths.playlists_file.write_text(off)
     assert switch_of(api, TRANCE)["can"]  # the plan still holds it
     refreshed(api, rec)
-    assert switch_of(api, TRANCE) == {"on": False, "can": False, "empty_tip_text": None, "locked_tip_text": None,
+    assert switch_of(api, TRANCE) == {"on": False, "can": False, "dim": True, "dim_text": "switched off",
+                                      "empty_tip_text": None, "locked_tip_text": None,
                                       "tip_text": "Powertrance · switched off on the Playlists page"}
 
 

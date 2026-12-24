@@ -506,6 +506,11 @@ def up_to_date_line(playlists: int, tracks: int) -> str:
     return f"{playlists_count(playlists)} · {tracks_count(tracks)}"
 
 
+def upgrades_ready(n: int) -> str | None:
+    """"3 upgrades ready": the better versions that wait; None with none."""
+    return plural(n, "1 upgrade ready", "{n:,} upgrades ready") if n else None
+
+
 def waiting_answers_text(n: int) -> str | None:
     """Beside the Sync plan: the songs held back until the user answers "Is this the same song?"; None with none."""
     if n <= 0:
@@ -682,6 +687,15 @@ def song_name(e: Mapping) -> str:
     it: a part that is empty is left out; "?" for a song with neither (one the records no longer know)."""
     parts = (e.get("artist"), e.get("title"))
     return " – ".join(p for p in parts if p and str(p).strip()) or "?"
+
+
+def never_title(never: bool, songs: Sequence[Mapping]) -> str:
+    """What heads the answer to "Never download" (`never`) or to taking it back: one song by its name (`song_name`),
+    several by their number. `songs`: those the job did, at least one."""
+    if len(songs) == 1:
+        name = song_name(songs[0])
+        return f"Won't download {name}" if never else f"Back in the plan: {name}"
+    return f"{len(songs):,} songs won't be downloaded" if never else f"{len(songs):,} songs are back in the plan"
 
 
 # the badge of a batch whose tracks differ in quality

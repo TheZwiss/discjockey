@@ -2048,7 +2048,8 @@ class HubApi:
     def runs(self, since: str | None = None) -> dict:
         """The runs, newest first. `since` (an ISO time; the command line's `--since` resolves to one) keeps the runs
         that started at or after it; the window sends none."""
-        return {"runs": [r for r in views.runs(self._reports()) if since_mod.after(r["started"], since)]}
+        return {"runs": [r for r in views.runs(self._reports(), self._today())
+                         if since_mod.after(r["started"], since)]}
 
     @bridge
     def run(self, run_id: str) -> dict:
@@ -2064,8 +2065,8 @@ class HubApi:
         if found is None:
             raise OpProblem("That run report is not there any more.", "refused")
         run_id = text
-        return {"run": views.run_detail(run_id, found, self._state(), cover=self._cover(self._images(self._plan())),
-                                        folder_order=self._folders())}
+        return {"run": views.run_detail(run_id, found, self._state(), self._today(),
+                                        cover=self._cover(self._images(self._plan())), folder_order=self._folders())}
 
     @bridge
     def spectrum(self, track_id: str, which: str = "current") -> dict:
@@ -3220,10 +3221,13 @@ class HubApi:
         done = [r["track_id"] for r in rows if r["state"] == "done"]
         skipped = [r["track_id"] for r in rows if r["state"] == "skipped"]
         words = [engine_words.plural(len(done), *engine_words.SWITCH_COUNT[switch])] if done else []
+        title = None
+        if done and switch in ("never", "download"):  # what a toast is headed with: the names the job took
+            title = engine_words.never_title(switch == "never", [r for r in rows if r["state"] == "done"])
         if skipped:
             words.append(engine_words.plural(len(skipped), *engine_words.SWITCH_SKIPPED))
         body = {"switch": switch, "results": rows, "done": done, "skipped": skipped, "words": " ".join(words),
-                "recovered": recovered}
+                "title_text": title, "recovered": recovered}
         if not done:
             ctx.failed_result = body
             raise OpProblem(none_left, "changed")
@@ -7346,7 +7350,7 @@ class CliApi(HubApi):
         with self._move_log() as conn:  # a move batch whose files moved again has done moves and nothing to undo
             move_undoable = {} if conn is None else {b.id: b.undoable for b in db.batches(conn, -1)[0]}
         found = history_mod.entries(
-            views.runs(self._reports()), rows, self._operations(), tracks=self._state()["tracks"],
+            views.runs(self._reports(), self._today()), rows, self._operations(), tracks=self._state()["tracks"],
             batch_tracks=batch_tracks, batch_actions=batch_actions, move_undoable=move_undoable,
             finished_order=batches.finished_order(paths), built=built, now=self._svc.now(), since=since,
             current={"playlists": pf.load(paths.playlists_file).version})
