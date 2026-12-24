@@ -1756,6 +1756,17 @@ export type BatchEnd = {
    * only counted (`results` has each).
    */
   lists: BatchEndList[];
+  /**
+   * Goes on with this batch: exactly its songs not reached yet (`batch_resume`). Null when none is left, and
+   * for a list without a batch (New track, Discard), whose songs still wait in To-do.
+   */
+  resume: Action | null;
+  /**
+   * Sends the same request once more, when nothing of it was done and what was in the way is outside it
+   * (rekordbox open, another Discjockey at work, a crash). Null whenever `resume` is there, and for an end
+   * that would only repeat itself: the person's Stop, a refusal, a song changed meanwhile.
+   */
+  again: Action | null;
 };
 /**
  * The result of `upgrade` (Same track, New track, Discard), `upgrade_all`, `batch_resume` and, in stage D,

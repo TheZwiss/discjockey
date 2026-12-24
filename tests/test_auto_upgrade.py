@@ -10,12 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
+from batch_helpers import DIFFERENT, PowerOff, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, NOW
-from discjockey import auto_upgrade, batches, convert, db, rbstep, report, upgrades
+from discjockey import auto_upgrade, batches, convert, db, library, rbstep, report, upgrades
 from discjockey.align import Alignment
 from discjockey.auto_upgrade import Outcome, Planned, free_now, plan, refusal_holds, run_phase, stamps
 from discjockey.events import BatchProgress, CancelToken, Message
+from discjockey.hub import views
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox import backup as rbbackup
 from discjockey.report import RunLog
@@ -438,6 +439,11 @@ def phase(lib, *, held=(), settings=ON, token=None, running=never, compare=lambd
     return out, state, log, events
 
 
+def db_batches(lib) -> list:
+    with db.connect(lib.paths.db_file) as conn:
+        return db.aiff_batches(conn)[0]
+
+
 def batch_count(lib) -> int:
     with db.connect(lib.paths.db_file) as conn:
         return db.aiff_batches(conn)[1]
@@ -529,6 +535,45 @@ def test_a_dry_run_lists_what_it_would_do_and_writes_nothing(tmp_path, monkeypat
 
 
 @needs_ffmpeg
+def test_a_crash_in_the_phases_batch_ends_it_there_so_no_resume_is_ever_offered(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["aiff", "mp3"])
+
+    def die(*a, **k):
+        raise PowerOff
+
+    monkeypatch.setattr(upgrades, "_write_text", die)  # after the file write, before the step ends
+    with pytest.raises(PowerOff):
+        phase(lib)
+    monkeypatch.undo()
+    with db.connect(lib.paths.db_file) as conn:
+        assert db.unfinished_aiff_batches(conn) == []  # before any recovery: the page offers no Resume
+    assert views.stopped_batch(db_batches(lib)) is None
+    library.recover_pending(lib.paths, load_state(lib.paths))  # the next start finishes the step in work
+    batch = lib.batch(1)
+    assert (batch.state, batch.stop_reason) == ("done", None)
+    assert [(i.state, i.reason) for i in batch.items] == [("done", None), ("skipped", "not_reached")]
+    assert lib.entry(0)["rekordbox_check"]["batch"] == 1 and lib.entry(1)["upgrade"]
+
+
+def test_a_crash_the_phase_cannot_close_still_raises_itself(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["mp3"])
+
+    def die(*a, **k):
+        raise PowerOff
+
+    def full(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(convert, "same_track", die)
+    monkeypatch.setattr(batches, "end_auto", full)
+    with pytest.raises(PowerOff):
+        phase(lib)
+    assert lib.batch(1).state == "stopped"
+    monkeypatch.undo()
+    batches.recover(lib.paths, now=lambda: NOW)  # ... and the next start ends it
+    assert lib.batch(1).state == "done"
+
+
 def test_stop_between_tracks_ends_the_batch_without_a_resume_and_keeps_the_done_one_undoable(tmp_path, monkeypatch):
     lib = make_lib(tmp_path, monkeypatch, ["mp3", "aiff", "mp3"])
     token = CancelToken()

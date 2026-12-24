@@ -285,6 +285,12 @@ def _never_began(rows: Sequence[batches.ItemResult]) -> batches.BatchResult:
     return batches.BatchResult(0, "done", None, len(rows), 0, len(rows), 0, list(rows), None)
 
 
+def _again(method: str, command: str, *words: str, plan_id: str | None = None) -> dict:
+    """The `again` of a batch job (`actions.again_button`): the request as a person types it, `--plan` behind it."""
+    plan = ("--plan", plan_id) if plan_id is not None else ()
+    return actions.again_button(method, catalog.typed(command, *words, *plan))
+
+
 def _unbatched(rows: Sequence[batches.ItemResult], recovered: list, extra: Mapping | None = None) -> dict:
     """The result of a job that made no batch (`_never_began`, `batch` null): what a recovery put right and `extra`."""
     return {**_never_began(rows).to_dict(), "batch": None, "recovered": recovered, **(extra or {})}
@@ -3497,7 +3503,7 @@ class HubApi:
             raise OpProblem(problem)
         return state, e, cand, source
 
-    def _batch_work(self, make: Callable[[], int] | None, resume: int | None, *, alone: bool,
+    def _batch_work(self, make: Callable[[], int] | None, resume: int | None, *, again: Mapping, alone: bool,
                     left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None,
                     expect: tuple[str, str] | None = None):
         """A Same track batch as a write job: `make()` records a new batch of the chosen tracks (after recovery), or
@@ -3507,7 +3513,8 @@ class HubApi:
         where it stopped and Resume. `alone`: a batch of one track that meets rekordbox open or busy before anything
         ran is closed instead of left stopped (the track simply stays where it was; `batches.close_unrun`). `left`: songs
         a plan left out of the batch (`_each_work`'s words: they end as skipped); `extra`: what else the result says.
-        `expect`: (song, rev) of a one-song batch whose record must still have that rev."""
+        `expect`: (song, rev) of a one-song batch whose record must still have that rev. `again`: the request, for the
+        end's Try again (`_with_end`)."""
         def work(ctx) -> dict:
             state, recovered = self._begin()
             if expect is not None:
@@ -3517,7 +3524,7 @@ class HubApi:
                 raise OpProblem(NOT_STOPPED, "refused", reason="not_stopped")
             batch_id = resume if resume is not None else make()
             return self._run_batch(ctx, state, recovered, batch_id, resume is not None, alone, left, extra)
-        return self._with_end(work)
+        return self._with_end(work, again)
 
     def _run_batch(self, ctx, state: dict, recovered: list, batch_id: int, resuming: bool, alone: bool,
                    left: Sequence[batches.ItemResult] = (), extra: Mapping | None = None) -> dict:
@@ -3537,13 +3544,20 @@ class HubApi:
                 e.stopped_batch(result.batch)  # the batch waits: its Resume is what the person does after quitting
             ctx.failed_result = {**result.to_dict(), "recovered": recovered, **(extra or {})}
             raise
+        except BaseException:  # a crash: `run` left the batch stopped; the end says how far it got and offers Resume
+            try:
+                stands = batches.result_of(self._paths, batch_id).to_dict()
+                ctx.failed_result = {**stands, "recovered": recovered, **(extra or {})}
+            except Exception:  # noqa: BLE001 - the crash stays the error; the end is that of an unread batch
+                log.warning("the batch a crash stopped could not be read", exc_info=True)
+            raise
         body = result.to_dict()
         if left:
             body = {**body, "total": body["total"] + len(left), "skipped": body["skipped"] + len(left),
                     "results": [*body["results"], *(r.to_dict() for r in left)]}
         return {**body, "recovered": recovered, **(extra or {})}
 
-    def _aiff_work(self, scope: dict, *, only: str | None, started_by: str, batch_scope: str,
+    def _aiff_work(self, scope: dict, *, only: str | None, started_by: str, batch_scope: str, again: Mapping,
                    run: Collection[str] | None = None, left: Sequence[batches.ItemResult] = (),
                    extra: Mapping | None = None):
         """Convert, Give it its clean name and Make all lossless files AIFF as one write job: recovery, the facts fill
@@ -3574,7 +3588,7 @@ class HubApi:
             batch_id = batches.start(self._paths, found.actions(), started_by=started_by, scope=batch_scope,
                                      via=self._via, now=self._svc.now)
             return self._run_batch(ctx, state, recovered, batch_id, False, alone, skipped, extra)
-        return self._with_end(work)
+        return self._with_end(work, again)
 
     def _aiff_plan_run(self, plan_id: str, scope: dict, only: str | None) -> tuple[list[str], list[batches.ItemResult], dict]:
         """A run with a plan (design §7.1) for an AIFF scope: the songs of the plan that still stand as the dry run saw
@@ -3593,7 +3607,7 @@ class HubApi:
         return list(bound.run), left, {"new_since_plan": list(bound.new)} if bound.new else {}
 
     def _aiff_start(self, scope: dict, *, only: str | None, started_by: str, batch_scope: str, plan_id: str | None,
-                    track_id: str | None = None):
+                    again: Mapping, track_id: str | None = None):
         """Starts the AIFF batch job of `scope` (kind "aiff_batch"). With `plan_id` only the plan's songs that still
         stand run (`_aiff_plan_run`; a plan none of whose songs stands is `changed`, as for `upgrade`); a plan that had no
         items ends the job done with nothing in it (`total` 0): the plan was a clean library."""
@@ -3601,29 +3615,29 @@ class HubApi:
         if plan_id is not None:
             run, left, extra = self._aiff_plan_run(plan_id, scope, only)
             if not run:
-                return {"job_id": self._jobs.start("aiff_batch", self._aiff_nothing(left, extra),
+                return {"job_id": self._jobs.start("aiff_batch", self._aiff_nothing(left, extra, again),
                                                    batch_kind="convert").id}
             if scope["kind"] == "tracks":
                 scope = {"kind": "tracks", "tracks": run}
             track_id = scope["tracks"][0] if scope["kind"] == "tracks" and len(scope["tracks"]) == 1 else None
-        work = self._aiff_work(scope, only=only, started_by=started_by, batch_scope=batch_scope, run=run, left=left,
-                               extra=extra)
+        work = self._aiff_work(scope, only=only, started_by=started_by, batch_scope=batch_scope, again=again, run=run,
+                               left=left, extra=extra)
         return {"job_id": self._jobs.start("aiff_batch", work, track_id=track_id, batch_kind="convert").id}
 
-    def _aiff_nothing(self, left: Sequence[batches.ItemResult], extra: Mapping):
+    def _aiff_nothing(self, left: Sequence[batches.ItemResult], extra: Mapping, again: Mapping):
         """A run whose plan has nothing that stands: the job ends done, no batch, the changed songs skipped."""
         def work(ctx) -> dict:
             _, recovered = self._begin()
             return _unbatched(left, recovered, extra)
-        return self._with_end(work)
+        return self._with_end(work, again)
 
-    def _each_work(self, ids: list[str], mode: str, *, left: Sequence[batches.ItemResult] = (),
+    def _each_work(self, ids: list[str], mode: str, *, again: Mapping, left: Sequence[batches.ItemResult] = (),
                    extra: Mapping | None = None, expect: str | None = None):
         """New track and Discard on a list (`mode` is the action each track runs: `add_new` | `discard`): one job, one
         track after the other (Stop between them, per-track results, no batch record, no Resume: each is quick and has
         its own undo). One track keeps the old single-track behaviour: the entry is checked against `expect` (its rev, when
         given) and a failure ends the job with its own words. The result is BatchResult-shaped (`batch` null). `left`: songs a plan
-        left out (they end as skipped); `extra`: what else the result says."""
+        left out (they end as skipped); `extra`: what else the result says. `again`: the request (`_with_end`)."""
         one = len(ids) == 1
 
         def work(ctx) -> dict:
@@ -3667,47 +3681,54 @@ class HubApi:
             if not stopped:
                 results += left
             count = lambda st: sum(1 for r in results if r.state == st)  # noqa: E731
-            if count("done"):
-                rep.write_not_lossless(self._paths, state)
             body = {"batch": None, "state": "stopped" if stopped else "done", "stop_reason": "stop" if stopped else None,
                     "total": len(results), "done": count("done"), "skipped": count("skipped"), "failed": count("failed"),
                     "results": [r.to_dict() for r in results], "backup": None, "recovered": recovered, **(extra or {})}
+            ctx.failed_result = body  # whatever ends the job from here on, what was done is said (and not tried again)
+            if body["done"]:
+                rep.write_not_lossless(self._paths, state)
             if stopped:
-                ctx.failed_result = body
                 raise batches.Stopped(batches.BatchResult(0, "stopped", "stop", body["total"], body["done"],
                                                           body["skipped"], body["failed"], results, None))
             ctx.emit(BatchProgress(0, len(ids), len(ids), None, None,
                                    *engine_words.batch_progress({mode}, len(ids), len(ids))))
             return body
-        return self._with_end(work)
+        return self._with_end(work, again)
 
-    def _end(self, body: Mapping, problem: Mapping | None) -> dict:
-        """`AiffBatchResult.end` of a batch job's result: `views.batch_end`'s number and note and
-        `views.batch_end_lists`' songs, named from the records as they are after the job. The records are read once, and
-        only when there is a song to list (a job that failed before its batch began lists none)."""
+    def _end(self, body: Mapping, problem: Mapping | None, again: Mapping | None = None) -> dict:
+        """`AiffBatchResult.end` of a batch job's result: `views.batch_end`'s number and note,
+        `actions.batch_next`'s Resume or Try again (`again`: the job's request) and `views.batch_end_lists`' songs, named
+        from the records as they are after the job. The records are read once, and only when there is a song to list (a
+        job that failed before its batch began lists none). Records that cannot be read leave the songs named by their
+        keys: an end never takes the place of what ended the job."""
         results = body["results"]
         keys = views.batch_end_songs(results)
         songs = {}
         if keys:
-            tracks = self._state()["tracks"]
-            cover = self._cover(self._images(self._plan()))
-            songs = {k: {"name": engine_words.song_name(e), "folder": e["folder"] or "", "cover_url": cover(k, e)}
-                     for k in keys if (e := tracks.get(k))}
-        return {**views.batch_end(body, problem), "lists": views.batch_end_lists(results, songs)}
+            try:
+                tracks = self._state()["tracks"]
+                cover = self._cover(self._images(self._plan()))
+                songs = {k: {"name": engine_words.song_name(e), "folder": e["folder"] or "", "cover_url": cover(k, e)}
+                         for k in keys if (e := tracks.get(k))}
+            except Exception:  # noqa: BLE001 - e.g. the crash that ended the job was the records themselves
+                log.warning("the songs of a batch's end could not be named", exc_info=True)
+        return {**views.batch_end(body, problem), **actions.batch_next(body, problem, again),
+                "lists": views.batch_end_lists(results, songs)}
 
-    def _with_end(self, inner):
+    def _with_end(self, inner, again: Mapping):
         """`inner`, the work of a batch job (`_batch_work`, `_aiff_work`, `_aiff_nothing`, `_each_work`), now saying how
-        it ended (`AiffBatchResult.end`, `_end`): beside the answer, and beside what a failed job leaves
-        (`ctx.failed_result`; the empty result when it failed before there was one). The one place that builds `end`."""
+        it ended (`AiffBatchResult.end`, `_end`; `again`: the request its Try again sends): beside the answer, and beside
+        what a failed job leaves (`ctx.failed_result`; the empty result when it failed before there was one). The one
+        place that builds `end`."""
         def ended(ctx) -> dict:
             try:
                 body = inner(ctx)
             except BaseException as e:  # whatever ends a job, `Jobs` turns into its JobFinished
                 kind, message = problem_of(e)
                 body = ctx.failed_result or _unbatched((), [])
-                ctx.failed_result = {**body, "end": self._end(body, {"kind": kind, "message": message})}
+                ctx.failed_result = {**body, "end": self._end(body, {"kind": kind, "message": message}, again)}
                 raise
-            return {**body, "end": self._end(body, None)}
+            return {**body, "end": self._end(body, None, again)}
         return ended
 
     def _undo_work(self, target: list[str] | int):
@@ -4001,6 +4022,10 @@ class HubApi:
             raise BadId("usage", engine_words.IF_REV_ONE)
         left: list[batches.ItemResult] = []
         extra: dict = {}
+        command, way = (("upgrade discard", ()) if mode == "discard"
+                        else ("upgrade apply", actions.way_words(mode)))
+        rev = ("--if-rev", expect) if expect is not None else ()  # the same request: its guard goes along
+        again = _again("upgrade", command, *ids, *way, *rev, plan_id=plan_id)
         if plan_id is not None:
             if mode == "discard":
                 raise ValueError(PLAN_NOT_DISCARD)
@@ -4009,12 +4034,12 @@ class HubApi:
         if mode == "same_track":
             work = self._batch_work(lambda: batches.start(
                 self._paths, [(t, "same_track") for t in ids], started_by="user", scope="selection", via=self._via,
-                now=self._svc.now), None, alone=len(ids) == 1, left=left, extra=extra,
+                now=self._svc.now), None, again=again, alone=len(ids) == 1, left=left, extra=extra,
                 expect=(ids[0], expect) if expect is not None and len(ids) == 1 else None)
             return {"job_id": self._jobs.start("upgrade_batch", work, track_id=track, batch_kind="upgrade").id}
         action = NEW_TRACK_ACTION[mode]
-        return {"job_id": self._jobs.start(f"upgrade_{action}", self._each_work(ids, action, left=left, extra=extra, expect=expect),
-                                           track_id=track, batch_kind="upgrade").id}
+        work = self._each_work(ids, action, again=again, left=left, extra=extra, expect=expect)
+        return {"job_id": self._jobs.start(f"upgrade_{action}", work, track_id=track, batch_kind="upgrade").id}
 
     def _upgrade_all_ids(self, state: dict) -> list[str]:
         """What Upgrade all runs: the songs of To-do's Upgrade ready group whose Same track can run (`select`, the one
@@ -4040,7 +4065,8 @@ class HubApi:
             ids, left, extra = self._plan_run(plan_id, "same_track", ids, state)
         work = self._batch_work(lambda: batches.start(
             self._paths, [(t, "same_track") for t in ids], started_by="upgrade_all", via=self._via,
-            now=self._svc.now), None, alone=False, left=left, extra=extra)
+            now=self._svc.now), None, again=_again("upgrade_all", "upgrade apply", "--all", plan_id=plan_id), alone=False,
+            left=left, extra=extra)
         return {"job_id": self._jobs.start("upgrade_batch", work, batch_kind="upgrade").id}
 
     def _selection_job(self, kind_only: str | None, track_ids: list[str], origin: str, plan_id: str | None = None):
@@ -4051,7 +4077,9 @@ class HubApi:
         if origin not in AIFF_ORIGINS:
             raise ValueError(f"origin must be one of {', '.join(AIFF_ORIGINS)}")
         scope = self._aiff_scope({"kind": "tracks", "tracks": track_ids})
-        return self._aiff_start(scope, only=kind_only, started_by="user", plan_id=plan_id,
+        verb = "rename" if kind_only == "rename" else "convert"
+        again = _again(verb, f"aiff {verb}", *scope["tracks"], plan_id=plan_id)
+        return self._aiff_start(scope, only=kind_only, started_by="user", plan_id=plan_id, again=again,
                                 batch_scope="selection" if self._via == "terminal" else f"{origin}:selection",
                                 track_id=scope["tracks"][0] if len(scope["tracks"]) == 1 else None)
 
@@ -4081,10 +4109,14 @@ class HubApi:
         files the plan did not have; a plan with nothing standing ends the job done with `total` 0."""
         found = self._aiff_scope(scope, ("lossless", "cdj"))
         if found["kind"] == "cdj":
-            return self._aiff_start(found, only=None, started_by="cdj_all", batch_scope="todo:cdj", plan_id=plan_id)
+            again = _again("make_aiff", "aiff convert", "--all", "--todo", "cdj", plan_id=plan_id)
+            return self._aiff_start(found, only=None, started_by="cdj_all", batch_scope="todo:cdj", plan_id=plan_id,
+                                    again=again)
         where = ":".join(p for p in (found["view"], found["key"]) if p)
+        again = _again("make_aiff", "aiff convert", "--all", *actions.in_view(found["view"], found["key"]),
+                       plan_id=plan_id)
         return self._aiff_start(found, only=None, started_by="make_aiff", batch_scope=f"library:{where}",
-                                plan_id=plan_id)
+                                plan_id=plan_id, again=again)
 
     def _stopped_aiff(self, batch_id: object):
         if isinstance(batch_id, bool) or not isinstance(batch_id, int):
@@ -4105,7 +4137,8 @@ class HubApi:
         row = self._stopped_aiff(batch_id)
         if row.state == "done":  # a stopped or running one starts the job: whether it is stopped is read under the lock
             raise OpProblem(NOT_STOPPED, "refused", reason="not_stopped")
-        return {"job_id": self._jobs.start("batch_resume", self._batch_work(None, batch_id, alone=False),
+        again = _again("batch_resume", "batch resume", fmt_id("aiff", batch_id))
+        return {"job_id": self._jobs.start("batch_resume", self._batch_work(None, batch_id, again=again, alone=False),
                                            batch_kind=row.kind).id}
 
     @bridge
@@ -5243,9 +5276,10 @@ class HubApi:
         if isinstance(result.get("batch"), int):
             batch = f"aiff:{result['batch']}"
             out["data"] = {"batch_id": batch}
-            if result.get("state") == "stopped" and result.get("stop_reason") == "busy":
-                out["next"] = [{"run": f"batch resume {batch}",
-                                "why": "carries on where it stopped, once the other Discjockey is done"}]
+            resume = (result.get("end") or {}).get("resume")  # none on the sync's batch, which is never resumed
+            if resume and result.get("stop_reason") != "rekordbox_open":  # there the person step names it already
+                out["next"] = [{"run": resume["command"],
+                                "why": engine_words.resume_why(result.get("stop_reason"))}]
             if result.get("done"):
                 out["next"] = [*out.get("next", ()), {"run": f"batch show {batch}", "why": "every song of this batch"},
                                *([] if aiff else [{"run": "check list", "why": "what is left to do in rekordbox"}])]

@@ -22,9 +22,11 @@ rekordbox opening during an item rolls that item back (it stays `planned`), and 
 are in its items), or raises `Stopped` (Stop; state `stopped`/`stop`), `RekordboxOpen` (`stopped`/`rekordbox_open`;
 nothing changed when it came at the start), `Busy` (another window or the Terminal holds `rekordbox.lock`; nothing
 changed, the batch is `stopped`/`busy`) or `Refused` (nothing in it could be done; state `done`). Each carries the
-`BatchResult` as it stands. `resume` runs the `planned` items of a stopped batch again, `undo` puts a batch's (or any
-tracks') done items back, newest first, in one session, `checked` ends the undo for tracks ("Done, checked in
-rekordbox"), `recover` closes what a crash left (`library.recover_pending` calls it).
+`BatchResult` as it stands. Left by any other exception while still `running`, it is `stopped`/`crash` before the
+exception goes on, its items untouched, so it can be resumed and no second batch starts beside an open one; `recover`
+does the same for one whose process died. `resume` runs the `planned` items of a stopped batch again, `undo` puts a
+batch's (or any tracks') done items back, newest first, in one session, `checked` ends the undo for tracks ("Done,
+checked in rekordbox"), `recover` closes what a crash left (`library.recover_pending` calls it).
 
 Stage C (Auto-upgrade, plan stage C §0.4, §0.5, §1.3): the sync's last phase starts a batch with
 `started_by="auto_upgrade"` and runs it with `require_closed=True` (rekordbox running at the start refuses the whole
@@ -50,6 +52,7 @@ from __future__ import annotations
 
 import functools
 import json
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -71,6 +74,8 @@ from .words import NOTHING_CHANGED, SKIPPED_UNKNOWN, batch_progress, count, same
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
            "result_of", "resume", "run", "start", "tracks_of", "undo"]
+
+logger = logging.getLogger(__name__)  # not `log`: that is a batch's operations-log line here
 
 RUNNABLE = ("same_track", "convert", "rename", "place")  # the actions a batch can run
 AUTO = "auto_upgrade"  # `started_by` of the sync's Auto-upgrade batch (the switch on)
@@ -605,6 +610,33 @@ def _item(paths, state: dict, session: Session, batch_id: int, item: AiffItemRow
     return None
 
 
+def _stop_after_a_crash(paths, batch_id: int) -> None:
+    """The batch `run` is leaving by an exception nobody expected: still `running`, it is `stopped` (`crash`), as
+    `recover` would have it at the next start. The items are not touched: the step in work stays journaled for that
+    recovery. A mark that cannot be written is logged, never raised over the exception: `recover` makes it then."""
+    try:
+        with db.connect(paths.db_file) as conn:
+            row = db.aiff_batch(conn, batch_id)
+            if row is not None and row.state == "running":
+                db.set_aiff_batch(conn, batch_id, state="stopped", stop_reason="crash")
+    except Exception:  # noqa: BLE001 - the exception on its way out is the one to report
+        logger.warning("batch %s could not be marked stopped after a crash", batch_id, exc_info=True)
+
+
+def _marks_a_crash(run_batch):
+    """`run_batch` (`run`) never leaves its batch `running`, whatever ends it (`_stop_after_a_crash`). Ends it
+    foresees have moved the batch on already, so they are not touched."""
+    @functools.wraps(run_batch)
+    def run(paths, batch_id: int, **options):
+        try:
+            return run_batch(paths, batch_id, **options)
+        except BaseException:
+            _stop_after_a_crash(paths, batch_id)
+            raise
+    return run
+
+
+@_marks_a_crash
 def run(paths, batch_id: int, *, emit: Emit = no_emit, token: CancelToken | None = None,
         compare: upgrades.Compare = align.compare_files, now: Callable[[], datetime] = datetime.now,
         running: Callable[[], bool] | None = None, place=_DEFAULT, state: dict | None = None,

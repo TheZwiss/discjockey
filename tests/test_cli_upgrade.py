@@ -298,6 +298,8 @@ def test_rekordbox_open_midway_leaves_a_stopped_batch_and_the_step_says_to_resum
     code, env = run_json(["upgrade", "apply", *found.tracks, *SAME], capsys)
     assert (code, env["reason"]) == (NEEDS_PERSON, "rekordbox_open")
     assert [s["then"] for s in env["person_steps"]] == [cmd("batch resume aiff:1")]
+    assert [n for n in env["next"] if "batch resume" in n["run"]] == []  # one way on: the person step names it
+    assert env["data"]["end"]["resume"]["command"] == "batch resume aiff:1"
     [row] = batches_of(found)
     assert row.state == "stopped"
     code, env = run_json(["upgrade", "apply", "--all"], capsys)  # Upgrade all while a stopped batch waits: resume it

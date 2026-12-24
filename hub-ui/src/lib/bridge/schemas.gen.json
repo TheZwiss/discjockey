@@ -2510,6 +2510,18 @@
       "additionalProperties": false,
       "description": "How a batch ended, as a page says it: the number of songs done with `unit_text` and `done_text` behind it, one note for why it ended early, and the songs that need the person's eye.",
       "properties": {
+        "again": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Sends the same request once more, when nothing of it was done and what was in the way is outside it (rekordbox open, another Discjockey at work, a crash). Null whenever `resume` is there, and for an end that would only repeat itself: the person's Stop, a refusal, a song changed meanwhile.",
+          "x-shown": true
+        },
         "done_text": {
           "anyOf": [
             {
@@ -2557,6 +2569,18 @@
           "description": "`info` when the person pressed Stop, `warn` for the rest; null without a note.",
           "x-shown": true
         },
+        "resume": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Goes on with this batch: exactly its songs not reached yet (`batch_resume`). Null when none is left, and for a list without a batch (New track, Discard), whose songs still wait in To-do.",
+          "x-shown": true
+        },
         "unit_text": {
           "anyOf": [
             {
@@ -2575,7 +2599,9 @@
         "unit_text",
         "note_text",
         "note_tone",
-        "lists"
+        "lists",
+        "resume",
+        "again"
       ],
       "type": "object"
     },

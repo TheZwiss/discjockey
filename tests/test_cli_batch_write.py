@@ -133,6 +133,8 @@ def test_stop_during_a_resume_is_exit_5_and_the_batch_can_be_resumed_again(lib, 
     code, env = run_json(["batch", "resume", "aiff:1"], capsys)
     assert (code, env["outcome"], env["reason"]) == (STOPPED, "stopped", "stop")
     assert [r["state"] for r in env["data"]["results"]] == ["done", "planned", "planned"]
+    assert env["data"]["end"]["resume"]["command"] == "batch resume aiff:1" and env["data"]["end"]["again"] is None
+    assert env["next"][0] == {"run": cmd("batch resume aiff:1"), "why": "carries on where it stopped"}
     STOP["after"] = None
     code, env = run_json(["batch", "resume", "aiff:1"], capsys)
     assert (code, env["outcome"], env["data"]["done"]) == (OK, "ok", 3)

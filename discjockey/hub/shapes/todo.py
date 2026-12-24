@@ -952,6 +952,13 @@ class BatchEnd(TypedDict):
                                                            "null without a note.")]
     lists: Annotated[list[BatchEndList], F("The songs skipped or failed, then the songs not reached; a list with no "
                                            "song is left out. A done song is only counted (`results` has each).")]
+    resume: Annotated[Action | None, F("Goes on with this batch: exactly its songs not reached yet (`batch_resume`). "
+                                       "Null when none is left, and for a list without a batch (New track, Discard), "
+                                       "whose songs still wait in To-do.")]
+    again: Annotated[Action | None, F("Sends the same request once more, when nothing of it was done and what was in "
+                                      "the way is outside it (rekordbox open, another Discjockey at work, a crash). Null "
+                                      "whenever `resume` is there, and for an end that would only repeat itself: the "
+                                      "person's Stop, a refusal, a song changed meanwhile.")]
 
 
 @shape

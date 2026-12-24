@@ -2,7 +2,7 @@
 import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
-  BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
+  Action, BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
   AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
@@ -13,7 +13,7 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { groupAction, libraryActions, trackActions } from './actions';
+import { againButton, groupAction, inView, libraryActions, trackActions, wayWords } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS, round4 } from './library';
 import { batchWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
@@ -296,7 +296,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return facts({ path: full, ...known, message: known.message ?? (known.problem ? FOLDER_PROBLEMS[known.problem] : null) });
   }
 
-  function startJob(kind: string, track_id: string | null, body: (finish: Finish) => void, batch_kind: JobSnap['batch_kind'] = null): JobStart {
+  /** `again`: a batch job's own request (`againButton`), for the end of one that fails before its batch began */
+  function startJob(kind: string, track_id: string | null, body: (finish: Finish) => void, batch_kind: JobSnap['batch_kind'] = null,
+    again: Action | null = null): JobStart {
     if (s.console_running) return fail('console', MSG.console);
     if (job?.running) return fail('busy', job.kind === 'import' ? IMPORTING_BUSY : MSG.busy);
     const id = newJobId();
@@ -313,7 +315,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }
       // a batch job says how it ended however it ends: one that failed before its batch began carries the empty one
       const failed = BATCH_JOBS.includes(kind)
-        ? res ?? batchBody(endSong, null, 'done', null, [], [], { kind: problem ?? 'failed', message })
+        ? res ?? batchBody(endSong, again, null, 'done', null, [], [], { kind: problem ?? 'failed', message })
         : ['stopped', 'rekordbox_open', 'busy', 'refused', 'changed'].includes(problem ?? '') ? res ?? null : null;
       emit(jobFinished({ job_id: id, kind, ok: good, problem: good ? null : (problem ?? 'failed'), message,
         result: good ? (res ?? {}) : failed, service }));
@@ -499,8 +501,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
    *  Make all batch (`aiff_batch`, stage D): `plan.actions` the items, `plan.scope` the batch's scope, `plan.left` the songs
    *  a selection leaves out, `plan.quick` a batch of one song (rekordbox open before anything ran closes it, no Resume). */
   type AiffRun = { actions: [string, string][]; scope: string; left: AiffItemResult[]; quick: boolean; track_id: string | null };
-  function runAiff(started_by: 'user' | 'upgrade_all' | 'make_aiff' | 'cdj_all', ids: string[], resuming: AiffBatch | null = null,
-    plan?: AiffRun): JobStart {
+  function runAiff(again: Action, started_by: 'user' | 'upgrade_all' | 'make_aiff' | 'cdj_all', ids: string[],
+    resuming: AiffBatch | null = null, plan?: AiffRun): JobStart {
     const actions = plan?.actions ?? ids.map((id): [string, string] => [id, 'same_track']);
     const b: AiffBatch = resuming ?? { id: (aiff.at(-1)?.id ?? 0) + 1, state: 'running', stop_reason: null, started_by,
       kind: actions.every(([, a]) => a === 'same_track') ? 'upgrade' : actions.some(([, a]) => a === 'same_track') ? 'mixed' : 'convert',
@@ -518,7 +520,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const end = (state: AiffBatch['state'], reason: AiffBatch['stop_reason'],
         problem: 'stopped' | 'rekordbox_open' | 'refused' | null, message = '') => {
         b.state = state; b.stop_reason = reason; batchStop = null;
-        finish(!problem, batchBody(endSong, b.id, state, reason, b.items, b.left, problem ? { kind: problem, message } : null),
+        finish(!problem, batchBody(endSong, again, b.id, state, reason, b.items, b.left, problem ? { kind: problem, message } : null),
           problem, message);
       };
       const next = () => {
@@ -582,12 +584,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         }, (s.batchStep ?? 700) / speed);
       };
       setTimeout(next, 200 / speed);
-    }, resuming ? b.kind : plan ? 'convert' : 'upgrade');   // as the engine's snapshot: a resumed batch keeps its own kind
+    }, resuming ? b.kind : plan ? 'convert' : 'upgrade', again);   // as the engine's snapshot: a resumed batch keeps its own kind
   }
   /** `convert`, `rename` and `make_aiff` after the plan: a batch of its items, or a refusal that still carries the songs
    *  it left out (a job that ends `refused` with `batch` null). `only` "rename": Rename's answer alone. */
-  function aiffJob(scope: AiffScope, only: 'rename' | undefined, started_by: 'user' | 'make_aiff' | 'cdj_all', batchScope: string,
-    nothing: string | null): JobStart {
+  function aiffJob(again: Action, scope: AiffScope, only: 'rename' | undefined, started_by: 'user' | 'make_aiff' | 'cdj_all',
+    batchScope: string, nothing: string | null): JobStart {
     const r = planOf(s, scope, only);
     if ('refused' in r) return fail('refused', r.refused);
     const plan = r.plan;
@@ -599,10 +601,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     if (!plan.items.length) {
       const words = nothing ?? (left.length === 1 ? left[0].message! : NONE_CHANGEABLE);
       return startJob('aiff_batch', track_id, (finish) => setTimeout(() => finish(false,
-        batchBody(endSong, null, 'done', null, [], left, { kind: 'refused', message: words }), 'refused', words), 200 / speed), 'convert');
+        batchBody(endSong, again, null, 'done', null, [], left, { kind: 'refused', message: words }), 'refused', words),
+        200 / speed), 'convert', again);
     }
-    return runAiff(started_by, [], null, { actions: plan.items.map((i) => [i.track, i.action]), scope: batchScope, left,
-      quick: alone, track_id });
+    return runAiff(again, started_by, [], null, { actions: plan.items.map((i) => [i.track, i.action]), scope: batchScope,
+      left, quick: alone, track_id });
   }
   /** Whether undoing the song's step writes rekordbox, so it needs rekordbox closed */
   const undoNeedsClosed = (id: string) => track(id)?.rekordbox_check?.reason === 'repointed' && !!track(id)?.rekordbox_check?.rekordbox;
@@ -1623,11 +1626,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         ways: selectionWays(rows, rekordboxStatus(s).state), discard: discardButton(parked, asked),
         before_text: selectionBefore(rows, rekordboxStatus(s).state) });
     },
-    async upgrade(track_ids: string[], way: 'same_track' | 'new_track' | 'discard', _plan_id?: string | null, _expect?: string | null) {
+    async upgrade(track_ids: string[], way: 'same_track' | 'new_track' | 'discard', _plan_id?: string | null, expect?: string | null) {
       const ids = listOf(track_ids);
       if (!ids) return fail('refused', 'No tracks were chosen.');
       if (!['same_track', 'new_track', 'discard'].includes(way)) return fail('refused', 'Pick Same track, New track or discard.');
-      if (way === 'same_track') return runAiff('user', ids);
+      const rev = expect ? ['--if-rev', expect] : [];  // the same request: its guard goes along
+      const again = way === 'discard' ? againButton('upgrade', 'upgrade discard', ...ids, ...rev)
+        : againButton('upgrade', 'upgrade apply', ...ids, ...wayWords(way), ...rev);
+      if (way === 'same_track') return runAiff(again, 'user', ids);
       const mode = way === 'new_track' ? 'add_new' : 'discard'; // the engine's action: the job kind and the results keep it
       return startJob(`upgrade_${mode}`, ids.length === 1 ? ids[0] : null, (finish) => {
         const results: AiffItemResult[] = [];
@@ -1640,13 +1646,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             for (const id of ids.slice(n)) results.push({ track: id, action: mode, state: 'planned', reason: null, message: null,
               path: null, rekordbox: null });
             const message = `Stopped after ${count(n)} of ${count(ids.length)}.`;
-            return finish(false, batchBody(endSong, null, 'stopped', 'stop', results, [], { kind: 'stopped', message }), 'stopped', message);
+            return finish(false, batchBody(endSong, again, null, 'stopped', 'stop', results, [], { kind: 'stopped', message }),
+              'stopped', message);
           }
           if (n >= ids.length) {
             batchStop = null;
             emit({ type: 'BatchProgress', batch_id: 0, done: ids.length, total: ids.length, track_id: null, name: null,
               ...batchProgress([mode], ids.length, ids.length) } as HubEvent);
-            return finish(true, batchBody(endSong, null, 'done', null, results));
+            return finish(true, batchBody(endSong, again, null, 'done', null, results));
           }
           const t = track(ids[n++]);
           if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: itemText('no_upgrade', mode),
@@ -1660,12 +1667,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           setTimeout(next, 500 / speed);
         };
         setTimeout(next, 300 / speed);
-      }, 'upgrade');
+      }, 'upgrade', again);
     },
     async upgrade_all() {
       const ids = s.tracks.filter((t) => t.in_playlists && !t.hidden && t.upgrade && sameTrackReason(t) === null).map((t) => t.track_id);
       if (!ids.length) return fail('refused', 'None of these can be upgraded right now.');
-      return runAiff('upgrade_all', ids);
+      return runAiff(againButton('upgrade_all', 'upgrade apply', '--all'), 'upgrade_all', ids);
     },
     async aiff_plan(scope: AiffScope) {
       const r = planOf(s, scope);
@@ -1675,24 +1682,30 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const ids = listOf(track_ids);
       if (!ids) return fail('refused', 'No tracks were chosen.');
       if (origin !== 'library' && origin !== 'todo') return fail('refused', 'origin must be one of library, todo');
-      return aiffJob({ kind: 'tracks', tracks: ids }, undefined, 'user', `${origin}:selection`, null);
+      return aiffJob(againButton('convert', 'aiff convert', ...ids), { kind: 'tracks', tracks: ids }, undefined, 'user',
+        `${origin}:selection`, null);
     },
     async rename(track_ids: string[]) {
       const ids = listOf(track_ids);
       if (!ids) return fail('refused', 'No tracks were chosen.');
-      return aiffJob({ kind: 'tracks', tracks: ids }, 'rename', 'user', 'library:selection', null);
+      return aiffJob(againButton('rename', 'aiff rename', ...ids), { kind: 'tracks', tracks: ids }, 'rename', 'user',
+        'library:selection', null);
     },
     async make_aiff(scope: Extract<AiffScope, { kind: 'lossless' | 'cdj' }>) {
       if (!scope || (scope.kind !== 'lossless' && scope.kind !== 'cdj')) return fail('refused', 'scope kind must be one of lossless, cdj');
-      if (scope.kind === 'cdj') return aiffJob(scope, undefined, 'cdj_all', 'todo:cdj', NOTHING_TO_CHANGE);
+      if (scope.kind === 'cdj') {
+        return aiffJob(againButton('make_aiff', 'aiff convert', '--all', '--todo', 'cdj'), scope, undefined, 'cdj_all',
+          'todo:cdj', NOTHING_TO_CHANGE);
+      }
       const where = [scope.view, scope.key].filter(Boolean).join(':');
-      return aiffJob(scope, undefined, 'make_aiff', `library:${where}`, NOTHING_TO_CHANGE);
+      return aiffJob(againButton('make_aiff', 'aiff convert', '--all', ...inView(scope.view, scope.key ?? null)), scope,
+        undefined, 'make_aiff', `library:${where}`, NOTHING_TO_CHANGE);
     },
     async batch_resume(batch_id: number) {
       const b = aiff.find((x) => x.id === batch_id);
       if (!b) return fail('refused', 'Discjockey has no record of this batch.');
       if (b.state !== 'stopped') return fail('refused', 'This batch is not stopped, so there is nothing to resume.');
-      return runAiff('user', [], b);
+      return runAiff(againButton('batch_resume', 'batch resume', `aiff:${batch_id}`), 'user', [], b);
     },
     async batch_undo(batch_id: number) {
       const b = aiff.find((x) => x.id === batch_id);

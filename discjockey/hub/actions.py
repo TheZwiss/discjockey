@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 
 from .. import aiff_plan, words
 from ..upgrades import LOSSLESS_VERSION
-from . import catalog, ids
+from . import catalog, ids, outcomes
 from .shapes.common import ActionId
 
 
@@ -18,11 +18,16 @@ def _action(method: ActionId, label: str, command: str, *, tip: str | None = Non
             "blocked_text": blocked_text, "command": command}
 
 
+def way_words(way: str) -> tuple[str, str]:
+    """`upgrade apply`'s words for the `way` (`same_track` or `new_track`)."""
+    return "--way", way.replace("_", "-")
+
+
 def upgrade_button(way: str, keys: Sequence[str], label: str, blocked_text: str | None = None) -> dict:
     """The filled button that puts the parked better versions of the songs `keys` in the `way` (`same_track` or
     `new_track`). `blocked_text`: why it can't run now (rekordbox being open is no block, the job says so)."""
-    return _action("upgrade", label, catalog.typed("upgrade apply", *keys, "--way", way.replace("_", "-")),
-                   primary=True, blocked_text=blocked_text)
+    return _action("upgrade", label, catalog.typed("upgrade apply", *keys, *way_words(way)), primary=True,
+                   blocked_text=blocked_text)
 
 
 def discard_button(keys: Sequence[str], asked: Sequence[str] = ()) -> dict:
@@ -56,10 +61,34 @@ def check_buttons(songs: Sequence[Mapping], *, from_sync: bool = False, aiff_id:
             "cant_text": words.cant_undo_text(cant) if cant else None}
 
 
-def _resume(batch_id: int, left: int) -> dict:
+def resume_button(batch_id: int, left: int, *, primary: bool = False) -> dict:
     """The button that goes on with a stopped Convert or upgrade batch."""
     return _action("batch_resume", words.resume_label(left), catalog.typed("batch resume", ids.fmt("aiff", batch_id)),
-                   tip=words.RESUME_TIP)
+                   tip=words.RESUME_TIP, primary=primary)
+
+
+def again_button(method: ActionId, command: str) -> dict:
+    """"Try again": the request of the batch job `method` once more, as `command` types it."""
+    return _action(method, words.TRY_AGAIN, command, primary=True)
+
+
+# the outcomes of an end that sending the same request again would only repeat: the person's own Stop, and a refusal
+# (`changed` among them: the request carries the song's old rev)
+_NO_SECOND_TRY = ("stopped", "refused")
+
+
+def batch_next(result: Mapping, problem: Mapping | None, again: Mapping | None) -> dict:
+    """`BatchEnd.resume` and `again` of a batch job: `result` as built, `problem` the failed job's `{kind, message}`
+    (None for a batch that went through), `again` the request (`again_button`, None where there is none). `resume`
+    goes on with the songs of this batch not reached yet; `again` sends the whole request once more, only when nothing
+    of it was done, what was in the way is outside it and there is nothing to resume."""
+    left = sum(r["state"] == "planned" for r in result["results"])
+    resume = None
+    if result["batch"] is not None and left:
+        resume = resume_button(result["batch"], left, primary=True)
+    repeats = (resume is not None or problem is None or result["done"]
+               or outcomes.KIND_OUTCOME.get(problem["kind"]) in _NO_SECOND_TRY)
+    return {"resume": resume, "again": None if repeats else again}
 
 
 def group_action(key: str, n: int, stopped: Mapping | None) -> dict | None:
@@ -69,7 +98,7 @@ def group_action(key: str, n: int, stopped: Mapping | None) -> dict | None:
     if key not in ("upgrade_ready", "cdj"):
         return None
     if stopped:
-        return _resume(stopped["batch_id"], stopped["left"])
+        return resume_button(stopped["batch_id"], stopped["left"])
     if n < 2:
         return None
     if key == "upgrade_ready":
@@ -77,7 +106,7 @@ def group_action(key: str, n: int, stopped: Mapping | None) -> dict | None:
     return _action("make_aiff", words.convert_all_label(n), catalog.typed("aiff convert", "--all", "--todo", "cdj"))
 
 
-def _in_view(view: str, key: str | None) -> list[str]:
+def in_view(view: str, key: str | None) -> list[str]:
     """`--in` for a Library view (`catalog.ALL_NARROWS`), no words for All tracks."""
     if view == "all":
         return []
@@ -91,9 +120,9 @@ def library_actions(lib: Mapping) -> list[dict]:
     if not lib["has_any_file"] or lib["gone"] or lib["library_empty"]:
         return []
     if stopped := lib["aiff_stopped"]:
-        return [_resume(stopped["batch_id"], stopped["left"])]
+        return [resume_button(stopped["batch_id"], stopped["left"])]
     return [_action("make_aiff", words.MAKE_AIFF,
-                    catalog.typed("aiff convert", "--all", *_in_view(lib["view"], lib["key"])),
+                    catalog.typed("aiff convert", "--all", *in_view(lib["view"], lib["key"])),
                     tip=words.MAKE_AIFF_TIP)]
 
 

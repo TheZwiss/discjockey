@@ -4,15 +4,17 @@ To-do, the upgrade block's new fields and the cached rekordbox state. A fixture 
 (`batch_helpers.make_lib`); the services are replaced, so nothing real is touched."""
 from __future__ import annotations
 
+import shlex
 import shutil
 
 import pytest
 
-from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
+from batch_helpers import DIFFERENT, PowerOff, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, FIXTURES, NOW, song
-from discjockey import batches, db, rekordbox, upgrades, words
+from discjockey import batches, db, rekordbox, report, upgrades, words
+from discjockey.cli import parser
 from discjockey.events import BatchProgress
-from discjockey.hub import jobs
+from discjockey.hub import actions, jobs
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox.lock import writer_lock
 from hub_helpers import window, make_api, wait_job
@@ -45,15 +47,17 @@ def group(api, key, show_hidden=False):
     return next((g for g in api.todo("all", show_hidden)["groups"] if g["key"] == key), None)
 
 
-def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=()):
+def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=(), resume=None, again=None):
     """`AiffBatchResult.end`; `lists`: `(title, [(song key, tone, text)])`, compared as `listed` gives them."""
     return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone,
-            "lists": list(lists)}
+            "resume": resume, "again": again, "lists": list(lists)}
 
 
 def listed(end):
-    """An end with each list cut to what these tests look at (the rest of a row is `views.batch_end_lists`' own)."""
-    return {**end, "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
+    """An end with its buttons as their commands and each list cut to what these tests look at (the rest is
+    `actions.batch_next`' and `views.batch_end_lists`' own)."""
+    return {**end, "resume": end["resume"] and end["resume"]["command"],
+            "again": end["again"] and end["again"]["command"], "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
                              for x in end["lists"]]}
 
 
@@ -79,7 +83,7 @@ def test_same_track_for_a_list_is_one_batch_with_progress(hub):
     assert (r["state"], r["total"], r["done"], r["skipped"], r["failed"], r["recovered"]) == ("done", 2, 2, 0, 0, [])
     assert set(r) == {"batch", "state", "stop_reason", "total", "done", "skipped", "failed", "results", "backup",
                       "recovered", "end"}
-    assert r["end"] == ended("upgraded, your cues stayed", "tracks")
+    assert listed(r["end"]) == ended("upgraded, your cues stayed", "tracks")
     assert [i["state"] for i in r["results"]] == ["done", "done"] and r["backup"]
     assert [p[1:] for p in progress(rec)] == [(0, 2, lib.tracks[0]), (1, 2, lib.tracks[1]), (2, 2, None)]
     assert lib.entry(0)["path"].endswith(".aiff") and lib.row(0)["FileType"] == 12
@@ -108,12 +112,14 @@ def test_rekordbox_open_stops_a_batch_and_resume_finishes_it(hub):
     assert (r["state"], r["stop_reason"], r["done"]) == ("stopped", "rekordbox_open", 0)
     assert [i["state"] for i in r["results"]] == ["planned", "planned"] and lib.dump() == before
     left = [(k, None, None) for k in lib.tracks]
-    assert listed(r["end"]) == ended(note_text=f.message, note_tone="warn", lists=[("2 left", left)])
+    assert listed(r["end"]) == ended(note_text=f.message, note_tone="warn", lists=[("2 left", left)],
+                                     resume=f"batch resume aiff:{r['batch']}")
+    assert r["end"]["resume"]["label"] == "Resume · 2 left" and r["end"]["resume"]["id"] == "batch_resume"
     assert group(api, "upgrade_ready")["stopped"] == {"batch_id": r["batch"], "left": 2}
     rb.running = False                                  # the user quit rekordbox
     f = wait_job(api, rec, api.batch_resume(r["batch"]))
     assert f.ok and f.kind == "batch_resume" and (f.result["state"], f.result["done"]) == ("done", 2)
-    assert f.result["end"] == ended("upgraded, your cues stayed", "tracks")
+    assert listed(f.result["end"]) == ended("upgraded, your cues stayed", "tracks")
     assert group(api, "upgrade_ready") is None
 
 
@@ -122,6 +128,10 @@ def test_a_single_track_meeting_rekordbox_open_leaves_nothing_to_resume(hub):
     f = wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
     assert (f.ok, f.problem) == (False, "rekordbox_open")
     assert f.result["state"] == "done" and f.result["results"][0]["reason"] == "rekordbox_open"
+    end = f.result["end"]  # the batch is closed: nothing to resume, the request goes once more
+    assert end["resume"] is None
+    assert end["again"] == actions.again_button("upgrade", f"upgrade apply {lib.tracks[0]} --way same-track")
+    assert end["again"]["label"] == "Try again"
     ready = group(api, "upgrade_ready")
     assert ready["stopped"] is None and ready["items"][0]["same_track"] is None   # still there to try again
 
@@ -133,7 +143,8 @@ def test_stop_ends_the_batch_after_the_item_in_work_and_resume_does_the_rest(hub
     assert (f.ok, f.problem, f.message) == (False, "stopped", "Stopped after 1 of 2.")
     assert [i["state"] for i in f.result["results"]] == ["done", "planned"] and f.result["stop_reason"] == "stop"
     assert listed(f.result["end"]) == ended(note_text="Stopped after 1 of 2.", note_tone="info",  # the note counts
-                                            lists=[("1 left", [(lib.tracks[1], None, None)])])
+                                            lists=[("1 left", [(lib.tracks[1], None, None)])],
+                                            resume=f"batch resume aiff:{f.result['batch']}")
     assert group(api, "upgrade_ready")["stopped"]["left"] == 1
     f = wait_job(api, rec, api.batch_resume(f.result["batch"]))
     assert f.ok and (f.result["done"], f.result["state"]) == (2, "done")
@@ -147,7 +158,8 @@ def test_busy_rekordbox_lock_is_a_busy_problem_with_the_batch(hub):
     assert (f.ok, f.problem, f.message) == (False, "busy", rbsession.BUSY)
     assert (f.result["state"], f.result["stop_reason"]) == ("stopped", "busy")
     assert listed(f.result["end"]) == ended(note_text=rbsession.BUSY, note_tone="warn",
-                                            lists=[("2 left", [(k, None, None) for k in lib.tracks[:2]])])
+                                            lists=[("2 left", [(k, None, None) for k in lib.tracks[:2]])],
+                                            resume=f"batch resume aiff:{f.result['batch']}")
 
 
 def test_upgrade_all_takes_what_the_list_counts_and_starts_as_upgrade_all(hub):
@@ -294,11 +306,11 @@ def test_new_track_and_discard_run_a_list_one_after_the_other(hub):
     api.todo()                                                                    # the page shows the track
     f = wait_job(api, rec, api.upgrade(lib.tracks[2:], "new_track"))               # one track: the old single-track call
     assert f.ok and f.kind == "upgrade_add_new" and f.result["done"] == 1 and f.result["results"][0]["path"]
-    assert f.result["end"] == ended("added as new", "track")
+    assert listed(f.result["end"]) == ended("added as new", "track")
     f = wait_job(api, rec, api.upgrade(lib.tracks[:1], "discard"))               # no upgrade waits any more
     assert (f.ok, f.problem) == (False, "changed")
     assert (f.result["total"], f.result["results"]) == (0, [])     # the job failed before anything ran
-    assert f.result["end"] == ended(note_text=f.message, note_tone="warn")
+    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="warn")
 
 
 def test_stop_between_the_tracks_of_a_list_keeps_the_rest_planned(hub):
@@ -321,15 +333,113 @@ def test_a_crashed_job_of_every_kind_still_says_how_it_ended(hub, monkeypatch, w
     if way == "resume":  # rekordbox open leaves a batch of two stopped
         batch = wait_job(api, rec, api.upgrade(lib.tracks, "same_track")).result["batch"]
         rb.running = False
-    monkeypatch.setattr(batches, "run", crash)
-    monkeypatch.setattr(batches, "resume", crash)
+    monkeypatch.setattr(batches, "_item", lambda *a: crash())
     monkeypatch.setattr(upgrades, "add_new", crash)
     monkeypatch.setattr(upgrades, "discard", crash)
     start = api.batch_resume(batch) if way == "resume" else api.upgrade(lib.tracks[:1], way)
     f = wait_job(api, rec, start)
     assert (f.ok, f.problem, f.message) == (False, "crashed", jobs.UNEXPECTED)
-    assert (f.result["batch"], f.result["total"], f.result["results"]) == (None, 0, [])
-    assert f.result["end"] == ended(note_text=jobs.UNEXPECTED, note_tone="warn")
+    if way in ("new_track", "discard"):  # no batch: nothing was done, so the request can go once more
+        command = (f"upgrade discard {lib.tracks[0]}" if way == "discard"
+                   else f"upgrade apply {lib.tracks[0]} --way new-track")
+        assert (f.result["batch"], f.result["total"], f.result["results"]) == (None, 0, [])
+        assert listed(f.result["end"]) == ended(note_text=jobs.UNEXPECTED, note_tone="warn", again=command)
+    else:  # the batch is stopped where the crash left it, and waits for Resume
+        planned = lib.tracks if way == "resume" else lib.tracks[:1]
+        assert (f.result["state"], f.result["stop_reason"], f.result["done"]) == ("stopped", "crash", 0)
+        assert listed(f.result["end"]) == ended(
+            note_text=jobs.UNEXPECTED, note_tone="warn", resume=f"batch resume aiff:{f.result['batch']}",
+            lists=[(f"{len(planned)} left", [(k, None, None) for k in planned])])
+
+
+def test_a_crash_in_the_third_song_of_five_is_resumed_after_the_step_in_work_is_recovered(hub, monkeypatch):
+    lib, rb, api, rec = hub(["mp3", "mp3", "aiff", "mp3", "mp3"])
+
+    def die(*a, **k):
+        raise PowerOff
+
+    monkeypatch.setattr(upgrades, "_write_text", die)  # in the aiff's swap: after the file write, before the step ends
+    f = wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
+    assert (f.ok, f.problem) == (False, "crashed")
+    r = f.result
+    assert (r["state"], r["stop_reason"], r["done"], r["total"]) == ("stopped", "crash", 2, 5)
+    assert [i["state"] for i in r["results"]] == ["done", "done", "planned", "planned", "planned"]
+    assert listed(r["end"])["resume"] == f"batch resume aiff:{r['batch']}" and r["end"]["again"] is None
+    assert r["end"]["resume"]["label"] == "Resume · 3 left"
+    assert group(api, "upgrade_ready")["stopped"] == {"batch_id": r["batch"], "left": 3}
+    monkeypatch.undo()
+    f = wait_job(api, rec, api.batch_resume(r["batch"]))
+    assert f.ok and (f.result["state"], f.result["done"]) == ("done", 5)
+    assert f.result["recovered"] and f.result["end"]["resume"] is None
+
+
+def test_a_crash_that_cannot_be_marked_or_read_is_still_the_answer(hub, monkeypatch):
+    lib, rb, api, rec = hub(["mp3", "mp3"])
+
+    def crash(*a, **k):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(batches, "_item", crash)
+    monkeypatch.setattr(batches.db, "set_aiff_batch", crash)  # the mark cannot be written
+    f = wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
+    assert (f.problem, f.message) == ("crashed", jobs.UNEXPECTED)
+    assert f.result["state"] == "running"  # `recover` marks it at the next start; its Resume works then
+    assert f.result["end"]["resume"]["label"] == "Resume · 2 left" and f.result["end"]["again"] is None
+    monkeypatch.setattr(batches, "result_of", crash)  # ... and the batch cannot be read either
+    f = wait_job(api, rec, api.upgrade(lib.tracks, "same_track"))
+    assert (f.problem, f.message) == ("crashed", jobs.UNEXPECTED)
+    assert (f.result["batch"], f.result["results"]) == (None, [])
+
+
+def test_a_list_that_ends_late_in_a_crash_is_not_tried_again(hub, monkeypatch):
+    lib, rb, api, rec = hub(["mp3", "mp3"])
+
+    def full(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(report, "write_not_lossless", full)  # after both songs were added
+    f = wait_job(api, rec, api.upgrade(lib.tracks, "new_track"))
+    assert (f.ok, f.problem, f.result["done"]) == (False, "crashed", 2)
+    assert f.result["end"]["again"] is None and f.result["end"]["resume"] is None
+
+
+def test_every_button_of_an_end_names_the_songs_of_its_request_in_words_the_command_line_reads(hub, monkeypatch):
+    lib, rb, api, rec = hub(["mp3", "mp3"], running=True)
+    a, b = lib.tracks
+
+    def offered(start):
+        end = wait_job(api, rec, start).result["end"]
+        return [button["command"] for button in (end["resume"], end["again"]) if button]
+
+    def parsed(command):
+        return parser.parse(shlex.split(command))
+
+    one = offered(api.upgrade([a], "same_track"))
+    two = offered(api.upgrade([a, b], "same_track"))
+    assert one == [f"upgrade apply {a} --way same-track"] and two == ["batch resume aiff:2"]
+    assert parsed(one[0]).args["track_ids"] == [a] and parsed(two[0]).args["batch_id"] == "aiff:2"
+
+    def crash(*args, **kw):
+        raise RuntimeError("boom")
+
+    rb.running = False
+    rev = api.track(a)["track"]["rev"]
+    monkeypatch.setattr(api, "_begin", crash)  # every job fails before it did anything
+    where = lib.entry(0)["folder"]
+    asked = {f"upgrade apply {a} --way new-track --if-rev {rev}": lambda: api.upgrade([a], "new_track", expect=rev),
+             f"upgrade discard {a}": lambda: api.upgrade([a], "discard"),
+             "upgrade apply --all": api.upgrade_all,
+             f"aiff convert {a} {b}": lambda: api.convert([a, b]),
+             f"aiff rename {a}": lambda: api.rename([a]),
+             "aiff convert --all --todo cdj": lambda: api.make_aiff({"kind": "cdj"}),
+             "aiff convert --all": lambda: api.make_aiff({"kind": "lossless", "view": "all", "key": None}),
+             shlex.join(["aiff", "convert", "--all", "--in", f"folder:{where}"]):
+                 lambda: api.make_aiff({"kind": "lossless", "view": "folder", "key": where}),
+             "batch resume aiff:2": lambda: api.batch_resume(2)}
+    for command, start in asked.items():
+        assert offered(start()) == [command]
+        parsed(command)  # raises for a line the command line does not take
+    assert parsed(f"aiff convert {a} {b}").args["track_ids"] == [a, b]
 
 
 def test_an_end_reads_the_records_once_and_only_when_a_song_did_not_go(hub, monkeypatch):
@@ -340,7 +450,7 @@ def test_an_end_reads_the_records_once_and_only_when_a_song_did_not_go(hub, monk
 
     def end(*states):
         keys = [*lib.tracks, "gone"]
-        return api._end({"done": 0, "results": [{"track": keys[n], "action": "same_track", "state": s, "message": "why"}
+        return api._end({"batch": None, "done": 0, "results": [{"track": keys[n], "action": "same_track", "state": s, "message": "why"}
                                                 for n, s in enumerate(states)]}, None)
 
     assert end("done", "undone")["lists"] == [] and reads == []

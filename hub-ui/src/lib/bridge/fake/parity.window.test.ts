@@ -14,9 +14,9 @@ import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
 import { aiffEndNote, madeWords } from '../../decisions/aiffBatchModel';
 import {
-  batchCheckCard, batchEnd, checkCard, endGroups, endNote, endNoteSaysCount, endRows, endWords, checkRow, doneLabel,
-  isOwnCheck, keptLine, leftTitle, notDoneTitle, replacedCard, sameTrackWhy, sinceText, undoFoot, undoProblem,
-  undoProblemLine, undoTitle,
+  batchCheckCard, batchEnd, canTryAgain, checkCard, endGroups, endNote, endNoteSaysCount, endRows, endWords, checkRow,
+  doneLabel, isOwnCheck, keptLine, leftTitle, notDoneTitle, replacedCard, resumeLabel, sameTrackWhy, sinceText, undoFoot,
+  undoProblem, undoProblemLine, undoTitle,
 } from '../../decisions/decisionModel';
 import type { EndSong } from './batchEnd';
 import { CARD_PLACED, cardSummary, type UndoFacts } from './checks';
@@ -167,7 +167,9 @@ const ENGINE_ONLY_IDS = new Set([
   // before the batch
   'end_converted_and_renamed', 'end_mixed', 'end_mixed_none_done', 'end_placed', 'end_stopped_before_start',
   // the window lists a resumed batch's undone song as left; its AIFF panel titles the lists without their number
-  'lists_none', 'lists_files']);
+  'lists_none', 'lists_files',
+  // the window offers Try again after a song changed meanwhile: the request carries the old rev, so it never goes through
+  'next_changed']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -234,6 +236,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       rows: rows.map((r) => ({ track_id: r.track_id, name: r.name, folder: r.sub, cover_url: r.cover_url,
         tone: r.state === 'skipped' ? 'warn' : r.state === 'failed' ? 'problem' : null, text: r.text })) }] : []);
     return [...list(notDoneTitle(notDone.length, mode), notDone), ...list(leftTitle(left.length), left)];
+  },
+  // Resume or Try again, as the panels still work them out (V6.5/V6.6, E5b5): `resumeLabel` and `canTryAgain`, the
+  // second over the end `batchEnd` makes
+  batch_next: (result: AiffBatchResult, problem: { kind: ProblemKind; message: string } | null) => {
+    const e = batchEnd('same_track', { ok: !problem, kind: problem?.kind, message: problem?.message, result });
+    return { resume: e.resume ? { label: resumeLabel(e.resume.left) } : null,
+      again: canTryAgain(e) ? { label: 'Try again' } : null };
   },
   // the line under the foot's buttons after an undo, as `undoProblem` and `undoProblemLine` still make it (V6.5/V6.6, E5a4b)
   not_undone_text: (names: string[]) => {

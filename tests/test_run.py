@@ -1437,8 +1437,7 @@ def test_rekordbox_open_at_the_start_does_nothing_and_the_run_still_ends_normall
 
 
 @needs_ffmpeg
-def test_a_crash_in_the_phase_is_filed_with_its_step_and_the_next_start_ends_the_batch(tmp_path, monkeypatch,
-                                                                                      fake_executor):
+def test_a_crash_in_the_phase_is_filed_with_its_step_and_ends_the_batch(tmp_path, monkeypatch, fake_executor):
     lib = make_lib(tmp_path, monkeypatch, ["mp3", "aiff"])
 
     def boom(paths, batch_id, **options):
@@ -1452,13 +1451,9 @@ def test_a_crash_in_the_phase_is_filed_with_its_step_and_the_next_start_ends_the
     assert data["exit_code"] == 1 and "while upgrading at the end of the sync." in data["crashed"]
     assert isinstance(events[-1], RunFinished) and events[-1].exit_code == 1
     with db.connect(lib.paths.db_file) as conn:
-        assert db.unfinished_aiff_batches(conn) == [1]               # left `running`
-    state = library.load_state(lib.paths)
-    library.recover_pending(lib.paths, state)                       # the next start
+        assert db.unfinished_aiff_batches(conn) == []                # ended at once: never a Resume for the sync's batch
     row = lib.batch(1)
     assert row.state == "done" and [(i.state, i.reason) for i in row.items] == [("skipped", "not_reached")] * 2
-    with db.connect(lib.paths.db_file) as conn:
-        assert db.unfinished_aiff_batches(conn) == []
 
 
 @needs_ffmpeg

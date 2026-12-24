@@ -27,15 +27,16 @@ KINDS = ["mp3", "mp3_free", "clean", "clean_free", "named", "chain"]
 NOTHING = "Nothing to change: these are clean AIFFs already."
 
 
-def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=()):
+def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=(), resume=None, again=None):
     """`AiffBatchResult.end`; `lists`: `(title, [(song key, tone, text)])`, compared as `listed` gives them."""
     return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone,
-            "lists": list(lists)}
+            "resume": resume, "again": again, "lists": list(lists)}
 
 
 def listed(end):
     """An end with each list cut to what these tests look at (the rest of a row is `views.batch_end_lists`' own)."""
-    return {**end, "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
+    return {**end, "resume": end["resume"] and end["resume"]["command"],
+            "again": end["again"] and end["again"]["command"], "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
                              for x in end["lists"]]}
 
 
@@ -264,7 +265,7 @@ def test_make_aiff_runs_the_views_lossless_files_and_names_where_it_started(hub)
     f = wait_job(api, rec, api.make_aiff({"kind": "lossless", "view": "all"}))
     assert (f.ok, f.problem, f.message) == (False, "refused", NOTHING)
     assert f.result["batch"] is None and f.result["results"] == []
-    assert f.result["end"] == ended(note_text=NOTHING, note_tone="warn")
+    assert listed(f.result["end"]) == ended(note_text=NOTHING, note_tone="warn")
 
 
 @pytest.mark.parametrize("how", ["stopped", "crashed", "rekordbox_open"])
@@ -276,12 +277,12 @@ def test_a_convert_that_ends_early_says_why(hub, monkeypatch, how):
     if how == "crashed":
         def crash(*args, **kw):
             raise RuntimeError("secret detail")
-        monkeypatch.setattr(batches, "run", crash)
+        monkeypatch.setattr(batches, "_item", crash)
     f = wait_job(api, rec, api.convert([lib.tracks[0], lib.tracks[2]]))
     assert (f.ok, f.problem) == (False, how) and "secret" not in f.message
-    left = [] if how == "crashed" else [("2 still to do", [(k, None, None) for k in (lib.tracks[0], lib.tracks[2])])]
+    left = [("2 still to do", [(k, None, None) for k in (lib.tracks[0], lib.tracks[2])])]
     assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="info" if how == "stopped" else "warn",
-                                            lists=left)
+                                            lists=left, resume=f"batch resume aiff:{f.result['batch']}")
 
 
 def test_a_plan_of_no_songs_ends_done_with_nothing_to_count(hub):
@@ -291,7 +292,7 @@ def test_a_plan_of_no_songs_ends_done_with_nothing_to_count(hub):
     plan_id = api.save_plan("aiff convert", api.aiff_plan(scope), "aiff convert")
     f = wait_job(api, rec, api.convert([lib.tracks[4]], "library", plan_id))
     assert f.ok and (f.result["batch"], f.result["total"]) == (None, 0)
-    assert f.result["end"] == ended()
+    assert listed(f.result["end"]) == ended()
 
 
 def test_make_aiff_for_a_folder_view_names_its_key_in_the_scope(hub):

@@ -145,7 +145,7 @@ describe('a job that did not take the track', () => {
   const done = (results: Partial<ItemResult>[]): JobOutcome<AiffBatchResult> => ({ ok: true, job_id: 'job:00000001', result: { batch: 1, state: 'done',
     stop_reason: null, total: results.length, done: 0, skipped: results.length, failed: 0, backup: null, recovered: [],
     results: results.map((r) => ({ track: 'own:1', action: 'convert', state: 'skipped', reason: null, message: null, path: null,
-      rekordbox: null, ...r })), end: { done_text: null, unit_text: null, note_text: null, note_tone: null, lists: [] } } });
+      rekordbox: null, ...r })), end: { done_text: null, unit_text: null, note_text: null, note_tone: null, resume: null, again: null, lists: [] } } });
   it('a refusal says its own words; rekordbox open has design §8\'s as a fallback', () => {
     expect(aiffProblem({ ...failed('refused', 'Nothing here can be changed.'), job_id: 'job:00000003' })).toBe('Nothing here can be changed.');
     expect(aiffProblem({ ...failed('rekordbox_open', ''), job_id: 'job:00000003' })).toBe(REKORDBOX_OPEN_WORDS);

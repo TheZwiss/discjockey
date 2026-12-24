@@ -261,6 +261,8 @@ REGISTRY = {
     "batch_line": words.batch_line,
     # the two lists of an end (V6.5/V6.6, E5b4)
     "batch_end_lists": views.batch_end_lists,
+    # Resume or Try again (V6.5/V6.6, E5b5)
+    "batch_next": actions.batch_next,
 }
 
 

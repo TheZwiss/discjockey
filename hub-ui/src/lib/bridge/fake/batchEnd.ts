@@ -1,8 +1,9 @@
 // Fake mode only: a batch job's result and how it ended, as discjockey/words.py (batch_done_words, batch_note,
-// batch_line and the lists' titles), views.batch_end and views.batch_end_lists say it: the window's own endWords,
-// endNote, madeWords, endRows and endGroups, moved here with the engine's rules.
+// batch_line and the lists' titles), views.batch_end, views.batch_end_lists and actions.batch_next say it: the window's
+// own endWords, endNote, madeWords, endRows, endGroups, resumeLabel and canTryAgain, moved here with the engine's rules.
 import { count } from '../../format';
-import type { AiffBatchResult, BatchEnd, BatchEndList, BatchEndRow, ItemResult } from '../types';
+import type { Action, AiffBatchResult, BatchEnd, BatchEndList, BatchEndRow, ItemResult } from '../types';
+import { resumeButton } from './actions';
 import { BATCH_ACTIONS } from './checks';
 
 /** How a job failed: its problem's kind and message. */
@@ -71,10 +72,24 @@ export function batchEndLists(results: Pick<ItemResult, 'track' | 'action' | 'st
   return lists.flatMap(([title_text, rows]) => (title_text ? [{ title_text, rows }] : []));
 }
 
-/** `views.batch_end`, the number and the note (the lists are `batchEndLists`'): `problem` is null for a batch that went
- *  through */
+/** The problem kinds whose outcome is a refusal or a Stop (`outcomes.KIND_OUTCOME`): sending the same request again
+ *  would only repeat them */
+const NO_SECOND_TRY = ['stopped', 'refused', 'changed', 'protected', 'not_set_up', 'no_library', 'setting_off', 'exists'];
+
+/** `actions.batch_next`: Resume goes on with the songs not reached; Try again sends the request once more when nothing
+ *  of it was done, what was in the way is outside it and there is nothing to resume */
+export function batchNext(result: { batch: number | null; done: number; results: Pick<ItemResult, 'state'>[] },
+  problem: Ended | null, again: Action | null): Pick<BatchEnd, 'resume' | 'again'> {
+  const left = result.results.filter((r) => r.state === 'planned').length;
+  const resume = result.batch !== null && left ? resumeButton(result.batch, left, true) : null;
+  const repeats = !!resume || !problem || result.done > 0 || NO_SECOND_TRY.includes(problem.kind);
+  return { resume, again: repeats ? null : again };
+}
+
+/** `views.batch_end`, the number and the note (the buttons are `batchNext`'s, the lists `batchEndLists`'): `problem` is
+ *  null for a batch that went through */
 export function batchEnd(result: { done: number; results: Pick<ItemResult, 'action' | 'state'>[] },
-  problem: Ended | null): Omit<BatchEnd, 'lists'> {
+  problem: Ended | null): Omit<BatchEnd, 'resume' | 'again' | 'lists'> {
   const counted = result.results.length > 0
     && (!problem || (result.done > 0 && problem.kind !== 'stopped' && problem.kind !== 'rekordbox_open'));
   const words = counted ? batchDoneWords(result.results) : null;
@@ -82,10 +97,10 @@ export function batchEnd(result: { done: number; results: Pick<ItemResult, 'acti
     note_tone: problem ? (problem.kind === 'stopped' ? 'info' : 'warn') : null };
 }
 
-/** A batch job's result (`AiffBatchResult`): `songOf` is what the records say of a song now, `left` are the songs a
- *  plan left out, listed as skipped. With no `items` and no `left` it is the empty one of a job that failed before its
- *  batch began. */
-export function batchBody(songOf: (track_id: string) => EndSong | undefined, id: number | null,
+/** A batch job's result (`AiffBatchResult`): `songOf` is what the records say of a song now, `again` the job's request
+ *  (`againButton`), `left` are the songs a plan left out, listed as skipped. With no `items` and no `left` it is the
+ *  empty one of a job that failed before its batch began. */
+export function batchBody(songOf: (track_id: string) => EndSong | undefined, again: Action | null, id: number | null,
   state: AiffBatchResult['state'], stop_reason: AiffBatchResult['stop_reason'], items: ItemResult[],
   left: ItemResult[] = [], problem: Ended | null = null): AiffBatchResult {
   const results = [...items, ...left];
@@ -96,5 +111,6 @@ export function batchBody(songOf: (track_id: string) => EndSong | undefined, id:
     const song = songOf(r.track);
     return song ? [[r.track, song]] : [];
   }));
-  return { ...body, end: { ...batchEnd(body, problem), lists: batchEndLists(results, songs) } };
+  return { ...body, end: { ...batchEnd(body, problem), ...batchNext(body, problem, again),
+    lists: batchEndLists(results, songs) } };
 }

@@ -41,7 +41,7 @@ describe('a batch running and its end', () => {
     ({ track, action: 'same_track', state, reason: null, message: null, path: null, rekordbox: null, ...extra });
   const result = (results: ItemResult[], extra: Partial<AiffBatchResult> = {}): AiffBatchResult => ({ batch: 7,
     state: 'done', stop_reason: null, total: results.length, done: 0, skipped: 0, failed: 0, results, backup: null,
-    recovered: [], end: { done_text: null, unit_text: null, note_text: null, note_tone: null, lists: [] }, ...extra });
+    recovered: [], end: { done_text: null, unit_text: null, note_text: null, note_tone: null, resume: null, again: null, lists: [] }, ...extra });
 
   it('marks the track in work, the one before it passed, and adds a track it didn\'t know', () => {
     let r = progressRows(rows, { track_id: 'a', name: 'A - a' });

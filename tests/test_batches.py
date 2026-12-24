@@ -378,7 +378,7 @@ def test_another_window_holding_the_lock_is_busy(tmp_path, monkeypatch):
 
 # --- crash ---
 
-def test_a_crash_leaves_the_batch_running_and_the_next_start_stops_it(tmp_path, monkeypatch):
+def test_a_crash_stops_the_batch_at_once_and_it_resumes_after_the_next_start(tmp_path, monkeypatch):
     lib = make_lib(tmp_path, monkeypatch, ["mp3", "mp3"])
     batch_id = start(lib)
     real = convert.same_track
@@ -393,7 +393,8 @@ def test_a_crash_leaves_the_batch_running_and_the_next_start_stops_it(tmp_path, 
     monkeypatch.setattr(convert, "same_track", dies)
     with pytest.raises(PowerOff):
         go(lib, batch_id)
-    assert lib.batch(batch_id).state == "running" and states(lib, batch_id) == ["done", "planned"]
+    row = lib.batch(batch_id)  # not left `running`: nothing starts a second batch beside it
+    assert (row.state, row.stop_reason) == ("stopped", "crash") and states(lib, batch_id) == ["done", "planned"]
     monkeypatch.setattr(convert, "same_track", real)
     state = load_state(lib.paths)
     library.recover_pending(lib.paths, state)                           # the next start
@@ -421,6 +422,26 @@ def test_a_swap_a_crash_cut_off_is_finished_with_its_item(tmp_path, monkeypatch)
     assert [i.state for i in row.items] == ["done", "planned"] and (row.state, row.stop_reason) == ("stopped", "crash")
     assert row.items[0].result["path"] == lib.olds[0] and lib.entry(0)["rekordbox_check"]["reload_tag"] is True
     assert go(lib, batch_id, resume=True).done == 2
+
+
+def test_a_crash_that_cannot_be_marked_raises_itself_and_recover_stops_the_batch(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["mp3"])
+    batch_id = start(lib)
+
+    def die(*a, **k):
+        raise PowerOff
+
+    def full(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(convert, "same_track", die)
+    monkeypatch.setattr(batches.db, "set_aiff_batch", full)              # the mark cannot be written
+    with pytest.raises(PowerOff):
+        go(lib, batch_id)
+    monkeypatch.undo()
+    assert lib.batch(batch_id).state == "running"                        # as a process that died leaves it
+    assert batches.recover(lib.paths, now=lambda: NOW) == [batch_id]
+    assert (lib.batch(batch_id).state, lib.batch(batch_id).stop_reason) == ("stopped", "crash")
 
 
 def test_recover_closes_what_has_nothing_left(tmp_path, monkeypatch):
@@ -557,7 +578,7 @@ def test_a_crash_in_an_auto_batch_finishes_the_step_first_and_closes_the_rest_no
         batches.run(lib.paths, batch_id, compare=lambda a, b: EXACT, now=lambda: NOW, running=never, place=lib.place,
                     require_closed=True)
     monkeypatch.undo()
-    assert states(lib, batch_id) == ["planned", "planned"] and lib.batch(batch_id).state == "running"
+    assert states(lib, batch_id) == ["planned", "planned"] and lib.batch(batch_id).state == "stopped"
     library.recover_pending(lib.paths, load_state(lib.paths))
     row = lib.batch(batch_id)
     assert (row.state, row.stop_reason) == ("done", None)

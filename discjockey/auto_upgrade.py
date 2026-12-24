@@ -54,6 +54,7 @@ from being decoded again at every sync, and the phase itself (`run_phase`), whic
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -75,6 +76,8 @@ from .words import before_start_line, waiting_line  # the engine's words (`words
 
 __all__ = ["ANLZ_REFUSALS", "FILE_REFUSALS", "PLACE_WAITS", "REFUSALS", "STEP", "WAITS", "Outcome", "Planned", "before_start_line",
            "file_stamps", "free_now", "plan", "refusal_holds", "run_phase", "stamps", "start_note", "waiting_line"]
+
+logger = logging.getLogger(__name__)
 
 ANLZ_REFUSALS = ("timing", "not_analysed", "cloud")  # recorded with the analysis files' stamps
 FILE_REFUSALS = ("needs_choice",)                    # the two files could not be compared: recorded with their stamps
@@ -369,7 +372,8 @@ def _change(state: dict, key: str, *, drop: Sequence[str] = (), add: Mapping[str
 def _batch(paths, state: dict, batch_id: int, *, emit: Emit, token: CancelToken, running, place, compare, now
            ) -> tuple[batches.BatchResult, bool, bool]:
     """Runs the batch and, when Stop, rekordbox opening, `Busy` or Ctrl-C cut it short, ends it (`end_auto`). Returns
-    its result as it ended, whether Stop (or Ctrl-C) did it and whether it was Ctrl-C."""
+    its result as it ended, whether Stop (or Ctrl-C) did it and whether it was Ctrl-C. A crash ends it too before it
+    goes on: `run` leaves it `stopped`, and this batch is never resumed."""
     try:
         return batches.run(paths, batch_id, emit=emit, token=token, compare=compare, now=now, running=running,
                            place=place, state=state, require_closed=True), False, False
@@ -383,6 +387,12 @@ def _batch(paths, state: dict, batch_id: int, *, emit: Emit, token: CancelToken,
         return batches.end_auto(paths, batch_id, "busy", now=now), False, False
     except KeyboardInterrupt:  # the step in work finished (deferred_interrupt); the rest waits
         return batches.end_auto(paths, batch_id, "not_reached", now=now), True, True
+    except BaseException:
+        try:
+            batches.end_auto(paths, batch_id, "not_reached", now=now)
+        except Exception:  # noqa: BLE001 - the crash stays the error; `recover` ends the batch at the next start
+            logger.warning("the sync's batch %s could not be ended after a crash", batch_id, exc_info=True)
+        raise
 
 
 def _batch_rows(result: batches.BatchResult, before: Mapping[str, dict]) -> list[dict]:

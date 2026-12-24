@@ -13,16 +13,27 @@ export const action = (id: ActionId, label: string, command: string,
   ({ id, label, tip_text: null, primary: false, command, ...more, blocked: !!more.blocked_text,
     blocked_text: more.blocked_text ?? null });
 
-/** `actions._resume` */
-const resume = (batch_id: number, left: number): Action =>
+/** `actions.resume_button` */
+export const resumeButton = (batch_id: number, left: number, primary = false): Action =>
   action('batch_resume', `Resume · ${left.toLocaleString('en-US')} left`, typed('batch resume', `aiff:${batch_id}`),
-    { tip_text: 'Carry on with the files this batch left' });
+    { tip_text: 'Carry on with the files this batch left', primary });
+
+/** `actions.again_button` over `catalog.typed`: a batch job's request once more, `words` after its `command` */
+export const againButton = (id: ActionId, command: string, ...words: string[]): Action =>
+  action(id, 'Try again', typed(command, ...words), { primary: true });
+
+/** `actions.way_words` */
+export const wayWords = (way: 'same_track' | 'new_track'): [string, string] => ['--way', way.replace('_', '-')];
+
+/** `actions.in_view`: `--in` for a Library view, no words for All tracks */
+export const inView = (view: string, key: string | null): string[] =>
+  (view === 'all' ? [] : ['--in', key === null ? view : `${view}:${key}`]);
 
 /** The head button of a To-do group (`actions.group_action`): Resume while its batch is stopped, else Upgrade all or
  *  Convert all from two songs that can run now; null for every other group. */
 export function groupAction(key: TodoGroupKey, n: number, stopped?: { batch_id: number; left: number } | null): Action | null {
   if (key !== 'upgrade_ready' && key !== 'cdj') return null;
-  if (stopped) return resume(stopped.batch_id, stopped.left);
+  if (stopped) return resumeButton(stopped.batch_id, stopped.left);
   if (n < 2) return null;
   return key === 'upgrade_ready'
     ? action('upgrade_all', `Upgrade all · ${n.toLocaleString('en-US')}`, typed('upgrade apply', '--all'))
@@ -33,9 +44,9 @@ export function groupAction(key: TodoGroupKey, n: number, stopped?: { batch_id: 
 export function libraryActions(lib: Pick<Library, 'view' | 'key' | 'has_any_file' | 'gone' | 'library_empty' | 'aiff_stopped'>): Action[] {
   if (!lib.has_any_file || lib.gone || lib.library_empty) return [];
   const stopped = lib.aiff_stopped;
-  if (stopped) return [resume(stopped.batch_id, stopped.left)];
-  const where = lib.view === 'all' ? [] : ['--in', lib.key === null ? lib.view : `${lib.view}:${lib.key}`];
-  return [action('make_aiff', 'Make AIFF…', typed('aiff convert', '--all', ...where), { tip_text: 'Make all lossless files AIFF' })];
+  if (stopped) return [resumeButton(stopped.batch_id, stopped.left)];
+  return [action('make_aiff', 'Make AIFF…', typed('aiff convert', '--all', ...inView(lib.view, lib.key)),
+    { tip_text: 'Make all lossless files AIFF' })];
 }
 
 /** `words.aiff_label` */

@@ -2466,11 +2466,18 @@ def library_folder_tip(name: str, files: int) -> str:
 MAKE_AIFF = "Make AIFF…"  # the Library view's button
 MAKE_AIFF_TIP = "Make all lossless files AIFF"
 RESUME_TIP = "Carry on with the files this batch left"
+TRY_AGAIN = "Try again"  # the button that sends a batch's request once more (`BatchEnd.again`)
 
 
 def resume_label(left: int) -> str:
     """The button that goes on with a stopped batch: "Resume · 3 left"."""
     return f"Resume · {count(left)} left"
+
+
+def resume_why(stop_reason: str | None) -> str:
+    """Why a command's answer names `batch resume` as what to run next: it goes on with a batch that waits, for
+    `busy` once the other Discjockey is done with rekordbox."""
+    return "carries on where it stopped" + (", once the other Discjockey is done" if stop_reason == "busy" else "")
 
 
 def upgrade_all_label(n: int) -> str:
