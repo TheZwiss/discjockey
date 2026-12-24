@@ -841,6 +841,7 @@ class TrashPreview(TypedDict):
     """`move_to_trash_preview`: what Move to Trash would do for these songs, one item per song in the order asked."""
     items: Annotated[list[TrashPreviewItem], F("One item per song.")]
     n: Annotated[int, F("How many will run.")]
+    ids: Annotated[list[str], F("The keys of the songs that run, in the order asked.", shown=False)]
     skipped: Annotated[int, F("How many will not.")]
     words: Annotated[str, F("The one line (\"Moves 2 files to the Trash; 1 is skipped.\").")]
     why_text: Annotated[str | None, F("When no file can go, the one reason all the songs share; else null.")]

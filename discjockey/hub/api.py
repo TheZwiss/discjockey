@@ -3750,8 +3750,10 @@ class HubApi:
         (issue 43, plan §4.4; the dry run of `missing download|dont-want`): `{action, items, n, skipped, words}` as
         `missing.preview` shapes it, one item per song with `will` and, when it can't, its `reason` and `words`. A song
         that is not missing (or is no song) is an item that will not run. Reads only. An unknown action is `bad_args`."""
-        action = self._missing_action(action)
-        ids = self._track_list(track_ids)
+        return self._missing_dry_run(self._track_list(track_ids), self._missing_action(action))
+
+    def _missing_dry_run(self, ids: list[str], action: str) -> dict:
+        """`missing.preview` of the records as they stand (no scan)."""
         state = self._state()
         return missing.preview(state, ids, action, self._place(state), self._today())
 
@@ -3766,14 +3768,19 @@ class HubApi:
         its records and its parked download in Upgrades ready/; a playlist song goes on Never download with all its
         tokens (`forget.py`; the way back is the Sync page's Never download list). It is final, and it scans the
         watched folders first (inside the job), so a file put back since the last scan links again and its song is
-        `skipped` as not missing."""
+        `skipped` as not missing. That scan only takes songs out: one it finds missing for the first time is `skipped`
+        as `not_asked`, since no question could have named it."""
         action = self._missing_action(action)
         ids = self._track_list(track_ids)
-        run_action = missing.download_again if action == missing.DOWNLOAD_AGAIN else missing.dont_want
 
         def work(ctx) -> dict:
-            if action == missing.DONT_WANT:  # final: look at the folders first, so a file put back since the last scan
-                library.scan_library(self._paths, ctx.emit)  # links again before anything is forgotten (FA)
+            run_action = missing.download_again
+            if action == missing.DONT_WANT:
+                # final: the folders are looked at first, so a file put back since the last scan links again before
+                # anything is forgotten (FA); what goes stays within a dry run of the records as they were before that
+                asked = self._missing_dry_run(ids, action)["ids"]
+                library.scan_library(self._paths, ctx.emit)
+                run_action = functools.partial(missing.dont_want, asked=asked)
             state, recovered = self._begin()
             results = run_action(self._paths, ids, now=self._svc.now, state=state)
             done = [r.track_id for r in results if r.state == "done"]
@@ -5794,9 +5801,7 @@ class CliApi(HubApi):
         may still skip its song there). The window never calls `missing_files` when its preview's `confirm` is null, so
         only the command line comes here."""
         action = self._missing_action(action)
-        ids = self._track_list(track_ids)
-        state = self._state()
-        p = missing.preview(state, ids, action, self._place(state), self._today())
+        p = self._missing_dry_run(self._track_list(track_ids), action)
         if p["n"]:
             return {}
         results = missing.skipped_results(p)

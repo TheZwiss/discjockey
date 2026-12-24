@@ -28,6 +28,7 @@ export const REASON_WORDS: Record<MissingReason, string> = {
   check_open: 'Its rekordbox check is still open: finish it first.',
   place_refused: "The sync couldn't put its better version in; it tries again when that changes.",
   asked: 'You asked for it already: it happens at your next sync.',
+  not_asked: 'It was only just found to be missing, so it was left. Ask again to forget it.',  // a real job's scan only
 };
 /** missing.WILL */
 export const WILL = {

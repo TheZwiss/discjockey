@@ -14,6 +14,7 @@ from hub_helpers import choose_music, entry, make_root, write, write_state
 from rekordbox_helpers import make_master
 
 from discjockey import db
+from discjockey.cli import follow
 from discjockey.hub import catalog, ids
 from discjockey.library import load_state
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
@@ -251,6 +252,18 @@ def test_dont_want_without_yes_is_refused_with_the_question_and_the_preview_and_
     assert [(i["track_id"], i["will"], i["upgrade_waiting"], i["never"]) for i in env["data"]["items"]] == [
         ("t4", True, True, False)]
     assert env["job"] is None and tree(lib) == before and tracks(lib) == state
+
+
+@pytest.mark.parametrize("line, next_line", [
+    (["missing", "dont-want", "--all"], "missing dont-want {ids} --yes"),
+    (["missing", "dont-want", "t4", "t7", "t5", "--json"], "missing dont-want t4 t5 --yes"),   # t7's file is there
+    (["missing", "dont-want", "t4"], "missing dont-want t4 --yes"),
+])
+def test_the_line_after_the_question_names_exactly_the_songs_the_question_was_about(lib, capsys, line, next_line):
+    """Phase 6, F3a-1: a `--yes` run later selects again, so the line the refusal hands out names the dry run's songs."""
+    code, env = run_json(line, capsys)
+    assert code == REFUSED and env["reason"] == "needs_yes", env
+    assert env["next"][0]["run"].removeprefix(follow.command_path() + " ") == next_line.format(ids=" ".join(env["data"]["ids"]))
 
 
 def test_dont_want_with_yes_forgets_the_song_and_its_parked_download_only(lib, capsys):

@@ -1272,6 +1272,19 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(flow.busy).toBe(false);
   });
 
+  it('a yes runs for exactly the songs the question was about, not for every picked key (F3a-1)', async () => {
+    const { ids, here } = env();
+    const present = here[0];
+    const dont = vi.spyOn(api, 'missing_files');
+    yes();
+    await new RemovalFlow().run('dont_want', [present, ids!.own]);
+    expect(dont).toHaveBeenCalledWith([ids!.own], 'dont_want');
+    const trash = vi.spyOn(api, 'move_to_trash');
+    yes();
+    await new TrashFlow().run([here[1], ids!.plain]);
+    expect(trash).toHaveBeenCalledWith([here[1]]);
+  });
+
   it('RemovalFlow is busy from the pick on, also for Don\'t want it while its preview is read; a second pick waits', async () => {
     const { ids } = env('removal_not_found');
     const flow = new RemovalFlow();

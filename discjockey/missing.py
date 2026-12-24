@@ -24,7 +24,7 @@ lock.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 
@@ -42,7 +42,8 @@ HINT_TWICE = "Delete or move away the copies you don't want; the one left links 
 NO_SONG = "Discjockey has no record of this song."  # also Move to Trash's `no_song` (`trash.REASONS`)
 
 # `why_not`'s reasons, in the order they are tried, with their words (plan §5.4). `wrong_action` names the action the
-# song gets instead (`reason_words`).
+# song gets instead (`reason_words`). The last, `not_asked`, is no `why_not` answer: only a Don't want it run gives it
+# (`dont_want`'s `asked`).
 REASONS = {
     "not_missing": "Its file is back.",
     "away": "Its drive isn't connected; plug it in to decide.",
@@ -51,6 +52,7 @@ REASONS = {
     "check_open": "Its rekordbox check is still open: finish it first.",
     "place_refused": "The sync couldn't put its better version in; it tries again when that changes.",
     "asked": "You asked for it already: it happens at your next sync.",
+    "not_asked": "It was only just found to be missing, so it was left. Ask again to forget it.",
 }
 
 # the `why_not` reasons whose words the To-do note's `hint` says already: `view`'s `foot_note` leaves them out
@@ -506,7 +508,7 @@ def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[
 
 
 def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], datetime],
-              state: dict | None = None) -> list[ItemResult]:
+              state: dict | None = None, asked: Collection[str] | None = None) -> list[ItemResult]:
     """Don't want it (issue 51 D1) for `keys`, under the caller's library lock; final, no undo of its own (a playlist
     song comes back with Download under Never download on the Sync page). Fresh records (or the caller's `state`,
     opened under the same lock), `why_not` per song again (a changed song is `skipped` with its reason), then
@@ -514,13 +516,17 @@ def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], da
     tokens, and `forget.apply` saves once, deletes each parked better version (`library.delete_parked`, which refuses
     any path outside `Upgrades ready/`) only after the save has committed and logs each song. No music file of the
     user's is touched: the song's own file is not there. The caller scans the folders first (a file put back since the
-    last scan links again, and its song is skipped as `not_missing`)."""
+    last scan links again, and its song is skipped as `not_missing`). `asked` (the `ids` of the dry run of the records
+    as they stood before that scan): a song outside it is skipped as `not_asked`, so the scan can take a song out of
+    what the question named and never put one in."""
     state = library.open_state(paths) if state is None else state
     when, keys = now(), list(dict.fromkeys(keys))
     results: list[ItemResult] = []
     going: list[str] = []
     for key in keys:
         e, reason = _checked(key, state, DONT_WANT)
+        if reason is None and asked is not None and key not in asked:
+            reason = "not_asked"
         if reason:
             results.append(_skip(key, DONT_WANT, reason, e))
             continue

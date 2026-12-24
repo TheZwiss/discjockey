@@ -189,12 +189,12 @@ def _holding(files: Sequence[Path]) -> Callable[[Master], dict[str, int]]:
 
 def preview(state: Mapping, keys: Sequence[str], root: Path, place: Callable[[str], str], away: Mapping[str, str],
             read: RekordboxReader) -> dict:
-    """What Move to Trash would do for `keys`, answered before it runs (plan §3.2); reads only: `{items, n, skipped,
+    """What Move to Trash would do for `keys`, answered before it runs (plan §3.2); reads only: `{items, n, ids, skipped,
     words, why_text, confirm, rekordbox}`. One item per song in the order asked, `{track_id, artist, title, file (the file's name),
     place (the Folder column's words), will, reason (a `REASONS` key), words (what happens, or the reason's), never (the
     song goes on Never download: `forget.goes_on_never`), upgrade_waiting (a parked better version goes with it),
     in_rekordbox (how many rekordbox tracks hold the file; None: not asked or not known)}`. `n` counts what will run,
-    `skipped` the rest; `words` is `summary`; `why_text` the one reason all the songs share when none can go (else None);
+    `ids` names them in the order asked (what a press sends), `skipped` the rest; `words` is `summary`; `why_text` the one reason all the songs share when none can go (else None);
     `confirm` the question (None when nothing runs). `rekordbox` is `{state:
     ready | none | unreadable, writing, holding}`: rekordbox's library is read through `read` only when some file will go
     (`holding`: how many of those files it holds); with none, it isn't read and says `none`."""
@@ -222,7 +222,7 @@ def preview(state: Mapping, keys: Sequence[str], root: Path, place: Callable[[st
             rb["holding"] = sum(1 for count in held.values() if count)
     note = rekordbox_note(len(going), rb["holding"], rb["state"], why) if going else None
     from .words import skipped_why  # at call time: words imports the outcome words, which import this module
-    return {"items": items, "n": len(going), "skipped": len(items) - len(going),
+    return {"items": items, "n": len(going), "ids": [i["track_id"] for i in going], "skipped": len(items) - len(going),
             "words": summary(len(going), len(items) - len(going)),
             "why_text": None if going else skipped_why(i["words"] for i in items),
             "confirm": confirm_for(going, note), "rekordbox": rb}

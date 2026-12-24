@@ -102,7 +102,7 @@ def test_found_twice_stops_both_actions_and_check_open_only_dont_want_it():
 
 def test_every_reason_has_words_and_wrong_action_names_the_other_action():
     assert list(missing.REASONS) == ["not_missing", "away", "wrong_action", "found_twice", "check_open",
-                                     "place_refused", "asked"]
+                                     "place_refused", "asked", "not_asked"]
     assert missing.reason_words("not_missing", "dont_want") == "Its file is back."
     assert missing.reason_words("away", "dont_want") == "Its drive isn't connected; plug it in to decide."
     assert missing.reason_words("wrong_action", "dont_want") == "This song gets Download again instead."
@@ -111,6 +111,8 @@ def test_every_reason_has_words_and_wrong_action_names_the_other_action():
         "Delete or move away the copies you don't want; the one left links again.")
     assert missing.reason_words("check_open", "dont_want") == "Its rekordbox check is still open: finish it first."
     assert missing.reason_words("asked", "download_again") == "You asked for it already: it happens at your next sync."
+    assert missing.reason_words("not_asked", "dont_want") == (
+        "It was only just found to be missing, so it was left. Ask again to forget it.")
 
 
 REFUSED = {"reason": "space", "message": "Not enough free space on that drive.", "at": "2026-11-18T09:00:00"}

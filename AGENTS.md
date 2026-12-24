@@ -85,7 +85,8 @@ Every command follows the same rules, so you can drive all of them the same way.
   (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing dont-want`, `track trash`, `rekordbox restore`,
   `version reject`, `login sign-out`, `tools rollback`, `setup music`): without it
   they answer `refused` / `needs_yes` with what they would do, and its `next` is the line you typed (paging and output
-  flags left out) plus `--yes`; a line that reads standard input names no `next`, the caller supplies that again. Any
+  flags left out) plus `--yes`, where the line could reach other songs by then (`--all`, `--rows`, or a typed song the
+  dry run skips) with the dry run's `data.ids` in their place; a line that reads standard input names no `next`, the caller supplies that again. Any
   other command answers `bad_args` to the flag.
 - **`discjockey call <method> [--args <json|->]`** sends a bridge method the window's own payload, through the same
   refusals as the noun-verb command. `help --json` lists the methods in `data.call_methods`. Prefer the noun-verb

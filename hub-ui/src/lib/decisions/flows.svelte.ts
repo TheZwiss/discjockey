@@ -315,22 +315,23 @@ export class MissingFlow {
   async downloadAgain(ids: string[], opts: { panel?: boolean } = {}): Promise<void> {
     await this.#run(ids, 'download_again', !!opts.panel);
   }
-  /** Asks first, with the engine's words: `opts.confirm` is the question the panel read (null: the engine has none to
-   *  ask, so nothing runs); without it the engine is asked for these songs now. */
+  /** Asks first, with the engine's words, and runs for exactly the songs that question was about: `opts.confirm` is
+   *  the question the panel read about `ids` (its `ids`; null: the engine has none to ask, so nothing runs); without it
+   *  the engine is asked about these songs now, and the yes runs for the dry run's `ids`. */
   async dontWant(ids: string[], opts: { panel?: boolean; confirm?: Confirm | null } = {}): Promise<void> {
     if (!ids.length || this.busy) return;
-    const q = opts.confirm !== undefined ? opts.confirm : await this.#question(ids);
-    if (!q) return;
-    if (!(await confirm(q))) return;
-    await this.#run(ids, 'dont_want', !!opts.panel);
+    const q = opts.confirm === undefined ? await this.#question(ids) : { confirm: opts.confirm, ids };
+    if (!q?.confirm) return;
+    if (!(await confirm(q.confirm))) return;
+    await this.#run(q.ids, 'dont_want', !!opts.panel);
   }
-  /** Don't want it's question for `ids`, from the engine's dry run; null when it can't be read or no song would run (a
-   *  toast says why). */
-  async #question(ids: string[]): Promise<Confirm | null> {
+  /** Don't want it's question for `ids` and the songs it is about, from the engine's dry run; null when it can't be read
+   *  or no song would run (a toast says why). */
+  async #question(ids: string[]): Promise<{ confirm: Confirm; ids: string[] } | null> {
     const p = await dryRun(() => api.missing_files_preview(ids, 'dont_want'));
     if (!p) return null;
-    if (!p.confirm) nothingToRun(p);
-    return p.confirm;
+    if (!p.confirm) { nothingToRun(p); return null; }
+    return { confirm: p.confirm, ids: p.ids };
   }
 
   async #run(ids: string[], action: MissingAction, panel: boolean): Promise<void> {
@@ -361,7 +362,8 @@ function nothingToRun(p: { words: string; why_text: string | null }): void {
 }
 
 /** Move to Trash for the Library's rows (issue 51): the engine's dry run (`move_to_trash_preview`) → its question with the
- *  list of files and the rekordbox note → the job (`move_to_trash`) → its end as a toast. When nothing would go the
+ *  list of files and the rekordbox note → the job (`move_to_trash`, for the dry run's `ids`: the files listed, no other)
+ *  → its end as a toast. When nothing would go the
  *  engine's line is the toast; a bridge problem is the house problem toast. */
 export class TrashFlow {
   busy = $state(false);
@@ -374,7 +376,7 @@ export class TrashFlow {
       if (!p) return;
       if (!p.confirm) { nothingToRun(p); return; }
       if (!(await confirm(p.confirm))) return;
-      jobToast(await runJob<TrashResult>(api.move_to_trash(keys), { quiet: true, success: false }));
+      jobToast(await runJob<TrashResult>(api.move_to_trash(p.ids), { quiet: true, success: false }));
     } finally {
       this.busy = false;
     }

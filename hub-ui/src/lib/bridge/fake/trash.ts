@@ -106,7 +106,7 @@ export function previewTrash(s: FakeState, ids: string[]): TrashPreview {
       upgrade_waiting: !!t?.upgrade, in_rekordbox: asked && state === 'ready' && reason === null ? (t!.inRekordbox === false ? 0 : 1) : null };
   });
   const rows = items.filter((i) => i.will);
-  return { items, n: rows.length, skipped: items.length - rows.length, words: summary(rows.length, items.length - rows.length),
+  return { items, n: rows.length, ids: rows.map((i) => i.track_id), skipped: items.length - rows.length, words: summary(rows.length, items.length - rows.length),
     why_text: rows.length ? null : skippedWhy(items.map((i) => i.words)),
     confirm: confirmFor(rows, asked ? note(rows.length, rb.holding, rb.state) : null), rekordbox: rb };
 }

@@ -502,8 +502,8 @@ def test_every_resolve_kind_of_a_typed_word_is_one_the_api_makes_or_one_the_comm
 
 
 def test_no_needs_yes_dry_run_stores_a_plan_so_its_next_needs_no_plan_flag():
-    """`yes_next` adds `--yes` and nothing else: a `needs_yes` entry whose dry run stored a plan would need `--plan <id>`
-    on the line too. Today none does (the 12 rows' dry runs are `check_music_folder`, a what-if, or in
+    """`yes_next` adds `--yes` (and names the songs of a dry run that has `ids`), never `--plan`: a `needs_yes` entry whose
+    dry run stored a plan would need `--plan <id>` on the line too. Today none does (the 12 rows' dry runs are `check_music_folder`, a what-if, or in
     `NO_PLAN_COMMANDS`); a new one fails here and adds its `--plan` to `yes_next`."""
     stores = [" ".join(e.command) for e in catalog.ENTRIES if not e.planned and e.needs_yes and e.dry_run
               and e.dry_run != "check_music_folder" and " ".join(e.command) not in NO_PLAN_COMMANDS]

@@ -537,7 +537,10 @@ export type FileState = 'here' | 'offline' | 'folder_missing' | 'file_missing';
  * again song gets Don't want it as a second button (`MissingView.also`).
  */
 export type MissingAction = 'download_again' | 'dont_want';
-/** Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies. */
+/**
+ * Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies.
+ * `not_asked` is a run's alone: Don't want it's own scan of the folders found the song missing only then.
+ */
 export type MissingReason =
   | 'not_missing'
   | 'away'
@@ -545,7 +548,8 @@ export type MissingReason =
   | 'found_twice'
   | 'check_open'
   | 'place_refused'
-  | 'asked';
+  | 'asked'
+  | 'not_asked';
 /** How well a parked version lines up with the current file (the measurement behind "the cues stay"). */
 export type Alignment = {
   /** Drift over the file in milliseconds, or null when not measured. */
@@ -3185,6 +3189,8 @@ export type TrashPreview = {
   items: TrashPreviewItem[];
   /** How many will run. */
   n: number;
+  /** The keys of the songs that run, in the order asked. */
+  ids: string[];
   /** How many will not. */
   skipped: number;
   /** The one line ("Moves 2 files to the Trash; 1 is skipped."). */

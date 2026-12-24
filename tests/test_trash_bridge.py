@@ -16,6 +16,7 @@ from hub_helpers import (choose_music, entry, fake_spotify, make_api, make_root,
 from rekordbox_helpers import make_master
 
 from discjockey import db, library, macos_trash, trash
+from discjockey.cli import follow
 from discjockey.hub import catalog, ids, views
 from discjockey.library import load_state
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
@@ -141,6 +142,7 @@ def test_the_preview_is_the_engines_answer_in_the_engines_words(lib):
     want = trash.preview(state, asked, paths.root, api._place(state), api._away_roots(), api._read_rekordbox)
     assert {k: v for k, v in got.items() if k != "ok"} == want
     assert got["words"] == "Moves 2 files to the Trash; 2 are skipped."
+    assert got["ids"] == ["t1", "t2"]   # what a press sends: the files the question lists, in the order asked
     assert [(i["track_id"], i["will"], i["reason"]) for i in got["items"]] == [
         ("t1", True, None), ("m1", False, "not_here"), ("t2", True, None), ("nope", False, "no_song")]
     assert got["items"][0]["words"] == "Goes to the Trash; never downloaded again"   # a playlist song
@@ -288,6 +290,13 @@ def test_track_trash_without_yes_is_refused_with_the_question_and_the_preview_an
     assert env["message"] == catalog.confirm_words(catalog.entry_of("move_to_trash", "track trash"))
     assert [(i["track_id"], i["will"]) for i in env["data"]["items"]] == [("t1", True)]
     assert env["job"] is None and trashed() == [] and (cli_lib.root / LOSSLESS).exists()
+
+
+def test_the_line_after_the_trash_question_names_the_files_the_question_listed(cli_lib, capsys):
+    """Phase 6, F3a-1: a `--yes` run later asks every song again, so the line the refusal hands out names the dry run's."""
+    code, env = run_json(["track", "trash", "t1", "m1"], capsys)
+    assert code == 7 and env["reason"] == "needs_yes" and env["data"]["ids"] == ["t1"], env
+    assert env["next"][0]["run"].removeprefix(follow.command_path() + " ") == "track trash t1 --yes"
 
 
 def test_track_trash_dry_run_answers_the_preview_and_needs_no_yes(cli_lib, capsys):

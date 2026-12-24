@@ -11146,7 +11146,7 @@
       "type": "object"
     },
     "MissingReason": {
-      "description": "Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies.",
+      "description": "Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies. `not_asked` is a run's alone: Don't want it's own scan of the folders found the song missing only then.",
       "enum": [
         "not_missing",
         "away",
@@ -11154,7 +11154,8 @@
         "found_twice",
         "check_open",
         "place_refused",
-        "asked"
+        "asked",
+        "not_asked"
       ]
     },
     "MissingResult": {
@@ -22187,6 +22188,14 @@
           "description": "The question for the songs that run; null when none runs.",
           "x-shown": true
         },
+        "ids": {
+          "description": "The keys of the songs that run, in the order asked.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
         "items": {
           "description": "One item per song.",
           "items": {
@@ -22231,6 +22240,7 @@
       "required": [
         "items",
         "n",
+        "ids",
         "skipped",
         "words",
         "why_text",

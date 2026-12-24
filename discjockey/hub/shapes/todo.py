@@ -29,8 +29,9 @@ MissingAction = alias(
         "again song gets Don't want it as a second button (`MissingView.also`).")
 MissingReason = alias(
     "MissingReason",
-    Literal["not_missing", "away", "wrong_action", "found_twice", "check_open", "place_refused", "asked"],
-    doc="Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies.")
+    Literal["not_missing", "away", "wrong_action", "found_twice", "check_open", "place_refused", "asked", "not_asked"],
+    doc="Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies. `not_asked` "
+        "is a run's alone: Don't want it's own scan of the folders found the song missing only then.")
 
 
 # --- the parts of a song's details (`track`, its answer below: its decision is made of To-do's items) ---

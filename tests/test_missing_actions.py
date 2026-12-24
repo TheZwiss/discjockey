@@ -227,6 +227,18 @@ def test_dont_want_it_scans_first_so_a_file_put_back_since_the_last_scan_is_not_
         assert db.decisions(conn)["same_song"] == [["t1", "t5", "not_same"]]
 
 
+def test_dont_want_it_never_forgets_a_song_that_only_its_own_scan_found_missing(lib):
+    """Phase 6, F3a-1: the question was about the records as they stood; the job's scan may take a song out of it (a
+    file put back), never put one in (the file of t7 went since the last scan)."""
+    api, rec, paths = lib
+    (paths.root / entries(paths)["t7"]["path"]).unlink()
+    f = wait_job(api, rec, api.missing_files(["t5", "t7"], "dont_want"))
+    assert f.ok and f.result["done"] == ["t5"] and f.result["skipped"] == ["t7"]
+    assert [(r["reason"], r["words"]) for r in f.result["results"] if r["track_id"] == "t7"] == [
+        ("not_asked", missing.REASONS["not_asked"])]
+    assert entries(paths)["t7"]["missing_since"]   # the scan's mark stays: the next question names it
+
+
 def test_dont_want_it_never_deletes_a_file_that_is_not_discjockeys_parked_download(lib):
     api, rec, paths = lib
     f = wait_job(api, rec, api.missing_files(["t6"], "dont_want"))

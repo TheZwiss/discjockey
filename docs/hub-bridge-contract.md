@@ -1220,7 +1220,7 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   want; the one left links again." (the same sentence as the details' hint; refused for both actions, amended at FB: a song
   whose file is in several places isn't forgotten, both copies are there); `check_open` (Don't want it only) "Its rekordbox check is still open:
   finish it first."; `place_refused` "The sync couldn't put its better version in; it tries again when that changes." (the fallback;
-  the item says the refusal record's own message instead, e.g. "Not enough free space on that drive."); `asked` "You asked for it already: it happens at your next sync."
+  the item says the refusal record's own message instead, e.g. "Not enough free space on that drive."); `asked` "You asked for it already: it happens at your next sync." One more is only ever a result's: `not_asked` "It was only just found to be missing, so it was left. Ask again to forget it." (Don't want it's own scan of the folders found the song missing only then).
 - **Fake backend**: scenario `missing_files` (`hub-ui/src/lib/bridge/fake/missingFiles.ts`): the plain scenario with eleven
   songs whose file waits as missing (a playlist song, one with a parked better version, one found in two places, one
   marked Never download, a hidden one, one whose Download again was asked, one whose Download again was asked and whose
@@ -1258,8 +1258,9 @@ reason.
   them: "Don't want this song?" for one, "Don't want these {n} songs?" for several, a body of up to three sentences in
   this order, each only when it applies (what is forgotten; the playlist songs, which are never downloaded again, and
   the way back under Never download on the Sync page; the own songs, whose file would come back as a new song),
-  `confirm_label` "Don't want it", `tone` "danger"; null for Download again and for `n` 0. The window sends the
-  ids whose item has `will` and shows these words as they are. Reads only: no lock beyond the hub's read, nothing
+  `confirm_label` "Don't want it", `tone` "danger"; null for Download again and for `n` 0. `ids` names the songs whose
+  item has `will`: a press sends exactly those (a picked song the question was not about is never sent), and the window
+  shows these words as they are. Reads only: no lock beyond the hub's read, nothing
   is stored.
   Shape: `MissingPreview` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 - **`missing_files(track_ids, action)`** (write job, kind `missing_files`; answers `busy`, `console` and `sync_running`
@@ -1283,7 +1284,9 @@ reason.
     token with every token it was known by (`tokens`, so the sync and the Library's playlist views still know them for
     one song; taking it off Never download makes the next sync download it as a new song). It deletes no music file:
     the song's own file is not there, and a parked record that names a path outside `Upgrades ready/` leaves that
-    file alone. The job scans the watched folders first, so a file put back since the last scan is not forgotten.
+    file alone. The job scans the watched folders first, so a file put back since the last scan is not forgotten. That scan only
+    takes songs out of what a dry run of the records named before it: a song it finds missing for the first time is
+    `skipped` as `not_asked`, so a run never forgets a song no question could have named.
     Nothing is forgotten by a scan, a sync or the preview, only by this call. A song on Never download is left out of
     a Library playlist view and the sidebar's count of it (`views._playlist_songs`); a song on Never download that still
     has a file is listed under `also`, as any file of the playlist's folder whose song the playlist does not hold (no
@@ -1313,7 +1316,8 @@ and `macos_trash.py` (the one place a file goes to the macOS Trash, through Find
 only wraps them and the window shows the engine's words.
 
 - **`move_to_trash_preview(track_ids)`** (read, no library lock; the dry run of `track trash`): `TrashPreview`, one item
-  per song in the order asked with `will`, `reason` (`TrashReason`: `no_song`, `no_file`, `not_here` (its file isn't
+  per song in the order asked with `will`, and `ids`, the songs that would run (a press sends exactly those, as for
+  Don't want it), `reason` (`TrashReason`: `no_song`, `no_file`, `not_here` (its file isn't
   there: Don't want it is its action), `away`, `folder_missing`, `check_open`, `no_trash`), `words`, `never` (a playlist
   song also goes on Never download), `upgrade_waiting`, `in_rekordbox` (how many rekordbox tracks hold the file). `n`,
   `skipped` and `words` ("Moves 2 files to the Trash; 1 is skipped."), `confirm` (null when none runs): `title`

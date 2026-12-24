@@ -25,7 +25,7 @@ from ..rekordbox.locate import locate
 from . import bind, envelope, follow, worker
 from .parser import (BATCH_SELECTION_WORDS, GUARD_FLAGS, NOT_BUILT, PAGING_ON_RUN,
                      PLAN_ON_DRY_RUN, SELECTION_WORDS, SWITCH_WORDS, SYNC_DRY_RUN_WORDS, Flags, UsageError,
-                     matched_entry, parameters_of, selects, signature_of)
+                     matched_entry, parameters_of, parse, selects, signature_of)
 
 FIXED_NEEDS_WORDS = "{method} needs {keys} with one of the values it takes."
 FIXED_GIVEN_WORDS = "{method} takes {key} {takes} here, not {given}."
@@ -316,13 +316,16 @@ def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=No
 YES_DROPPED = ("--json", "--jsonl", "--no-color", "--verbose")  # how the answer is printed, not what the line does
 YES_PAGING = ("--limit", "--offset")  # page a dry run's list; a write refuses them (`PAGING_ON_RUN`)
 YES_STDIN = ("-", "--password-stdin")  # a line that reads stdin is not runnable as it stands
+YES_SWITCHES = ("--all", "--rows")  # the lines that choose the songs themselves (design §7.3) ...
+YES_NARROWING = ("--in", "--todo", "--search", "--quality")  # ... and the words that narrow them
 
 
 def yes_next(argv: list[str], env: dict) -> dict:
     """A `needs_yes` refusal that names no next step gets the line that does it: the typed line without the paging and
-    output flags, with `--yes` (design §4.3: every refusal carries `next`). No line for one that reads stdin (a `-`
-    word, `--args -`, `--args=-`, `--password-stdin`): the person has to supply that again. No `--plan`: no `needs_yes` entry's dry
-    run stores a plan (a catalog test keeps it so), so the line needs none."""
+    output flags, with `--yes` (design §4.3: every refusal carries `next`), naming the songs the question was about
+    (`_naming_the_asked`). No line for one that reads stdin (a `-` word, `--args -`, `--args=-`, `--password-stdin`): the
+    person has to supply that again. No `--plan`: no `needs_yes` entry's dry run stores a plan (a catalog test keeps it
+    so), so the line needs none."""
     if env.get("outcome") != "refused" or env.get("reason") != "needs_yes" or env.get("next"):
         return env
     line, skip = [], False
@@ -335,7 +338,31 @@ def yes_next(argv: list[str], env: dict) -> dict:
             line.append(word)
     if any(word in YES_STDIN or word.endswith("=-") for word in line):
         return env
+    line = _naming_the_asked(line, env.get("data"))
     return {**env, "next": [{"run": shlex.join([*line, "--yes"]), "why": words.YES_WHY}]}
+
+
+def _naming_the_asked(line: list[str], data: object) -> list[str]:
+    """`line` with the songs the question was about (the dry run's `ids`) in place of how they were chosen, when the line
+    could reach others by the time it runs: `--all` and `--rows` choose again, and a song the question skipped may run by
+    then. A dry run that names no `ids`, or a line whose typed songs all run, is returned as it is."""
+    asked = data.get("ids") if isinstance(data, Mapping) else None
+    if not asked:
+        return line
+    parsed = parse(line)
+    if not parsed.entries or not (parsed.flags.all or parsed.flags.rows or data.get("skipped")):  # `call` names them in --args
+        return line
+    drop = {*YES_SWITCHES, *(parsed.args.get("track_ids") or ())}
+    kept, skip = [], False
+    for word in line:
+        if skip:
+            skip = False
+        elif word in YES_NARROWING:
+            skip = True
+        elif word not in drop and not word.startswith(tuple(f"{flag}=" for flag in YES_NARROWING)):
+            kept.append(word)
+    at = kept.index(parsed.command[-1]) + 1  # straight after the command, so no flag takes a song as its value
+    return [*kept[:at], *asked, *kept[at:]]
 
 
 def job_flags(flags: Flags, allowed: tuple[str, ...] = ()) -> list[str]:
