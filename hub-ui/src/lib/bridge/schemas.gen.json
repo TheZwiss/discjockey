@@ -9247,7 +9247,7 @@
           "x-shown": true
         },
         "last": {
-          "description": "The newest event of each type, as events.ts `HubEvent`, by the event's type name.",
+          "description": "The newest event of each type, as events.ts `HubEvent`, by the event's type name, without what a later event made untrue: `ActionStarted` drops `StepChanged`, `Progress`, `Waiting`, `SourceChosen` and `Checked`; `SourceChosen` drops `Progress` and `Checked`; `StepChanged` drops `Waiting`, and a `Progress` of another step.",
           "x-shown": true
         },
         "results": {
@@ -9282,7 +9282,7 @@
           "x-shown": false
         },
         "usage": {
-          "description": "The newest `AccountUsage` event of each service, in the order the services first reported (`last` keeps only the newest one overall); empty until a download counted.",
+          "description": "The newest `AccountUsage` event of each service, in the order the services first reported (`last` keeps only the newest one overall); empty until one was sent (a sync with Qobuz sends Qobuz's before it downloads).",
           "items": {},
           "type": "array",
           "x-shown": true

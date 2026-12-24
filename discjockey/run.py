@@ -25,7 +25,7 @@ from . import (
 )
 from .accounts import ACCOUNTS
 from .acquire import Acquirer, make_ready
-from .events import ActionStarted, Cancelled, CancelToken, Emit, Message, Result, RunFinished, no_emit
+from .events import AccountUsage, ActionStarted, Cancelled, CancelToken, Emit, Message, Result, RunFinished, no_emit
 from .execute import Executor
 from .hub import views
 from .fallback import FallbackSource, stream_url
@@ -475,6 +475,14 @@ def clear_streaks(state: dict) -> None:
             row.pop("streak", None)
 
 
+def say_qobuz_today(budget: Budget, emit: Emit) -> None:
+    """What a sync says of Qobuz before it downloads anything: how much of today's limit is used, so that every front end
+    has the count from the start on. Only where Qobuz counts as set up (`views.services_of`). It reads the budget and
+    changes nothing."""
+    if "qobuz" in views.services_of(budget.settings):
+        emit(AccountUsage("qobuz", budget.used_today(), budget.allowance()))
+
+
 def budget_text(prep: Prepared) -> str:
     lines = [] if prep.settings.qobuz_skipped else [Budget(prep.state, lambda: None, prep.settings).describe()]
     lines += [b.describe() for b in account_budgets(prep.state, lambda: None, prep.settings).values()]
@@ -550,6 +558,7 @@ def finish_quietly(prep: Prepared, emit: Emit = no_emit, token: CancelToken | No
     token = token or CancelToken()
     clear_streaks(prep.state)  # a sync with nothing to download is still the next sync the person started
     library.save_state(prep.paths, prep.state)
+    say_qobuz_today(Budget(prep.state, lambda: None, prep.settings), emit)
     fill_kbps(prep.state, FallbackSource(emit=emit), emit)
     code, crash = 0, None
     try:
@@ -708,6 +717,7 @@ def execute(prep: Prepared, qobuz, *, emit: Emit = no_emit, token: CancelToken |
                         where=where)
     code, crash = 0, None
     try:
+        say_qobuz_today(budget, emit)
         step = "looking up the bitrate of older downloads"
         if fill_kbps(state, fallback, emit):
             save()

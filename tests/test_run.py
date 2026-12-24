@@ -5,7 +5,7 @@ import threading
 from types import SimpleNamespace
 import time
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,7 +16,8 @@ from discjockey import auto_upgrade, batches, db, library, run
 from discjockey.sources import spotify
 from discjockey.acquire import AcquireResult, Ready
 from discjockey.events import (
-    ActionFinished, BatchProgress, Cancelled, CancelToken, Message, ReadingPlaylist, Result, RunFinished,
+    AccountUsage, ActionFinished, BatchProgress, Cancelled, CancelToken, Message, ReadingPlaylist, Result, RunFinished,
+    RunStarted,
 )
 from discjockey.library import Paths, empty_state, save_state
 from discjockey.pacing import SharedPacer
@@ -165,6 +166,32 @@ def test_stop_from_another_thread_gives_every_action_a_result(paths, monkeypatch
     assert [r["section"] for r in results] == ["new_lossless", "queued", "queued"]
     assert results[1]["note"] == "stopped before this track was done"
     assert not any((paths.tmp).iterdir())
+
+
+def usages(events):
+    return [(e.service, e.used, e.allowance) for e in events if isinstance(e, AccountUsage)]
+
+
+@pytest.mark.parametrize("skipped, expected", [(False, [("qobuz", 7, 60)]), (True, [])])
+def test_a_sync_says_todays_qobuz_count_before_it_downloads(paths, monkeypatch, skipped, expected):
+    """Before `RunStarted`, so a front end has the count before the first download; nothing without Qobuz. A sync with
+    nothing to download says it too."""
+    monkeypatch.setattr(run, "Acquirer", lambda *a, **k: FakeAcquirer())
+    save_settings(paths.settings_file, Settings(qobuz_skipped=skipped, accounts={"youtube": Account("chrome", 30)}))
+    today = date.today()
+    state = library.open_state(paths)
+    state["qobuz_usage"] = {"days": {(today - timedelta(days=1)).isoformat(): 60, today.isoformat(): 7}, "signals": []}
+    library.save_state(paths, state)
+    events = []
+    run.execute(run.prepare(paths), None, emit=events.append)
+    assert usages(events) == expected
+    if expected:
+        first = next(i for i, e in enumerate(events) if isinstance(e, AccountUsage))
+        assert first < next(i for i, e in enumerate(events) if isinstance(e, RunStarted))
+    monkeypatch.setattr(spotify, "fetch_playlist", lambda s, line: FetchedPlaylist(line, [], []))
+    quiet = []
+    run.finish_quietly(run.prepare(paths), emit=quiet.append)
+    assert usages(quiet) == expected
 
 
 def test_finish_quietly_without_actions(paths, monkeypatch):

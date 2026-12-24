@@ -202,6 +202,31 @@ def test_the_snapshot_keeps_the_newest_account_usage_of_each_service(env):
     assert snap["last"]["AccountUsage"]["service"] == "qobuz"
 
 
+def test_the_snapshot_drops_what_a_second_source_and_the_next_song_made_untrue(env):
+    paths, js, rec, _ = env
+    song = Action("acquire", "t1", "A", SourceTrack("t1", "One", ("Artist",), "", None, 0, None), (0, 0))
+    seen = []
+
+    def work(ctx):
+        ctx.emit(ev.ActionStarted(1, 2, song))
+        ctx.emit(ev.SourceChosen("t1", "qobuz", "exact", "One", 192.0))
+        ctx.emit(ev.StepChanged("t1", "download"))
+        ctx.emit(Progress("t1", "download", 2, 2, "bytes"))
+        ctx.emit(ev.StepChanged("t1", "check"))
+        ctx.emit(ev.Checked("t1", 300.0, 192.0, "flac", False))
+        ctx.emit(ev.SourceChosen("t1", "youtube_music", "name", "One", 192.0))
+        ctx.emit(ev.StepChanged("t1", "download"))
+        seen.append(js.status()["job"]["last"])
+        ctx.emit(ev.ActionStarted(2, 2, song))
+        seen.append(js.status()["job"]["last"])
+
+    js.start("sync", work).done.wait(5)
+    during, after = seen
+    assert "Checked" not in during and "Progress" not in during  # the first file's, both of them
+    assert during["SourceChosen"]["source"] == "youtube_music" and during["StepChanged"]["step"] == "download"
+    assert set(after) == {"JobStarted", "ActionStarted"}  # nothing of the song before
+
+
 @pytest.mark.shapes_unchecked  # a stub's result under a real job kind
 def test_a_broken_event_does_not_break_the_job(env):
     paths, js, rec, _ = env

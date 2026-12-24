@@ -303,6 +303,8 @@ REGISTRY = {
     "from_text": words.from_text,
     "length_check_text": words.length_check_text,
     "usage_text": words.usage_text,
+    # a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
+    "last_events": jobs.last_events,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
     "waiting_answers_text": words.waiting_answers_text,
     "deferred_checks_text": words.deferred_checks_text,

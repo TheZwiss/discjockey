@@ -7,6 +7,7 @@ import pytest
 from audio_helpers import needs_ffmpeg
 
 from discjockey import events as events_module
+from discjockey.hub import jobs
 from discjockey.hub.registry import ProgressReducer, Registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +96,39 @@ def test_the_import_log_says_each_phase_in_the_engines_words():
         ("tags", 3, 3, "Reading tags · 3 of 3", 1.0), ("sound", 0, 3, "Checking the sound · 0 of 3", 0.0),
         ("sound", 3, 3, "Checking the sound · 3 of 3", 1.0), ("link", 0, 0, "Linking to your playlists", None)]
     assert lines("hub_events_import.jsonl")[-1]["message"] == "Imported 3 files."
+
+
+# What a later event makes untrue, as the contract says it: a kept type -> what ends it (a `Progress` also ends with a
+# step other than its own)
+UNTRUE_AFTER = {"StepChanged": {"ActionStarted"}, "Progress": {"ActionStarted", "SourceChosen"},
+                "Waiting": {"ActionStarted", "StepChanged"}, "SourceChosen": {"ActionStarted"},
+                "Checked": {"ActionStarted", "SourceChosen"}}
+
+
+def still_standing(events):
+    """The newest event of each type that no later event ended: what a snapshot after `events` must hold."""
+    newest = {e["type"]: i for i, e in enumerate(events)}
+    return {kind: events[i] for kind, i in newest.items()
+            if not any(later["type"] in UNTRUE_AFTER.get(kind, ())
+                       or (kind, later["type"]) == ("Progress", "StepChanged") and later["step"] != events[i]["step"]
+                       for later in events[i + 1:])}
+
+
+@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl"])
+def test_after_every_recorded_line_the_snapshot_holds_only_what_still_stands(name):
+    events = lines(name)
+    last = {}
+    for n, event in enumerate(events, 1):
+        last = jobs.last_events(last, event)
+        assert last == still_standing(events[:n]), n
+
+
+def test_a_recorded_sync_starts_from_qobuzs_count_and_the_first_download_adds_one():
+    used = [e["used"] for e in lines("hub_events_sync.jsonl") if e["type"] == "AccountUsage"]
+    assert used[1] == used[0] + 1
+    run = lines("hub_events_sync.jsonl")
+    assert next(i for i, e in enumerate(run) if e["type"] == "AccountUsage") < next(
+        i for i, e in enumerate(run) if e["type"] == "RunStarted")
 
 
 def test_the_stopped_sync_ends_with_130():

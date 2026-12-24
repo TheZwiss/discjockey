@@ -69,7 +69,7 @@ describe('reduceRun with the recorded sync', () => {
     expect(reduceRun(done, sync[i], 5000).last_started_at).toBe(5000);
   });
   it('ignores Progress for another track', () => {
-    const at = feed(sync.slice(0, 62));
+    const at = feed(sync.slice(0, 63));
     const other = reduceRun(at, { type: 'Progress', track_id: 'someone-else', step: 'download', done: 1, total: 2,
       unit: 'bytes' }, 2000);
     expect(other).toBe(at);
@@ -86,12 +86,12 @@ describe('reduceRun with the recorded sync', () => {
     expect(s2.progress?.rate).toBeCloseTo(0.3 * 180346 + 0.7 * 90173, 0);
   });
   it('events of another job are ignored', () => {
-    const fin = reduceRun(feed(sync.slice(0, 65)), { type: 'JobFinished', job_id: 'job:00000063', kind: 'hide', ok: true,
+    const fin = reduceRun(feed(sync.slice(0, 66)), { type: 'JobFinished', job_id: 'job:00000063', kind: 'hide', ok: true,
       problem: null, message: '', result: null }, 1);
     expect(fin.phase).toBe('running');
   });
   it('a failed job ends in failed with its problem', () => {
-    const f = reduceRun(feed(sync.slice(0, 65)), { type: 'JobFinished', job_id: 'job:00000002', kind: 'sync', ok: false,
+    const f = reduceRun(feed(sync.slice(0, 66)), { type: 'JobFinished', job_id: 'job:00000002', kind: 'sync', ok: false,
       problem: 'crashed', message: 'x', result: null }, 1);
     expect(f.phase).toBe('failed');
     expect(f.job_finished?.problem).toBe('crashed');
@@ -116,14 +116,14 @@ describe('runFromSnapshot', () => {
   };
   // the stamps order the events as they were reduced (one more than the one before), so a snapshot's differ from a replay's
   const strip = (s: RunState) => ({ ...s, messages: [], started_at: null, last_started_at: null, last_finished_at: null });
-  for (const n of [11, 35, 65, 88, 105]) {
+  for (const n of [12, 36, 66, 89, 106]) {
     it(`gives the same state as replaying the first ${n} events`, () => {
       expect(strip(runFromSnapshot(snapOf(sync.slice(0, n)), 1000))).toEqual(strip(feed(sync.slice(0, n))));
     });
   }
   it('restores the usage of every service, not only the last one that reported', () => {
     const usage = (service: string, used: number, allowance: number): HubEvent => ({ type: 'AccountUsage', service, used, allowance });
-    const evs = [...sync.slice(0, 11), usage('qobuz', 3, 80), usage('youtube', 5, 20), usage('qobuz', 4, 80), usage('youtube', 6, 20)];
+    const evs = [...sync.slice(0, 12), usage('qobuz', 3, 80), usage('youtube', 5, 20), usage('qobuz', 4, 80), usage('youtube', 6, 20)];
     const s = runFromSnapshot(snapOf(evs), 1000);
     expect(s.usage).toEqual({ qobuz: { used: 4, allowance: 80 }, youtube: { used: 6, allowance: 20 } });
     expect(s.qobuz).toEqual({ used: 4, allowance: 80 });
@@ -133,7 +133,7 @@ describe('runFromSnapshot', () => {
     expect(runFromSnapshot(snapOf(sync), 1000).phase).toBe('finished');
   });
   it('a job that is stopping says so', () => {
-    const snap = { ...snapOf(sync.slice(0, 65)), stopping: true };
+    const snap = { ...snapOf(sync.slice(0, 66)), stopping: true };
     expect(runFromSnapshot(snap, 1000).phase).toBe('stopping');
   });
 });

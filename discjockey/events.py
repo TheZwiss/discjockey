@@ -233,8 +233,8 @@ class Checked:
 
 @dataclass(frozen=True)
 class AccountUsage:
-    """After each download that counts toward a service's daily limit (Qobuz, YouTube Premium, SoundCloud Go+).
-    `text`: "Qobuz 12 of 60 today"."""
+    """How much of a service's daily limit (Qobuz, YouTube Premium, SoundCloud Go+) is used: after each download that
+    counts toward it, and Qobuz's once when a sync starts (`run.say_qobuz_today`). `text`: "Qobuz 12 of 60 today"."""
     service: str
     used: int
     allowance: int

@@ -551,3 +551,10 @@ def test_no_product_code_builds_the_null_pacer():
     root = Path(pacing.__file__).parent
     builds = [str(f.relative_to(root)) for f in root.rglob("*.py") if "NoPacer(" in f.read_text(encoding="utf-8")]
     assert builds == []
+
+
+def test_reading_todays_numbers_starts_no_usage_row():
+    state = {}
+    b = Budget(state, lambda: None, Settings(), service="qobuz")
+    assert (b.used_today(), b.allowance() > 0, b.remaining() > 0, b.exhausted()) == (0, True, True, False)
+    assert state == {}

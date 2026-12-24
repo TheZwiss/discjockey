@@ -2267,7 +2267,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   }
   if (baseScenario === 'stopped') {
     at(() => {
-      startReplay(SYNC_START_LINE, { events: STREAMS.stopped, preRun: 36 });
+      // the second song's search is waiting its turn (the recording's sixth search wait)
+      startReplay(SYNC_START_LINE, { events: STREAMS.stopped, preRun: lineOf(STREAMS.stopped, (e) => e.type === 'Waiting', 5) });
       if (job) job.stopping = true;
     });
   }

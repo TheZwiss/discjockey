@@ -11,6 +11,7 @@ import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, too
 import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare, removeWords, tooManyText } from './importWords';
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
 import { neverTitle } from './switches';
+import { lastEvents } from './replay';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
 import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
@@ -92,6 +93,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   from_text: fromText,
   length_check_text: lengthCheckText,
   usage_text: usageText,
+  // a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
+  last_events: lastEvents,
   up_to_date_line: upToDateLine,
   collection_switch: collectionSwitch,
   blocks_of: blocksOf,

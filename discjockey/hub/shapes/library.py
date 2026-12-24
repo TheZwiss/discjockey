@@ -818,10 +818,14 @@ class JobSnap(TypedDict):
         "batch kind, else null: `upgrade` for Same track, `convert` for what Convert, Give it its clean name, Make "
         "all and the CDJ group's Convert all start; for `batch_resume` the stopped batch's own kind. After a reload it "
         "says whose batch runs; the live `JobStarted` event carries the same.")]]
-    last: Annotated[Any, F("The newest event of each type, as events.ts `HubEvent`, by the event's type name.")]
+    last: Annotated[Any, F(
+        "The newest event of each type, as events.ts `HubEvent`, by the event's type name, without what a later event "
+        "made untrue: `ActionStarted` drops `StepChanged`, `Progress`, `Waiting`, `SourceChosen` and `Checked`; "
+        "`SourceChosen` drops `Progress` and `Checked`; `StepChanged` drops `Waiting`, and a `Progress` of another "
+        "step.")]
     usage: NotRequired[Annotated[list[Any], F(
         "The newest `AccountUsage` event of each service, in the order the services first reported (`last` keeps only "
-        "the newest one overall); empty until a download counted.")]]
+        "the newest one overall); empty until one was sent (a sync with Qobuz sends Qobuz's before it downloads).")]]
     results: Annotated[Any, F("The `ActionFinished` events so far, as events.ts `HubEvent`s, in a list.")]
     finished: Annotated[Any, F("The `JobFinished` event as events.ts `HubEvent`, null while the job runs.")]
     actions: Annotated[list[PlannedAction], F("The run's planned actions in the order the run does them; empty until "

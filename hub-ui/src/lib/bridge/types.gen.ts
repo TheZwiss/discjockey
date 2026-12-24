@@ -3387,11 +3387,17 @@ export type JobSnap = {
    * it says whose batch runs; the live `JobStarted` event carries the same.
    */
   batch_kind?: 'upgrade' | 'convert' | 'mixed' | null;
-  /** The newest event of each type, as events.ts `HubEvent`, by the event's type name. */
+  /**
+   * The newest event of each type, as events.ts `HubEvent`, by the event's type name, without what a later
+   * event made untrue: `ActionStarted` drops `StepChanged`, `Progress`, `Waiting`, `SourceChosen` and
+   * `Checked`; `SourceChosen` drops `Progress` and `Checked`; `StepChanged` drops `Waiting`, and a `Progress`
+   * of another step.
+   */
   last: any;
   /**
    * The newest `AccountUsage` event of each service, in the order the services first reported (`last` keeps
-   * only the newest one overall); empty until a download counted.
+   * only the newest one overall); empty until one was sent (a sync with Qobuz sends Qobuz's before it
+   * downloads).
    */
   usage?: any[];
   /** The `ActionFinished` events so far, as events.ts `HubEvent`s, in a list. */

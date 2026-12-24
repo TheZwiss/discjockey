@@ -60,7 +60,21 @@ export function freezeLine(raw: string | null): number | null {
   return Object.hasOwn(SYNC_LINES, raw) ? (SYNC_LINES as Record<string, number>)[raw] : null;
 }
 
-/** What Python's job_status() keeps per job (jobs.py JobRecord). */
+/** An event's type → the types it makes untrue (jobs.py ENDS); a `StepChanged` also ends the `Progress` of another step. */
+const ENDS: Record<string, string[]> = {
+  ActionStarted: ['StepChanged', 'Progress', 'Waiting', 'SourceChosen', 'Checked'],
+  SourceChosen: ['Progress', 'Checked'],
+  StepChanged: ['Waiting'],
+};
+
+/** `last` (type → the newest event of that type) after `e`, without what `e` made untrue (jobs.py last_events). */
+export function lastEvents(last: Record<string, any>, e: { type: string; step?: string }): Record<string, any> {
+  const over = new Set(ENDS[e.type] ?? []);
+  if (e.type === 'StepChanged' && last.Progress?.step !== e.step) over.add('Progress');
+  return { ...Object.fromEntries(Object.entries(last).filter(([type]) => !over.has(type))), [e.type]: e };
+}
+
+/** What Python's job_status() keeps per job (jobs.py Job). */
 export class JobRecord {
   last: Record<string, any> = {};
   usage: Record<string, any> = {};
@@ -71,7 +85,7 @@ export class JobRecord {
   constructor(public id: string, public kind: string, public track_id: string | null, public started: string,
     public batch_kind: JobSnap['batch_kind'] = null) {}
   record(e: HubEvent): void {
-    this.last[e.type] = e;
+    this.last = lastEvents(this.last, e);
     if (e.type === 'AccountUsage') this.usage[e.service] = e;
     if (e.type === 'ActionFinished') this.results.push(e);
     if (e.type === 'JobFinished') { this.finished = e; this.running = false; this.stopping = false; }

@@ -37,6 +37,9 @@ import { CASES, type ParityCase } from './parityCases';
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
  *  Playlists page and AddRow, V6.10, window W9b), the page reads the fields. */
 const ENGINE_ONLY_FNS = new Set([
+  // what a window that opens in the middle of a job is given (V6.7/V6.8, E7c2b): the engine drops what no longer
+  // stands; the window has no such rule of its own, its reducer keeps the state it watched
+  'last_events',
   // why none of the songs asked can be undone (V6.5/V6.6): the window had no words for reasons that differ and said "That
   // didn't work."; it reads `why_text`
   'undo_why_text',

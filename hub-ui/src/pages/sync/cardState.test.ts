@@ -62,8 +62,9 @@ describe('cardState with the recorded sync', () => {
     expect(L(7).card).toEqual({ kind: 'preparing', text: 'Reading your playlists...' });
     expect(L(8).card).toEqual({ kind: 'preparing', text: 'Reading your playlists · 1 of 2 · Hard_Bounce' });
     expect(L(9).card).toEqual({ kind: 'preparing', text: 'Reading your playlists · 2 of 2 · Powertrance' });
-    expect(L(10).card).toEqual({ kind: 'preparing', text: 'Looking up the bitrate of 1 older download...' });
-    expect(L(11).card.kind).toBe('preparing');
+    expect(L(10).card).toEqual(L(9).card);   // Qobuz's count of today changes no card
+    expect(L(11).card).toEqual({ kind: 'preparing', text: 'Looking up the bitrate of 1 older download...' });
+    expect(L(12).card.kind).toBe('preparing');
   });
   it('starts the first track with the search, without a card of its own before it', () => {
     const c = L(first((e) => e.type === 'StepChanged')).card;

@@ -372,6 +372,24 @@ class JobContext:
     set_person_steps: Callable[[list[dict]], None] = lambda steps: None
 
 
+# `Job.last` keeps no event that a later one has made untrue: an event's type -> the types it ends. A `StepChanged` also
+# ends the `Progress` of another step (`last_events`).
+ENDS: dict[str, tuple[str, ...]] = {
+    "ActionStarted": ("StepChanged", "Progress", "Waiting", "SourceChosen", "Checked"),
+    "SourceChosen": ("Progress", "Checked"),
+    "StepChanged": ("Waiting",),
+}
+
+
+def last_events(last: Mapping[str, dict], event: Mapping) -> dict:
+    """`last` (event type -> the newest event of that type, as JSON data) after `event`: a window that opens in the middle
+    of a job reads it, and gets the picture it would have had from watching since the start."""
+    over = set(ENDS.get(event["type"], ()))
+    if event["type"] == "StepChanged" and last.get("Progress", {}).get("step") != event["step"]:
+        over.add("Progress")
+    return {**{kind: e for kind, e in last.items() if kind not in over}, event["type"]: event}
+
+
 @dataclass
 class Job:
     id: str
@@ -381,7 +399,7 @@ class Job:
     started: str
     batch_kind: str | None = None  # an AIFF batch job's kind ("upgrade" | "convert" | "mixed"), else None: a reload tells whose batch runs
     done: threading.Event = field(default_factory=threading.Event)
-    last: dict = field(default_factory=dict)  # event type -> the newest event of that type (as JSON data)
+    last: dict = field(default_factory=dict)  # event type -> the newest event of that type that still stands (`ENDS`)
     usage: dict = field(default_factory=dict)  # service -> its newest AccountUsage event, in first-seen order
     results: list = field(default_factory=list)  # every ActionFinished so far (as JSON data)
     finished: dict | None = None  # the JobFinished event
@@ -394,7 +412,7 @@ class Job:
 
     def record(self, event: object) -> None:
         data = event_dict(event)
-        self.last[data["type"]] = data
+        self.last = last_events(self.last, data)  # a new dict, so `snapshot` never copies one that changes under it
         if isinstance(event, ev.AccountUsage):
             self.usage[event.service] = data
         if isinstance(event, ev.ActionFinished):

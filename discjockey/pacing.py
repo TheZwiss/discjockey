@@ -94,7 +94,8 @@ class Budget:
                                                      "stopped": self.stopped}
 
     def _days(self) -> dict:
-        return usage(self.state, self.service)["days"]
+        """The downloads by day, to read: a service without a `usage` row has none, and reading starts no row."""
+        return self.state.get(f"{self.service}_usage", {}).get("days", {})
 
     def limit(self) -> int:
         return self.settings.limit_of(self.service)
@@ -122,7 +123,7 @@ class Budget:
         return f"daily {self.name} limit reached"
 
     def count(self) -> None:
-        days = self._days()
+        days = usage(self.state, self.service)["days"]
         today = self.today()
         days[today.isoformat()] = days.get(today.isoformat(), 0) + 1
         usage(self.state, self.service)["last_download"] = self.now().isoformat(timespec="seconds")
