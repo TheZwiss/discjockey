@@ -219,20 +219,27 @@ def _button(key: str, e: Mapping, state: Mapping, action: str) -> dict:
             "will": will_words(action, bool(e.get("upgrade")), forget.goes_on_never(key, e))}
 
 
+def dimmed(v: Mapping) -> bool:
+    """`MissingView.dim` of the buttons of `view`: neither the main one nor `also` can run, so the song is skipped
+    whichever is pressed. A main action held back (a refused placement) leaves a song that Don't want it still takes."""
+    return all(b["why_not"] for b in (v, v.get("also")) if b)
+
+
 def view(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | None, today: date) -> dict | None:
     """The `missing` object of an item (plan §5.2), None when the song's file isn't missing: `since` (the ISO day of the
     first scan that missed it), `place` (where it was, the Folder column's words), the main button (`action`, `label`,
     `tone`, `why_not`, `words`, `foot_note`, `will`: `_button`), `also` (a song whose main action is Download again gets
     Don't want it as a second button: the same fields, `tone` danger; None for any other song), `upgrade_waiting` (a
-    parked better version: Download again puts it in instead of a download, Don't want it deletes it) and
-    `in_missing_files` (To-do lists the song: `in_group`). `today` is unused here (`since` is the ISO day, the line words
+    parked better version: Download again puts it in instead of a download, Don't want it deletes it),
+    `in_missing_files` (To-do lists the song: `in_group`) and `dim` (`dimmed`). `today` is unused here (`since` is the ISO day, the line words
     it); it keeps plan §4.1's signature, the one `item_detail` and `detail_view` share."""
     if not file_missing(e):
         return None
     second = also_for(key, e, state)
-    return {"since": e["missing_since"][:10], "place": _was_in(e, place), **_button(key, e, state, action_for(key, e, state)),
-            "also": _button(key, e, state, second) if second else None, "upgrade_waiting": bool(e.get("upgrade")),
-            "in_missing_files": in_group(e)}
+    v = {"since": e["missing_since"][:10], "place": _was_in(e, place), **_button(key, e, state, action_for(key, e, state)),
+         "also": _button(key, e, state, second) if second else None, "upgrade_waiting": bool(e.get("upgrade")),
+         "in_missing_files": in_group(e)}
+    return {**v, "dim": dimmed(v)}
 
 
 def _line(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | None, today: date) -> str:

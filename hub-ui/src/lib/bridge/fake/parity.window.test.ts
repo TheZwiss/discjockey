@@ -112,6 +112,8 @@ const ENGINE_ONLY_FNS = new Set([
   'group_action',
   // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
   'missing_none_line',
+  // whether neither button takes a missing song: the panel reads `missing.dim`
+  'missing_dim',
   // a duplicate group's file words (V6.3/V6.4, W3a4): the window reads `format_text`, `keep_text` and `keep_all_text`
   'file_format', 'keep_file_text', 'keep_all',
   // the words of one song's details (V6.1/V6.3, E1a4, W3b3a): both panels read the sent `quality_text`, `file_state_text`

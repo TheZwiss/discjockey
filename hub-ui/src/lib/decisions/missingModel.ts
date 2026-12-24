@@ -10,12 +10,13 @@ import { plural } from '$lib/format';
 /** The selection panel's head: "{k} songs selected". */
 export const missingSelectedTitle = (k: number): string => `${plural(k, 'song', 'songs')} selected`;
 
-/** One row of the selection panel: the engine's `will` words, or the `why_not` words dimmed (the song is skipped). */
+/** One row of the selection panel: the engine's `will` words, or the main action's `why_not` words; dimmed when the
+ *  engine says neither button takes the song (`dim`). */
 export type MissingRowWords = { text: string; dim: boolean };
 export function missingRowWords(i: Pick<TodoItem, 'missing'>): MissingRowWords {
   const m = i.missing;
   if (!m) return { text: '', dim: true };
-  return m.why_not ? { text: m.words ?? '', dim: true } : { text: m.will, dim: false };
+  return { text: m.why_not ? m.words ?? '' : m.will, dim: m.dim };
 }
 
 /** The details' note for a missing file: the engine's `line` as its title and, as its text, `hint` (To-do, where the

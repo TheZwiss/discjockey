@@ -121,12 +121,17 @@ function button(s: FakeState, t: FakeTrack, action: MissingAction) {
     foot_note: reason && SAID_BY_HINT.includes(reason) ? null : words, will: willWords(action, !!t.upgrade, goesOnNever(t)) };
 }
 
+/** missing.dimmed: neither of the song's buttons can run, so a press skips it whichever it is */
+export const missingDim = (v: { why_not: string | null; also: { why_not: string | null } | null }): boolean =>
+  [v, v.also].every((b) => !b || b.why_not !== null);
+
 /** missing.view: the `missing` of a To-do item, null when the song's file isn't marked missing */
 export function missingView(s: FakeState, t: FakeTrack): MissingView | null {
   if (!t.missing) return null;
   const second = alsoAction(s, t);
-  return { since: t.missing.since.slice(0, 10), place: wasIn(s, t), ...button(s, t, missingAction(s, t)),
+  const v = { since: t.missing.since.slice(0, 10), place: wasIn(s, t), ...button(s, t, missingAction(s, t)),
     also: second ? (button(s, t, second) as MissingAlso) : null, upgrade_waiting: !!t.upgrade, in_missing_files: inMissingGroup(t) };
+  return { ...v, dim: missingDim(v) };
 }
 
 function line(s: FakeState, t: FakeTrack): string {

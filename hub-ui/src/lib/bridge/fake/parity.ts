@@ -26,7 +26,7 @@ import {
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
 import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
-import { noneLine } from './missingFiles';
+import { missingDim, noneLine } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
 import { fold, searchFold } from './names';
@@ -251,6 +251,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   upgrade_undo_confirm: upgradeUndoConfirm,
   skipped_why: skippedWhy,
   missing_none_line: noneLine,
+  missing_dim: missingDim,
   same_track_short: sameTrackShort,
   // the Edit line and a group's head button (V6.3/V6.4, E3a3)
   edit_words: editWords,

@@ -46,6 +46,9 @@ describe('several songs: the rows', () => {
     expect(missingRowWords(by(ids.parked))).toEqual({ text: 'Gets the better version already waiting for it at your next sync; nothing is downloaded', dim: false });
     expect(missingRowWords(by(ids.own))).toEqual({ text: 'Forgotten from your library', dim: false });
     expect(missingRowWords(by(ids.twice))).toEqual({ text: REASON_WORDS.found_twice, dim: true });
+    const own = by(ids.own);   // a reason on the main button is the text; whether the row is dimmed is the engine's `dim`
+    expect(missingRowWords({ missing: { ...own.missing!, why_not: 'away', words: 'SENT.', dim: false } }))
+      .toEqual({ text: 'SENT.', dim: false });
     expect(missingRowWords({ missing: undefined })).toEqual({ text: '', dim: true });
   });
 });

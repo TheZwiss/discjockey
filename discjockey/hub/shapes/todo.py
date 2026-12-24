@@ -233,6 +233,8 @@ class MissingView(TypedDict):
                                        "deletes it).")]
     in_missing_files: Annotated[bool, F("To-do's Missing files group lists the song: true unless Download again was "
                                         "asked and no held refusal keeps it there.")]
+    dim: Annotated[bool, F("Neither button can run for the song, so a selection's press skips it: true when `why_not` "
+                           "is set and `also` is null or held back too.")]
 
 
 @shape

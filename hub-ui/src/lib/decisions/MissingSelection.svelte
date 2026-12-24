@@ -2,7 +2,8 @@
   // Several songs of Missing files selected (issue 43, plan §7.4), the To-do panel while two or more of the group are
   // selected (or "Select all" picked the group). Modelled on UpgradeSelection, in two phases:
   // - decide: the selected songs as rows (fill: the one list of unknown length, scrolling in place), each with the
-  //   engine's words for what its action does, or why it can't run now (dimmed: the press skips it), × to leave one out;
+  //   engine's words for what its main action does, or why that can't run now; a row the engine dims (neither button
+  //   takes it) is skipped by either press; × to leave one out;
   //   the foot has one button per action the engine says can run for any of them (the flow reads `missing_files_preview`
   //   once per action over the selection: its `button` words and the `ids` a press sends): "Download again · n"
   //   (the panel's one filled button) and "Don't want it · m…" (danger; it confirms first, with the engine's

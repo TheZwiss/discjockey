@@ -91,7 +91,7 @@ describe('the fake speaks the engine\'s words (missing.py)', () => {
     expect(py).toContain('return ACTION_WORDS[action] + ("…" if action == DONT_WANT else "")');
   });
   it('the fields of the item\'s missing and of the track\'s details', () => {
-    const view = ['since', 'place', 'also', 'upgrade_waiting', 'in_missing_files'];
+    const view = ['since', 'place', 'also', 'upgrade_waiting', 'in_missing_files', 'dim'];
     expect(keysOf('view')).toEqual(view);
     expect(keysOf('_button')).toEqual(['action', 'label', 'tone', 'why_not', 'words', 'foot_note', 'will']);
     expect(keysOf('detail_view')).toEqual(['line', 'hint', 'hint_library']);

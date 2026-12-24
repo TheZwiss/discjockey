@@ -10711,6 +10711,11 @@
           "description": "The second button, Don't want it, for a song whose main action is Download again; null for any other song.",
           "x-shown": true
         },
+        "dim": {
+          "description": "Neither button can run for the song, so a selection's press skips it: true when `why_not` is set and `also` is null or held back too.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "foot_note": {
           "anyOf": [
             {
@@ -10814,6 +10819,7 @@
         "also",
         "upgrade_waiting",
         "in_missing_files",
+        "dim",
         "line",
         "hint",
         "hint_library"
@@ -11252,6 +11258,11 @@
           "description": "The second button, Don't want it, for a song whose main action is Download again; null for any other song.",
           "x-shown": true
         },
+        "dim": {
+          "description": "Neither button can run for the song, so a selection's press skips it: true when `why_not` is set and `also` is null or held back too.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "foot_note": {
           "anyOf": [
             {
@@ -11339,7 +11350,8 @@
         "will",
         "also",
         "upgrade_waiting",
-        "in_missing_files"
+        "in_missing_files",
+        "dim"
       ],
       "type": "object"
     },

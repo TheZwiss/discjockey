@@ -163,7 +163,7 @@ def test_the_view_carries_the_day_the_place_the_action_and_the_words():
                  "will": "Downloads again at your next sync",
                  "also": {"action": "dont_want", "label": "Don't want it…", "tone": "danger", "why_not": None,
                           "words": None, "foot_note": None, "will": "Forgotten, and never downloaded again"},
-                 "upgrade_waiting": False, "in_missing_files": True}
+                 "upgrade_waiting": False, "in_missing_files": True, "dim": False}
     parked = missing.view("t1", gone(upgrade=PARKED), state(), place, TODAY)
     assert parked["upgrade_waiting"] is True and parked["will"].startswith("Gets the better version")
     refused = missing.view("local:1", own(), state({"never": {"local:1": {}}}), place, TODAY)
@@ -173,6 +173,15 @@ def test_the_view_carries_the_day_the_place_the_action_and_the_words():
     asked = missing.view("t1", gone(file_gone="2026-11-18"), state(), place, TODAY)
     assert (asked["why_not"], asked["words"]) == ("asked", missing.REASONS["asked"])
     assert missing.view("t1", gone(), state(), None, TODAY)["place"] == ""            # no place words: empty, not None
+
+
+def test_the_view_dims_a_song_only_when_neither_button_can_take_it():
+    # F4-1: a refused placement blocks Download again with its reason, but Don't want it still takes the song
+    held = gone(file_gone="2026-11-18", upgrade={**PARKED, "auto_refused": REFUSED})
+    assert missing.view("t1", held, state(), place, TODAY)["dim"] is False
+    assert missing.view("local:1", own(rekordbox_check={"reason": "swapped"}), state(), place, TODAY)["dim"] is True
+    assert missing.view("t1", gone(online=False), state(), place, TODAY)["dim"] is True
+    assert missing.view("t1", gone(), state(), place, TODAY)["dim"] is False
 
 
 def test_the_view_says_the_buttons_label_tone_and_foot_note_and_whether_to_do_lists_the_song():

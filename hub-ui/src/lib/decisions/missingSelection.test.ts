@@ -55,6 +55,19 @@ describe('several missing songs selected: the panel', () => {
     expect(p.body).not.toContain('data-test="missing-none"');
   });
 
+  it('dims a row only when the engine says neither button takes the song: a refused placement is not one', () => {
+    const ids = missingSet((fake as any)._ctx.s)!;
+    const refused = { why_not: 'place_refused', words: 'Not enough free space on that drive.', dim: false };
+    const selected = by([ids.plain, ids.ownCheck]).map((i) => i.track_id === ids.plain
+      ? { ...i, missing: { ...i.missing!, ...refused } } as TodoItem : i);
+    const { body } = draw(new MissingFlow(), selected);
+    const row = (id: string) => body.match(new RegExp(`<[^>]*data-test="missing-row"[^>]*data-track="${id}"[^>]*>`))?.[0]
+      ?? body.match(new RegExp(`<[^>]*data-track="${id}"[^>]*data-test="missing-row"[^>]*>`))![0];
+    expect(row(ids.plain)).toContain('data-runs="true"');
+    expect(row(ids.ownCheck)).toContain('data-runs="false"');
+    expect(body).toContain('Not enough free space on that drive.');
+  });
+
   it('when neither action can run, the engine\'s `none_text` is the line', async () => {
     const ids = missingSet((fake as any)._ctx.s)!;
     const selected = by([ids.twice, ids.ownCheck]);

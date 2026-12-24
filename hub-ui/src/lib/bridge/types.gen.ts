@@ -811,6 +811,11 @@ export type MissingView = {
    * it there.
    */
   in_missing_files: boolean;
+  /**
+   * Neither button can run for the song, so a selection's press skips it: true when `why_not` is set and
+   * `also` is null or held back too.
+   */
+  dim: boolean;
 };
 /**
  * `track().missing`: the song's `MissingView` plus the words of the details panel. Null on the song when its
