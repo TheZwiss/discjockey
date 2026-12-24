@@ -44,7 +44,7 @@
         <div class="line ends" role="row">
           <span class="v" role="cell">{#if p.track.link}<ExternalLink href={p.track.link.url}
             label={p.track.link.label} />{/if}</span>
-          <span class="v file" role="cell"><QualityBadge quality={p.file.quality} label={p.file.quality_label} />
+          <span class="v file" role="cell"><QualityBadge quality={p.file.quality} label={p.file.quality_label} checked={p.file.sound_checked} />
             <FilePlay files={[p.file]} file={p.file} test="question-play" /></span>
         </div>
       </div>

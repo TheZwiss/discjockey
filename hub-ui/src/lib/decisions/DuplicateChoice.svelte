@@ -36,7 +36,7 @@
   {#if !f}
     <span class="nm">{g.keep_all_text}</span><span class="line">{g.keep_all_hint_text}</span>
   {:else}
-    <span class="fmt"><QualityBadge quality={f.quality} label={f.quality_label} /><span class="f">{f.format_text}</span></span>
+    <span class="fmt"><QualityBadge quality={f.quality} label={f.quality_label} checked={f.sound_checked} /><span class="f">{f.format_text}</span></span>
     <span class="line" title={f.path}>{f.folder_text || f.name}{f.in_playlist ? ' · in your playlists' : ''}</span>
     {#if f.recommended && g.recommended_why}<span class="reason" data-test="duplicate-why">{g.recommended_why}</span>{/if}
     {#if typeof pick === 'number' && !on}

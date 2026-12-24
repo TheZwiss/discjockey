@@ -2179,7 +2179,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -2205,6 +2205,11 @@
             }
           ],
           "description": "`upgrade_ready` items: why Same track can't run now (an `EligibleReason` key), null when it can.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -2266,6 +2271,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -4049,6 +4055,11 @@
           "description": "The words next to the colour; null without a state entry.",
           "x-shown": true
         },
+        "sound_checked": {
+          "description": "False: the sound of its file is not judged, so `quality` is only the codec's guess and no colour is drawn.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "title": {
           "description": "The title.",
           "type": "string",
@@ -4073,6 +4084,7 @@
         "downloaded",
         "quality",
         "quality_label",
+        "sound_checked",
         "badge",
         "note_text",
         "from",
@@ -6152,7 +6164,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour.",
+          "description": "The words next to the colour; \"Not checked\" while the sound isn't.",
           "type": "string",
           "x-shown": true
         },
@@ -6173,6 +6185,11 @@
           "description": "The song the file is linked to, or null.",
           "x-shown": false
         },
+        "sound_checked": {
+          "description": "False: the sound of this file is not judged, so `quality` is only the codec's guess and no colour is drawn.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "title": {
           "description": "The title.",
           "type": "string",
@@ -6192,6 +6209,7 @@
         "duration_s",
         "quality",
         "quality_label",
+        "sound_checked",
         "online",
         "audio_url",
         "in_playlist",
@@ -6395,7 +6413,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -6421,6 +6439,11 @@
             }
           ],
           "description": "`upgrade_ready` items: why Same track can't run now (an `EligibleReason` key), null when it can.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -6482,6 +6505,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -7342,7 +7366,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour.",
+          "description": "The words next to the colour; \"Not checked\" while the sound isn't.",
           "type": "string",
           "x-shown": true
         },
@@ -7357,6 +7381,11 @@
           ],
           "description": "The song the file is linked to, or null.",
           "x-shown": false
+        },
+        "sound_checked": {
+          "description": "False: the sound of this file is not judged, so `quality` is only the codec's guess and no colour is drawn.",
+          "type": "boolean",
+          "x-shown": true
         },
         "title": {
           "description": "The title.",
@@ -7377,6 +7406,7 @@
         "duration_s",
         "quality",
         "quality_label",
+        "sound_checked",
         "online",
         "audio_url",
         "in_playlist"
@@ -9463,7 +9493,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -9492,7 +9522,7 @@
           "x-shown": false
         },
         "sound_checked": {
-          "description": "False for an imported file whose sound is not judged, not yet or because the check failed (its quality is the codec's guess: the page says \"sound not checked yet\").",
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
           "type": "boolean",
           "x-shown": true
         },
@@ -9601,6 +9631,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -9612,7 +9643,6 @@
         "added",
         "cover_url",
         "rev",
-        "sound_checked",
         "file_state",
         "away",
         "wait",
@@ -12328,6 +12358,11 @@
           "description": "The words next to the colour; null without a state entry.",
           "x-shown": true
         },
+        "sound_checked": {
+          "description": "False: the sound of its file is not judged, so `quality` is only the codec's guess and no colour is drawn.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "title": {
           "description": "The title.",
           "type": "string",
@@ -12347,6 +12382,7 @@
         "downloaded",
         "quality",
         "quality_label",
+        "sound_checked",
         "badge",
         "note_text",
         "folders",
@@ -12580,6 +12616,11 @@
           "description": "The words next to the colour; null without a state entry.",
           "x-shown": true
         },
+        "sound_checked": {
+          "description": "False: the sound of its file is not judged, so `quality` is only the codec's guess and no colour is drawn.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "title": {
           "description": "The title.",
           "type": "string",
@@ -12599,6 +12640,7 @@
         "downloaded",
         "quality",
         "quality_label",
+        "sound_checked",
         "badge",
         "note_text"
       ],
@@ -13211,7 +13253,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -13237,6 +13279,11 @@
             }
           ],
           "description": "`upgrade_ready` items: why Same track can't run now (an `EligibleReason` key), null when it can.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -13298,6 +13345,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -19558,7 +19606,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -19584,6 +19632,11 @@
             }
           ],
           "description": "Why it can't be moved, else null.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -19660,6 +19713,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -20245,7 +20299,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -20271,6 +20325,11 @@
             }
           ],
           "description": "`upgrade_ready` items: why Same track can't run now (an `EligibleReason` key), null when it can.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -20332,6 +20391,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -20545,7 +20605,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -20571,6 +20631,11 @@
             }
           ],
           "description": "`upgrade_ready` items: why Same track can't run now (an `EligibleReason` key), null when it can.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -20632,6 +20697,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -20862,7 +20928,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -20888,6 +20954,11 @@
             }
           ],
           "description": "`upgrade_ready` items: why Same track can't run now (an `EligibleReason` key), null when it can.",
+          "x-shown": true
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
           "x-shown": true
         },
         "source": {
@@ -20949,6 +21020,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -21613,7 +21685,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -21655,7 +21727,7 @@
           "x-shown": false
         },
         "sound_checked": {
-          "description": "False: an imported file whose sound isn't judged (not yet, or the check failed); `quality_line` then ends \"sound not checked yet\".",
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
           "type": "boolean",
           "x-shown": true
         },
@@ -21821,6 +21893,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",
@@ -21832,7 +21905,6 @@
         "added",
         "cover_url",
         "rev",
-        "sound_checked",
         "file_state",
         "wait_mark",
         "place",
@@ -21987,7 +22059,7 @@
           "x-shown": true
         },
         "quality_label": {
-          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND.",
+          "description": "The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).",
           "type": "string",
           "x-shown": true
         },
@@ -22002,6 +22074,11 @@
           ],
           "description": "The record's revision (10 hex): send it back as `expect` / `--if-rev` so the write refuses if the song changed since this read.",
           "x-shown": false
+        },
+        "sound_checked": {
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is then only the codec's guess, and no colour is drawn.",
+          "type": "boolean",
+          "x-shown": true
         },
         "source": {
           "anyOf": [
@@ -22057,6 +22134,7 @@
         "status",
         "quality",
         "quality_label",
+        "sound_checked",
         "cutoff_hz",
         "source",
         "source_name",

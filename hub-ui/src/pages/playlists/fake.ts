@@ -62,6 +62,13 @@ const fake: PageFake = {
         if (i % 4 === 0 && t.folder !== 'Bouncy') t.playlists = [...new Set([...t.playlists, 'Bouncy'])];
       });
     },
+    // The song in several playlists has a file of the user's own that the import has not sound-checked: its overlap row
+    // says "Not checked" in place of a quality, and no better version waits (only a checked file gets one).
+    'unchecked-overlap': (s) => {
+      const t = s.tracks.find((x) => x.playlists.length > 1 && hasFile(x));
+      if (t) Object.assign(t, { status: 'lossless', cutoff_hz: null, source: 'manual', codec: 'pcm', upgrade: null,
+        unchecked: true });
+    },
     // Tidy up files (plan library stage 2, 6.5). The base seed already holds the mixed case: files the app placed
     // elsewhere (ticked), two the user put in Elsewhere, one whose name is taken, one offline.
     'tidy-mixed': () => {},

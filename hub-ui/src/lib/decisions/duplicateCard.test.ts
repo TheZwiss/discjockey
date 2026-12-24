@@ -11,7 +11,7 @@ import type { DuplicatePick } from './decisionModel';
 const file = (file_id: number, over: Partial<DuplicateFile> = {}): DuplicateFile => ({
   file_id, id: `file:${file_id}`, song_key: null, path: `/Users/dj/Music/x${file_id}.bin`, name: `Sent name ${file_id}`,
   folder_text: `Sent folder ${file_id}`, format_text: `FMT${file_id}`, artist: 'Neon Riot', title: 'Neonfieber',
-  duration_s: 200, quality: 'lossless', quality_label: `LABEL${file_id}`, online: true, audio_url: `u${file_id}`,
+  duration_s: 200, quality: 'lossless', quality_label: `LABEL${file_id}`, sound_checked: true, online: true, audio_url: `u${file_id}`,
   in_playlist: false, recommended: false, keep_text: `Sent keep ${file_id}`, ...over });
 
 function item(over: Partial<DuplicatePair> = {}): DuplicateItem {

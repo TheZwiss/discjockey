@@ -802,7 +802,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
     ...rowPlaylists(row.playlists),
     ...rowWait(row, off, today, asked.has(row.track_id)) });
   const mk = (t: FakeTrack, over: Partial<Bare> = {}): Entry => ({ t, row: finish({
-    ...trackRow(t), sound_checked: !t.unchecked, file_state: pathState(s, t), wait: null, next_try: null, position: null,
+    ...trackRow(t), file_state: pathState(s, t), wait: null, next_try: null, position: null,
     place: placeOf(sites, pathOf(t)!), subfolder: null, playlists: held.get(t.track_id) ?? [], track_link: fakeLink(t),
     in_missing_files: !!t.missing && inMissingGroup(t), removal: removalOfFile(t), ...over }, t) });
 
@@ -850,12 +850,13 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
           status: 'missing', cutoff_hz: null, source: null, codec: null, in_playlists: true, hidden: false, added: null, cover: null,
           isrc: null, playlists: [line.folder], upgrade: null, rekordbox_check: null, other: null, next_try_days: null,
           rejected_sources: [] };
-        const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined };
+        const missing: FakeTrack = { ...name, status: 'missing', source: null, cutoff_hz: null, upgrade: null, away: undefined,
+          unchecked: undefined };  // no file: nothing whose sound could be checked
         const wait = waitOf(h.key, h.t, asked);
         const playlists = held.get(h.key) ?? [line.folder];
         // in the sync's plan: a switched-on playlist holds it and no question holds it back
         const planned = !asked.has(h.key) && playlists.some((n) => !switchedOff.includes(n));
-        entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, sound_checked: true, file_state: 'no_file',
+        entries.push({ t: null, row: finish({ ...trackRow(missing), rev: null, file_state: 'no_file',
           wait, next_try: wait === 'not_found' ? nextTry(h.t!.next_try_days, s.now) : null, position, place: null,
           subfolder: null, playlists, track_link: fakeLink(missing), in_missing_files: false,
           removal: removalOfWaiting(wait === 'not_found' ? h.t : null, planned) }, h.t) });

@@ -727,9 +727,6 @@ class LibraryFilterChip(TypedDict):
 class LibraryRow(TrackRow):
     """One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
     folder: `folder` is empty and `in_playlists` false."""
-    sound_checked: Annotated[bool, F(
-        "False for an imported file whose sound is not judged, not yet or because the check failed (its quality is the "
-        "codec's guess: the page says \"sound not checked yet\").")]
     file_state: Annotated[LibraryFileState, F(
         "Whether the row's file is there now, decided per watched folder (`file_missing` is the stored mark of a file "
         "that waits as missing, issue 43); a row that is not `here` does not play. `no_file`: a playlist song that "
@@ -1065,6 +1062,8 @@ class PlaylistTrack(TypedDict):
     downloaded: Annotated[bool, F("Whether it has a file yet.")]
     quality: Annotated[Quality, F("The colour class.")]
     quality_label: Annotated[str | None, F("The words next to the colour; null without a state entry.")]
+    sound_checked: Annotated[bool, F("False: the sound of its file is not judged, so `quality` is only the codec's "
+                                     "guess and no colour is drawn.")]
     never: NotRequired[Annotated[bool, F("The user left it out of the sync (\"never download\").")]]
     badge: Annotated[bool, F("Whether the row shows its quality badge: it has a file and a `quality_label`.")]
     note_text: Annotated[str | None, F("What a row with no badge says: \"never download\" when the user left the song "

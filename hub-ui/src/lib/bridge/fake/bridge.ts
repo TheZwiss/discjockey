@@ -1029,7 +1029,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const next = wait === 'waiting' ? null : nextDue(t, q, s.now);   // a song that waits isn't looked for
       const cutoff = cutoffOf({ status: t.status, cutoff_hz: t.cutoff_hz, unchecked: t.unchecked, path: pathOf(t) });
       const detail = {
-        ...trackRow(t), sound_checked: !t.unchecked, file_state: todoFileState(t), wait_mark, place: trackPlace(s, t), isrc: t.isrc,
+        ...trackRow(t), file_state: todoFileState(t), wait_mark, place: trackPlace(s, t), isrc: t.isrc,
         playlists, in_playlist_count: playlists?.length ?? null, quality_line: qualityLine(t), format_line: fileFormatLine(t),
         source_format_line: sourceFormatLine(t), source_how: sourceHowOf(t),
         source_full: q === 'missing' ? null : sourceFull(t),
@@ -1062,7 +1062,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const r = trackRow(t);
         const track = { track_id: t.track_id, artist: t.artist, title: t.title, cover_url: r.cover_url,
           downloaded: r.quality !== 'missing', quality: r.quality, quality_label: r.quality_label,
-          never: s.never.includes(t.track_id) };
+          sound_checked: r.sound_checked, never: s.never.includes(t.track_id) };
         return { ...track, ...playlistTrackMarks(track), folders: [...t.playlists],
           lands_in: s.playlists.find((p) => t.playlists.includes(p.folder))?.folder ?? t.folder };
       });
@@ -2148,7 +2148,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const reroutes = changed.filter((t) => !hasFile(t)).map((t) => {
       const track = { track_id: t.track_id, artist: t.artist, title: t.title, cover_url: trackRow(t).cover_url,
         downloaded: false, quality: trackRow(t).quality, quality_label: trackRow(t).quality_label,
-        never: s.never.includes(t.track_id) };
+        sound_checked: trackRow(t).sound_checked, never: s.never.includes(t.track_id) };
       return { ...track, ...playlistTrackMarks(track), from: t.folder, to: moved.get(t.track_id)!.to };
     });
     const offers = renameOffers(s, renames, lines);

@@ -112,6 +112,9 @@ def khz(hz: int | None) -> str | None:
 
 
 def quality_label(e: dict) -> str:
+    """The words next to the quality colour; a file whose sound isn't judged has neither (`sound_checked`)."""
+    if not sound_checked(e):
+        return words.NOT_CHECKED
     q = quality_class(e)
     if q == "lossless":
         return "LOSSLESS"
@@ -1132,8 +1135,8 @@ def track_row(track_id: str, e: dict, cover: Url | None = None) -> dict:
     added = e.get("added") or (e.get("first_seen") if is_own_file(e) else None)
     return {"track_id": track_id, "artist": e["artist"], "title": e["title"], "folder": e["folder"] or "",
             "duration_s": round((e.get("duration_ms") or 0) / 1000, 1), "status": e["status"],
-            "quality": quality_class(e), "quality_label": quality_label(e), "cutoff_hz": e.get("cutoff_hz"),
-            "source": source,
+            "quality": quality_class(e), "quality_label": quality_label(e), "sound_checked": sound_checked(e),
+            "cutoff_hz": e.get("cutoff_hz"), "source": source,
             "source_name": (SHORT_OWN if is_own_file(e) else SHORT_SOURCE.get(source)) if source else None,
             "in_playlists": in_playlists(e), "own": is_own_file(e), "hidden": bool(e.get("hidden")),
             "upgrade_ready": bool(e.get("upgrade")), "path": e.get("path"), "added": added,
@@ -1823,7 +1826,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
     said = row_wait({"wait": wait, "next_try": next_due(e) if wait == "not_found" else None,
                      "hidden": bool(e.get("hidden"))}, off, today_iso, track_id in held)
     due = None if wait == "waiting" else next_check(e, today)  # a song that waits is not looked for: the sync gets it
-    out = {**track_row(track_id, e, cover), "sound_checked": sound_checked(e), "isrc": e.get("isrc"),
+    out = {**track_row(track_id, e, cover), "isrc": e.get("isrc"),
            "file_state": state, "wait_mark": said["wait_mark"], "place": place, "cutoff": card,
            "cutoff_text": cutoff_text(card),
            "playlists": playlists, "in_playlist_count": len(playlists) if playlists is not None else None,
@@ -2252,9 +2255,10 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
         base = {**(e or {"artist": t.artist, "title": t.title, "folder": None, "in_playlists": True}),
                 # the song's own length, else the one the playlist gives
                 "duration_ms": (e or {}).get("duration_ms") or t.duration_ms,
-                "status": "missing", "path": None, "source": None, "cutoff_hz": None, "upgrade": None}
+                "status": "missing", "path": None, "source": None, "cutoff_hz": None, "upgrade": None,
+                "import_state": None}  # no file: nothing whose sound could be checked
         wait = wait_of(k, e, asked)
-        rows.append(finish({**track_row(k, base, cover), "rev": None, "sound_checked": True, "file_state": "no_file",
+        rows.append(finish({**track_row(k, base, cover), "rev": None, "file_state": "no_file",
                             "in_missing_files": False, "removal": removal(k, e),
                             "wait": wait,
                             # when a song nothing usable was found for is looked for again (To-do's next-try line)
@@ -2532,7 +2536,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
                 **row_wait(out, off, today_iso, k in held)}
 
     def row(k: str, e: dict, **extra) -> dict:
-        return finish({**track_row(k, e, cover), "sound_checked": sound_checked(e), "file_state": file_state(e, away),
+        return finish({**track_row(k, e, cover), "file_state": file_state(e, away),
                        "in_missing_files": file_missing(e) and missing_rule.in_group(e), "removal": removal(k, e),
                        "wait": None, "next_try": None, "next_try_text": None, "position": None,
                        "place": found.place(e["path"]),
@@ -2986,17 +2990,18 @@ def question_why(q: Question) -> str:
 
 
 def file_side(file_id: int, song_key: str | None, path: str, e: dict | None, quality_of: dict, online: bool,
-              in_playlist: bool, audio: Url | None = None) -> dict:
+              in_playlist: bool, audio: Url | None = None, *, checked: bool) -> dict:
     """FileSide: one file of a question or a duplicate group. `e`: the entry of its song (names and length; None when
     the file is linked to no song: the file's name stands in); `quality_of`: the file's own status and cutoff (a
-    song's entry can describe another file)."""
+    song's entry can describe another file) and `checked`: whether that file's sound is judged."""
     names = e if e is not None else {"artist": "", "title": PurePosixPath(path).stem, "duration_ms": None}
     q = {"status": quality_of.get("status"), "cutoff_hz": quality_of.get("cutoff_hz")}
     return {"file_id": file_id, "id": fmt_id("file", file_id), "song_key": song_key, "path": path,
             "name": PurePosixPath(path).name, "folder_text": PurePosixPath(path).parent.name,
             "format_text": words.file_format(path), "artist": names["artist"] or "",
             "title": names["title"] or "", "duration_s": round((names.get("duration_ms") or 0) / 1000, 1),
-            "quality": quality_class(q), "quality_label": quality_label(q), "online": online,
+            "quality": quality_class(q), "quality_label": quality_label(q) if checked else words.NOT_CHECKED,
+            "sound_checked": checked, "online": online,
             "audio_url": audio(song_key or "", {"path": path, "file_id": file_id}) if audio and online else None,
             "in_playlist": in_playlist}
 
@@ -3020,7 +3025,8 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
         "artist": track.first_artist, "title": track.title, "folder": q.folder, "duration_ms": track.duration_ms,
         "status": "missing", "cutoff_hz": None, "source": None, "in_playlists": True, "hidden": False, "upgrade": None,
         "path": None, "added": None}
-    side = file_side(q.file_id, q.own_key, own["path"], own, own, file_online(own, away), False, audio)
+    side = file_side(q.file_id, q.own_key, own["path"], own, own, file_online(own, away), False, audio,
+                     checked=sound_checked(own))
     pair = {"id": fmt_id("question", f"{q.song_key}~{q.own_key}"), "song_key": q.song_key, "own_key": q.own_key,
             "why": q.why, "delta_s": q.delta_s,
             "track": {"artist": track.first_artist, "title": track.title,
@@ -3085,12 +3091,12 @@ def _duplicate_item(g: DuplicateGroup, files: Sequence[DupFile], state: dict, co
     for f in sorted(files, key=lambda f: f.file_id):
         e = state["tracks"].get(f.song_key) if f.song_key else None
         sides.append(file_side(f.file_id, f.song_key, f.path, e, {"status": f.status, "cutoff_hz": f.cutoff_hz},
-                               online[f.file_id], f.in_playlists, audio))
+                               online[f.file_id], f.in_playlists, audio, checked=f.checked))
     first = next((s for s in sides if s["in_playlist"]), sides[0])  # the playlist song's file names the group
     e = state["tracks"].get(first["song_key"]) if first["song_key"] else None
     row = {"track_id": g.id, "artist": first["artist"], "title": first["title"], "folder": (e or {}).get("folder") or "",
            "duration_s": first["duration_s"], "status": (e or {}).get("status") or "lossless",
-           "quality": first["quality"], "quality_label": first["quality_label"],
+           "quality": first["quality"], "quality_label": first["quality_label"], "sound_checked": first["sound_checked"],
            "cutoff_hz": (e or {}).get("cutoff_hz"), "source": None, "source_name": None,
            "in_playlists": any(s["in_playlist"] for s in sides), "hidden": False, "upgrade_ready": False, "path": first["path"],
            "added": None, "cover_url": cover(first["song_key"], {"path": first["path"]}) if cover and first["song_key"]
@@ -3098,7 +3104,7 @@ def _duplicate_item(g: DuplicateGroup, files: Sequence[DupFile], state: dict, co
     n = len(sides)
     keep, why = recommend(files)
     pair_files = [{**s, "recommended": s["file_id"] == keep, "keep_text": words.keep_file_text(s, sides)} for s in sides]
-    hint = None if keep is not None else words.no_winner_hint_text(sides, all(f.checked for f in files))
+    hint = None if keep is not None else words.no_winner_hint_text(sides)
     item = {**row, "group": "duplicate", "file_state": "here",
             "detail": (DUPLICATE_AUDIO if g.why == "same_audio" else DUPLICATE_SONG).format(n=n), "free": False,
             "pair": {"group_id": g.id, "why": g.why, "files": pair_files, "recommended": keep,
@@ -3263,7 +3269,7 @@ def todo_row(item: Mapping, name: str | None = None, sub: str | None = None) -> 
     A question is keyed by its playlist song and the user's file it asks about (one song can be asked about more than
     one file), a duplicate group by its id, every other item by its group and song (a song can be in two groups). The
     badge is the quality of the item's track; of a question, its file's (the playlist song has none); of a batch, the
-    one its tracks share, else `words.MIXED`. A batch is named by what it did, so its `name` and `sub` are given; a
+    one its tracks share, else `words.MIXED`. A file whose sound isn't checked has no quality colour: its badge is muted. A batch is named by what it did, so its `name` and `sub` are given; a
     song's are its "Artist – Title" and "folder · detail"."""
     group = item["group"]
     pair = item.get("pair")
@@ -3279,7 +3285,7 @@ def todo_row(item: Mapping, name: str | None = None, sub: str | None = None) -> 
         tone, text = badges.pop() if len(badges) == 1 else ("muted", words.MIXED)
     else:
         seen = pair["file"] if group == "same_song" else item
-        tone, text = seen["quality"], seen["quality_label"]
+        tone, text = seen["quality"] if seen["sound_checked"] else "muted", seen["quality_label"]
     return {"item_key": key, "name": words.song_name(item) if name is None else name,
             "sub": words.row_sub(item["folder"], item["detail"]) if sub is None else sub,
             "badge": {"tone": tone, "text": text}}
@@ -4069,7 +4075,8 @@ def _spotify_row(track_id: str, t, e: dict | None, cover: Url | None, never: dic
     url = cover(track_id, e or {}) if cover else None
     row = {"track_id": track_id, "artist": artist, "title": title, "cover_url": url or (t.image_url if t else None),
            "downloaded": bool(e and e.get("path")), "quality": quality_class(e) if e else "missing",
-           "quality_label": quality_label(e) if e else None, "never": track_id in (never or {})}
+           "quality_label": quality_label(e) if e else None, "sound_checked": sound_checked(e) if e else True,
+           "never": track_id in (never or {})}
     return {**row, **playlist_track_marks(row)}
 
 

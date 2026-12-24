@@ -27,7 +27,7 @@ const EXAMPLE: Playlists = {
       quality: { lossless: 0, good_lossy: 0, weak: 1, fake: 0, missing: 1 }, needs_setting: null, ...ROW_WORDS },
   ],
   overlaps: [{ track_id: 't2', artist: 'Armin Hermann', title: 'Get Naughty', cover_url: 'https://i.scdn.co/image/t2',
-    downloaded: true, quality: 'weak', quality_label: '16.0 kHz', folders: ['Hard_Bounce', 'Powertrance'],
+    downloaded: true, quality: 'weak', quality_label: '16.0 kHz', sound_checked: true, folders: ['Hard_Bounce', 'Powertrance'],
     lands_in: 'Hard_Bounce', ...MARKS }],
 };
 const loaded = loadedFrom(EXAMPLE);

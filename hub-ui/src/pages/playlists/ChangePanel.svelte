@@ -196,7 +196,7 @@
   {#snippet name()}{song}{/snippet}
   {#snippet trailing()}
     {#if t.note_text}<span class="note">{t.note_text}</span>{/if}
-    {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} />{/if}
+    {#if t.badge}<QualityBadge quality={t.quality} label={t.quality_label ?? ''} checked={t.sound_checked} />{/if}
   {/snippet}
   {#if lands_in}
     {#snippet dest()}→&nbsp;{lands_in}{/snippet}

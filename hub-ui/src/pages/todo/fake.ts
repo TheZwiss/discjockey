@@ -3,7 +3,7 @@ import type { PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
 import { dateOnly, makeUpgrade, pathOf, qualityOf, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
 import { markRefused, markWaiting, seedUpgrades, toLossy } from '$lib/bridge/fake/auto';
-import { sameAudio, sameSong } from '$lib/bridge/fake/folders';
+import { notChecked, sameAudio, sameSong, sampleQuestions } from '$lib/bridge/fake/folders';
 import { CRASHED_MESSAGE } from '$lib/copy';
 import { aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
 import type { Candidate } from '$lib/bridge/types';
@@ -185,6 +185,14 @@ const fake: PageFake = {
     'duplicates-tie'(s) { s.imp.duplicates = [sameAudio(2)]; },
     'duplicates'(s) { s.imp.duplicates = [sameAudio(2), sameSong(s)]; },
     'duplicates-three'(s) { s.imp.duplicates = [sameAudio(3)]; },
+    // An import stopped before its sound check: the file of a question (#/todo?track=q1) and one file of a duplicate
+    // group (#/todo?filter=duplicate) are read but not checked, "Not checked" in place of their quality, and no pick.
+    unchecked(s) {
+      const [question] = sampleQuestions();
+      const tie = sameAudio(2);
+      s.imp.questions = [{ ...question, file: notChecked(question.file) }];
+      s.imp.duplicates = [{ ...tie, files: [notChecked(tie.files[0]), tie.files[1]] }];
+    },
     // t2 (Armin Hermann – Get Naughty) has an upgrade that doesn't match: no Swap, "Add as new file" is primary.
     // Open with #/todo?track=t2.
     'upgrade-mismatch'(s) {

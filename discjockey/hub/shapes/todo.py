@@ -376,7 +376,9 @@ class FileSide(TypedDict):
     title: Annotated[str, F("The title.")]
     duration_s: Annotated[float, F("The length in seconds.")]
     quality: Annotated[Quality, F("The colour class.")]
-    quality_label: Annotated[str, F("The words next to the colour.")]
+    quality_label: Annotated[str, F("The words next to the colour; \"Not checked\" while the sound isn't.")]
+    sound_checked: Annotated[bool, F("False: the sound of this file is not judged, so `quality` is only the codec's "
+                                     "guess and no colour is drawn.")]
     online: Annotated[bool, F("The file is there by the folder rule only (`here`), not offline.")]
     audio_url: Annotated[str | None, F("The media URL to play; null only for a file that is offline or can't be "
                                        "played (an import folder's file plays through `file/<file_id>`).",
@@ -553,8 +555,6 @@ class Cutoff(TypedDict):
 class TrackDetail(TrackRow):
     """One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
     `file_state` but `here`."""
-    sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged (not yet, or the check failed); "
-                                     "`quality_line` then ends \"sound not checked yet\".")]
     file_state: Annotated[Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
                           F("Whether the file is there now, decided per watched folder and, for a song whose file "
                             "waits as missing, by the stored mark (`offline` wins when its drive is away). "

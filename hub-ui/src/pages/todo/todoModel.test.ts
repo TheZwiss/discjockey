@@ -22,7 +22,7 @@ import { stepChoice } from '$lib/components/choiceModel';
 
 function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem {
   return withRow({ track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'not_lossless',
-    quality: 'weak', quality_label: '16.0 kHz', cutoff_hz: 16000, source: 'youtube', source_name: 'YouTube',
+    quality: 'weak', quality_label: '16.0 kHz', sound_checked: true, cutoff_hz: 16000, source: 'youtube', source_name: 'YouTube',
     in_playlists: true, own: false, hidden: false, upgrade_ready: false, path: 'Library/Hard_Bounce/A - x.aiff', added: null,
     cover_url: null, rev: null, group, detail: '', free: false, file_state: 'here', ...extra });
 }
@@ -207,7 +207,7 @@ describe('FileDropped decision', () => {
 function side(file_id: number, extra: Partial<FileSide> = {}): FileSide {
   return { file_id, id: `file:${file_id}`, song_key: `local:${file_id}`, path: `/Volumes/Example Drive/Music/A - x${file_id}.aiff`,
     name: `A - x${file_id}.aiff`, folder_text: 'Music', format_text: 'AIFF', artist: 'A',
-    title: 'x', duration_s: 200, quality: 'lossless', quality_label: 'LOSSLESS', online: true,
+    title: 'x', duration_s: 200, quality: 'lossless', quality_label: 'LOSSLESS', sound_checked: true, online: true,
     audio_url: `u${file_id}`, in_playlist: false, ...extra };
 }
 function question(song_key: string, own: number, extra: Partial<QuestionPair> = {}): QuestionItem {

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { CDJ_IDS } from '$lib/bridge/fake/aiffScenes';
-import { isBatch, type Todo, type TodoFilter } from '$lib/bridge/types';
+import { isBatch, type DuplicateItem, type QuestionItem, type Todo, type TodoFilter } from '$lib/bridge/types';
 import { scenarios } from './fake';
 
 const bridge = (n: string) => createFakeBridge(`todo:${n}`, { speed: 1000 });
@@ -17,6 +17,17 @@ describe('the To-do fake scenarios', () => {
       expect(await f.todo('all', false), n).toMatchObject({ ok: true });
       expect(await f.todo('cdj', true), n).toMatchObject({ ok: true });
     }
+  });
+
+  it('an unchecked file has no quality on a question or a duplicate group, in its row, or as a pick', async () => {
+    const q = (await group('unchecked', 'same_song'))!.items[0] as QuestionItem;
+    const d = (await group('unchecked', 'duplicate'))!.items[0] as DuplicateItem;
+    expect(q.pair.file).toMatchObject({ sound_checked: false, quality_label: 'Not checked' });
+    expect(q.badge).toEqual({ tone: 'muted', text: 'Not checked' });
+    expect(d.pair.files.map((f) => f.sound_checked)).toEqual([false, true]);
+    expect([d.sound_checked, d.badge]).toEqual([false, { tone: 'muted', text: 'Not checked' }]);
+    expect(d.pair.recommended).toBeNull();
+    expect(d.pair.hint_text).toContain('No file is clearly the better one.');
   });
 
   it('the CDJ group: six files with their short reasons, five that Convert all can run now (Cloud Library Sync waits)', async () => {

@@ -485,8 +485,9 @@ def _keep_quality(file: Mapping) -> str:
 def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     """The button that keeps `file` of a duplicate group, naming the first thing that tells it from every other file:
     its format, then its quality, then its folder (a short one). "Keep this file" when none does. "lossy" tells it apart
-    only when no other file is lossy (a weak one is lossy too, though its own words are its cutoff). `file` and `files`:
-    the sides as the answer has them (`file_id`, `format_text`, `quality`, `quality_label`, `folder_text`)."""
+    only when no other file is lossy (a weak one is lossy too, though its own words are its cutoff), and a quality tells
+    nothing apart while one of the files' sound isn't checked. `file` and `files`: the sides as the answer has them
+    (`file_id`, `format_text`, `quality`, `quality_label`, `sound_checked`, `folder_text`)."""
     others = [f for f in files if f["file_id"] != file["file_id"]]
 
     def alone(key: str) -> bool:
@@ -495,7 +496,7 @@ def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     quality = _keep_quality(file)
     if file["format_text"] and alone("format_text"):
         return f"Keep the {file['format_text']}"
-    if all(_keep_quality(f) != quality for f in others) and (
+    if all(f["sound_checked"] for f in files) and all(_keep_quality(f) != quality for f in others) and (
             quality != "lossy" or all(f["quality"] in ("lossless", "fake") for f in others)):
         return f"Keep the {quality} file"
     if file["folder_text"] and len(file["folder_text"]) <= _FOLDER_IN_KEEP and alone("folder_text"):
@@ -503,10 +504,10 @@ def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     return "Keep this file"
 
 
-def no_winner_hint_text(files: Sequence[Mapping], checked: bool = True) -> str:
+def no_winner_hint_text(files: Sequence[Mapping]) -> str:
     """The line of a duplicate group with no recommendation: which file to keep, and "Same quality and format." only
-    when that is true (every file's sound is `checked` and all say the same format and quality)."""
-    same = checked and len({(f["format_text"], f["quality_label"]) for f in files}) == 1
+    when that is true (every file's sound is checked and all say the same format and quality)."""
+    same = all(f["sound_checked"] for f in files) and len({(f["format_text"], f["quality_label"]) for f in files}) == 1
     lead = "Same quality and format." if same else "No file is clearly the better one."
     return f"{lead} Keep the one in the folder rekordbox uses."
 
@@ -2218,6 +2219,11 @@ def source_how_text(how: str | None) -> str | None:
     """How a download's source was found, in words; None without one (a file from before it was stored, an own or bought
     file)."""
     return SOURCE_HOW.get(how)
+
+
+# in place of a quality's words while a file's sound isn't judged (`models.sound_judged`): its class is only the codec's
+# guess, so no badge, name or button says it
+NOT_CHECKED = "Not checked"
 
 
 def quality_text(quality: str, label: str, checked: bool) -> str:

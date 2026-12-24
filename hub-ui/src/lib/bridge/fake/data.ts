@@ -285,6 +285,7 @@ export const SOURCE_NAMES: Record<Source, string> = { qobuz: 'Qobuz', youtube_mu
 /** As views.SHORT_OWN / models.OWN_FILE. */
 const OWN_SHORT = 'own file';
 const OWN_FULL = 'your own file';
+export const NOT_CHECKED = 'Not checked';  // words.NOT_CHECKED
 const khz = (hz: number) => `${(hz / 1000).toFixed(1)} kHz`;
 export function qualityOf(t: FakeTrack): Quality {
   if (t.status === 'missing') return 'missing';
@@ -293,6 +294,7 @@ export function qualityOf(t: FakeTrack): Quality {
   return t.cutoff_hz !== null && t.cutoff_hz <= 17000 ? 'weak' : 'good_lossy';
 }
 export function qualityLabel(t: FakeTrack): string {
+  if (t.unchecked) return NOT_CHECKED;  // views.quality_label: the class is only the codec's guess
   const q = qualityOf(t);
   if (q === 'lossless') return 'LOSSLESS';
   if (q === 'missing') return 'NOT FOUND';
@@ -349,7 +351,7 @@ export function recordRev(status: string, path: string | null, upgradeFile: stri
 export function trackRow(t: FakeTrack): TrackRow {
   return {
     track_id: t.track_id, artist: t.artist, title: t.title, folder: t.folder, duration_s: t.duration_s,
-    status: t.status, quality: qualityOf(t), quality_label: qualityLabel(t), cutoff_hz: t.cutoff_hz,
+    status: t.status, quality: qualityOf(t), quality_label: qualityLabel(t), sound_checked: !t.unchecked, cutoff_hz: t.cutoff_hz,
     source: t.source, source_name: t.own ? OWN_SHORT : t.source ? SOURCE_NAMES[t.source] : null, in_playlists: t.in_playlists,
     own: !!t.own, hidden: t.hidden, upgrade_ready: !!t.upgrade, path: pathOf(t), added: t.added, cover_url: coverUri(t.cover),
     rev: recordRev(t.status, pathOf(t), t.upgrade?.file ?? null),

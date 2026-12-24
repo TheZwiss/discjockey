@@ -17,7 +17,7 @@ export function fileNames(path: string): Pick<FileSide, 'name' | 'folder_text' |
   return { name: parts.at(-1) ?? '', folder_text: parts.at(-2) ?? '', format_text: fileFormat(path) };
 }
 
-type Side = Pick<FileSide, 'file_id' | 'format_text' | 'quality' | 'quality_label' | 'folder_text'>;
+type Side = Pick<FileSide, 'file_id' | 'format_text' | 'quality' | 'quality_label' | 'sound_checked' | 'folder_text'>;
 const FOLDER_IN_KEEP = 16;
 
 /** `words._keep_quality` */
@@ -34,7 +34,8 @@ export function keepFileText(file: Side, files: Side[]): string {
   if (file.format_text && alone('format_text')) return `Keep the ${file.format_text}`;
   const quality = keepQuality(file);
   // "lossy" tells a file apart only from files that are not lossy at all
-  if (others.every((x) => keepQuality(x) !== quality)
+  // a quality tells nothing apart while one of the files' sound isn't checked
+  if (files.every((x) => x.sound_checked) && others.every((x) => keepQuality(x) !== quality)
     && (quality !== 'lossy' || others.every((x) => x.quality === 'lossless' || x.quality === 'fake'))) {
     return `Keep the ${quality} file`;
   }
@@ -44,10 +45,10 @@ export function keepFileText(file: Side, files: Side[]): string {
   return 'Keep this file';
 }
 
-/** `words.no_winner_hint_text`: "Same quality and format." only when that is true of every file. The engine also says
- *  no when a file's sound isn't checked yet; every fake file is checked. */
-export function noWinnerHintText(files: Pick<FileSide, 'format_text' | 'quality_label'>[]): string {
-  const same = new Set(files.map((f) => JSON.stringify([f.format_text, f.quality_label]))).size === 1;
+/** `words.no_winner_hint_text`: "Same quality and format." only when that is true of every file, its sound checked. */
+export function noWinnerHintText(files: Pick<FileSide, 'format_text' | 'quality_label' | 'sound_checked'>[]): string {
+  const same = files.every((f) => f.sound_checked)
+    && new Set(files.map((f) => JSON.stringify([f.format_text, f.quality_label]))).size === 1;
   return `${same ? 'Same quality and format.' : 'No file is clearly the better one.'} Keep the one in the folder rekordbox uses.`;
 }
 

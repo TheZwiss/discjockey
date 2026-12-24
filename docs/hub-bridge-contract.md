@@ -291,6 +291,9 @@ read and holds nothing, both come with `empty: "no_match"` even without search t
 `view`, `folder_kind` and `read_at`.
 
 *Rows.* Shape: `Library` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
+Every song row (`TrackRow`: Library, `track()`, To-do, a move), every file of a question or a duplicate group
+(`FileSide`) and every `PlaylistTrack` says `sound_checked`. False: its `quality_label` is "Not checked" and its `quality`
+is only the codec's guess, so no badge draws its colour and the command line's page prints no class.
 A row with `sound_checked: false` (an imported file whose sound isn't judged: `import_state` `identified`, not checked yet, or `unreadable`, the check failed and the next import tries it again) is left out of
 the quality chips (Lossless, Good lossy, Weak, Fake), of `summary.by_quality` and `summary.lossless_share` (a share of the
 checked files), and it sorts after every checked file by quality; it still counts under All and in `summary.tracks`.
@@ -855,7 +858,8 @@ might be a playlist song") and `duplicate` ("Duplicates", "the same song more th
   the same format and quality, else "No file is clearly the better one. Keep the one in the folder rekordbox uses.". A `DuplicateFile` is a `FileSide` plus
   `recommended` (true for exactly the file `pair.recommended` names) and `keep_text`, the button that keeps it, which
   names the first thing that tells the file from every other one: its format ("Keep the AIFF"), its quality ("Keep the
-  lossless file"; "lossy" only when no other file is lossy), a folder of at most 16 characters ("Keep the one in Old"),
+  lossless file"; "lossy" only when no other file is lossy; no quality at all while one of the files' sound is
+  not checked), a folder of at most 16 characters ("Keep the one in Old"),
   else "Keep this file".
   `keep_all_text` ("Keep both" / "Keep all") and `keep_all_hint_text` word the row that keeps every file. The text page
   of `duplicate list` leaves these button words out (`--verbose` and `--json` keep them). Keeping one file of a group is
@@ -919,7 +923,7 @@ latest is sent). The pause card's source is the latest `SourceChosen` of the cur
 - **`check_view`** (`check`): gains `person_steps` (issue 39, the command line's): `[{id, say, then}]`, the steps only the person can do in rekordbox. An added file (New track) is `step:relocate_new`, its `say` the check's text ending with the new file's absolute path; a `placed_missing` check is `step:look`, except a different edit placed under a new name (not repointed, not the same edit), which is `step:relocate_new` with the file's path (a placement's row has no `path`: the song's file now is it); a swap, Same track or Convert is `step:reload_tag` while rekordbox's text is still to be reloaded (`reload_tag` true, or a record without it), and `step:look` ("In rekordbox, have a look at {tracks}.") when Discjockey wrote rekordbox's text itself (`reload_tag` false, which every Same track repoint, Convert and clean-name check stores, whether or not rekordbox has the track, and an AIFF swap stores once its write committed: a Reload Tag would replace names the person changed), its `say` the check's text either way (with the USB step for a repointed or converted file rekordbox has tracks of); a batch result's `person_steps` holds one `reload_tag` step and one `look` step at most, each listing its tracks and ending `check done --batch aiff:N`; `then` is `check done <track_id>` (a step with no command of its own, such as quitting rekordbox, has `then: null`: run the same command again); a clean name and a wrong song have none (`words.person_steps`). The window words its own numbered steps and ignores it. Reasons include `repointed` and `placed_missing` (a better version put in for a missing file, see "Auto-upgrade"); a record without `reload_tag` still asks for Reload Tag (`true`). Shape of a check: `RekordboxCheckView`.
 - **`todo()`, the rows and heads** (phase 6): every group says `n`, how many items the answer lists in it (a batch is
   one; hidden ones too when they are listed). Every item says its row: `item_key` (unique over all groups), `name`,
-  `sub`, `badge` (`views.todo_row`), `away` (`AwayMark {text, tip_text}`: why its file isn't there to play, said in
+  `sub`, `badge` (`views.todo_row`; `muted` "Not checked" while its file's sound is not checked), `away` (`AwayMark {text, tip_text}`: why its file isn't there to play, said in
   place of the badge; null for a file that is there, a song without one, a batch, and a missing file in Missing files,
   whose group head says it), `dim` (cover and name dimmed: no playlist holds the song any more, only in the groups
   about the song itself and never an own song or file; or `away`; or a `cdj` file's Convert waits) and `dim_text` (why, where

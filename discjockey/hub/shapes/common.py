@@ -194,7 +194,9 @@ class TrackRow(TypedDict):
     quality: Annotated[Quality, F("The colour class: lossless green, good_lossy yellow, weak red, fake purple, "
                                   "missing red.")]
     quality_label: Annotated[str, F("The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, "
-                                    "NOT FOUND.")]
+                                    "NOT FOUND; \"Not checked\" while the sound isn't (`sound_checked`).")]
+    sound_checked: Annotated[bool, F("False for an imported file whose sound is not judged, not yet or because the "
+                                     "check failed: `quality` is then only the codec's guess, and no colour is drawn.")]
     cutoff_hz: Annotated[int | None, F("The measured cutoff in Hz, if measured; `quality_label` is its words.",
                                        shown=False)]
     source: Annotated[Source | None, F("Where the file came from, or null.")]

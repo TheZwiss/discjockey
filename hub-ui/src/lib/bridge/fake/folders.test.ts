@@ -373,6 +373,13 @@ describe('fake To-do of the import', () => {
     expect(side.playlists.map((p) => p.service)).toContain('qobuz');
   });
 
+  it('playlists:unchecked-overlap has an overlap row whose file says its sound is not checked', async () => {
+    const r = must(await fake('playlists:unchecked-overlap').f.playlists());
+    const open = r.overlaps.filter((o) => !o.sound_checked);
+    expect(open.map((o) => [o.quality_label, o.badge])).toEqual([['Not checked', true]]);
+    expect(r.overlap_cards.flatMap((c) => c.tracks).some((t) => !t.sound_checked)).toBe(true);
+  });
+
   it('library:unchecked has own files whose sound is not checked: out of the counts, in All, with their own words', async () => {
     const f = fake('library:unchecked').f;
     const all = must(await f.library('all', null, '', 'all', 'artist'));

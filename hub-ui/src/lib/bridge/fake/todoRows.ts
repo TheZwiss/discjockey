@@ -40,14 +40,14 @@ function itemKey(i: RowSource): string {
 }
 
 /** A question shows the quality of the user's file it asks about (the playlist song has none); a batch its tracks'
- *  when they share one, else MIXED; every other item its track's. */
+ *  when they share one, else MIXED; every other item its track's. Muted while the file's sound isn't checked. */
 function rowBadge(i: RowSource): TodoItem['badge'] {
   if (i.batch) {
     const shared = new Set(i.batch.tracks.map((t) => `${t.badge.tone}|${t.badge.text}`));
     return shared.size === 1 ? { ...i.batch.tracks[0].badge } : { tone: 'muted', text: MIXED };
   }
   const seen = i.group === 'same_song' && i.pair && 'file' in i.pair ? i.pair.file : i;
-  return { tone: seen.quality, text: seen.quality_label };
+  return { tone: seen.sound_checked ? seen.quality : 'muted', text: seen.quality_label };
 }
 
 /** views.todo_row: an item's key, name, second line and badge. A batch is named by what it did, so its `name` and

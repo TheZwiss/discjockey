@@ -35,7 +35,7 @@ def _recommend(files: list) -> dict:
     for f in files:
         khz = re.search(r"([\d.]+) kHz", f["quality_label"])
         sides.append(DupFile(f["file_id"], None, f["path"], status.get(f["quality"], "not_lossless"),
-                             round(float(khz[1]) * 1000) if khz else None, None, True, False))
+                             round(float(khz[1]) * 1000) if khz else None, None, True, False, checked=f["sound_checked"]))
     keep, why = views.recommend(sides)
     return {"recommended": keep, "recommended_why": why}
 

@@ -441,8 +441,8 @@ def test_track_row():
     row = views.track_row("t1", entry, cover)
     assert row.pop("rev") == models.rev(entry)
     assert row == {"track_id": "t1", "artist": "Artist", "title": "Song", "folder": "A", "duration_s": 268.0,
-                   "status": "not_lossless", "quality": "weak", "quality_label": "16.0 kHz", "cutoff_hz": 16000,
-                   "source": "youtube", "source_name": "YouTube", "in_playlists": True, "own": False,
+                   "status": "not_lossless", "quality": "weak", "quality_label": "16.0 kHz", "sound_checked": True,
+                   "cutoff_hz": 16000, "source": "youtube", "source_name": "YouTube", "in_playlists": True, "own": False,
                    "hidden": False, "upgrade_ready": True, "path": "Library/A/x.aiff", "added": None, "cover_url": "cover:t1"}
 
 
@@ -2566,7 +2566,8 @@ def test_a_question_is_a_todo_item_with_its_pair_and_its_why_in_words(why, delta
                             "path": "/Volumes/Example/Music/Example Artist - Song.aiff",
                             "name": "Example Artist - Song.aiff", "folder_text": "Music", "format_text": "AIFF",
                             "artist": "Example Artist", "title": "Song", "duration_s": 180.0, "quality": "lossless",
-                            "quality_label": "LOSSLESS", "online": True, "audio_url": None, "in_playlist": False}
+                            "quality_label": "LOSSLESS", "sound_checked": True, "online": True, "audio_url": None,
+                            "in_playlist": False}
     assert out["chips"]["same_song"] == 1 and out["chips"]["all"] == 1
 
 
@@ -2649,7 +2650,7 @@ def test_a_duplicate_group_of_three_files_and_its_words():
     ("/Volumes/Example/Music/noext", "noext", "Music", ""),
 ])
 def test_a_side_names_its_file_its_folder_and_its_format(path, name, folder, fmt):
-    side = views.file_side(3, None, path, None, {"status": "lossless", "cutoff_hz": None}, True, False)
+    side = views.file_side(3, None, path, None, {"status": "lossless", "cutoff_hz": None}, True, False, checked=True)
     assert (side["name"], side["folder_text"], side["format_text"]) == (name, folder, fmt)
 
 
@@ -2925,6 +2926,37 @@ def test_a_playlist_file_whose_sound_is_not_checked_yet_is_not_counted_nor_a_to_
     assert views.folder_bars(st, ["A"])[0]["lossless_share"] == 1.0
     lossy = e("not_lossless", import_state=unjudged)
     assert views._group(lossy) is None and views._group(e("not_lossless")) == "good_lossy"
+
+
+@UNJUDGED
+def test_every_payload_that_shows_a_files_quality_says_when_its_sound_is_not_checked(unjudged):
+    """Issue 62: the codec's guess is no badge on any surface."""
+    mine = own(import_state=unjudged)
+    assert views.quality_label(mine) == "Not checked"
+    row = views.track_row("local:1", mine)
+    assert (row["sound_checked"], row["quality_label"]) == (False, "Not checked")
+    assert views.track_row("a", e())["sound_checked"] is True
+    listed = views._spotify_row("local:1", None, mine, None)  # an overlap, a change move
+    assert (listed["sound_checked"], listed["quality_label"], listed["badge"]) == (False, "Not checked", True)
+    assert views._spotify_row("t9", None, None, None)["sound_checked"] is True  # no record: nothing to check
+
+    st = state(t1=e("missing"), **{"local:1": mine})
+    item = views.todo(st, None, False, {}, TODAY, None, [question()])["groups"][0]["items"][0]
+    assert (item["pair"]["file"]["sound_checked"], item["pair"]["file"]["quality_label"]) == (False, "Not checked")
+    assert item["badge"] == {"tone": "muted", "text": "Not checked"}
+
+
+def test_a_duplicate_group_names_no_file_by_a_quality_that_is_a_guess():
+    st = state(**{"local:1": own(file_id=4, import_state="identified"), "local:2": own(file_id=5)})
+    g = DuplicateGroup("dup:4-5", "same_audio", (4, 5))
+    files = {g.id: [replace(dup_file(4, "local:1", "not_lossless", 16000, path="/x/Old/a.aiff"), checked=False),
+                    dup_file(5, "local:2", path="/x/Music/a.aiff")]}
+    item = views.todo(st, None, False, {}, TODAY, None, [], [g], files)["groups"][0]["items"][0]
+    one, two = item["pair"]["files"]
+    assert (one["sound_checked"], one["quality_label"], two["sound_checked"]) == (False, "Not checked", True)
+    # its guess says weak and the other's says lossless: neither word tells the files apart
+    assert [f["keep_text"] for f in (one, two)] == ["Keep the one in Old", "Keep the one in Music"]
+    assert (item["sound_checked"], item["badge"]) == (False, {"tone": "muted", "text": "Not checked"})
 
 
 @UNJUDGED

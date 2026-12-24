@@ -329,8 +329,16 @@ export type TrackRow = {
   status: Status;
   /** The colour class: lossless green, good_lossy yellow, weak red, fake purple, missing red. */
   quality: Quality;
-  /** The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND. */
+  /**
+   * The words next to the colour: LOSSLESS, 20.0 kHz, LOSSY, FAKE · 16.0 kHz, NOT FOUND; "Not checked" while
+   * the sound isn't (`sound_checked`).
+   */
   quality_label: string;
+  /**
+   * False for an imported file whose sound is not judged, not yet or because the check failed: `quality` is
+   * then only the codec's guess, and no colour is drawn.
+   */
+  sound_checked: boolean;
   /** The measured cutoff in Hz, if measured; `quality_label` is its words. */
   cutoff_hz: number | null;
   /** Where the file came from, or null. */
@@ -1012,8 +1020,13 @@ export type FileSide = {
   duration_s: number;
   /** The colour class. */
   quality: Quality;
-  /** The words next to the colour. */
+  /** The words next to the colour; "Not checked" while the sound isn't. */
   quality_label: string;
+  /**
+   * False: the sound of this file is not judged, so `quality` is only the codec's guess and no colour is
+   * drawn.
+   */
+  sound_checked: boolean;
   /** The file is there by the folder rule only (`here`), not offline. */
   online: boolean;
   /**
@@ -1222,11 +1235,6 @@ export type Cutoff = {
  * `file_state` but `here`.
  */
 export type TrackDetail = TrackRow & {
-  /**
-   * False: an imported file whose sound isn't judged (not yet, or the check failed); `quality_line` then ends
-   * "sound not checked yet".
-   */
-  sound_checked: boolean;
   /**
    * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
    * the stored mark (`offline` wins when its drive is away). `no_file`: the song has no file (`path` is null,
@@ -3051,11 +3059,6 @@ export type LibraryFilterChip = {
  */
 export type LibraryRow = TrackRow & {
   /**
-   * False for an imported file whose sound is not judged, not yet or because the check failed (its quality is
-   * the codec's guess: the page says "sound not checked yet").
-   */
-  sound_checked: boolean;
-  /**
    * Whether the row's file is there now, decided per watched folder (`file_missing` is the stored mark of a
    * file that waits as missing, issue 43); a row that is not `here` does not play. `no_file`: a playlist song
    * that has no file yet.
@@ -3549,6 +3552,10 @@ export type PlaylistTrack = {
   quality: Quality;
   /** The words next to the colour; null without a state entry. */
   quality_label: string | null;
+  /**
+   * False: the sound of its file is not judged, so `quality` is only the codec's guess and no colour is drawn.
+   */
+  sound_checked: boolean;
   /** The user left it out of the sync ("never download"). */
   never?: boolean;
   /** Whether the row shows its quality badge: it has a file and a `quality_label`. */

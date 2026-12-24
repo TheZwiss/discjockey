@@ -6,7 +6,7 @@ import type {
   QuestionItem, QuestionPair, QuestionWhy, RemovalPreview, Result, TrackRow, WatchedFolders,
 } from '../types';
 import { duration } from '../../format';
-import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type FakeFolder, type FakeQuestion, type FakeState, type FakeTrack } from './data';
+import { FAKE_HOME, FAKE_MUSIC, NOT_CHECKED, pathOf, recordRev, type FakeDuplicate, type FakeFolder, type FakeQuestion, type FakeState, type FakeTrack } from './data';
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
@@ -112,7 +112,8 @@ export function removeFolder(s: FakeState, f: FakeFolder): { name: string; files
 const row = (id: string, artist: string, title: string, folder: string, duration_s: number, side: FileSide | null,
   inPlaylists: boolean, own = false): TrackRow => ({
   track_id: id, artist, title, folder, duration_s, status: side?.quality === 'lossless' ? 'lossless' : side ? 'not_lossless' : 'missing',
-  quality: side?.quality ?? 'missing', quality_label: side?.quality_label ?? 'NOT FOUND', cutoff_hz: null, source: null,
+  quality: side?.quality ?? 'missing', quality_label: side?.quality_label ?? 'NOT FOUND',
+  sound_checked: side?.sound_checked ?? true, cutoff_hz: null, source: null,
   source_name: null, in_playlists: inPlaylists, own, hidden: false, upgrade_ready: false, path: side?.path ?? null, added: null,
   cover_url: null, rev: null });  // a question's or a duplicate group's row: its rev is the song's, set below
 type Named = Pick<TrackRow, 'folder' | 'artist' | 'title'>;   // `TodoItemBase.own` is optional: sort by what the order reads
@@ -163,9 +164,9 @@ function duplicatePair(g: FakeDuplicate): DuplicateItem['pair'] {
     files: g.files.map((f) => ({ ...f, recommended: f.file_id === pick.recommended, keep_text: keepFileText(f, g.files) })) };
 }
 
-/** As views.recommend: the better sound (lossless, then the higher cutoff), then AIFF; else no pick. The cutoff is read
- *  from the label, and a label without a number is the full band, above every number. (Every fake file is sound
- *  checked.) */
+/** As views.recommend: the better sound (lossless, then the higher cutoff), then AIFF; else no pick, and none while a
+ *  file's sound isn't checked. The cutoff is read from the label, and a label without a number is the full band, above
+ *  every number. */
 export function recommend(files: FileSide[]): { recommended: number | null; recommended_why: string | null } {
   const khz = (f: FileSide) => Number(/([\d.]+) kHz/.exec(f.quality_label)?.[1] ?? Infinity);
   const higher = (a: number, b: number) => (a === b ? 0 : a > b ? 1 : -1);  // not a - b: Infinity - Infinity is NaN
@@ -173,7 +174,7 @@ export function recommend(files: FileSide[]): { recommended: number | null; reco
   const aiff = (f: FileSide) => /\.aiff?$/i.test(f.path);
   const ranked = [...files].sort((a, b) => sound(b, a) || Number(aiff(b)) - Number(aiff(a)));
   const [best, second] = ranked;
-  if (!best || !second) return { recommended: null, recommended_why: null };
+  if (!best || !second || !files.every((f) => f.sound_checked)) return { recommended: null, recommended_why: null };
   if (sound(best, second)) return { recommended: best.file_id, recommended_why: 'Recommended: best quality' };
   if (aiff(best) && !aiff(second)) return { recommended: best.file_id, recommended_why: 'Recommended: AIFF keeps tags' };
   return { recommended: null, recommended_why: null };
@@ -221,7 +222,8 @@ function moveToSuperseded(ctx: FakeContext, g: FakeDuplicate, file: FileSide, ke
   if (song && heir) {
     const lossless = heir.quality === 'lossless';
     Object.assign(song, { file: heir.path, source: 'manual', codec: 'aiff', status: lossless ? 'lossless' : 'not_lossless',
-      cutoff_hz: lossless ? null : Math.round(parseFloat(heir.quality_label) * 1000) || null, kbps: undefined });
+      cutoff_hz: lossless ? null : Math.round(parseFloat(heir.quality_label) * 1000) || null, kbps: undefined,
+      unchecked: heir.sound_checked ? undefined : true });  // whether its sound is judged goes with the file
   }
   if (g.files.length < 2) ctx.s.imp.duplicates = ctx.s.imp.duplicates.filter((x) => x !== g);
   const result: Result = { section: 'replaced', folder: '', artist: file.artist, title: file.title,
@@ -332,12 +334,14 @@ export const PLAIN_SONGS = 24;
 const side = (file_id: number, song_key: string | null, path: string, artist: string, title: string, duration_s: number,
   quality: FileSide['quality'], label: string, inPlaylist = false): FileSide => ({ file_id, id: `file:${file_id}`, song_key, path,
   ...fileNames(path), artist, title,
-  duration_s, quality, quality_label: label, online: true, in_playlist: inPlaylist,
+  duration_s, quality, quality_label: label, sound_checked: true, online: true, in_playlist: inPlaylist,
   // every online file plays, an import folder's too (the media server's `file/<id>` address, contract FileSide)
   audio_url: toneUrl(Math.min(duration_s || 90, 90), 196 + (file_id % 6) * 22) });
 const own = (id: number, artist: string, title: string, duration_s: number, quality: FileSide['quality'] = 'lossless',
   label = 'LOSSLESS', dir = 'Music'): FileSide => side(id, `local:${id}`,
   `${DRIVE}/${dir}/${artist ? artist + ' - ' : ''}${title}.aiff`, artist, title, duration_s, quality, label);
+/** A file the import has read but not sound-checked yet, as `views.file_side` sends it. */
+export const notChecked = (f: FileSide): FileSide => ({ ...f, sound_checked: false, quality_label: NOT_CHECKED });
 const group = (why: FakeDuplicate['why'], files: FileSide[]): FakeDuplicate => ({
   group_id: 'dup:' + files.map((f) => f.file_id).sort((a, b) => a - b).join('-'), why, files });
 const ask = (song_key: string, artist: string, title: string, folder: string, duration_s: number, why: QuestionWhy,

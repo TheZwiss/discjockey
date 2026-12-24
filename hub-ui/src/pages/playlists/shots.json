@@ -236,6 +236,20 @@
   ]
  },
  {
+  "name": "playlists-overlaps-unchecked",
+  "route": "#/playlists",
+  "scenario": "playlists:unchecked-overlap",
+  "reads": ["app_update", "job_status", "move_batches", "playlists", "setup_status", "sidebar"],
+  "steps": [
+   {
+    "wait": "[data-test=overlap-list] [data-test=not-checked]"
+   },
+   {
+    "sleep": 400
+   }
+  ]
+ },
+ {
   "name": "playlists-add-preview",
   "route": "#/playlists",
   "scenario": "normal",

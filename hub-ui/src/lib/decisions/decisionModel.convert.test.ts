@@ -14,7 +14,7 @@ const view = (extra: Partial<RekordboxCheckView> = {}): RekordboxCheckView => ({
   old_name: null, undo_text: 'Undo the conversion', person_steps: [], ...extra });
 const check = (id: string, c: Partial<RekordboxCheckView> = {}): TodoItem => withRow({
   track_id: id, artist: 'A', title: id, folder: 'Hard_Bounce', duration_s: 200, status: 'lossless', quality: 'lossless',
-  quality_label: 'LOSSLESS', cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
+  quality_label: 'LOSSLESS', sound_checked: true, cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
   hidden: false, upgrade_ready: false, path: `Library/Hard_Bounce/A - ${id}.aiff`, added: null, cover_url: null, rev: null,
   group: 'rekordbox_check', detail: 'an AIFF now: nothing to redo', free: false, file_state: 'here', can_undo: true, check: view(c) });
 const name = (i: TodoItem) => `A – ${i.title}`;

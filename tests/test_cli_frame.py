@@ -794,6 +794,19 @@ def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     assert [k for k, _ in generic._columns(payload["rows"], False)] == ["track_id", "title"]
 
 
+def test_a_page_shows_no_quality_of_a_file_whose_sound_is_not_checked():
+    from discjockey.cli.render import generic, layout
+    row = {"track_id": "local:1", "quality": "lossless", "quality_label": "Not checked", "sound_checked": False}
+    payload = {"file": row, "rows": [row, {**row, "track_id": "t1", "quality_label": "LOSSLESS", "sound_checked": True}]}
+    plain = layout.render(generic.page(payload))
+    assert "Sound checked" not in plain  # the words say it
+    assert plain.count("Not checked") == 2 and plain.count("lossless") == 1 and "Quality        none" in plain
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+    counted = layout.render(generic.page({"files": 3, "sound_checked": 2}))  # a count of an import: no quality beside it
+    assert "Sound checked" in counted
+
+
 def test_the_windows_words_of_a_problem_print_only_with_verbose():
     from discjockey.cli.render import generic, layout
     from discjockey.hub import jobs

@@ -390,7 +390,7 @@ there from the Trash) is added as a song of your own and stays where you put it.
 2. *Reading tags*, for every file: its artist, title, length and format (the codec, sample rate and bit depth are
    remembered too, which is how Discjockey knows what a CDJ would make of it). A file with no tags is named from its
    file name, and a title such as "Artist - Title [FREE DL]" is cleaned into artist and title. Each file becomes a track
-   in Library with the quality its format gives for now ("sound not checked yet").
+   in Library as "Not checked": until its sound is checked, its format is all Discjockey knows of its quality.
 3. *Checking the sound*, for every file: the same quality check as for downloads. This takes the longest, which is why
    the tags come first: a sync after a stopped import already knows which songs you have.
 4. *Linking to your playlists:* a playlist song you already own is linked to your file instead of being downloaded.
@@ -401,8 +401,8 @@ there from the Trash) is added as a song of your own and stays where you put it.
   window again, carries on exactly where it stopped. After a crash or a power cut it picks up the same way.
   In the Terminal, `discjockey import run` does the same.
 - **Couldn't read:** files that can't be read are listed with the reason and tried again at the next import. A file
-  whose sound check failed stays "sound not checked yet" in Library until then: it counts under no quality, and gets no
-  upgrade check.
+  whose sound check failed stays "Not checked" until then, wherever it shows (Library, a To-do question or duplicate
+  group, the Playlists page): it counts under no quality, gets no upgrade check, and no button names it by a quality.
 - While it runs, actions that change your files (a sync, a tidy-up) say "Discjockey is importing your music…" and
   don't start. Stop the import in Settings → Watched folders, then go ahead; it carries on later.
 - A sync in the Terminal never imports; `import run` does.

@@ -11,7 +11,7 @@ import {
 describe('the schema checker', () => {
   const row = {
     track_id: 't1', artist: 'A', title: 'T', folder: 'House', duration_s: 268, status: 'lossless', quality: 'lossless',
-    quality_label: 'LOSSLESS', cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
+    quality_label: 'LOSSLESS', sound_checked: true, cutoff_hz: null, source: 'qobuz', source_name: 'Qobuz', in_playlists: true, own: false,
     hidden: false, upgrade_ready: false, path: null, added: '2026-10-13T22:15:00', cover_url: null,
     rev: '0123456789',
   };

@@ -69,6 +69,9 @@ ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # a row's away mark says its `file_state` again (a Library row, a To-do item; a count of rekordbox's `away` tracks does
 # not stand beside a `file_state`)
 AWAY_REPEATS = frozenset({"away"})
+# whether a file's sound is checked is said by its quality words ("Not checked"); beside no quality words the key is a
+# fact of its own (an import's count). Without the check there is no quality class either: `quality` prints as none
+SOUND_REPEATS = frozenset({"sound_checked"})
 # a free download (`FreeDownload`): whether it is SoundCloud's own button is said by its hint
 FREE_KEYS = frozenset(FreeDownload.__annotations__)
 FREE_REPEATS = frozenset({"direct"})
@@ -161,6 +164,7 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (FREE_REPEATS if keys == FREE_KEYS else frozenset())
             | (CANDIDATE_REPEATS if keys == CANDIDATE_KEYS else frozenset())
             | (AWAY_REPEATS if "file_state" in keys else frozenset())
+            | (SOUND_REPEATS if "quality_label" in keys else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 
 
@@ -227,6 +231,8 @@ def _cell_of(row: Mapping, key: str, verbose: bool) -> str:
             return button_words(row[key])
         if key in ("tip_text", "blocked_text") and row.get(key) is None:
             return ""
+    if not verbose and key == "quality" and row.get("sound_checked") is False:
+        return scalar(None)
     if not verbose and key.endswith(TEXT) and row.get(key) is None and key[:-len(TEXT)] in row:
         return cell(row[key[:-len(TEXT)]])
     return cell(row.get(key))
