@@ -382,6 +382,9 @@ def test_the_replace_button_names_the_result_and_how_many():
     assert words.replace_label(False) == "Replace with the better version"
     assert words.replace_label(True, 3) == "Replace 3 with lossless"
     assert words.replace_label(False, 1240) == "Replace 1,240 with the better versions"
+    assert words.replace_label(False, 1) == "Replace 1 with the better version"
+    assert words.replace_label(True, 0) == "Replace with lossless"  # none goes: the button is blocked
+    assert words.replace_label(False, 0) == "Replace with the better version"
     assert words.moved_text(1200) == "Moved 1,200 ms to sit on your cues"
 
 
@@ -394,6 +397,7 @@ def test_the_words_of_a_selection_count_with_thousands_and_say_one_in_the_singul
     assert words.before_text(1, 0, 2) == "1 upgrade keeps its cues. 2 wait for something else."
     assert words.before_text(0, 2, 2) is None and words.before_text(3, 0, 0) is None
     assert (words.discard_label(1), words.discard_label(1240)) == ("Discard the new version", "Discard 1,240 new versions")
+    assert words.discard_label(0) == "Discard the new version"  # none has one: the button is blocked
 
 
 def test_the_questions_count_with_thousands_and_name_the_one_reason_shared_by_all():

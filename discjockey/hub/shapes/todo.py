@@ -953,12 +953,13 @@ class UpgradePreviewRekordbox(TypedDict):
 
 @shape
 class UpgradePreviewItem(TypedDict):
-    """One song of an upgrade preview (`batches.preview_row`)."""
+    """One song of an upgrade preview (`batches.preview_row`, worded by `views.selection_items`)."""
     key: Annotated[str, F("The song's key.", shown=False)]
     action: Annotated[str, F("What the plan names: same_track or add_new.")]
     state: Annotated[Literal["planned", "skipped"], F("Whether it would run.")]
     reason: Annotated[str | None, F("Why not, an `EligibleReason` key.")]
     what_text: Annotated[str, F("The row's few words: \"Same track\" or \"New track\", or why it stays.")]
+    dim: Annotated[bool, F("The row is dimmed: the song would not run.")]
     file: Annotated[str | None, F("The current file's absolute path.")]
     new_file: Annotated[str | None, F("The file it would make, an absolute path; null when none.")]
     superseded: Annotated[str | None, F("Where the old file would go, an absolute path; null when none.")]
@@ -1001,8 +1002,9 @@ class UpgradePreviewAnswer(TypedDict):
     discard: NotRequired[Annotated[Action, F("Delete the parked versions of the selection (not for Discard).")]]
     ways: NotRequired[Annotated[UpgradeWays, F("The \"In rekordbox\" card of the selection, the same for both ways "
                                                "(not for Discard).")]]
-    before_text: NotRequired[Annotated[str | None, F("What Same track does for the selection and what stays; null when "
-                                                     "nothing stays or none can be Same track (not for Discard).")]]
+    before_text: NotRequired[Annotated[str | None, F("What Same track does for the selection and what stays; null for "
+                                                     "New track, when nothing stays or none can be Same track (not for "
+                                                     "Discard).")]]
     space: NotRequired[Annotated[list[UpgradePreviewSpace], F("What the new files need per drive (not for Discard).")]]
     rekordbox: NotRequired[Annotated[UpgradePreviewRekordbox, F("rekordbox's state (not for Discard).")]]
     confirm: Annotated[Confirm | None, F("Discard's question over the planned songs; null for the two ways (they can "

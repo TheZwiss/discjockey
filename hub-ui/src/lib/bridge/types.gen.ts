@@ -1749,7 +1749,7 @@ export type UpgradePreviewRekordbox = {
   /** A Same track that is not a swap must wait for rekordbox to be quit. */
   needs_rekordbox_closed: boolean;
 };
-/** One song of an upgrade preview (`batches.preview_row`). */
+/** One song of an upgrade preview (`batches.preview_row`, worded by `views.selection_items`). */
 export type UpgradePreviewItem = {
   /** The song's key. */
   key: string;
@@ -1761,6 +1761,8 @@ export type UpgradePreviewItem = {
   reason: string | null;
   /** The row's few words: "Same track" or "New track", or why it stays. */
   what_text: string;
+  /** The row is dimmed: the song would not run. */
+  dim: boolean;
   /** The current file's absolute path. */
   file: string | null;
   /** The file it would make, an absolute path; null when none. */
@@ -1819,8 +1821,8 @@ export type UpgradePreviewAnswer = {
   /** The "In rekordbox" card of the selection, the same for both ways (not for Discard). */
   ways?: UpgradeWays;
   /**
-   * What Same track does for the selection and what stays; null when nothing stays or none can be Same track
-   * (not for Discard).
+   * What Same track does for the selection and what stays; null for New track, when nothing stays or none can
+   * be Same track (not for Discard).
    */
   before_text?: string | null;
   /** What the new files need per drive (not for Discard). */

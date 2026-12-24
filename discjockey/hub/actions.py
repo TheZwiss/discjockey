@@ -29,7 +29,7 @@ def discard_button(keys: Sequence[str], asked: Sequence[str] = ()) -> dict:
     """The button that deletes the parked better versions of the songs `keys`; it asks first (the dry run's question).
     With no song that has one it is blocked and its command names `asked`, which answers each song as it stands."""
     return _action("upgrade", words.discard_label(len(keys)), catalog.typed("upgrade discard", *(keys or asked)),
-                   tip=words.DISCARD_TIP if len(keys) == 1 else words.DISCARD_TIP_MANY,
+                   tip=words.DISCARD_TIP_MANY if len(keys) > 1 else words.DISCARD_TIP,
                    blocked_text=None if keys else words.NOTHING_TO_DISCARD)
 
 

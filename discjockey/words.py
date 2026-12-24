@@ -2783,8 +2783,9 @@ def before_text(n: int, m: int, k: int, *, cues: bool = True) -> str | None:
 
 
 def discard_label(n: int) -> str:
-    """The button that deletes the parked versions of `n` songs: the one-song words for one, else the count."""
-    return DISCARD_NEW_VERSION if n == 1 else f"Discard {count(n)} new versions"
+    """The button that deletes the parked versions of `n` songs: the count from two, else the one-song words (with
+    none the button is blocked)."""
+    return f"Discard {count(n)} new versions" if n > 1 else DISCARD_NEW_VERSION
 
 
 # The questions Discard and Undo ask with their dry runs (`views.discard_confirm`, `views.upgrade_undo_confirm`)
@@ -2892,10 +2893,11 @@ def moved_text(ms: int) -> str:
 
 def replace_label(lossless: bool, n: int | None = None) -> str:
     """The button that replaces one file, or the `n` of a selection, named by the result: "Replace with lossless",
-    "Replace 3 with the better versions"."""
-    if n is None:
+    "Replace 3 with the better versions". With none going (`n` 0, the button is blocked) the one-song words."""
+    if not n:
         return f"Replace with {'lossless' if lossless else 'the better version'}"
-    return f"Replace {count(n)} with {'lossless' if lossless else 'the better versions'}"
+    better = plural(n, "the better version", "the better versions")
+    return f"Replace {count(n)} with {'lossless' if lossless else better}"
 
 
 def new_track_summary(fits: bool, relocate: bool) -> str:

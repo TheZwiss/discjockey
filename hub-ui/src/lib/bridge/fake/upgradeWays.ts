@@ -30,9 +30,11 @@ const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
 
 const fits = (r: string): boolean => r === 'exact' || r === 'shifted';
 
-/** `words.replace_label` for one song */
-export const replaceLabel = (up: Pick<Upgrade, 'what'>): string =>
-  up.what === 'lossless version' ? 'Replace with lossless' : 'Replace with the better version';
+/** `words.replace_label`: one song's button, or the `n` of a selection */
+export function replaceLabel(lossless: boolean, n?: number): string {
+  if (!n) return `Replace with ${lossless ? 'lossless' : 'the better version'}`;
+  return `Replace ${count(n)} with ${lossless ? 'lossless' : plural(n, 'the better version', 'the better versions')}`;
+}
 
 /** `words.same_track_reason_text` */
 const sameTrackReason = (why: string | null, result: string): string => SAME_TRACK_LINE[why ?? '']
@@ -53,10 +55,10 @@ export const upgradeButton = (way: UpgradeWayKey, keys: string[], label: string,
     { primary: true, blocked_text: blocked });
 /** `actions.discard_button`: `keys` have a parked version; with none it is blocked and its command names `asked` */
 export const discardButton = (keys: string[], asked: string[] = []): Action => {
-  const one = keys.length === 1;
-  return action('upgrade', one ? 'Discard the new version' : `Discard ${count(keys.length)} new versions`,
+  const many = keys.length > 1;
+  return action('upgrade', many ? `Discard ${count(keys.length)} new versions` : 'Discard the new version',
     typed('upgrade discard', ...(keys.length ? keys : asked)),
-    { tip_text: one ? "Deletes the new version; it isn't offered again" : "Deletes the new versions; they aren't offered again",
+    { tip_text: many ? "Deletes the new versions; they aren't offered again" : "Deletes the new version; it isn't offered again",
       blocked_text: keys.length ? null : 'None of these has a new version' });
 };
 
@@ -97,7 +99,7 @@ export function upgradeWays(up: FakeUpgradeBlock, key: string, folderGone = fals
   const options: UpgradeWay[] = offered.map(([way, outcomes]) => ({
     way, label: way === 'same_track' ? 'Same track' : 'New track', summary_text: summary(way), outcomes,
     recommended: way === 'same_track' && offered.length === 2,
-    button: upgradeButton(way, [key], replaceLabel(up), NEW_TRACK_NEEDS_FILE[why ?? ''] ?? null),
+    button: upgradeButton(way, [key], replaceLabel(up.what === 'lossless version'), NEW_TRACK_NEEDS_FILE[why ?? ''] ?? null),
   }));
   return { choice: offered.length === 2, way: offered[0][0], options,
     title_text: noRekordbox ? 'The new file' : 'In rekordbox', reason_text: reason, tip_text: tip };
@@ -149,7 +151,8 @@ export function selectionWays(rows: SelectionRow[], rekordboxState: string): Upg
   if (cleanOnly) {
     reason = same.length === 1 ? NO_REKORDBOX : 'No rekordbox on this Mac: the new files are new tracks';
   } else {
-    const fresh: Outcome[] = [...(noRekordbox ? [] : [{ tone: 'step' as const, text: 'rekordbox lists them as new tracks' }]),
+    const listed = (added.length || rows.length) === 1 ? 'rekordbox lists it as a new track' : 'rekordbox lists them as new tracks';
+    const fresh: Outcome[] = [...(noRekordbox ? [] : [{ tone: 'step' as const, text: listed }]),
       { tone: 'step', text: needs ? `${count(needs)} may be another edit: listen first`
         : 'Cues set at the same times land on the same beats' }];
     offered = [['new_track', added, needs ? 'Cues may need setting again' : 'Set the cues again, on the same beats', fresh]];
@@ -168,30 +171,35 @@ export function selectionWays(rows: SelectionRow[], rekordboxState: string): Upg
     reason = needs && needs === rows.length ? 'Same track needs the same edit'
       : 'None of these can stay the same track: each row says why';
   }
-  const options: UpgradeWay[] = offered.map(([way, going, summary, outcomes]) => ({
-    way, label: `${way === 'same_track' ? 'Same track' : 'New track'} · ${count(going.length)}`, summary_text: summary, outcomes,
-    recommended: way === 'same_track' && offered.length === 2,
-    button: upgradeButton(way, (going.length ? going : rows).map((r) => r.key),
-      `Replace ${count(going.length)} with ${going.every((r) => r.lossless) ? 'lossless' : 'the better versions'}`,
-      going.length ? null : 'None of these can be replaced this way'),
-  }));
+  const parked = rows.filter((r) => r.new_track !== 'no_upgrade');
+  const options: UpgradeWay[] = offered.map(([way, going, summary, outcomes]) => {
+    const lossless = (going.length ? going : parked).every((r) => r.lossless);
+    return {
+      way, label: `${way === 'same_track' ? 'Same track' : 'New track'} · ${count(going.length)}`, summary_text: summary,
+      outcomes, recommended: way === 'same_track' && offered.length === 2,
+      button: upgradeButton(way, (going.length ? going : rows).map((r) => r.key), replaceLabel(lossless, going.length),
+        going.length ? null : 'None of these can be replaced this way'),
+    };
+  });
   return { choice: offered.length === 2, way: offered[0][0], options, title_text: title, reason_text: reason,
     tip_text: null };
 }
 
-/** `views.selection_items`: where the card offers no choice, a row that runs says what the card says. */
+/** `views.selection_items`: a song that would not run is dimmed; where the card offers no choice, a row that runs says
+ *  what the card says. */
 export function selectionItems<T extends { key: string; state: string; what_text: string }>(items: T[], rows: SelectionRow[],
-  ways: Pick<UpgradeWays, 'choice' | 'way'>): T[] {
-  if (ways.choice) return items;
+  ways: Pick<UpgradeWays, 'choice' | 'way'>): (T & { dim: boolean })[] {
+  const said = items.map((i) => ({ ...i, dim: i.state === 'skipped' }));
+  if (ways.choice) return said;
   const why = new Map(rows.map((r) => [r.key, upgradeReason(r.same_track, !!r.folder_gone)]));
-  return items.map((i) => (i.state !== 'planned' ? i
+  return said.map((i) => (i.state !== 'planned' ? i
     : { ...i, what_text: ways.way === 'same_track' ? 'New track' : sameTrackShort(why.get(i.key) ?? null) }));
 }
 
 export function selectionBefore(rows: SelectionRow[], rekordboxState: string): string | null {
   const n = rows.filter((r) => r.same_track === null).length;
   const m = rows.filter((r) => r.same_track === 'needs_choice').length;
-  const k = rows.length - n - m;
+  const k = rows.length - n - m - rows.filter((r) => r.same_track === 'no_upgrade').length;
   if (!n || !(m || k)) return null;
   const replaced = rekordboxState === 'none' && rows.some(newAiffRow);
   return [replaced ? plural(n, '1 upgrade can be replaced.', '{n} upgrades can be replaced.')

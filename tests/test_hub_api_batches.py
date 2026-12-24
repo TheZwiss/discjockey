@@ -337,9 +337,13 @@ def test_a_preview_words_each_song_and_answers_the_same_card_for_both_ways(hub):
         "Same track", "Same track", "its file is missing", "no new version waiting"]
     assert [r["what_text"] for r in new["items"]] == [
         "New track", "New track", "its file is missing", "no new version waiting"]
-    for key in ("ways", "before_text", "discard"):
+    for key in ("ways", "discard"):
         assert same[key] == new[key], key
-    assert same["before_text"] == "2 upgrades keep their cues. 2 wait for something else."
+    # the line is about Same track, so only that answer carries it; a song with no new version waits for nothing
+    assert (same["before_text"], new["before_text"]) == (
+        "2 upgrades keep their cues. 1 waits for something else.", None)
+    for seen in (same, new):
+        assert [r["dim"] for r in seen["items"]] == [r["state"] == "skipped" for r in seen["items"]]
     options = same["ways"]["options"]
     assert [(o["way"], o["label"], o["button"]["label"], o["button"]["command"]) for o in options] == [
         ("same_track", "Same track · 2", "Replace 2 with lossless",

@@ -1612,12 +1612,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const rest = { mode, total: items.length, planned: ids.length, skipped: items.length - ids.length, items, ids,
         rev: one ? recordRev(one.status, pathOf(one), one.upgrade?.file ?? null) : null,
         confirm: mode === 'discard' && ids.length ? discardConfirm(ids.length) : null };
-      if (mode === 'discard') return ok(rest);
+      if (mode === 'discard') return ok({ ...rest, items: items as Extract<typeof items[number], { parked: unknown }>[] });
       const parked = rows.filter((r) => r.new_track !== 'no_upgrade').map((r) => r.key);
       const ways = selectionWays(rows, rekordboxStatus(s).state);
       return ok({ ...rest, items: selectionItems(items as Extract<typeof items[number], { what_text: string }>[], rows, ways),
         space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed: false },
-        ways, discard: discardButton(parked, asked), before_text: selectionBefore(rows, rekordboxStatus(s).state) });
+        ways, discard: discardButton(parked, asked),
+        before_text: mode === 'same_track' ? selectionBefore(rows, rekordboxStatus(s).state) : null });
     },
     async upgrade(track_ids: string[], way: 'same_track' | 'new_track' | 'discard', _plan_id?: string | null, _expect?: string | null) {
       const ids = listOf(track_ids);

@@ -3874,8 +3874,9 @@ class HubApi:
     def upgrade_preview(self, track_ids: list[str] | None = None, mode: str = "same_track", all: bool = False) -> dict:
         """What an upgrade would do, answered before it runs (design §7.1: the dry run of `upgrade apply`, and what Upgrade
         all would start): `{mode, total, planned, skipped, items, ids, rev, space, rekordbox}` (`batches.upgrade_preview`)
-        and, for a way, the card of the selection (`ways`), its Discard button and the line before them. One
-        item per song, `{key, action, state: planned | skipped, reason, what_text, file, new_file, superseded}`; `space` is what the
+        and, for a way, the card of the selection (`ways`) and its Discard button, the same for both ways, and for
+        `same_track` the line before them (`before_text`, null for `new_track`). One item per song, `{key, action,
+        state: planned | skipped, reason, what_text, dim, file, new_file, superseded}`; `space` is what the
         new files need per drive; `rekordbox.needs_rekordbox_closed` says a Same track must wait for rekordbox to be
         quit. `mode` `same_track`, `new_track` or `discard` (Discard's items: the current file that stays and the parked
         download that is deleted); `all` the songs Upgrade all would run (Same track
@@ -3903,7 +3904,7 @@ class HubApi:
             answer = batches.upgrade_preview(self._paths, state, ids, mode, rb, rows)
             ways = views.selection_ways(rows, rb.state)
             answer.update(items=views.selection_items(answer["items"], rows, ways), ways=ways,
-                          before_text=views.selection_before(rows, rb.state),
+                          before_text=views.selection_before(rows, rb.state) if mode == "same_track" else None,
                           discard=actions.discard_button(parked, [r["key"] for r in rows]))
         planned = [r["key"] for r in answer["items"] if r["state"] == "planned"]
         return {**answer, "ids": planned,
@@ -3933,10 +3934,9 @@ class HubApi:
         (`new_since_plan`: the songs the plan did not have). `typed`: the songs the person named; a plan song they did not
         name was never asked for, so it is no `changed` row (None, Upgrade all: every plan song that does not stand now
         is `changed`). The facts of the dry run's rows are the one check of what changed: a song is asked about again
-        by the run itself, as always. Their `what_text` does not bind: it follows from those facts and from the card of
-        the whole selection (`views.selection_items`)."""
+        by the run itself, as always. How a row looks does not bind (`views.ROW_LOOK`)."""
         def facts(items: Mapping[str, Mapping]) -> dict:
-            return {key: {f: v for f, v in row.items() if f != "what_text"} for key, row in items.items()}
+            return {key: {f: v for f, v in row.items() if f not in views.ROW_LOOK} for key, row in items.items()}
 
         rows = batches.upgrade_preview(self._paths, state, ids, mode, self._rekordbox_status())["items"]
         plan = self._load_plan(plan_id, "upgrade apply")

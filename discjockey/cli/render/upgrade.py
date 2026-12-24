@@ -10,7 +10,7 @@ from . import generic
 from .layout import Page
 
 WINDOW_FIELDS = ("ids", "ways", "discard", "before_text", "confirm", "why_text")
-WINDOW_ITEM_FIELDS = ("what_text",)
+WINDOW_ITEM_FIELDS = ("what_text", "dim")
 
 
 def page(payload: Mapping, *, headline_key: str | None = None, message: str | None = None, verbose: bool = False,

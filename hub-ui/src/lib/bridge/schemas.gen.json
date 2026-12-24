@@ -23253,7 +23253,7 @@
               "type": "null"
             }
           ],
-          "description": "What Same track does for the selection and what stays; null when nothing stays or none can be Same track (not for Discard).",
+          "description": "What Same track does for the selection and what stays; null for New track, when nothing stays or none can be Same track (not for Discard).",
           "x-shown": true
         },
         "confirm": {
@@ -23376,7 +23376,7 @@
               "type": "null"
             }
           ],
-          "description": "What Same track does for the selection and what stays; null when nothing stays or none can be Same track (not for Discard).",
+          "description": "What Same track does for the selection and what stays; null for New track, when nothing stays or none can be Same track (not for Discard).",
           "x-shown": true
         },
         "confirm": {
@@ -23493,11 +23493,16 @@
     },
     "UpgradePreviewItem": {
       "additionalProperties": false,
-      "description": "One song of an upgrade preview (`batches.preview_row`).",
+      "description": "One song of an upgrade preview (`batches.preview_row`, worded by `views.selection_items`).",
       "properties": {
         "action": {
           "description": "What the plan names: same_track or add_new.",
           "type": "string",
+          "x-shown": true
+        },
+        "dim": {
+          "description": "The row is dimmed: the song would not run.",
+          "type": "boolean",
           "x-shown": true
         },
         "file": {
@@ -23573,6 +23578,7 @@
         "state",
         "reason",
         "what_text",
+        "dim",
         "file",
         "new_file",
         "superseded"

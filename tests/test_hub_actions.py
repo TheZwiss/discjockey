@@ -132,6 +132,8 @@ def test_discard_for_several_songs_names_them_and_with_none_to_discard_is_blocke
     assert parsed(button["command"]).args["track_ids"] == ["local:a", "local:b"] and not button["blocked"]
     none = actions.discard_button([], ["local:c"])
     assert (none["blocked"], none["blocked_text"]) == (True, "None of these has a new version")
+    assert (none["label"], none["tip_text"]) == ("Discard the new version",
+                                                 "Deletes the new version; it isn't offered again")
     assert parsed(none["command"]).args["track_ids"] == ["local:c"]
 
 

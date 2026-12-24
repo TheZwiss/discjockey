@@ -25,9 +25,9 @@ describe('several upgrades selected', () => {
     expect(sameTrackWhy('something_new')).toBe("can't be upgraded right now");
   });
   it('a row says the dry run\'s few words and dims only where the song stays; nothing before the first answer', () => {
-    const said = { key: 'a', action: 'same_track', reason: null, what_text: 'Same track', file: null, new_file: null, superseded: null };
+    const said = { key: 'a', action: 'same_track', reason: null, what_text: 'Same track', dim: false, file: null, new_file: null, superseded: null };
     expect(upgradeRowWords({ ...said, state: 'planned' })).toEqual({ text: 'Same track', dim: false });
-    expect(upgradeRowWords({ ...said, state: 'skipped', what_text: 'needs your choice' })).toEqual({ text: 'needs your choice', dim: true });
+    expect(upgradeRowWords({ ...said, state: 'skipped', what_text: 'needs your choice', dim: true })).toEqual({ text: 'needs your choice', dim: true });
     expect(upgradeRowWords(undefined)).toEqual({ text: '', dim: false });
   });
   it('names the list and the buttons of an end by their counts', () => {

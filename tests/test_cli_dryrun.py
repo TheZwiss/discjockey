@@ -518,7 +518,7 @@ def test_upgrade_apply_all_dry_run_lists_what_upgrade_all_would_run(upgrades):
     assert (first["state"], first["action"], first["file"], first["new_file"], first["superseded"]) == (
         "planned", "same_track", str(root / lib.olds[0]), str(root / "Library/A/Artist - Song 0.aiff"),
         str(root / "Superseded/A/Old 0.mp3"))
-    assert set(first) == {"key", "action", "state", "reason", "what_text", "file", "new_file", "superseded"}
+    assert set(first) == {"key", "action", "state", "reason", "what_text", "dim", "file", "new_file", "superseded"}
     assert first["what_text"] == "Same track" and data["ids"] == wanted
     [place] = data["space"]
     assert set(place) == {"drive", "needed", "free", "enough"} and place["needed"] > 0 and place["enough"] is True
@@ -570,7 +570,7 @@ def test_the_dry_runs_text_page_leaves_the_selection_panels_fields_to_json_and_v
     apply = ["upgrade", "apply", *upgrades.tracks, "--way", "same-track", "--dry-run"]
     _, page, _ = run(apply, capsys)
     assert "needs_choice" in page
-    for words_of_the_panel in ("needs your choice", "keep their cues", "Ways", "Replace ", "Discard ", "What text"):
+    for words_of_the_panel in ("needs your choice", "keep their cues", "Ways", "Replace ", "Discard ", "What text", "Dim"):
         assert words_of_the_panel not in page, words_of_the_panel
     _, verbose, _ = run([*apply, "--verbose"], capsys)
     assert "needs your choice" in verbose and "keep their cues" in verbose and "Ways" in verbose

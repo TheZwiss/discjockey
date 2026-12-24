@@ -1642,7 +1642,8 @@ def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
     if clean_only:
         offered, reason = [], words.NO_REKORDBOX if len(same) == 1 else words.NO_REKORDBOX_MANY
     else:
-        fresh = [*([] if no_rekordbox else [("step", words.NEW_REKORDBOX_TRACKS)]),
+        track = words.NEW_REKORDBOX_TRACK if len(added or rows) == 1 else words.NEW_REKORDBOX_TRACKS
+        fresh = [*([] if no_rekordbox else [("step", track)]),
                  ("step", words.may_differ_text(needs) if needs else words.CUES_LAND)]
         offered = [("new_track", added,
                     words.CUES_MAY_NEED_SETTING if needs else words.new_track_summary(True, False), fresh)]
@@ -1660,9 +1661,12 @@ def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
     else:
         reason = words.SAME_EDIT_NEEDED if needs and needs == len(rows) else words.NONE_SAME_TRACK
     options = []
+    parked = [r for r in rows if r["new_track"] != "no_upgrade"]
     for way, going, summary, lines in offered:
+        # named by the versions the way replaces; with none, by the ones that are parked
+        lossless = all(r["lossless"] for r in going or parked)
         button = actions.upgrade_button(
-            way, [r["key"] for r in going or rows], words.replace_label(all(r["lossless"] for r in going), len(going)),
+            way, [r["key"] for r in going or rows], words.replace_label(lossless, len(going)),
             None if going else words.NONE_THIS_WAY)
         options.append(_way_option(way, words.way_label(way, len(going)), summary, lines,
                                    recommended=way == "same_track" and len(offered) == 2, button=button))
@@ -1670,26 +1674,32 @@ def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
             "reason_text": reason, "tip_text": None}
 
 
+# what `selection_items` says of a row: it follows from the row's facts and the card, so it binds no `--plan`
+ROW_LOOK = ("what_text", "dim")
+
+
 def selection_items(items: Sequence[Mapping], rows: Sequence[Mapping], ways: Mapping) -> list[dict]:
-    """The rows' words of a selection's dry run (`batches.upgrade_preview`'s `items`), said with its card `ways`
-    (`selection_ways` of `rows`): where the card offers no choice, a row that runs says what the card says. Its one way
-    is Same track (no rekordbox: the new files are new tracks) or New track, and then why the song can't stay the same
-    track."""
+    """The rows of a selection's dry run (`batches.upgrade_preview`'s `items`) as the panel says them, with its card
+    `ways` (`selection_ways` of `rows`): a song that would not run is dimmed (`dim`), and where the card offers no
+    choice, a row that runs says what the card says. Its one way is Same track (no rekordbox: the new files are new
+    tracks) or New track, and then why the song can't stay the same track."""
+    said = [{**i, "dim": i["state"] == "skipped"} for i in items]
     if ways["choice"]:
-        return [dict(i) for i in items]
+        return said
     why = {r["key"]: words.upgrade_reason(r["same_track"], r["folder_gone"]) for r in rows}
     new_files = ways["way"] == "same_track"
     return [{**i, "what_text": words.NEW_TRACK if new_files else words.same_track_short(why[i["key"]])}
-            if i["state"] == "planned" else dict(i) for i in items]
+            if i["state"] == "planned" else i for i in said]
 
 
 def selection_before(rows: Sequence[Mapping], rekordbox_state: str) -> str | None:
     """What Same track does for the selected songs and what stays (`words.before_text`); `rekordbox_state` as
-    `selection_ways` reads it."""
+    `selection_ways` reads it. A song whose new version is gone waits for nothing."""
     keeps = sum(r["same_track"] is None for r in rows)
     needs = sum(r["same_track"] == "needs_choice" for r in rows)
+    gone = sum(r["same_track"] == "no_upgrade" for r in rows)
     new_files = rekordbox_state == "none" and any(map(_new_aiff, rows))
-    return words.before_text(keeps, needs, len(rows) - keeps - needs, cues=not new_files)
+    return words.before_text(keeps, needs, len(rows) - keeps - needs - gone, cues=not new_files)
 
 
 def file_state(e: dict, away: Mapping[str, str] | None = None, exists: bool = True) -> str:
