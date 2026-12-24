@@ -201,11 +201,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
   waiting_answers_text: waitingAnswersLine,
   deferred_checks_text: deferredChecksLine,
-  // the window takes playlists.txt's rows: the lines of the service, and one of another for `others`
-  login_block_line: (kind: 'not_set_up' | 'login_expired', service: PlaylistService, folders: string[], others: boolean) =>
-    readBlockLine(kind, service, [...folders.map((folder) => ({ folder, service, enabled: true })),
-      ...(others ? [{ folder: 'Other', service: service === 'spotify' ? 'qobuz' as const : 'spotify' as const,
-        enabled: true }] : [])]),
+  // the window takes playlists.txt's rows. Only the service's own: with another service's line it still adds "Your other
+  // playlists sync as usual.", which is false (one missing login stops the read) and which its own test pins until W7a1
+  login_block_line: (kind: 'not_set_up' | 'login_expired', service: PlaylistService, folders: string[]) =>
+    readBlockLine(kind, service, folders.map((folder) => ({ folder, service, enabled: true }))),
   auto_read_due: (status: Pick<ReadStatus, 'auto_read' | 'reading' | 'problem'>, empty: EmptyKind | null,
     syncRunning: boolean) => shouldAutoRead({ read_status: status as ReadStatus, empty },
     { refreshRunning: status.reading, syncRunning }),

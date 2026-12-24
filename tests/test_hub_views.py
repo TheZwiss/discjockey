@@ -2719,8 +2719,7 @@ def test_a_missing_login_names_the_switched_on_playlists_of_its_service_only():
             Row("Picks", "https://play.qobuz.com/playlist/900000001"),
             Row("Off", "https://play.qobuz.com/playlist/900000002", enabled=False)]
     st = views.read_status(read_with([]), NOW, False, [("spotify", True), ("qobuz", False)], rows)
-    assert st["login_block_text"] == ("Picks isn't read until Qobuz is connected. "
-                                      "Your other playlists sync as usual.")
+    assert st["login_block_text"] == "Picks isn't read until Qobuz is connected."
     assert views.read_status(read_with([]), NOW, False, [("qobuz", True)], rows)["login_block_text"] is None
     board = views.dashboard(state(), Settings(), read_with([]), [], [], SETUP_OK, TODAY, NOW, False,
                             [("qobuz", False)], rows)

@@ -336,8 +336,7 @@ def read_words(problem: str | None, problem_service: str | None, message: str, s
     blocked_text = read_blocked_text(block[1] if block else None, needs_setup)
     held = None
     if block:
-        held = words.login_block_line(block[0], block[1], [folder for folder, service in lines if service == block[1]],
-                                      any(service != block[1] for _, service in lines))
+        held = words.login_block_line(block[0], block[1], [folder for folder, service in lines if service == block[1]])
     return {"said": problem_words(problem, message, problem_service) if problem else None,
             "login_block": problem_words(block[0], None, block[1]) if block else None,
             "login_block_text": held,

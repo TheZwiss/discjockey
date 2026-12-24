@@ -2852,10 +2852,11 @@ def read_blocked_text(service: str | None, needs_setup: bool) -> str | None:
     return FINISH_SETUP_FIRST if needs_setup else None
 
 
-def login_block_line(kind: str, service: str, folders: Sequence[str], others: bool) -> str:
+def login_block_line(kind: str, service: str, folders: Sequence[str]) -> str:
     """What the login of a read status' `login_block` holds up: the switched-on playlists of `service` by their
     `folders` (three at most, the rest counted; none known: "Your Qobuz playlists"). `kind`: `not_set_up` |
-    `login_expired`; `others`: there are switched-on lines of another service."""
+    `login_expired`. It says nothing of the other services' playlists: one missing login stops the whole read
+    (`sources.read`)."""
     name = PLAYLIST_NAMES[service]
     until = f"you connect {name} again" if kind == "login_expired" else f"{name} is connected"
     shown, more = list(folders[:3]), len(folders) - 3
@@ -2866,8 +2867,7 @@ def login_block_line(kind: str, service: str, folders: Sequence[str], others: bo
     else:
         subject = shown[0] if shown else f"Your {name} playlists"
     verb = "isn't" if len(folders) == 1 else "aren't"
-    rest = " Your other playlists sync as usual." if others else ""
-    return f"{subject} {verb} read until {until}.{rest}"
+    return f"{subject} {verb} read until {until}."
 
 
 # --- To-do decisions (phase 6, V6.3) ---

@@ -582,5 +582,5 @@ def test_the_lines_beside_the_sync_plan_group_their_thousands():
     assert words.waiting_answers_text(1200) == "1,200 songs wait for your answer on the To-do page."
     assert words.deferred_checks_text(1200).startswith("1,200 first upgrade checks of your imported music wait ")
     folders = [f"F{n}" for n in range(1204)]
-    assert words.login_block_line("not_set_up", "qobuz", folders, False) == (
+    assert words.login_block_line("not_set_up", "qobuz", folders) == (
         "F0, F1, F2 and 1,201 more aren't read until Qobuz is connected.")

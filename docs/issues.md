@@ -3,6 +3,15 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 58. One missing login stops the whole playlist read (found by issue 39 phase 6, engine part E7a3, 2026-12-24)
+
+`sources.read` checks the login of every service the playlist lines use before it opens any reader, so one that is
+missing or expired (say Qobuz) raises `not_set_up` and nothing is read or synced, the other services' playlists
+included (`tests/test_sources.py::test_a_missing_login_stops_before_any_reader_opens`). Wish: read and sync the other
+services' playlists and hold back only the blocked one's lines (as for a paused account: `unread`, so their songs keep
+their playlist membership). The sentence that claimed this already happens is gone (`words.login_block_line`); the
+window's own copy (`planModel.ts` `readBlockLine`) still says it until W7a1 deletes it.
+
 ## 57. Two small faults the pictures show (found by issue 39 phase 6, fix part W5e, 2026-12-23)
 
 - **The Sync page's result card keeps a song's first spectrum** (`hub-ui/src/pages/sync/SyncCard.svelte`, V6.7/V6.8's

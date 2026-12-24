@@ -133,8 +133,8 @@ export const sentence = (text: string): string => (/[.!?…]$/.test(text) ? text
 export const notConnected = (service: PlaylistService): string => `Connect ${PLAYLIST_SERVICE_NAMES[service]} first.`;
 
 /** `words.login_block_line`: which playlists wait for the login of `service` (`folders`: its switched-on lines'). */
-export function loginBlockLine(kind: 'not_set_up' | 'login_expired', service: PlaylistService, folders: string[],
-  others: boolean): string {
+export function loginBlockLine(kind: 'not_set_up' | 'login_expired', service: PlaylistService,
+  folders: string[]): string {
   const name = PLAYLIST_SERVICE_NAMES[service];
   const until = kind === 'login_expired' ? `you connect ${name} again` : `${name} is connected`;
   const shown = folders.slice(0, 3);
@@ -143,7 +143,7 @@ export function loginBlockLine(kind: 'not_set_up' | 'login_expired', service: Pl
     : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`
       : shown[0] ?? `Your ${name} playlists`;
   const verb = folders.length === 1 ? "isn't" : "aren't";
-  return `${subject} ${verb} read until ${until}.${others ? ' Your other playlists sync as usual.' : ''}`;
+  return `${subject} ${verb} read until ${until}.`;
 }
 
 /** `views.read_words`: the last read's problem in words, the login a read needs first and which playlists wait for it
@@ -161,7 +161,7 @@ export function readWords(problem: ProblemKind | null, service: PlaylistService 
   return { said: problem ? problemWords(problem, message, service) : null,
     login_block: block ? problemWords(block[0], null, block[1]) : null,
     login_block_text: block ? loginBlockLine(block[0], block[1],
-      lines.filter(([, x]) => x === block[1]).map(([folder]) => folder), lines.some(([, x]) => x !== block[1])) : null,
+      lines.filter(([, x]) => x === block[1]).map(([folder]) => folder)) : null,
     blocked: blocked_text !== null, blocked_text };
 }
 

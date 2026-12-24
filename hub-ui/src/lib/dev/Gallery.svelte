@@ -1098,7 +1098,7 @@
         said={failed('busy', 'Another Discjockey job is working on your music folder.').said} compact
         onretry={() => toasts.show({ tone: 'info', title: 'Retry' })} /></div></Surface>
       <ProblemCard kind="login_expired" said={failed('login_expired', '').said}
-        hint="Bouncy isn't read until you connect Spotify again. Your other playlists sync as usual." />
+        hint="Bouncy isn't read until you connect Spotify again." />
     </div>
   </section>
 
