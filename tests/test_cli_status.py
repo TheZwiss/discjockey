@@ -141,3 +141,24 @@ def test_the_text_page_names_the_ready_problems(lib, capsys):
     assert cli.main(["status", "--ready"]) == 0
     out = capsys.readouterr().out
     assert "Ready" in out and "1 watched folder is on a drive that isn't connected." in out
+
+
+def test_what_a_running_job_keeps_from_starting_is_said_only_while_something_is(lib, capsys):
+    """A Terminal reads why a change can't start now (`blocks`, what the window's buttons say); the text page has no
+    such lines while nothing runs, and the data always has the fact."""
+    _, env = status_json(capsys)
+    assert env["data"]["blocks"]["writes"] is False and env["data"]["blocks"]["switches"] is None
+    assert cli.main(["status"]) == 0
+    assert "Blocks" not in capsys.readouterr().out
+    files = a_job(lib)
+    files.update(library_lock=True, method="sync_run")
+    files.flush()
+    try:
+        _, env = status_json(capsys)
+        assert cli.main(["status"]) == 0
+    finally:
+        files.release_claim()
+    said = "Sync running in the Terminal. Wait until it has finished."
+    assert env["data"]["blocks"]["writes_text"] == said
+    page = capsys.readouterr().out
+    assert "Blocks\n" in page and said in page and words.PROBLEM_TITLES["sync_running"] in page

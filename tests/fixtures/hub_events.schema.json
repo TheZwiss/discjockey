@@ -58,6 +58,9 @@
       "$ref": "#/$defs/ConsoleBusy"
     },
     {
+      "$ref": "#/$defs/BlocksChanged"
+    },
+    {
       "$ref": "#/$defs/FileDropped"
     },
     {
@@ -657,6 +660,22 @@
         "text",
         "where",
         "sentence_text"
+      ],
+      "additionalProperties": false
+    },
+    "BlocksChanged": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "BlocksChanged"
+        },
+        "blocks": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "blocks"
       ],
       "additionalProperties": false
     },

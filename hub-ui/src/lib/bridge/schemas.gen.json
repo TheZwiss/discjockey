@@ -3398,6 +3398,88 @@
       ],
       "type": "object"
     },
+    "Blocks": {
+      "additionalProperties": false,
+      "description": "What the jobs that run now keep from starting, in this window or in another process.",
+      "properties": {
+        "accounts": {
+          "description": "An account's buttons are off.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "accounts_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why they are off: what keeps a change from starting, else a sign-in that waits for the browser; null while they work.",
+          "x-shown": true
+        },
+        "network_reads": {
+          "description": "A search, a preview or a read of the playlists can't start: a sync runs.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "network_reads_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why such a read can't start; null while it can.",
+          "x-shown": true
+        },
+        "switches": {
+          "anyOf": [
+            {
+              "enum": [
+                "sync",
+                "change"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What holds the collections' Sync switches: `sync`, a sync of this library (the window's or another process's); `change`, another process's other job; null when they switch.",
+          "x-shown": false
+        },
+        "writes": {
+          "description": "A change to the library or the settings can't start.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "writes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why a change can't start; null while it can.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "writes",
+        "writes_text",
+        "network_reads",
+        "network_reads_text",
+        "accounts",
+        "accounts_text",
+        "switches"
+      ],
+      "type": "object"
+    },
     "Browser": {
       "description": "A browser whose login an account uses.",
       "enum": [
@@ -9091,6 +9173,11 @@
       "additionalProperties": false,
       "description": "The snapshot after a window reload.",
       "properties": {
+        "blocks": {
+          "$ref": "#/$defs/Blocks",
+          "description": "What the running jobs keep from starting; the event `BlocksChanged` says it again when it changes.",
+          "x-shown": true
+        },
         "console": {
           "anyOf": [
             {
@@ -9161,7 +9248,8 @@
         "console_running",
         "console",
         "read_status",
-        "last_sync"
+        "last_sync",
+        "blocks"
       ],
       "type": "object"
     },
@@ -18862,8 +18950,13 @@
     },
     "StatusData": {
       "additionalProperties": false,
-      "description": "What `status` prints as `data`: what the window's Dashboard and navigation show, the jobs that run now and, with `--ready`, the problems a gig depends on.",
+      "description": "What `status` prints as `data`: what the window's Dashboard and navigation show, the jobs that run now, what they keep from starting and, with `--ready`, the problems a gig depends on.",
       "properties": {
+        "blocks": {
+          "$ref": "#/$defs/Blocks",
+          "description": "What the running jobs keep from starting. The text page leaves it out while nothing is kept from starting.",
+          "x-shown": true
+        },
         "dashboard": {
           "$ref": "#/$defs/Dashboard",
           "description": "What the window's Dashboard shows.",
@@ -18908,6 +19001,7 @@
         "dashboard",
         "nav",
         "jobs",
+        "blocks",
         "ready"
       ],
       "type": "object"
@@ -19029,6 +19123,11 @@
       "additionalProperties": false,
       "description": "`status`: the answer of the engine. The command line moves `person_steps` out of `data` into the envelope.",
       "properties": {
+        "blocks": {
+          "$ref": "#/$defs/Blocks",
+          "description": "What the running jobs keep from starting. The text page leaves it out while nothing is kept from starting.",
+          "x-shown": true
+        },
         "dashboard": {
           "$ref": "#/$defs/Dashboard",
           "description": "What the window's Dashboard shows.",
@@ -19081,6 +19180,7 @@
         "dashboard",
         "nav",
         "jobs",
+        "blocks",
         "ready"
       ],
       "type": "object"

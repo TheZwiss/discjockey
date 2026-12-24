@@ -1,6 +1,6 @@
 // Another process's job holds the library, in the fake backend: what the banner names (the engine's `Jobs._holder_of`,
-// its words `words.job_title` / `words.holder_text`, ported here for the two kinds the fake runs). Scenarios (open with
-// ?scenario=<name>):
+// its words `words.job_title` / `words.holder_text`, ported here for the two kinds the fake runs), and what any running
+// job keeps from starting (`jobs.blocks_of`). Scenarios (open with ?scenario=<name>):
 //   console          a Terminal sync at "4 of 60" (the state fields below stay unset: the pages' own fakes set only
 //                    `console_running` and mean this)
 //   console:tidy     a Terminal tidy-up at "12 of 80 · Techno"
@@ -8,8 +8,8 @@
 //   console:sync-live, -reading, -running, -ended   a Terminal sync the window can follow (`terminalJob.ts`)
 import type { FakeState } from './data';
 import type { HubEvent } from '../events';
-import type { ConsoleHolder } from '../types';
-import { sentence } from './problemWords';
+import type { Blocks, ConsoleHolder } from '../types';
+import { problemTitle, sentence } from './problemWords';
 
 const TITLES: Record<string, string> = { sync: 'Sync', tidy: 'Tidy-up' };
 /** The progress line each kind runs at in the fake (the engine's `words.job_line`) */
@@ -22,9 +22,9 @@ export const TERMINAL_SCENARIOS: Record<string, TerminalMode> = {
   'console:sync-live': 'live', 'console:sync-reading': 'reading', 'console:sync-running': 'running', 'console:sync-ended': 'ended',
 };
 
-/** `words.holder_text` for a Terminal job */
-const holderText = (kind: string, line: string | null) =>
-  `${TITLES[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} running in the Terminal${line ? ` · ${line}` : ''}`;
+/** `words.holder_text` for a named job */
+const holderText = (kind: string, line: string | null, via: string | null = 'terminal') =>
+  `${TITLES[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} running in ${via === 'window' ? 'another window' : 'the Terminal'}${line ? ` · ${line}` : ''}`;
 
 /** Who holds the library besides the window, as `{job, via, kind, line, text, sentence_text, where}`; null while none does. A state with only
  *  `console_running` set is a Terminal sync at "4 of 60". */
@@ -50,6 +50,22 @@ export function consoleEvent(s: FakeState): HubEvent {
   const h = consoleHolder(s);
   return { type: 'ConsoleBusy', running: h !== null, job: h?.job ?? null, kind: h?.kind ?? null, line: h?.line ?? null,
     text: h?.text ?? null, where: h?.where ?? null, sentence_text: h?.sentence_text ?? null };
+}
+
+/** `jobs.blocks_of`: what the running jobs keep from starting. `own`: the kind of the window's running write job;
+ *  `holder`: who holds the library besides it; `sync`: a sync runs anywhere; `signIn`: a sign-in waits for the browser */
+export function blocksOf(own: string | null, holder: { kind: string | null; via: string | null } | null, sync: boolean,
+  signIn: boolean): Blocks {
+  let writes: string | null = null;
+  if (own !== null && own !== 'scan') {
+    writes = own === 'sync' ? 'Wait until the sync has finished.' : 'Wait until the current change is finished.';
+  } else if (holder) {
+    writes = `${sentence(holder.kind ? holderText(holder.kind, null, holder.via) : UNNAMED)} Wait until it has finished.`;
+  }
+  const switches = own === 'sync' || (holder && (holder.kind ?? 'sync') === 'sync') ? 'sync' : holder ? 'change' : null;
+  const accounts = writes ?? (signIn ? 'Another sign-in is waiting for the browser.' : null);
+  return { writes: writes !== null, writes_text: writes, network_reads: sync,
+    network_reads_text: sync ? problemTitle('sync_running', null, null) : null, accounts: accounts !== null, accounts_text: accounts, switches };
 }
 
 export const consoleScenarios: Record<string, (s: FakeState) => void> = {

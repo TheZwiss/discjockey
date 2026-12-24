@@ -39,6 +39,7 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, waitingAnswersText } from './syncPlan';
 import { howMany } from './plan';
 import { noteLine, startNotes } from './auto';
+import { blocksOf } from './console';
 import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -74,6 +75,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   run_time: runTime,
   sync_outlook: syncOutlook,
   collection_switch: collectionSwitch,
+  blocks_of: blocksOf,
   collection_tips: collectionTips,
   start_blocked_text: startBlockedText,
   // the "how many" choices, what each does and which kept choice it means now (V6.7/V6.8, E7a6a); the engine answers

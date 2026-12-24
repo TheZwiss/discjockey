@@ -86,7 +86,7 @@ export function installFake(scenario: string): FakeControl {
     consoleBusy(running: boolean, kind = 'sync', mode?: TerminalMode) {
       setConsole(ctx.s, running, kind);
       if (running && kind === 'sync') ctx.startTerminal(mode);   // the job is in the registry before its ConsoleBusy goes out
-      emit(consoleEvent(ctx.s));
+      ctx.emit(consoleEvent(ctx.s));   // the bridge's own sender: `BlocksChanged` goes out before it
     },
     readPlaylists() { void api.refresh(); },
     rekordboxOpen(on: boolean) {

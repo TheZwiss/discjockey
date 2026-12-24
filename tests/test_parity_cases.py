@@ -13,7 +13,7 @@ import pytest
 
 from discjockey import accounts, batches, missing, names, words
 from discjockey import playlists_file as pf
-from discjockey.hub import actions, views
+from discjockey.hub import actions, jobs, views
 from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
@@ -290,6 +290,8 @@ REGISTRY = {
     # the note under Start, by whether rekordbox runs (V6.7/V6.8, E7a6b)
     "start_notes": views.start_notes,
     "note_line": views.note_line,
+    # what the running jobs keep from starting (V6.7/V6.8, E7b1a)
+    "blocks_of": jobs.blocks_of,
 }
 
 

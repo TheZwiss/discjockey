@@ -1,5 +1,5 @@
 // Engine and hub events, exactly as tests/fixtures/hub_events.schema.json (spec §6.4, contract "Events").
-import type { AppUpdate, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result } from './types';
+import type { AppUpdate, Blocks, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result } from './types';
 
 export type SourceTrack = { id: string; title: string; artists: string[]; album: string; image_url: string | null;
   duration_ms: number; isrc: string | null; service: string; link: string | null; streamable: boolean;
@@ -47,6 +47,8 @@ export type HubEvent =
   /** another process's job holds the library (`job`, `kind` and `line` name it from the registry; all null for a holder with no registry entry, and when `running` is false); `text` is what the banner says of it (the engine's words: "Sync running in the Terminal · 4 of 60") and `sentence_text` the same as a sentence, both null when `running` is false */
   | { type: 'ConsoleBusy'; running: boolean; job: string | null; kind: string | null; line: string | null; text: string | null;
       where: string | null; sentence_text: string | null }
+  /** what the running jobs keep from starting has another answer (`job_status().blocks`); the window's alone, in no job's file */
+  | { type: 'BlocksChanged'; blocks: Blocks }
   | { type: 'FileDropped'; name: string; path: string | null; readable: boolean; message: string }
   /** `text`: what the panel says meanwhile (the engine's words); `hint_text`: its quieter line while it waits (where to sign in, how long Discjockey watches), null while it checks; `offer`: the `none` offer for the browser, what the panel offers if the sign-in ends without a login */
   | { type: 'SignInPhase'; service: 'youtube' | 'soundcloud'; phase: 'waiting' | 'checking'; browser: Browser;
@@ -58,10 +60,10 @@ export type HubEvent =
   | { type: 'DrivesChanged'; away: number };
 export type EventOf<T extends HubEvent['type']> = Extract<HubEvent, { type: T }>;
 
-/** The 22 names, same order as the schema's oneOf. */
+/** The 23 names, same order as the schema's oneOf. */
 export const EVENT_TYPES = ['RunStarted', 'ActionStarted', 'StepChanged', 'Progress', 'Waiting', 'SourceChosen',
   'Checked', 'AccountUsage', 'ActionFinished', 'RunFinished', 'Message', 'ReadingPlaylist', 'MovesProgress', 'BatchProgress', 'ImportProgress', 'JobStarted', 'JobFinished', 'ConsoleBusy',
-  'FileDropped', 'SignInPhase', 'AppUpdate', 'DrivesChanged'] as const satisfies readonly HubEvent['type'][];
+  'BlocksChanged', 'FileDropped', 'SignInPhase', 'AppUpdate', 'DrivesChanged'] as const satisfies readonly HubEvent['type'][];
 
 /** Runtime copy of the field names above, so a renamed field breaks a test (spec §9). */
 export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>)[] } = {
@@ -83,6 +85,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   JobStarted: ['type', 'job_id', 'kind', 'track_id', 'batch_kind'],
   JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service', 'said'],
   ConsoleBusy: ['type', 'running', 'job', 'kind', 'line', 'text', 'where', 'sentence_text'],
+  BlocksChanged: ['type', 'blocks'],
   FileDropped: ['type', 'name', 'path', 'readable', 'message'],
   SignInPhase: ['type', 'service', 'phase', 'browser', 'browser_name', 'text', 'hint_text', 'offer'],
   AppUpdate: ['type', 'state', 'current', 'latest', 'url', 'about_text', 'link_text', 'panel_text'],

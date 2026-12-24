@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
+from ...hub.shapes.cli import Blocks
 from ...hub.shapes.common import Action, Outcome
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
@@ -129,6 +130,8 @@ CANDIDATE_REPEATS = frozenset({"length_tone", "match_tone", "can_use", "no_previ
 BUTTON_KEYS = frozenset(Action.__annotations__)
 BUTTON_DRAWING = frozenset({"id", "primary"})
 BUTTON_HEADERS = {"label": "Action", "tip_text": "What it does"}
+# what the running jobs keep from starting (`Blocks`, `status` and `job_status`): worth its lines only while something is
+BLOCKS_KEYS = frozenset(Blocks.__annotations__)
 # fields that are not printed when they say the `message` of the same object word for word
 REPEATS_MESSAGE = frozenset({"blocked_text"})
 
@@ -368,6 +371,8 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
             continue
         name = f"{heading} › {label(key)}" if heading else label(key)
         if isinstance(value, Mapping) and value:
+            if not verbose and frozenset(value) == BLOCKS_KEYS and not any(value.values()):
+                continue  # nothing is kept from starting
             out += _sections(value, name, (), verbose, limit, offset)
         elif _is_object_list(value):
             out += _object_list(value, name, verbose, limit, offset)

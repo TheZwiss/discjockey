@@ -172,6 +172,9 @@ class Recorder:
         self.root, self.stop_at, self.api_ref = str(root), stop_at, api_ref
 
     def emit(self, event):
+        # the window's alone and in no job's file: the fake replays these streams as a job's and works its own out
+        if isinstance(event, jobs.BlocksChanged):
+            return
         self.lines.append(jobs.event_json(event).replace(json.dumps(self.root)[1:-1], SHOWN_ROOT))
         if self.stop_at and isinstance(event, ev.ActionStarted) and event.index == self.stop_at:
             self.api_ref[0].stop()  # "Stop safely" pressed while the third action starts
@@ -224,7 +227,7 @@ def record(work: Path, stop_at: int | None = None) -> list[str]:
 
 def _wait(api, answer):
     assert answer["ok"], answer
-    while api._jobs.status()["refresh_running"] or api._jobs.running():
+    while api._jobs.refresh_running() or api._jobs.running():
         time.sleep(0.02)
 
 

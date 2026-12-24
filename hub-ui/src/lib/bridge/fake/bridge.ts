@@ -46,7 +46,7 @@ import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyPar
 import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords, shortPath }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
-import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
+import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
@@ -225,12 +225,31 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   let moveRun: MoveRun | null = null;         // the move batch that is running (Stop ends it between two moves)
   let importRun: ImportRun | null = null;     // the import that is running (Stop ends it between two files)
 
+  /** `Jobs.tell_blocks`: what the running jobs keep from starting, sent as `BlocksChanged` when the answer is another
+   *  than the last one sent, and not while a job has yet to say `JobStarted` */
+  let toldBlocks = blocksOf(null, null, false, false);
+  const tellBlocks = () => {
+    const blocks = blocksOf(job?.running ? job.kind : null, consoleHolder(s), syncRunning(), !!signIn?.running);
+    const unannounced = [job, signIn].some((j) => j?.running && !j.last.JobStarted);
+    if (!unannounced && JSON.stringify(blocks) !== JSON.stringify(toldBlocks)) {
+      toldBlocks = blocks;
+      emitRaw({ type: 'BlocksChanged', blocks });
+    }
+    return blocks;
+  };
+  /** An event on its way to the window, in the engine's order: `BlocksChanged` before a `JobFinished` or `ConsoleBusy`,
+   *  after a `JobStarted` */
+  const publish = (e: HubEvent) => {
+    if (e.type === 'JobFinished' || e.type === 'ConsoleBusy') tellBlocks();
+    emitRaw(e);
+    if (e.type === 'JobStarted') tellBlocks();
+  };
   const emit = (e: HubEvent) => {
     if (job?.running && e.type !== 'ConsoleBusy' && e.type !== 'FileDropped') {
       if (e.type !== 'JobStarted' && e.type !== 'JobFinished') job.record(e);
       else if ((e as { job_id: string }).job_id === job.id) job.record(e);
     }
-    emitRaw(e);
+    publish(e);
   };
   /** The engine's answer for a word only the command line sends (api.py: `kind` and `outcome` `bad_args`, `reason` `usage`):
    *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for.
@@ -246,7 +265,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   };
   const later = <T>(ms: number, value: () => T) => new Promise<T>((r) => setTimeout(() => r(value()), ms / speed));
   const ok = <T extends object>(v: T) => ({ ok: true as const, ...v });
-  const syncRunning = () => (job?.running && job.kind === 'sync') || s.console_running;
+  // as `Jobs.sync_running`: the window's sync, or a Terminal holder that is one or that nobody can name
+  const syncRunning = () => (job?.running && job.kind === 'sync') || (s.console_running && (s.console_kind ?? 'sync') === 'sync');
   const networkBlock = (): Fail | null => syncRunning() ? fail('sync_running', MSG.sync_running)
     : s.offline ? fail('offline', MSG.offline) : null;
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
@@ -1013,7 +1033,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         ended: (lastSync.job === TERMINAL_JOB ? terminal?.status !== 'done' : job?.id === lastSync.job && job.running)
           ? null : (lastSync.ended ??= isoLocal(new Date())) };
       return ok({ job: job ? job.snapshot() : null, refresh_running: !!refreshJob, console_running: s.console_running,
-        console: consoleHolder(s),
+        console: consoleHolder(s), blocks: tellBlocks(),
         read_status: readStatus(s), last_sync: last ?? null, sign_in: signIn ? signIn.snapshot() : null });
     },
     async job_events(job_id: string, after = 0) {
@@ -1161,7 +1181,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!b) return fail('refused', `${BROWSER_NAMES[browser]} isn't installed on this Mac.`);
       const id = newJobId();
       const me = signIn = new JobRecord(id, 'account_sign_in', null, isoLocal(new Date()));
-      const send = (e: HubEvent) => { if (me.running) me.record(e); emitRaw(e); };
+      const send = (e: HubEvent) => { if (me.running) me.record(e); publish(e); };
       const timers: ReturnType<typeof setTimeout>[] = [];
       const end = (good: boolean, result: unknown, problem: ProblemKind | null, message: string) => {
         if (!me.running) return;

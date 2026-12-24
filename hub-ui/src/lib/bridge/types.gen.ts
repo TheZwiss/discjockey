@@ -3341,6 +3341,29 @@ export type ConsoleHolder = {
    */
   where: string | null;
 };
+/** What the jobs that run now keep from starting, in this window or in another process. */
+export type Blocks = {
+  /** A change to the library or the settings can't start. */
+  writes: boolean;
+  /** Why a change can't start; null while it can. */
+  writes_text: string | null;
+  /** A search, a preview or a read of the playlists can't start: a sync runs. */
+  network_reads: boolean;
+  /** Why such a read can't start; null while it can. */
+  network_reads_text: string | null;
+  /** An account's buttons are off. */
+  accounts: boolean;
+  /**
+   * Why they are off: what keeps a change from starting, else a sign-in that waits for the browser; null while
+   * they work.
+   */
+  accounts_text: string | null;
+  /**
+   * What holds the collections' Sync switches: `sync`, a sync of this library (the window's or another
+   * process's); `change`, another process's other job; null when they switch.
+   */
+  switches: 'sync' | 'change' | null;
+};
 /** The snapshot after a window reload. */
 export type JobStatus = {
   /** The running write job; null when none runs. */
@@ -3366,6 +3389,8 @@ export type JobStatus = {
    * it); null when none.
    */
   sign_in?: JobSnap | null;
+  /** What the running jobs keep from starting; the event `BlocksChanged` says it again when it changes. */
+  blocks: Blocks;
 };
 /**
  * What `job_events` answers: a job's events from a position on (the window's follow of a job another process
@@ -6841,8 +6866,8 @@ export type StatusJob = {
   started: string;
 };
 /**
- * What `status` prints as `data`: what the window's Dashboard and navigation show, the jobs that run now and,
- * with `--ready`, the problems a gig depends on.
+ * What `status` prints as `data`: what the window's Dashboard and navigation show, the jobs that run now, what
+ * they keep from starting and, with `--ready`, the problems a gig depends on.
  */
 export type StatusData = {
   /** What the window's Dashboard shows. */
@@ -6851,6 +6876,10 @@ export type StatusData = {
   nav: StatusNav;
   /** The jobs of this music folder that have not ended, newest first. */
   jobs: StatusJob[];
+  /**
+   * What the running jobs keep from starting. The text page leaves it out while nothing is kept from starting.
+   */
+  blocks: Blocks;
   /**
    * With `--ready`: the problems of `doctor` that a gig depends on, none when the library is ready; null
    * without it.

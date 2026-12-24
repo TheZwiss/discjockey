@@ -798,6 +798,21 @@ class ConsoleHolder(TypedDict):
 
 
 @shape
+class Blocks(TypedDict):
+    """What the jobs that run now keep from starting, in this window or in another process."""
+    writes: Annotated[bool, F("A change to the library or the settings can't start.")]
+    writes_text: Annotated[str | None, F("Why a change can't start; null while it can.")]
+    network_reads: Annotated[bool, F("A search, a preview or a read of the playlists can't start: a sync runs.")]
+    network_reads_text: Annotated[str | None, F("Why such a read can't start; null while it can.")]
+    accounts: Annotated[bool, F("An account's buttons are off.")]
+    accounts_text: Annotated[str | None, F("Why they are off: what keeps a change from starting, else a sign-in that "
+                                           "waits for the browser; null while they work.")]
+    switches: Annotated[Literal["sync", "change"] | None, F(
+        "What holds the collections' Sync switches: `sync`, a sync of this library (the window's or another process's); "
+        "`change`, another process's other job; null when they switch.", shown=False)]
+
+
+@shape
 class JobStatus(TypedDict):
     """The snapshot after a window reload."""
     job: Annotated[JobSnap | None, F("The running write job; null when none runs.")]
@@ -812,6 +827,8 @@ class JobStatus(TypedDict):
     sign_in: NotRequired[Annotated[JobSnap | None, F(
         "A sign-in waiting for the browser (its own slot beside the write jobs; Settings restores its phase from "
         "it); null when none.")]]
+    blocks: Annotated[Blocks, F("What the running jobs keep from starting; the event `BlocksChanged` says it again "
+                                "when it changes.")]
 
 
 @shape

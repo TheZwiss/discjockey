@@ -862,7 +862,7 @@ class HubApi:
         return self._svc.now().date()
 
     def _reading(self) -> bool:
-        return self._jobs.status()["refresh_running"]
+        return self._jobs.refresh_running()
 
     def _plan(self, *, strict: bool = False) -> run.Prepared | None:
         """The Sync plan, derived from the stored read (issue 39 phase 2, D22): `run.prepared_from_read` on library.db's
@@ -7101,10 +7101,11 @@ class CliApi(HubApi):
     @cli_first
     def status_view(self, ready: bool = False) -> dict:
         """What the window's Dashboard and navigation show, the jobs that run now and what needs a person (design §5.3):
-        `{dashboard, nav, jobs, ready}` and, while a running job waits for something only a person can do,
+        `{dashboard, nav, jobs, blocks, ready}` and, while a running job waits for something only a person can do,
         `person_steps` (its live steps, as `job show` says them). `dashboard` is `dashboard()`'s answer; `nav` the
         sidebar's four numbers (`todo`, `all_tracks`, `not_in_playlist`, `limits_warning`); `jobs` every job of this music
-        folder that has not ended (`queued`, `running`, `stopping`), newest first, with `line`, its progress in one line.
+        folder that has not ended (`queued`, `running`, `stopping`), newest first, with `line`, its progress in one line;
+        `blocks` what they keep from starting (`job_status`'s, the `Blocks` shape).
         `ready` (the command line's `--ready`, "is my library ready for a gig?") is the problems of `doctor` that a gig
         depends on, taken from the same `doctor` call (never a count of its own), none when it is ready; null without it;
         `ready_text` says the verdict in one sentence (with `--ready` only).
@@ -7117,6 +7118,7 @@ class CliApi(HubApi):
                   "nav": {k: sidebar[k] for k in ("todo", "all_tracks", "not_in_playlist", "limits_warning")},
                   "jobs": [{"id": s["id"], "command": s["command"], "via": s["via"], "status": s["status"],
                             "line": (s.get("progress") or {}).get("line"), "started": s["started"]} for s in states],
+                  "blocks": self._jobs.tell_blocks()[0],
                   "ready": [p for p in self._doctor(dashboard)["problems"] if p["gig"]] if ready else None}
         if answer["ready"] is not None:
             answer["ready_text"] = engine_words.ready_text(len(answer["ready"]))

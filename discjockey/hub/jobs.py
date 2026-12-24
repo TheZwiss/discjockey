@@ -79,6 +79,13 @@ class ConsoleBusy:
 
 
 @dataclass(frozen=True)
+class BlocksChanged:
+    """What the running jobs keep from starting has another answer than before (`Jobs.tell_blocks`): the `Blocks` shape
+    of `job_status`. The window's alone: it is in no job's file and in no `job follow`."""
+    blocks: dict
+
+
+@dataclass(frozen=True)
 class FileDropped:
     """A file was dropped on the window. readable: Discjockey may read it (then add_bought_file can take its `path`)."""
     name: str
@@ -120,7 +127,7 @@ class DrivesChanged:
 
 EVENT_TYPES = (ev.RunStarted, ev.ActionStarted, ev.StepChanged, ev.Progress, ev.Waiting, ev.SourceChosen, ev.Checked,
                ev.AccountUsage, ev.ActionFinished, ev.RunFinished, ev.Message, ev.ReadingPlaylist, ev.MovesProgress, ev.BatchProgress, ev.ImportProgress, JobStarted, JobFinished,
-               ConsoleBusy, FileDropped, SignInPhase, AppUpdate, DrivesChanged)
+               ConsoleBusy, BlocksChanged, FileDropped, SignInPhase, AppUpdate, DrivesChanged)
 
 
 def event_dict(event: object) -> dict:
@@ -222,7 +229,7 @@ class HubEvents:
 # --- jobs: one file-changing job at a time, each holding the engine lock for its duration only (spec 6.2) ---
 
 CONSOLE_TEXT = "A sync is running in the terminal. Wait until it has finished."
-BUSY_TEXT = f"{words.STILL_BUSY} Wait until it has finished."
+BUSY_TEXT = f"{words.STILL_BUSY} {words.WAIT_FOR_IT}"
 SCANNING_TEXT = "Discjockey is checking your Library. Try again in a moment."
 # W7 (plan library stage 4 I12): every other write answers busy with these words while the import runs
 IMPORTING_TEXT = ("Discjockey is importing your music. Stop the import in Settings → Watched folders to do this now; "
@@ -372,6 +379,7 @@ class Job:
     usage: dict = field(default_factory=dict)  # service -> its newest AccountUsage event, in first-seen order
     results: list = field(default_factory=list)  # every ActionFinished so far (as JSON data)
     finished: dict | None = None  # the JobFinished event
+    announced: bool = False  # its `JobStarted` has gone out (`Jobs.tell_blocks` waits for it)
     finishing: threading.Lock = field(default_factory=threading.Lock)  # the worker and Stop never both finish it
     error: BaseException | None = None  # what the work raised (a worker process reads its `Problem` fields off it)
     files: registry.JobFiles | None = None  # the registry record of a job the window started (`Jobs.registry`), else None
@@ -391,6 +399,28 @@ class Job:
                 "batch_kind": self.batch_kind, "running": not self.done.is_set(), "stopping": self.token.cancelled and not self.done.is_set(),
                 "last": dict(self.last), "usage": list(self.usage.values()), "results": list(self.results), "finished": self.finished,
                 "actions": list(self.last.get("RunStarted", {}).get("actions", []))}
+
+
+def blocks_of(own: str | None, holder: Mapping | None, sync: bool, sign_in: bool) -> dict:
+    """What the running jobs keep from starting, as the `Blocks` shape: the words of the rules that refuse a start
+    (`Jobs.start`, `Jobs.sync_running`). `own`: the kind of this process's running write job; `holder`:
+    `Jobs.console_holder`'s answer; `sync`: `Jobs.sync_running`'s; `sign_in`: this process waits for a sign-in in the
+    browser. The quiet check of the music folder (`scan`) is not said: it is over in a moment, and a change made
+    meanwhile meets the refusal itself (`SCANNING_TEXT`)."""
+    writes = None
+    if own is not None and own != "scan":
+        writes = words.own_job_wait_text(own)
+    elif holder is not None:
+        writes = words.holder_wait_text(holder["kind"], holder["via"])
+    switches = None
+    if own == "sync" or (holder is not None and holder["kind"] in ("sync", None)):  # None: nobody can name it
+        switches = "sync"
+    elif holder is not None:
+        switches = "change"
+    reads = words.PROBLEM_TITLES["sync_running"] if sync else None
+    accounts = writes or (words.SIGN_IN_WAITS if sign_in else None)
+    return {"writes": writes is not None, "writes_text": writes, "network_reads": sync, "network_reads_text": reads,
+            "accounts": accounts is not None, "accounts_text": accounts, "switches": switches}
 
 
 class Jobs:
@@ -427,7 +457,10 @@ class Jobs:
         self._looked = False  # the registry watch has looked once
         self._told: tuple = (False, None, None, None)  # the last `ConsoleBusy` the watch sent
         self._foreign: dict[str, dict] = {}  # the foreign jobs seen active at the last look, by id
-        self._settled: set[str] = set()  # foreign jobs seen done or lost: final, so the watch no longer reads them
+        self._settled: set[str] = set()  # jobs seen done or lost: final, so their folders are no longer read
+        self._telling = threading.RLock()  # `tell_blocks`: one answer at a time. May be taken under `_mutex`, never over it
+        self._blocks_told = blocks_of(None, None, False, False)  # the last `BlocksChanged` sent
+        self._ending = threading.local()  # .job: the job this thread is finishing, asking `tell_blocks` just before `done`
 
     def adopt(self, files: registry.JobFiles) -> None:
         """A worker process (`job _worker`) runs exactly one job, the one `files` is: `start` takes that job's id, runs
@@ -443,7 +476,11 @@ class Jobs:
 
     def running(self) -> Job | None:
         job = self.current
-        return job if job is not None and not job.done.is_set() else None
+        return job if job is not None and not self._ended(job) else None
+
+    def _ended(self, job: Job) -> bool:
+        """Whether `job` keeps nothing from starting any more: it is done, or this thread is finishing it."""
+        return job.done.is_set() or job is getattr(self._ending, "job", None)
 
     def _busy(self, own: Job | None = None) -> Busy | None:
         """Busy when a write job runs, or only the preview's scan holds the lock (its own words). The mutex is held.
@@ -457,11 +494,18 @@ class Jobs:
         """The music folder of the bound library (its lock is `<music>/.discjockey/.lock`)."""
         return self.lock.parent.parent if self.lock is not None else None
 
-    def foreign_states(self) -> list[dict]:
-        """The registry's jobs of this music folder (and those with none) that are not this process's, newest first."""
+    def _listing(self) -> list[dict]:
+        """Every job of this support folder that may still run (one seen done or lost is not read again), newest first."""
+        return self.registry.list(all=True, skip=self._settled) if self.registry is not None else []
+
+    def foreign_states(self, listing: Sequence[Mapping] | None = None) -> list[dict]:
+        """The registry's jobs of this music folder (and those with none) that are not this process's, newest first.
+        `listing`: `_listing`'s answer, when the caller has it already."""
         if self.registry is None or self.lock is None:
             return []
-        return [s for s in self.registry.list(self._music(), skip=self._settled) if s.get("id") not in self.own_ids]
+        if listing is None:
+            listing = self._listing()
+        return [s for s in listing if s.get("id") not in self.own_ids and registry.of_music(s, self._music())]
 
     @staticmethod
     def _holder_words(text: str) -> dict:
@@ -517,13 +561,14 @@ class Jobs:
         """Another process's job holds the library lock (`console_holder`)."""
         return self.console_holder() is not None
 
-    def sync_running(self) -> bool:
+    def sync_running(self, listing: Sequence[Mapping] | None = None) -> bool:
         """Whether a sync of this support folder runs in any process (its accounts are the support folder's, whatever music
         folder the sync is for): this process's own running job is one, or the registry has a `sync` job that is queued,
         running or stopping (a queued one is about to send paced downloads: unlike the library holder this counts it; a
         terminal job's registry kind is its method name until it runs, so `start_sync` counts too), or the library lock
         is held by a process the registry knows nothing of (an older Discjockey's or the legacy console's sync). What a
-        search or a preview asks before it sends anything; it only refuses, nothing waits on it."""
+        search or a preview asks before it sends anything; it only refuses, nothing waits on it. `listing`: `_listing`'s
+        answer, when the caller has it already."""
         job = self.running()
         if job is not None and job.kind == "sync":
             return True
@@ -531,7 +576,7 @@ class Jobs:
             try:
                 if any(state.get("status") in registry.ACTIVE and
                        (state.get("kind") == "sync" or state.get("method") == "start_sync")
-                       for state in self.registry.list(all=True)):
+                       for state in (self._listing() if listing is None else listing)):
                     return True
             except Exception:  # noqa: BLE001  the registry only informs; the library lock is looked at next
                 log.warning("the registry could not be read for a running sync", exc_info=True)
@@ -664,7 +709,10 @@ class Jobs:
                     self.registry.prune(self.now())  # as every terminal job does: `start` only, never the minute's read
                 except Exception:  # noqa: BLE001  a clean-up step never stops a write from starting
                     log.warning("the registry could not be pruned", exc_info=True)
-            job = self.current = self._new(kind, track_id, batch_kind, library_lock=hold_library and self.lock is not None)
+            # no `tell_blocks` between the new job's record and `current`: it would count the job before its `JobStarted`
+            with self._telling:
+                job = self.current = self._new(kind, track_id, batch_kind,
+                                               library_lock=hold_library and self.lock is not None)
             if self.inline is None:
                 threading.Thread(target=self._run, args=(job, work, True, hold_library), name=f"hub-job-{job.id}",
                                  daemon=True).start()
@@ -736,13 +784,50 @@ class Jobs:
         job = self.current
         return job is None or job.done.wait(timeout)
 
+    def refresh_running(self) -> bool:
+        job = self.refresh
+        return job is not None and not job.done.is_set()
+
     def status(self) -> dict:
-        job, refresh, sign_in = self.current, self.refresh, self.sign_in
-        holder = self.console_holder()  # one look: `console_running` and `console` never disagree
+        job, sign_in = self.current, self.sign_in
+        blocks, holder = self.tell_blocks()  # one look: `console_running`, `console` and `blocks` never disagree
         return {"job": job.snapshot() if job else None,
                 "sign_in": sign_in.snapshot() if sign_in else None,
-                "refresh_running": refresh is not None and not refresh.done.is_set(),
-                "console_running": holder is not None, "console": holder}
+                "refresh_running": self.refresh_running(),
+                "console_running": holder is not None, "console": holder, "blocks": blocks}
+
+    def tell_blocks(self, listing: Sequence[Mapping] | None = None) -> tuple[dict, dict | None]:
+        """What the running jobs keep from starting (`blocks_of`) and the holder it was asked with (`console_holder`);
+        `BlocksChanged` goes out when the answer is another than the last one sent. The one place that asks, compares and
+        sends, under `_telling`, so an older answer never follows a newer one. `listing`: `_listing`'s answer, read under
+        `_telling` too.
+
+        Nothing goes out from a worker (the event is the window's alone; what a worker emits is the job's file), nor while
+        a job of this process has not said `JobStarted` yet: its thread asks again right after."""
+        with self._telling:
+            holder = self.console_holder()
+            own, sign_in = self.running(), self.sign_in
+            blocks = blocks_of(own.kind if own else None, holder, self.sync_running(listing),
+                               sign_in is not None and not self._ended(sign_in))
+            if self.inline is None and not self._unannounced() and blocks != self._blocks_told:
+                self._blocks_told = blocks
+                self.emit(BlocksChanged(blocks))
+            return blocks, holder
+
+    def _unannounced(self) -> bool:
+        """Whether a job of this process that counts for `blocks_of` has started and not said `JobStarted` yet."""
+        return any(job is not None and not self._ended(job) and not job.announced
+                   for job in (self.current, self.sign_in))
+
+    def _say_blocks(self) -> None:
+        """`tell_blocks` beside a job's start and end: a look that fails never fails the job (the watch asks again). A
+        worker doesn't ask: it has no window to tell, and the ask may probe the library lock, in another job's way."""
+        if self.inline is not None:
+            return
+        try:
+            self.tell_blocks()
+        except Exception:  # noqa: BLE001
+            log.warning("what the running jobs keep from starting could not be asked", exc_info=True)
 
     def _job_emit(self, job: Job) -> Emit:
         def emit(event: object) -> None:  # like HubEvents.emit: never raises into the engine
@@ -797,6 +882,8 @@ class Jobs:
     def _work(self, job: Job, work, write: bool, hold_library: bool) -> None:
         emit = self._job_emit(job)
         emit(JobStarted(job.id, job.kind, job.track_id, job.batch_kind))
+        job.announced = True
+        self._say_blocks()  # after `JobStarted`
         ok, problem, message, result, service = True, None, "", None, None
         ctx = JobContext(job.id, job.kind, job.token, emit, set_person_steps=self._person_steps_of(job))
         try:
@@ -874,7 +961,15 @@ class Jobs:
                 self._end_files(job, finished)  # before `done`: whoever sees the job ended finds its files complete
             shapes.note_result(job.kind, finished.result)  # test mode only (also a not-ok end's result must fit); before `done`, so it is never late
             self.last_ended[job.kind] = job.finished  # before `done`, so a read that sees the job ended also finds its end
-            job.done.set()
+            # `BlocksChanged` before `JobFinished`: what runs on a job's end finds the buttons free. No other thread asks
+            # between this answer and `done`: it would still count the job, and send that after it
+            with self._telling:
+                self._ending.job = job
+                try:
+                    self._say_blocks()
+                finally:
+                    self._ending.job = None
+                job.done.set()
         self.emit(finished)
         return True
 
@@ -918,18 +1013,22 @@ class Jobs:
         self._watch.start()
 
     def _look(self) -> None:
-        """One look at the registry: the foreign holder of the library lock (`ConsoleBusy` when what it says changed)
-        and the foreign jobs that ended since the last look (`JobFinished`, as for the window's own jobs)."""
-        states = self.foreign_states()
-        holder = self._holder_of(states)
-        shown = holder or (self._unnamed_holder() if self._console_probe() else {})  # {}: nothing holds the library
-        tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # the words follow from these
-        self._holder_seen, self._looked = holder, True
+        """One look at the registry: the foreign holder of the library lock (`ConsoleBusy` when what it says changed),
+        what the running jobs keep from starting (`BlocksChanged`, before the ends below) and the foreign jobs that ended
+        since the last look (`JobFinished`, as for the window's own jobs)."""
+        with self._telling:  # from the listing to the event: an answer from an older listing never follows a newer one
+            listing = self._listing()  # one for both questions: who holds the library, and whether a sync runs
+            states = self.foreign_states(listing)
+            holder = self._holder_of(states)
+            shown = holder or (self._unnamed_holder() if self._console_probe() else {})  # {}: nothing holds the library
+            tell = (bool(shown), shown.get("job"), shown.get("kind"), shown.get("line"))  # the words follow from these
+            self._holder_seen, self._looked = holder, True
+            self.tell_blocks(listing)
         by_id = {s["id"]: s for s in states if s.get("id")}
         ended = [(before, by_id.get(job_id)) for job_id, before in self._foreign.items()
                  if job_id not in self.own_ids and (by_id.get(job_id) is None or by_id[job_id].get("status") not in registry.ACTIVE)]
         self._foreign = {job_id: s for job_id, s in by_id.items() if s.get("status") in registry.ACTIVE}
-        self._settled.update(job_id for job_id, s in by_id.items() if s.get("status") not in registry.ACTIVE)
+        self._settled.update(s["id"] for s in listing if s.get("id") and s.get("status") not in registry.ACTIVE)
         for before, now in ended:
             self._foreign_ended(before, now)
         if tell != self._told:

@@ -1222,7 +1222,8 @@ def test_the_recorded_moves_log_is_what_a_save_emits(root):
     then the file's: the job's numbers across both). Rerun with `DISCJOCKEY_RECORD_MOVES=1` to record it again."""
     api, rec = make_api(root)
     f = rename_and_move_save(root, api, rec)
-    lines = [re.sub(r"job:[0-9a-f]{8}", "job:00000001", jobs.event_json(e)) for e in rec.events]
+    lines = [re.sub(r"job:[0-9a-f]{8}", "job:00000001", jobs.event_json(e)) for e in rec.events
+             if not isinstance(e, jobs.BlocksChanged)]  # the window's alone, as `scripts/record_hub_events.py` leaves it out
     if os.environ.get("DISCJOCKEY_RECORD_MOVES"):
         MOVES_LOG.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert lines == MOVES_LOG.read_text(encoding="utf-8").splitlines()

@@ -15,7 +15,7 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 
 from .common import FailNext, FailPersonStep
 from .kernel import F, alias, shape
-from .library import Browser, Dashboard, SyncResult
+from .library import Blocks, Browser, Dashboard, SyncResult
 from .setup import (AiffPlanAnswer, BatchResult, ChangePreview, LastCheck, SavePlaylistsResult, TidyPreview,
                     UndoPreview)
 from .todo import (AiffBatchResult, AutoUpgradeBlock, AutoUpgradePreviewAnswer, CheckedResult, ItemResult,
@@ -337,11 +337,13 @@ class StatusJob(TypedDict):
 
 @shape
 class StatusData(TypedDict):
-    """What `status` prints as `data`: what the window's Dashboard and navigation show, the jobs that run now and,
-    with `--ready`, the problems a gig depends on."""
+    """What `status` prints as `data`: what the window's Dashboard and navigation show, the jobs that run now, what
+    they keep from starting and, with `--ready`, the problems a gig depends on."""
     dashboard: Annotated[Dashboard, F("What the window's Dashboard shows.")]
     nav: Annotated[StatusNav, F("The numbers of the window's navigation.")]
     jobs: Annotated[list[StatusJob], F("The jobs of this music folder that have not ended, newest first.")]
+    blocks: Annotated[Blocks, F("What the running jobs keep from starting. The text page leaves it out while nothing "
+                                "is kept from starting.")]
     ready: Annotated[list[DoctorProblem] | None, F("With `--ready`: the problems of `doctor` that a gig depends on, "
                                                    "none when the library is ready; null without it.")]
     ready_text: NotRequired[Annotated[str, F("With `--ready`: whether the library is ready for a gig, or how many "

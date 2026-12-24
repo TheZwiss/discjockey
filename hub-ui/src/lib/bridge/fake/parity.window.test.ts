@@ -8,8 +8,9 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
+import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind } from '../types';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap } from '../types';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
@@ -197,7 +198,11 @@ const ENGINE_ONLY_IDS = new Set([
   // the panel's `emptyWords` knows no Rename plan: nothing in the window asks for one that is empty
   'plan_empty_rename',
   // the window counts the rows the switches leave out among the downloads that may wait, though they never run
-  'sections_marked_left_out_waits_not']);
+  'sections_marked_left_out_waits_not',
+  // the window counts the quiet check of the music folder as a change
+  'blocks_own_scan',
+  // the window says "A sync is running in the terminal." for every holder, and not that it has to finish
+  'blocks_terminal_sync', 'blocks_terminal_tidy', 'blocks_other_window_sync', 'blocks_unnamed']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -432,6 +437,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   same_track_short: sameTrackWhy,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's
   save_headline: saveHeadline,
+  // what a running job keeps from starting (V6.7/V6.8, E7b1a): the window's one function says the accounts' answer only
+  blocks_of: (own: string | null, holder: Obj | null, _sync: boolean, signIn: boolean) => {
+    const snap = (kind: string) => ({ kind, running: true }) as JobSnap;
+    const accounts_text = accountBlocked({ job: own ? snap(own) : null, console_running: !!holder,
+      sign_in: signIn ? snap('account_sign_in') : null });
+    return { accounts: accounts_text !== null, accounts_text };
+  },
 };
 
 /** `actual` has the window's fields only: every one of them must equal the case's (the engine's extra fields are not

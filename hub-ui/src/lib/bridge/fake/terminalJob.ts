@@ -71,8 +71,8 @@ export class TerminalJob {
     if (this.reported) return;
     this.reported = true;
     const finished = this.end();
+    setConsole(this.o.s, false);   // the lock is free before the watch says so (`BlocksChanged` goes out first)
     if (finished) this.o.emit(finished);
-    setConsole(this.o.s, false);
     this.o.emit(consoleEvent(this.o.s));
   }
 

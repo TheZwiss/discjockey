@@ -2,11 +2,11 @@ import json
 import os
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import pytest
 
-from discjockey import batches, events as ev, library, qobuz, run
+from discjockey import batches, events as ev, library, qobuz, run, words
 from discjockey.events import AccountUsage, ActionFinished, Cancelled, Message, PlannedAction, Progress, Result, RunStarted
 from discjockey.hub import jobs, outcomes, registry
 from discjockey.hub.api import HubApi, bridge
@@ -1316,3 +1316,245 @@ def test_a_stopped_batch_says_how_far_with_thousands_separators():
     rows = [row("done")] * 1203 + [row("planned")] * 2797
     stopped = batches.Stopped(batches.BatchResult(1, "stopped", "stop", 4000, 1203, 0, 0, rows, None))
     assert jobs.problem_of(stopped) == ("stopped", "Stopped after 1,203 of 4,000.")
+
+
+# --- what the running jobs keep from starting (`BlocksChanged`, `job_status().blocks`) ---
+
+class Ends:
+    """A Recorder that says when a job's `JobFinished` has gone out."""
+
+    def __init__(self):
+        self.events, self.ended = [], threading.Event()
+
+    def emit(self, event):
+        self.events.append(event)
+        if isinstance(event, jobs.JobFinished):
+            self.ended.set()
+
+    def types(self):
+        return [type(e).__name__ for e in self.events]
+
+    def blocks(self):
+        return [e.blocks for e in self.events if isinstance(e, jobs.BlocksChanged)]
+
+
+@pytest.fixture
+def told(env):
+    """Jobs with a registry whose events are an `Ends`."""
+    paths, _, _, _ = env
+    reg = registry.Registry(paths.support)
+    ends = Ends()
+    return paths, Jobs(paths.lock, ends.emit, keep_awake=lambda reason: nullcontext(), registry=reg), ends, reg
+
+
+def test_blocks_go_out_after_job_started_and_before_job_finished(told):
+    paths, js, ends, reg = told
+    release = threading.Event()
+    job = js.start("sync", lambda ctx: release.wait(5) and None)
+    status = js.status()["blocks"]
+    release.set()
+    assert ends.ended.wait(5)
+    assert ends.types() == ["JobStarted", "BlocksChanged", "BlocksChanged", "JobFinished"]
+    assert ends.blocks() == [status, jobs.blocks_of(None, None, False, False)]
+    assert status == jobs.blocks_of("sync", None, True, False) and js.status()["blocks"] == ends.blocks()[-1]
+    assert job.done.is_set()
+
+
+def test_no_blocks_go_out_before_the_job_has_said_it_started(told, monkeypatch):
+    paths, js, ends, reg = told
+    gate, run_ = threading.Event(), Jobs._run
+    monkeypatch.setattr(Jobs, "_run", lambda self, *args: (gate.wait(5), run_(self, *args)))
+    js.start("sync", lambda ctx: None)
+    js._look()  # the watch and a page looking while the job's thread has not begun
+    assert js.status()["blocks"]["writes"] is True and ends.events == []
+    gate.set()
+    assert ends.ended.wait(5)
+    assert ends.types()[:2] == ["JobStarted", "BlocksChanged"]
+
+
+def test_a_look_while_the_new_jobs_record_is_being_written_sends_nothing(told, monkeypatch):
+    paths, js, ends, reg = told
+    flush, looked = registry.JobFiles.flush, []
+
+    def flush_and_look(files):
+        flush(files)
+        if not looked:  # the record says a sync is queued and `current` is not set yet: a look must wait for both
+            looked.append(threading.Thread(target=js._look))
+            looked[0].start()
+            looked[0].join(0.2)
+            assert looked[0].is_alive() and ends.events == []
+
+    monkeypatch.setattr(registry.JobFiles, "flush", flush_and_look)
+    release = threading.Event()
+    js.start("sync", lambda ctx: release.wait(5) and None, hold_library=False)
+    looked[0].join(5)
+    release.set()
+    assert ends.ended.wait(5)
+    assert ends.types()[0] == "JobStarted"
+
+
+def test_a_refused_second_start_sends_no_blocks(told):
+    paths, js, ends, reg = told
+    release, running = threading.Event(), threading.Event()
+    js.start("tidy", lambda ctx: running.set() or release.wait(5) and None)
+    assert running.wait(5)
+    said = list(ends.events)
+    with pytest.raises(Busy):
+        js.start("hide", lambda ctx: None)
+    js.status()
+    js._look()
+    assert ends.events == said
+    release.set()
+    assert ends.ended.wait(5)
+
+
+def test_a_holders_progress_line_sends_no_new_blocks(told):
+    paths, js, ends, reg = told
+    other = Foreign(paths, reg)
+    js._look()
+    other.line("4 of 10")
+    js._look()
+    assert [type(e) for e in ends.events] == [jobs.BlocksChanged, jobs.ConsoleBusy, jobs.ConsoleBusy]
+    assert ends.blocks() == [js.status()["blocks"]] and ends.blocks()[0]["switches"] == "sync"
+    other.end()
+
+
+def test_a_foreign_jobs_end_frees_the_buttons_before_its_job_finished(told):
+    paths, js, ends, reg = told
+    other = Foreign(paths, reg, kind="tidy", method="tidy")
+    js._look()
+    assert ends.blocks()[0]["switches"] == "change" and ends.blocks()[0]["network_reads"] is False
+    ends.events.clear()
+    other.end()
+    js._look()
+    assert ends.types() == ["BlocksChanged", "JobFinished", "ConsoleBusy"]
+    assert ends.blocks() == [jobs.blocks_of(None, None, False, False)]
+
+
+def test_a_sign_in_keeps_the_accounts_buttons_off(told):
+    paths, js, ends, reg = told
+    release = threading.Event()
+    js.start_sign_in("account_sign_in", lambda ctx: release.wait(5) and None)
+    assert js.status()["blocks"]["accounts"] is True and js.status()["blocks"]["writes"] is False
+    release.set()
+    assert ends.ended.wait(5)
+    assert ends.types() == ["JobStarted", "BlocksChanged", "BlocksChanged", "JobFinished"]
+    assert [b["accounts_text"] for b in ends.blocks()] == [words.SIGN_IN_WAITS, None]
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+def test_a_worker_sends_no_blocks(env):
+    paths, _, _, _ = env
+    reg = registry.Registry(paths.support)
+    files = reg.create("sync", "sync run", {}, "terminal", {"music": str(paths.root)})
+    ends = Ends()
+    worker = Jobs(paths.lock, ends.emit, keep_awake=lambda reason: nullcontext(), registry=reg, inline=files)
+    worker.start("sync", lambda ctx: None)
+    worker.status()
+    assert ends.types() == ["JobStarted", "JobFinished"]
+    files.release_claim()
+
+
+def test_one_listing_answers_a_look(told, monkeypatch):
+    paths, js, ends, reg = told
+    other = Foreign(paths, reg)
+    listed, real = [], reg.list
+    monkeypatch.setattr(reg, "list", lambda *a, **kw: listed.append(1) or real(*a, **kw))
+    js._look()
+    assert len(listed) == 1
+    other.end()
+
+
+def test_an_older_answer_never_follows_a_newer_one(told, monkeypatch):
+    paths, js, ends, reg = told
+    real, asked = reg.list, []
+
+    def list_then_ask_elsewhere(*args, **kwargs):
+        found = real(*args, **kwargs)
+        if not asked:  # the look has its listing: another thread asking now has to wait for the look's answer
+            asked.append(threading.Thread(target=js.status))
+            asked[0].start()
+            asked[0].join(0.2)
+            assert asked[0].is_alive()
+        return found
+
+    monkeypatch.setattr(reg, "list", list_then_ask_elsewhere)
+    js._look()
+    asked[0].join(5)
+    assert not asked[0].is_alive()
+
+
+# For each row of the brief's table, what `blocks` says is what `start`, `start_refresh` and `sync_running` do
+ROWS = [
+    ("nothing", None, None),
+    ("own sync", ("sync", True), None),
+    ("own change", ("tidy", True), None),
+    ("own settings", ("set_sync_scope", False), None),
+    ("terminal sync", None, dict(kind="sync", method="sync_run")),
+    ("terminal tidy", None, dict(kind="tidy", method="tidy")),
+    ("other window sync", None, dict(kind="sync", method="start_sync", via="window")),
+    ("unnamed", None, "lock"),
+    ("other folder sync", None, dict(kind="sync", method="sync_run", music="/elsewhere")),
+]
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+@pytest.mark.parametrize("name,own,foreign", ROWS, ids=[r[0] for r in ROWS])
+def test_blocks_agree_with_what_refuses_a_start(told, name, own, foreign):
+    paths, js, ends, reg = told
+    release, running = threading.Event(), threading.Event()
+    other = Foreign(paths, reg, **foreign) if isinstance(foreign, dict) else None
+    with run_lock(paths.lock) if foreign == "lock" else nullcontext():
+        if own is not None:
+            js.start(own[0], lambda ctx: running.set() or release.wait(5) and None, hold_library=own[1])
+            assert running.wait(5)
+        blocks = js.status()["blocks"]
+        assert blocks["network_reads"] == js.sync_running()
+        refused = False
+        try:
+            js.start("hide", lambda ctx: None).done.wait(5)
+        except Busy:
+            refused = True
+        assert refused == blocks["writes"]
+        release.set()
+    if other is not None:
+        other.let_go()
+
+
+@pytest.mark.shapes_unchecked  # a stub's result under a real job kind
+def test_the_quiet_scan_is_the_one_job_blocks_does_not_say(told):
+    paths, js, ends, reg = told
+    release, running = threading.Event(), threading.Event()
+    js.start("scan", lambda ctx: running.set() or release.wait(5) and None)
+    assert running.wait(5)
+    assert js.status()["blocks"]["writes"] is False
+    with pytest.raises(Busy, match=jobs.SCANNING_TEXT):
+        js.start("hide", lambda ctx: None)
+    release.set()
+    assert ends.ended.wait(5)
+
+
+def test_two_finishers_of_one_job_say_its_end_once_and_both_find_it_done(told, monkeypatch):
+    """Stop and the job's thread both finish a read or a sign-in: the second one waits for `done`."""
+    paths, js, ends, reg = told
+    in_the_middle, go = threading.Event(), threading.Event()
+    say = Jobs._say_blocks
+
+    def say_slowly(self):
+        if getattr(self._ending, "job", None) is not None and not in_the_middle.is_set():
+            in_the_middle.set()
+            assert self.running() is None and go.wait(5)
+        say(self)
+
+    monkeypatch.setattr(Jobs, "_say_blocks", say_slowly)
+    job = js.start_sign_in("account_sign_in", lambda ctx: None)
+    assert in_the_middle.wait(5)
+    second = []
+    other = threading.Thread(target=lambda: second.append((js._finish(job, False, "stopped", "Stopped.", None),
+                                                          job.done.is_set())))
+    other.start()
+    other.join(0.2)
+    assert other.is_alive() and not job.done.is_set()
+    go.set()
+    other.join(5)
+    assert second == [(False, True)] and len([e for e in ends.events if isinstance(e, jobs.JobFinished)]) == 1

@@ -5,7 +5,8 @@ of the other answers here.
 
 The module also holds the window's banner words for another process's job (`JOB_TITLES`, `job_title`, `holder_text`,
 `holder_where`, `UNNAMED_HOLDER`, `HOLDER_PLACES`, `HOLDER_WHERE`): `Jobs._holder_of` makes them, and they reach the
-window as `ConsoleBusy.text` / `ConsoleBusy.where`, `JobStatus.console` and `Busy.data.holder`.
+window as `ConsoleBusy.text` / `ConsoleBusy.where`, `JobStatus.console` and `Busy.data.holder`. Why a button is off
+while a job runs (`holder_wait_text`, `own_job_wait_text`, `SIGN_IN_WAITS`) reaches it as `JobStatus.blocks`.
 
 `person_steps` turns one open rekordbox check into the steps of `HubApi.todo`'s `check.person_steps`, one for each
 numbered step of its card (`check_steps`), and `batch_person_steps` does the same for a batch's card (`batch_steps`):
@@ -1136,6 +1137,23 @@ def holder_text(kind: str | None, via: str | None, line: str | None) -> str:
     place = HOLDER_PLACES.get(via or "terminal", HOLDER_PLACES["terminal"])
     text = f"{job_title(kind)} running in {place}"
     return f"{text} · {line}" if line else text
+
+
+# why something can't start while a job runs (`jobs.blocks_of`)
+WAIT_FOR_IT = "Wait until it has finished."
+SIGN_IN_WAITS = "Another sign-in is waiting for the browser."  # an account's buttons while a sign-in waits for its login
+
+
+def holder_wait_text(kind: str | None, via: str | None) -> str:
+    """Why a change can't start while another process's job holds the library: the job and where it runs
+    (`holder_text`, without its progress line, which would change these words at every song), then that it has to
+    finish first."""
+    return f"{sentence(holder_text(kind, via, None))} {WAIT_FOR_IT}"
+
+
+def own_job_wait_text(kind: str) -> str:
+    """Why a change can't start while this window's own job of `kind` runs."""
+    return "Wait until the sync has finished." if kind == "sync" else PROBLEM_TITLES["busy"]
 
 
 # --- Download limits (phase 6, V6.9) ---

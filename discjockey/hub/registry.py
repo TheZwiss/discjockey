@@ -424,6 +424,12 @@ class ProgressReducer:
             f["message"] = event.text
 
 
+def of_music(state: Mapping, music: Path | str | None) -> bool:
+    """Whether the job `state` is of the music folder `music`, or of none."""
+    wanted = (state.get("roots") or {}).get("music")
+    return wanted is None or (music is not None and str(wanted) == str(music))
+
+
 class JobFiles:
     """One job's folder. The process that runs the job holds the `alive` lock (`with files.alive():`) and is the only
     one that writes `state.json` besides a reader that finds the job lost; every other process only reads, and asks
@@ -659,8 +665,7 @@ class Registry:
             state = JobFiles(directory).state()
             if "kind" not in state:
                 continue
-            wanted = (state.get("roots") or {}).get("music")
-            if all or wanted is None or (music is not None and str(wanted) == str(music)):
+            if all or of_music(state, music):
                 found.append(state)
         return sorted(found, key=lambda s: (s.get("started") or "", s.get("id") or ""), reverse=True)
 

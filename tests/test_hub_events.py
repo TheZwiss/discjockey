@@ -4,7 +4,7 @@ import json
 import pytest
 
 from discjockey import events
-from discjockey.hub import jobs
+from discjockey.hub import jobs, shapes
 from discjockey.models import Action, SourceTrack
 
 TRACK = SourceTrack("t1", "Gimme Gimme", ("Vatoz Locoz", "Other"), "Album", "https://i/x.jpg", 156000, "DE1")
@@ -31,6 +31,7 @@ SAMPLES = [
     jobs.JobFinished("job:00000007", "sync", True, None, "", {"exit_code": 0}),
     jobs.ConsoleBusy(True, "job:00000007", "sync", "4 of 60", "Sync running in the Terminal · 4 of 60", "In the Terminal",
                      "Sync running in the Terminal · 4 of 60."),
+    jobs.BlocksChanged(jobs.blocks_of("sync", None, True, False)),
     jobs.FileDropped("Get Naughty (Extended Mix).wav", "/Users/you/Downloads/Get Naughty (Extended Mix).wav", True, ""),
     jobs.SignInPhase("youtube", "waiting", "chrome", "Chrome", "Waiting for your sign-in in Chrome…",
                      "Use the window that just opened to sign in. Discjockey keeps watching for 10 minutes.",
@@ -64,3 +65,8 @@ def test_json_is_safe_inside_javascript():
     text = jobs.event_json(events.Message("info", "BΞNZ0 –   </script>"))
     assert text.isascii() and "</" not in text
     assert json.loads(text)["text"] == "BΞNZ0 –   </script>"
+
+
+def test_the_blocks_of_the_event_are_the_blocks_shape():
+    for args in (("sync", None, True, False), (None, {"kind": "tidy", "via": "terminal"}, False, True), (None, None, False, False)):
+        assert shapes.validate(jobs.blocks_of(*args), "Blocks") == []
