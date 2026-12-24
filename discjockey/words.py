@@ -408,6 +408,37 @@ def plural(n: int, one: str, many: str) -> str:
     return one if n == 1 else many.format(n=n)
 
 
+# the Sync plan's kinds (`PlanKind`): each one's name, what it means (the strip's tooltip) and why a row of it is in the
+# plan (the row's tooltip and its why column)
+PLAN_KIND_WORDS = {
+    "new": ("New downloads", "Songs in your playlists with no file yet", "not downloaded yet"),
+    "redownload": (report.DOWNLOAD_AGAIN, "Songs you asked to download again because their file is missing: downloaded "
+                                          "at this sync", report.DOWNLOAD_AGAIN_WHY),
+    "retry": ("Not found last time", "Not found last time: looked for again once a week", "not found last time"),
+    "weekly": ("Lossy files", "Files that aren't lossless: checked once a week for a lossless copy", "weekly check"),
+    "bought": ("Bought files", "Files you bought, put in their playlists: nothing to download", "bought file"),
+}
+
+
+def plan_kind_words(key: str) -> tuple[str, str, str]:
+    """(label, tip, why) of one kind of the Sync plan (`SyncKind`)."""
+    return PLAN_KIND_WORDS[key]
+
+
+def plan_scope_text(tracks: int, playlists: int, folders: int, all_off: bool) -> str:
+    """The line under the number of tracks the sync would take: where they are (`playlists` and `folders`: the plan's
+    sections that hold them), or that the switches leave nothing. `all_off`: every playlist and folder with rows in the
+    plan is switched off (not the weekly checks)."""
+    if all_off:
+        return "every playlist and folder switched off"
+    if not tracks:
+        return "everything switched off"
+    lists = plural(playlists, "1 playlist", "{n:,} playlists")
+    crates = plural(folders, "1 folder", "{n:,} folders")
+    where = f"{lists} and {crates}" if playlists and folders else crates if folders else lists
+    return f"to sync in {where}"
+
+
 def before_start_line(n: int) -> str:
     """Plan stage C §3's Sync before-start Hint: said before a sync starts (the Sync page). The
     check happens when the phase begins, at the end of the sync, so rekordbox may still be quit until then. The phase

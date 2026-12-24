@@ -272,6 +272,8 @@ REGISTRY = {
     "in_scope": views.in_scope,
     "plan_section": views.plan_section,
     "plan_sections": views.plan_sections,
+    "plan_kinds": views.plan_kinds,
+    "plan_scope": views.plan_scope,
 }
 
 

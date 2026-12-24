@@ -189,6 +189,20 @@ def test_sync_preview_says_why_where_and_whether_each_row_is_left_out():
     assert views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)["sections"] == []
 
 
+def test_sync_preview_says_its_kinds_and_scope_line():
+    lines = [PlaylistLine("A", "pa", 1)]
+    st = state()
+    actions = [a("acquire", "one", "new"), a("upgrade", "two")]
+    read = views.ReadView(Prepared(None, st, Settings(), Plan(st, actions, [], []), None, lines,
+                                   [FetchedPlaylist(lines[0], [t("one"), t("two")], [])]), NOW)
+    p = views.sync_preview(read, st, Settings(weekly_off=("weekly",)), TODAY, NOW, False)
+    assert [(k["key"], k["count"], k["off"]) for k in p["kinds"]] == [("new", 1, False), ("weekly", 1, True)]
+    assert [(k["key"], k["count"]) for k in p["weekly_kinds"]] == [("retry", 0), ("weekly", 1)]
+    assert (p["scope_tracks"], p["scope_text"]) == (1, "to sync in 1 playlist")
+    empty = views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)
+    assert (empty["kinds"], empty["weekly_kinds"], empty["scope_tracks"], empty["scope_text"]) == ([], [], 0, "")
+
+
 def test_sync_preview_lists_every_collection_a_song_belongs_to():
     # issue 37: a row is in every playlist whose read holds it (a song in two playlists is in both, playlists.txt
     # order) and in every folder of the column its file sits in, outer to inner; a hidden crate has no row, so it is

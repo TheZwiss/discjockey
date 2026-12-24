@@ -11,7 +11,7 @@ const preview = (...actions: PreviewAction[]): SyncPreview => ({
   waiting_answers: 0, deferred_checks: 0,
   counts: null, groups: [{ key: 'acquire:new', label: 'Download (new)', actions }], estimate: null, never: [], folders: [],
   in_playlists: null, ambiguous: [],
-  dropped: [], notes: [], empty: null, collections: {}, auto_upgrade: null, read_id: 'read:1', plan_id: null, presets: [], sections: [],
+  dropped: [], notes: [], empty: null, collections: {}, auto_upgrade: null, read_id: 'read:1', plan_id: null, presets: [], sections: [], kinds: [], weekly_kinds: [], scope_tracks: 0, scope_text: '',
   default_how_many: null, search: null });
 const ids = (s: Set<string>) => [...s].map((k) => k.split(':')[2]).sort();
 

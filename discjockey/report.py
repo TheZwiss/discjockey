@@ -114,10 +114,14 @@ NO_RELOCATE_SHIFTED = "This is the same edit, {ms} ms apart. " + NO_RELOCATE
 SHIFTED_EDIT_CHECK = ("This is the same edit, {ms} ms apart. In rekordbox: relocate the old entry to the new "
                       "file, its cues fit to within {ms} ms.")
 STATUS_TEXT = {"not_lossless": "not lossless", "fake_lossless": "fake lossless", "missing": "not found"}
+# the Download again kind: its name and why a row of it is in the plan (`words.plan_kind_words` says both on the Sync
+# page; they sit here because words.py imports this module)
+DOWNLOAD_AGAIN = "Download again"
+DOWNLOAD_AGAIN_WHY = "its file is missing"
 PLAN_LABELS = [
     ("acquire:new", "Download (new)"),
     ("acquire:retry", "Try again (not found last time)"),
-    ("acquire:redownload", "Download again (its file is missing)"),
+    ("acquire:redownload", f"{DOWNLOAD_AGAIN} ({DOWNLOAD_AGAIN_WHY})"),
     ("adopt_bought", "Add a bought file"),
     ("upgrade", "Look for a better version"),
 ]

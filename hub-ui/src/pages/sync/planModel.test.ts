@@ -8,15 +8,17 @@ import {
   choiceFor, kindOf, matches, mayWaitToday, nextSyncSet, presetN, presetSelected, enginePresets, howManyOfKey, readHowMany, runCount,
   minutesFor, runsNothingToday, runTime, runTotals, scopeSet, sectionCounts, sections, sectionSummary, serviceRows, shouldAutoRead, shownPreset,
   readBlockLine, leftOutCount, startLabel, tagOf, whyOf, toggleScope, waitsWhole, whyColumn,
-  DOWNLOAD_AGAIN, DOWNLOAD_AGAIN_LABEL, KINDS, KIND_SHARE, WHY,
+  DOWNLOAD_AGAIN, DOWNLOAD_AGAIN_LABEL, DOWNLOAD_AGAIN_WHY, KINDS, KIND_SHARE, WHY,
   WAITING_ANSWERS_HREF, deferredChecksLine, waitingAnswersLine, startNote, rekordboxOpenLine, autoPlanLine, NOTHING_TODAY,
 } from './planModel';
 
-// the engine's words for the Download again kind are the report's plan label (discjockey/report.py PLAN_LABELS)
+// the engine's words for the Download again kind are the two pieces of the report's plan label (discjockey/report.py)
 describe('the Download again words (issue 43)', () => {
   const report = readFileSync(fileURLToPath(new URL('../../../../discjockey/report.py', import.meta.url)), 'utf8');
   it('the label of the kind is the engine\'s plan label', () => {
-    expect(report).toContain(`("acquire:redownload", "${DOWNLOAD_AGAIN_LABEL}")`);
+    expect(report).toContain(`DOWNLOAD_AGAIN = "${DOWNLOAD_AGAIN}"`);
+    expect(report).toContain(`DOWNLOAD_AGAIN_WHY = "${DOWNLOAD_AGAIN_WHY}"`);
+    expect(DOWNLOAD_AGAIN_LABEL).toBe(`${DOWNLOAD_AGAIN} (${DOWNLOAD_AGAIN_WHY})`);
   });
   it('the strip and the kind list name the kind by it, and no row says its file is gone', () => {
     expect(KINDS.find((k) => k.key === 'redownload')!.label).toBe(DOWNLOAD_AGAIN);

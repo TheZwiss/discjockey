@@ -81,6 +81,12 @@ AWAY_REPEATS = frozenset({"away"})
 PREVIEW_ROW_KEYS = frozenset({"why", "kind", "reason", "to_dir"})
 PREVIEW_ROW_REPEATS = frozenset({"why"})
 PREVIEW_KEYS = frozenset({"presets", "default_how_many", "sections"})  # the preview itself, by its own keys
+# a kind of the Sync plan (`PlanKind`): its label stands for the key, and the tooltip, the why words and the ⊘ are the
+# page's; its weekly pair only says again two of the kinds (`sync scope show` says their switches), and the counts by
+# kind are the kinds' table (with the switches' collections taken into account)
+PLAN_KIND_KEYS = frozenset({"key", "label", "tip_text", "why_text", "count", "off", "can_never"})
+PLAN_KIND_REPEATS = frozenset({"key", "tip_text", "why_text", "can_never"})
+PLAN_KIND_HEADERS = {"label": "Kind", "off": "Switched off"}
 # an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the dry run's message
 # says how many files and why none, the originals' line says their size, and the tone is the window's colour of the
 # button's reason. Its empty lines (no format for clean names, no room needed) are not printed
@@ -118,7 +124,8 @@ REPEATS_MESSAGE = frozenset({"blocked_text"})
 
 # a field name whose words the field name alone does not make (Missing files' `all.dont_want`, the sidebar's `todo` count)
 LABELS = {"dont_want": "Don't want it", "todo": "To-do", "to_do": "To-do", "in_todo": "In To-do",
-          "not_lossless_in_todo": "Not lossless in To-do", "format_text": "Format"}
+          "not_lossless_in_todo": "Not lossless in To-do", "format_text": "Format", "scope_tracks": "To sync",
+          "scope_text": "Scope"}
 
 
 def label(key: str) -> str:
@@ -193,7 +200,8 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (AIFF_KIND_REPEATS if keys == AIFF_KIND_KEYS else frozenset())
             | (AIFF_SPACE_REPEATS if keys == AIFF_SPACE_KEYS else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset())
-            | (PREVIEW_ROW_REPEATS if PREVIEW_ROW_KEYS <= keys else frozenset()))
+            | (PREVIEW_ROW_REPEATS if PREVIEW_ROW_KEYS <= keys else frozenset())
+            | (PLAN_KIND_REPEATS if keys == PLAN_KIND_KEYS else frozenset()))
 
 
 def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
@@ -242,7 +250,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
                                                                   for r in rows):
         shown = [k for k in shown if k != "section"]
     by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS, AIFF_KIND_KEYS: AIFF_KIND_HEADERS,
-                AIFF_SPACE_KEYS: AIFF_SPACE_HEADERS}
+                AIFF_SPACE_KEYS: AIFF_SPACE_HEADERS, PLAN_KIND_KEYS: PLAN_KIND_HEADERS}
     headers = {} if verbose else BUTTON_HEADERS if buttons else by_shape.get(frozenset(keys), {})
     return [(k, headers[k] if k in headers else
              label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
@@ -333,7 +341,8 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     if not verbose and frozenset(payload) == AIFF_PLAN_KEYS:
         payload = _plan_parts(payload)
     if not verbose and PREVIEW_KEYS <= frozenset(payload):
-        payload = {k: v for k, v in payload.items() if k != "sections"}
+        repeated = {"sections", "weekly_kinds"} | ({"counts"} if payload.get("kinds") else set())
+        payload = {k: v for k, v in payload.items() if k not in repeated}
     out = []
     rows = _rows(payload, skip, verbose)
     if rows:

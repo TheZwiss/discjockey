@@ -915,7 +915,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!s.previewRead) return ok({ read_status: readStatus(s), counts: null, groups: [], estimate: null, never: [],
         folders: [], in_playlists: null, ambiguous: [], dropped: [], notes: [], waiting_answers: 0, deferred_checks: 0,
         empty: 'no_preview' as const, collections: {}, auto_upgrade: null, read_id: null, plan_id: null, presets: [],
-        default_how_many: null, search: null, sections: [] });  // like views.sync_preview: never not_set_up
+        default_how_many: null, search: null, sections: [], kinds: [], weekly_kinds: [], scope_tracks: 0,
+        scope_text: '' });  // like views.sync_preview: never not_set_up
       // each row's collections, as views._members gives them (issue 37)
       const m = membersOf(s, sidebarOf(s, 0, false));
       for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.in = m.of(a);

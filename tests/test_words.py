@@ -572,3 +572,7 @@ def test_the_line_of_a_plan_with_no_file_to_change_is_its_empty_words_or_says_th
 ])
 def test_why_the_one_song_of_a_batch_did_not_go(row, note, said):
     assert words.one_song_text({"results": [row]}, note) == said
+
+
+def test_the_sync_scope_line_groups_the_thousands_of_its_counts():
+    assert words.plan_scope_text(9, 1200, 1, False) == "to sync in 1,200 playlists and 1 folder"

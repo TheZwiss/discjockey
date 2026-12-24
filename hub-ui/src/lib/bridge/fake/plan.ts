@@ -1,13 +1,14 @@
 // What the fake adds to a plan's rows once they are final: the ids of its actions, its `plan_id`, the "how many" presets
-// (as `run.action_ids`, `HubApi._store_sync_plan` and `views.how_many` give them) and each row's section and whether it is
-// left out (`syncPlan.ts`). A small helper of its own: the window's `planModel.presets` goes in V2.3b, so the fake must
+// (as `run.action_ids`, `HubApi._store_sync_plan` and `views.how_many` give them), each row's section and whether it is
+// left out, and the plan's kinds and scope line (`syncPlan.ts`). A small helper of its own: the window's `planModel.presets` goes in V2.3b, so the fake must
 // not lean on it.
 import type { PreviewAction, SyncPreset, SyncPreview } from '../types';
 import { actionId, hash } from './data';
-import { DOWNLOADS, inScope, planSection, planSections, type Scope } from './syncPlan';
+import { DOWNLOADS, inScope, planKinds, planScope, planSection, planSections, type Scope } from './syncPlan';
 
 type Parts = Pick<SyncPreview, 'groups' | 'never' | 'folders' | 'estimate'> & Partial<Pick<SyncPreview, 'collections'>>;
-export type PlanIdentity = Pick<SyncPreview, 'plan_id' | 'presets' | 'default_how_many' | 'sections'>;
+export type PlanIdentity = Pick<SyncPreview, 'plan_id' | 'presets' | 'default_how_many' | 'sections' | 'kinds'
+  | 'weekly_kinds' | 'scope_tracks' | 'scope_text'>;
 
 const HOW_MANY_STEPS = [5, 10, 25, 50];
 
@@ -38,7 +39,7 @@ export function howMany(rows: PreviewAction[], left: number | null, scope: Scope
 }
 
 /** Finishes a preview's rows: the ids of all, the section and `left_out` of the grouped ones. Answers the plan's id,
- *  presets, default and sections. Idempotent: a scenario that changes the rows runs it again on the final plan. */
+ *  presets, default, sections, kinds and scope. Idempotent: a scenario that changes the rows runs it again on the final plan. */
 export function numberPlan(p: Parts, scope: Scope): PlanIdentity {
   for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.id = actionId(a, p.folders);
   const rows = p.groups.flatMap((g) => g.actions);
@@ -47,6 +48,8 @@ export function numberPlan(p: Parts, scope: Scope): PlanIdentity {
     a.left_out = !inScope(a, scope);
   }
   const left = p.estimate?.left ?? null;
+  const [kinds, weekly_kinds] = planKinds(rows, scope.off, scope.weekly_off);
+  const [scope_tracks, scope_text] = planScope(rows, p.collections ?? {}, scope.off);
   return { plan_id: planIdOf(rows.map((a) => a.id)), ...howMany(rows, left, scope),
-    sections: planSections(rows, p.folders, left) };
+    sections: planSections(rows, p.folders, left), kinds, weekly_kinds, scope_tracks, scope_text };
 }

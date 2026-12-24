@@ -10,8 +10,8 @@ import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction } from '../types';
 import { artistTitle, duration } from '../../format';
-import { inScope, isDownload, kindOf, mayWaitToday, sectionOf, sections, whyColumn, type KindKey }
-  from '../../../pages/sync/planModel';
+import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
+  stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey } from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -149,6 +149,9 @@ const ENGINE_ONLY_FNS = new Set([
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
+  // the window draws no strip for a plan with nothing in it (the engine's line is empty then, not "everything switched
+  // off")
+  'scope_text_nothing_planned',
   // the window keeps the warning on a new AIFF rekordbox doesn't hold; nothing is left to do there, so the engine's
   // card is a note
   'card_repointed_not_in_rekordbox',
@@ -204,6 +207,24 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const mayWait = mayWaitToday(ordered.filter(isDownload).length, left ?? Number.POSITIVE_INFINITY);
     return sections(ordered.filter((a) => !a.left_out), folders, (a) => a.section!)
       .map((s) => ({ name: s.folder, marked: whyColumn(s.rows, mayWait) }));
+  },
+  // the strip's kinds and the panel's weekly checks (V6.7/V6.8, E7a2); the window has no `key` -> action kind
+  plan_kinds: (rows: PreviewAction[], off: string[], weekly_off: string[]) => {
+    const scope = { off, kinds: weekly_off as KindKey[] };
+    const actionKind = (key: KindKey) => (key === 'bought' ? 'adopt_bought' : key === 'weekly' ? 'upgrade' : 'acquire');
+    const tipOf = new Map(KIND_SHARE.map((k) => [k.key, k.tip]));
+    const card = (key: KindKey, label: string, count: number, isOff: boolean) => ({ key, label, tip_text: tipOf.get(key),
+      why_text: WHY[key], count, off: isOff, can_never: canNever({ kind: actionKind(key) }) });
+    return [kindShares(rows, scope).kinds.map((k) => card(k.key, k.label, k.n, k.off)),
+      weeklyItems(rows, scope).map((i) => card(i.key as KindKey, i.label, i.count!, !i.on))];
+  },
+  // the strip's number and line; which weekly checks are off shows in the rows left out though their collections are on
+  plan_scope: (rows: PreviewAction[], names: Record<string, string>, off: string[]) => {
+    const ordered = [...rows].sort((a, b) => a.run! - b.run!);
+    const kinds = ordered.filter((a) => a.left_out && memberOn(a, { off, kinds: [] })).map(kindOf);
+    const scope = { off, kinds };
+    const k = kindShares(ordered, scope, names);
+    return [k.total, stripLine(k.total, k.playlists, k.folders, everyOff(ordered, scope))];
   },
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
   // the engine's `login_block`

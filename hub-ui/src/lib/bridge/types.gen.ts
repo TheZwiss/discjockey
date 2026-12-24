@@ -2922,6 +2922,23 @@ export type PreviewAction = {
    */
   left_out?: boolean;
 };
+/** One kind of row of the Sync plan, with its words and how many it has. */
+export type PlanKind = {
+  /** The kind. */
+  key: SyncKind;
+  /** Its name ("New downloads", "Lossy files"). */
+  label: string;
+  /** What the kind means. */
+  tip_text: string;
+  /** Why a row of it is in the plan, for the row's tooltip and its why column. */
+  why_text: string;
+  /** Its rows in collections that are switched on (a switched-off kind's included). */
+  count: number;
+  /** The kind is switched off (only `retry` and `weekly` can be). */
+  off: boolean;
+  /** Its songs can be set to "never download" (they have no file yet). */
+  can_never: boolean;
+};
 /** One of the "how many" choices of a plan. */
 export type SyncPreset = {
   /** The choice. */
@@ -3012,6 +3029,23 @@ export type SyncPreview = {
   read_status: ReadStatus;
   /** What the plan holds; null before a read. */
   counts: PlanCounts | null;
+  /**
+   * The kinds the plan has in any collection, in the strip's order (new, redownload, retry, weekly, bought); a
+   * kind stays listed at 0, so the rows stay put while they are switched. Empty before a read.
+   */
+  kinds: PlanKind[];
+  /**
+   * The two kinds that can be switched off (`retry`, `weekly`), always both after a read, whether the plan has
+   * rows of them or not.
+   */
+  weekly_kinds: PlanKind[];
+  /** How many tracks the sync would take with these switches; 0 before a read. */
+  scope_tracks: number;
+  /**
+   * The line under that number: where they are, or that everything is switched off; empty when nothing is
+   * planned.
+   */
+  scope_text: string;
   /** Songs held back until the user answers "Is this the same song?" (not downloaded meanwhile). */
   waiting_answers: number;
   /** First upgrade checks of imported music that the per-run cap left for later runs. */

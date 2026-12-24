@@ -34,7 +34,7 @@ import { batchCard, batchProgress, checkButtons, checkCard, checkReplaced, dayTe
 import { aiffCard, aiffPlanWords, undoneWords } from './convert';
 import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
-import { inScope, planSection, planSections, planWhy } from './syncPlan';
+import { inScope, planKinds, planScope, planSection, planSections, planWhy } from './syncPlan';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
 import { compareLines } from './folders';
@@ -58,6 +58,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, weekly_off }),
   plan_section: planSection,
   plan_sections: planSections,
+  plan_kinds: planKinds,
+  plan_scope: planScope,
   // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
   // second line are given
   todo_row: (item: RowSource, name?: string, sub?: string) =>

@@ -28,7 +28,7 @@ from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
 from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
-from ..settings import MAX_EXTRA, Settings
+from ..settings import MAX_EXTRA, SCOPE_KINDS, Settings
 from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF,
                      BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
                      CHECK_NOTHING_DELETED, CHECK_NO_DOWNLOADS, CHECK_UNDO, CHROMIUM, CLOSE_LABEL,
@@ -3766,6 +3766,8 @@ def _members(prep, plan_state: dict, places: Places | None):
 # --- the Sync's scope and "how many" (the window's planModel words, issue 39 phase 2: engine answers) ---
 
 HOW_MANY_STEPS = (5, 10, 25, 50)  # the number presets, each offered only below the downloads in scope
+PLAN_KINDS = ("new", "redownload", "retry", "weekly", "bought")  # the order of the Sync page's strip
+ACQUIRE_KINDS = ("new", "redownload", "retry")  # the kinds of a song with no file: it can be set to "never download"
 
 
 def plan_why(row: Mapping) -> str:
@@ -3792,11 +3794,15 @@ def _folders_of(row: Mapping) -> list[str]:
 
 def in_scope(row: Mapping, off: Collection[str], weekly_off: Collection[str]) -> bool:
     """Whether the Sync does something with this action row (`off`: the collections switched off, `playlist:<ref>` and
-    `folder:<path>`; `weekly_off`: the kinds switched off). Left out only when every collection its song belongs to
-    (`in`) is off: any playlist on keeps it; else its innermost folder and every folder around it must be on. A row in no
-    collection has no switch. A kind switched off leaves its rows out whatever their collections say."""
-    if plan_why(row) in weekly_off:
-        return False
+    `folder:<path>`; `weekly_off`: the kinds switched off): a collection it is in is on (`collections_on`) and its kind
+    is not switched off."""
+    return plan_why(row) not in weekly_off and collections_on(row, off)
+
+
+def collections_on(row: Mapping, off: Collection[str]) -> bool:
+    """The row's collections keep it in the sync: it is left out only when every collection its song belongs to (`in`)
+    is off: any playlist on keeps it; else its innermost folder and every folder around it must be on. A row in no
+    collection has no switch."""
     held = row["in"]
     if not held or any(t.startswith("playlist:") and t not in off for t in held):
         return True
@@ -3831,6 +3837,38 @@ def plan_sections(rows: Sequence[Mapping], folders: Sequence[str], left: int | N
         marked[r["section"]] = (marked.get(r["section"], False) or r["why"] != "new"
                                 or (may_wait and r["kind"] in DOWNLOAD_KINDS))
     return [{"name": name, "marked": marked[name]} for name in dict.fromkeys([*folders, *marked]) if name in marked]
+
+
+def _plan_kind(key: str, count: int, weekly_off: Collection[str]) -> dict:
+    """One `PlanKind`."""
+    label, tip, why = words.plan_kind_words(key)
+    return {"key": key, "label": label, "tip_text": tip, "why_text": why, "count": count, "off": key in weekly_off,
+            "can_never": key in ACQUIRE_KINDS}
+
+
+def plan_kinds(rows: Sequence[Mapping], off: Collection[str], weekly_off: Collection[str]) -> tuple[list, list]:
+    """(`SyncPreview.kinds`, `weekly_kinds`): the kinds `rows` have in any collection, in the strip's order, and the two
+    that switch, always both. Each count is the rows in collections that are on, a switched-off kind's included."""
+    planned = {r["why"] for r in rows}
+    counts = Counter(r["why"] for r in rows if collections_on(r, off))
+    return ([_plan_kind(k, counts[k], weekly_off) for k in PLAN_KINDS if k in planned],
+            [_plan_kind(k, counts[k], weekly_off) for k in SCOPE_KINDS])
+
+
+def plan_scope(rows: Sequence[Mapping], names: Mapping[str, str], off: Collection[str]) -> tuple[int, str]:
+    """(`SyncPreview.scope_tracks`, `scope_text`): how many of `rows` the sync would take (not `left_out`) and where
+    they are. A section is a playlist when a playlist the row is in has its name, else a folder; a playlist and a folder
+    of one name are one section, of the kind the first row the sync reaches says. No rows: nothing to say."""
+    if not rows:
+        return 0, ""
+    taken = sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
+    is_playlist: dict[str, bool] = {}
+    for r in taken:
+        if r["section"] not in is_playlist:
+            is_playlist[r["section"]] = any(t.startswith("playlist:") and names.get(t) == r["section"] for t in r["in"])
+    playlists = sum(is_playlist.values())
+    all_off = not any(collections_on(r, off) for r in rows)
+    return len(taken), words.plan_scope_text(len(taken), playlists, len(is_playlist) - playlists, all_off)
 
 
 def ticks(rows: Sequence[Mapping], n: int | None, off: Collection[str], weekly_off: Collection[str]) -> list[str]:
@@ -3901,7 +3939,7 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
                 "in_playlists": None, "ambiguous": [], "dropped": [], "notes": [], "empty": "no_preview",
                 "waiting_answers": 0, "deferred_checks": 0, "collections": {}, "auto_upgrade": None,
                 "read_id": read.read_id, "plan_id": None, "presets": [], "default_how_many": None, "search": None,
-                "sections": []}
+                "sections": [], "kinds": [], "weekly_kinds": [], "scope_tracks": 0, "scope_text": ""}
     from .. import run  # at call time: run imports this module
     plan_state = prep.state
     members, names = _members(prep, plan_state, places)
@@ -3928,7 +3966,10 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     rows = [r for g in grouped for r in g["actions"]]
     folders = [line.folder for line in prep.lines]
     presets, default = how_many(rows, size["left"], settings.scope_off, settings.weekly_off)
-    return {"read_status": status, "counts": plan_counts(todo), "groups": grouped,
+    kinds, weekly_kinds = plan_kinds(rows, settings.scope_off, settings.weekly_off)
+    scope_tracks, scope_text = plan_scope(rows, names, settings.scope_off)
+    return {"read_status": status, "counts": plan_counts(todo), "kinds": kinds, "weekly_kinds": weekly_kinds,
+            "scope_tracks": scope_tracks, "scope_text": scope_text, "groups": grouped,
             "estimate": size,
             "never": [row(a) for a in never],
             "folders": folders,

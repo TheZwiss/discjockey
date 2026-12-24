@@ -1,6 +1,7 @@
-// Fake mode only: what each row of the Sync plan is, as `views.plan_why`, `in_scope`, `plan_section` and `plan_sections`
-// say it (issue 39, phase 6, V6.7/V6.8). `numberPlan` (plan.ts) puts the facts on a scenario's rows.
-import type { PlanSection, PreviewAction, SyncKind } from '../types';
+// Fake mode only: what each row of the Sync plan is and what the plan says of its kinds, as `views.plan_why`,
+// `in_scope`, `plan_section`, `plan_sections`, `plan_kinds` and `plan_scope` say it (issue 39, phase 6, V6.7/V6.8).
+// `numberPlan` (plan.ts) puts the facts on a scenario's rows.
+import type { PlanKind, PlanSection, PreviewAction, SyncKind } from '../types';
 
 export type Scope = { off: string[]; weekly_off: string[] };
 type Held = Pick<PreviewAction, 'in'>;
@@ -20,13 +21,17 @@ const targetOn = (folders: string[], t: string, off: string[]): boolean =>
   t.startsWith('folder:') ? folders.slice(0, folders.indexOf(t) + 1).every((f) => !off.includes(f)) : !off.includes(t);
 const foldersOf = (a: Held) => a.in.filter((t) => t.startsWith('folder:'));
 
-/** `views.in_scope`: any playlist of the row on keeps it; else its innermost folder and those around it must be on. */
-export function inScope(a: Why & Held, scope: Scope): boolean {
-  if (scope.weekly_off.includes(planWhy(a))) return false;
-  if (!a.in.length || a.in.some((t) => t.startsWith('playlist:') && !scope.off.includes(t))) return true;
+/** `views.collections_on`: any playlist of the row on keeps it; else its innermost folder and those around it must be
+ *  on. */
+export function collectionsOn(a: Held, off: string[]): boolean {
+  if (!a.in.length || a.in.some((t) => t.startsWith('playlist:') && !off.includes(t))) return true;
   const folders = foldersOf(a);
-  return folders.length > 0 && targetOn(folders, folders[folders.length - 1], scope.off);
+  return folders.length > 0 && targetOn(folders, folders[folders.length - 1], off);
 }
+
+/** `views.in_scope` */
+export const inScope = (a: Why & Held, scope: Scope): boolean =>
+  !scope.weekly_off.includes(planWhy(a)) && collectionsOn(a, scope.off);
 
 /** `views.plan_section`: the row's `folder` while that collection is on, else the first playlist on, else the innermost
  *  folder on. */
@@ -52,4 +57,55 @@ export function planSections(rows: Row[], folders: string[], left: number | null
     marked.set(a.section!, (marked.get(a.section!) ?? false) || a.why !== 'new' || (mayWait && DOWNLOADS.includes(a.kind)));
   }
   return [...new Set([...folders, ...marked.keys()])].filter((n) => marked.has(n)).map((name) => ({ name, marked: marked.get(name)! }));
+}
+
+/** `words.PLAN_KIND_WORDS`: (label, tip, why) by kind. */
+const KIND_WORDS: Record<SyncKind, [string, string, string]> = {
+  new: ['New downloads', 'Songs in your playlists with no file yet', 'not downloaded yet'],
+  redownload: ['Download again', 'Songs you asked to download again because their file is missing: downloaded at this sync',
+    'its file is missing'],
+  retry: ['Not found last time', 'Not found last time: looked for again once a week', 'not found last time'],
+  weekly: ['Lossy files', "Files that aren't lossless: checked once a week for a lossless copy", 'weekly check'],
+  bought: ['Bought files', 'Files you bought, put in their playlists: nothing to download', 'bought file'],
+};
+const PLAN_KINDS: SyncKind[] = ['new', 'redownload', 'retry', 'weekly', 'bought'];
+const SWITCHABLE: SyncKind[] = ['retry', 'weekly'];  // settings.SCOPE_KINDS
+const NO_FILE: SyncKind[] = ['new', 'redownload', 'retry'];  // views.ACQUIRE_KINDS
+
+/** `views.plan_kinds`: the kinds the rows have (strip order) and the two that switch, counted in collections on. */
+export function planKinds(rows: (Held & Pick<PreviewAction, 'why'>)[], off: string[], weekly_off: string[]):
+  [PlanKind[], PlanKind[]] {
+  const counted = rows.filter((a) => collectionsOn(a, off));
+  const kind = (key: SyncKind): PlanKind => {
+    const [label, tip_text, why_text] = KIND_WORDS[key];
+    return { key, label, tip_text, why_text, count: counted.filter((a) => a.why === key).length,
+      off: weekly_off.includes(key), can_never: NO_FILE.includes(key) };
+  };
+  return [PLAN_KINDS.filter((k) => rows.some((a) => a.why === k)).map(kind), SWITCHABLE.map(kind)];
+}
+
+/** `words.plan_scope_text` */
+function planScopeText(tracks: number, playlists: number, folders: number, allOff: boolean): string {
+  if (allOff) return 'every playlist and folder switched off';
+  if (!tracks) return 'everything switched off';
+  const count = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
+  const lists = count(playlists, 'playlist');
+  const crates = count(folders, 'folder');
+  return `to sync in ${playlists && folders ? `${lists} and ${crates}` : folders ? crates : lists}`;
+}
+
+/** `views.plan_scope`: how many rows the sync would take and where they are. */
+export function planScope(rows: (Held & Pick<PreviewAction, 'run' | 'section' | 'left_out'>)[],
+  names: Record<string, string>, off: string[]): [number, string] {
+  if (!rows.length) return [0, ''];
+  const taken = rows.filter((a) => !a.left_out).sort((a, b) => (a.run ?? 0) - (b.run ?? 0));
+  const isPlaylist = new Map<string, boolean>();
+  for (const a of taken) {
+    if (!isPlaylist.has(a.section!)) {
+      isPlaylist.set(a.section!, a.in.some((t) => t.startsWith('playlist:') && names[t] === a.section));
+    }
+  }
+  const playlists = [...isPlaylist.values()].filter(Boolean).length;
+  const allOff = !rows.some((a) => collectionsOn(a, off));
+  return [taken.length, planScopeText(taken.length, playlists, isPlaylist.size - playlists, allOff)];
 }

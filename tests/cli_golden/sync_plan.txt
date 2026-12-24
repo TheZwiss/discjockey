@@ -1,3 +1,5 @@
+To sync           3
+Scope             to sync in 2 playlists
 Never             none
 Folders           Hard_Bounce, Powertrance
 In playlists      5
@@ -29,12 +31,11 @@ Service  Name     Connected
 spotify  Spotify  no
 1 of 1 shown
 
-Counts
-New            2
-Retries        0
-Redownloads    0
-Bought         0
-Weekly checks  1
+Kinds
+Kind           Count  Switched off
+New downloads  2      no
+Lossy files    1      no
+2 of 2 shown
 
 Groups
 Key          Label

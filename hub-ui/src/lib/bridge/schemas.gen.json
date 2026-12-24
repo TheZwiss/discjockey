@@ -12655,6 +12655,57 @@
       ],
       "type": "object"
     },
+    "PlanKind": {
+      "additionalProperties": false,
+      "description": "One kind of row of the Sync plan, with its words and how many it has.",
+      "properties": {
+        "can_never": {
+          "description": "Its songs can be set to \"never download\" (they have no file yet).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "count": {
+          "description": "Its rows in collections that are switched on (a switched-off kind's included).",
+          "type": "integer",
+          "x-shown": true
+        },
+        "key": {
+          "$ref": "#/$defs/SyncKind",
+          "description": "The kind.",
+          "x-shown": false
+        },
+        "label": {
+          "description": "Its name (\"New downloads\", \"Lossy files\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "off": {
+          "description": "The kind is switched off (only `retry` and `weekly` can be).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "tip_text": {
+          "description": "What the kind means.",
+          "type": "string",
+          "x-shown": true
+        },
+        "why_text": {
+          "description": "Why a row of it is in the plan, for the row's tooltip and its why column.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "tip_text",
+        "why_text",
+        "count",
+        "off",
+        "can_never"
+      ],
+      "type": "object"
+    },
     "PlanSection": {
       "additionalProperties": false,
       "description": "One section of the plan's rows: the playlist or folder they stand under.",
@@ -19490,6 +19541,14 @@
           "description": "The unique Spotify tracks read; null before a read.",
           "x-shown": true
         },
+        "kinds": {
+          "description": "The kinds the plan has in any collection, in the strip's order (new, redownload, retry, weekly, bought); a kind stays listed at 0, so the rows stay put while they are switched. Empty before a read.",
+          "items": {
+            "$ref": "#/$defs/PlanKind"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "never": {
           "description": "Downloads left out because the user said \"never download\" (rows without `run`).",
           "items": {
@@ -19543,6 +19602,16 @@
           "description": "How the last playlists read went.",
           "x-shown": true
         },
+        "scope_text": {
+          "description": "The line under that number: where they are, or that everything is switched off; empty when nothing is planned.",
+          "type": "string",
+          "x-shown": true
+        },
+        "scope_tracks": {
+          "description": "How many tracks the sync would take with these switches; 0 before a read.",
+          "type": "integer",
+          "x-shown": true
+        },
         "search": {
           "anyOf": [
             {
@@ -19567,11 +19636,23 @@
           "description": "Songs held back until the user answers \"Is this the same song?\" (not downloaded meanwhile).",
           "type": "integer",
           "x-shown": true
+        },
+        "weekly_kinds": {
+          "description": "The two kinds that can be switched off (`retry`, `weekly`), always both after a read, whether the plan has rows of them or not.",
+          "items": {
+            "$ref": "#/$defs/PlanKind"
+          },
+          "type": "array",
+          "x-shown": false
         }
       },
       "required": [
         "read_status",
         "counts",
+        "kinds",
+        "weekly_kinds",
+        "scope_tracks",
+        "scope_text",
         "waiting_answers",
         "deferred_checks",
         "groups",

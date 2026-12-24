@@ -502,6 +502,18 @@ shape(PreviewAction)
 
 
 @shape
+class PlanKind(TypedDict):
+    """One kind of row of the Sync plan, with its words and how many it has."""
+    key: Annotated[SyncKind, F("The kind.", shown=False)]
+    label: Annotated[str, F("Its name (\"New downloads\", \"Lossy files\").")]
+    tip_text: Annotated[str, F("What the kind means.")]
+    why_text: Annotated[str, F("Why a row of it is in the plan, for the row's tooltip and its why column.")]
+    count: Annotated[int, F("Its rows in collections that are switched on (a switched-off kind's included).")]
+    off: Annotated[bool, F("The kind is switched off (only `retry` and `weekly` can be).")]
+    can_never: Annotated[bool, F("Its songs can be set to \"never download\" (they have no file yet).")]
+
+
+@shape
 class SyncPreset(TypedDict):
     """One of the "how many" choices of a plan."""
     key: Annotated[Literal["5", "10", "25", "50", "fits", "all"], F("The choice.", shown=False)]
@@ -572,6 +584,15 @@ class SyncPreview(TypedDict):
     counts are 0, `counts` and `estimate` null and `collections` empty."""
     read_status: Annotated[ReadStatus, F("How the last playlists read went.")]
     counts: Annotated[PlanCounts | None, F("What the plan holds; null before a read.")]
+    kinds: Annotated[list[PlanKind], F(
+        "The kinds the plan has in any collection, in the strip's order (new, redownload, retry, weekly, bought); a kind "
+        "stays listed at 0, so the rows stay put while they are switched. Empty before a read.")]
+    weekly_kinds: Annotated[list[PlanKind], F(
+        "The two kinds that can be switched off (`retry`, `weekly`), always both after a read, whether the plan has rows "
+        "of them or not.", shown=False)]
+    scope_tracks: Annotated[int, F("How many tracks the sync would take with these switches; 0 before a read.")]
+    scope_text: Annotated[str, F(
+        "The line under that number: where they are, or that everything is switched off; empty when nothing is planned.")]
     waiting_answers: Annotated[int, F("Songs held back until the user answers \"Is this the same song?\" (not "
                                       "downloaded meanwhile).")]
     deferred_checks: Annotated[int, F("First upgrade checks of imported music that the per-run cap left for later "
