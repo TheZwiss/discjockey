@@ -302,13 +302,15 @@ def _with_words(env: dict, method: str, answer: Mapping, api) -> dict:
 
 
 def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=None, flags: Flags | None = None) -> dict:
-    """`refused`, `needs_yes`: the window asks first and this command never asks. `message` is the window's question
-    (`Entry.confirm`), `data` what the dry run shows (as `--dry-run` answers it, its plan id too, a page of it with
-    `--json`) for a command that has one, so the person sees what `--yes` would do. Without `api` (a command with no dry
-    run) nothing is looked at."""
+    """`refused`, `needs_yes`: the window asks first and this command never asks. `message` is the window's question (the
+    dry run's `confirm`, its title and body; else `Entry.confirm`, the command's own sentence), `data` what the dry run
+    shows (as `--dry-run` answers it, its plan id too, a page of it with `--json`) for a command that has one, so the
+    person sees what `--yes` would do. Without `api` (a command with no dry run) nothing is looked at."""
     dry = _dry_run(entry, command, kwargs, api, flags) if entry.dry_run and api is not None else None
     shown = dry is not None and dry["outcome"] == "ok"
-    return envelope.problem(command, "refused", "needs_yes", catalog.confirm_words(entry),
+    asked = dry["data"].get("confirm") if shown else None
+    message = f"{asked['title']} {asked['body']}" if asked else catalog.confirm_words(entry)
+    return envelope.problem(command, "refused", "needs_yes", message,
                             data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None,
                             page=dry["page"] if shown else None)
 

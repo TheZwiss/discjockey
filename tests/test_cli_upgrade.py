@@ -24,7 +24,7 @@ from hub_helpers import cmd
 
 from batch_helpers import make_lib, needs_ffmpeg, use
 from convert_helpers import EXACT
-from discjockey import batches, db, library, models, upgrades
+from discjockey import batches, db, library, models, upgrades, words
 from discjockey.cli import bind, call, parser, worker
 import discjockey.cli as cli
 from discjockey.hub import api as api_words, catalog, ids, select, views
@@ -421,7 +421,8 @@ def test_discard_and_undo_without_yes_are_refused_with_the_dry_run_and_change_no
     before = untouched(found)
     code, env = run_json(["upgrade", "discard", found.tracks[1], "nope"], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.confirm_words(catalog.entry_of("upgrade", "upgrade discard")) and env["job"] is None
+    assert env["job"] is None
+    assert env["message"] == f"{views.discard_confirm(1)['title']} {views.discard_confirm(1)['body']}"  # the window's
     data = env["data"]
     assert (data["mode"], data["total"], data["planned"], data["skipped"]) == ("discard", 2, 1, 1)
     first = data["items"][0]
@@ -433,7 +434,7 @@ def test_discard_and_undo_without_yes_are_refused_with_the_dry_run_and_change_no
     assert data["confirm"] == views.discard_confirm(1)  # the window's question, with the dry run it belongs to
     code, env = run_json(["track", "undo", found.tracks[0]], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.confirm_words(catalog.entry_of("undo_upgrade", "track undo"))
+    assert env["message"] == f"{env['data']['confirm']['title']} {env['data']['confirm']['body']}"
     [row] = env["data"]["items"]
     assert (row["key"], row["state"], row["reason"], row["step"]) == (found.tracks[0], "planned", None, "add_new")
     assert env["data"]["rekordbox"] == {"running": False, "needs_rekordbox_closed": False}
@@ -458,7 +459,7 @@ def test_discard_with_yes_throws_the_new_versions_away_and_keeps_the_current_fil
     assert (code, env["outcome"], env["message"]) == (OK, "ok", "1 of 1 song done.")
 
 
-def test_discard_has_no_plan_and_one_song_with_nothing_to_discard_is_refused(lib, stale_keys, capsys):
+def test_discard_has_no_plan_and_one_song_with_nothing_to_discard_says_why(lib, stale_keys, capsys):
     found = lib(["mp3"])
     code, env = run_json(["upgrade", "discard", found.tracks[0], "--plan", "plan:000000000000", "--yes"], capsys)
     assert (code, env["outcome"], env["reason"]) == (BAD_ARGS, "bad_args", "usage")  # the command has no --plan
@@ -468,7 +469,7 @@ def test_discard_has_no_plan_and_one_song_with_nothing_to_discard_is_refused(lib
     assert (code, env["outcome"]) == (REFUSED, "refused") and "Discard has none" in env["message"]
     assert found.entry(0)["upgrade"]
     code, env = run_json(["upgrade", "discard", "nope", "--yes"], capsys)  # one song with no better version waiting
-    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "changed")
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", words.NO_NEW_VERSION)
 
 
 def test_a_discard_gives_no_reload_step_even_for_a_song_with_an_open_check(lib, capsys):
@@ -504,11 +505,31 @@ def test_track_undo_puts_new_tracks_back_and_a_second_undo_has_nothing_to_undo(l
     assert sorted(r["track"] for r in data["results"]) == sorted(found.tracks)
     assert found.entry(0)["path"] == found.olds[0] and found.entry(0)["upgrade"]
     assert env["next"] == [{"run": cmd("upgrade list"), "why": "the better versions wait there again"}]
-    code, env = run_json(["track", "undo", found.tracks[0], "--yes"], capsys)  # nothing left: the job is refused
-    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "refused")
-    assert env["message"] == env["data"]["results"][0]["message"] and env["data"]["undone"] == 0
-    code, env = run_json(["track", "undo", *found.tracks, "--yes"], capsys)
-    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", batches.NOTHING_UNDONE)
+    for argv, why in ((found.tracks[:1], upgrades.UNDO_BLOCKED["nothing_to_undo"]),  # nothing left: no job, and why
+                      (found.tracks, words.skipped_why([upgrades.UNDO_BLOCKED["nothing_to_undo"]] * 2))):
+        code, env = run_json(["track", "undo", *argv], capsys)  # no question over nothing: no `--yes` asked
+        assert (code, env["outcome"], env["message"], env["job"]) == (OK, "ok", why, None), env
+        assert env["data"]["undone"] == 0 and [r["state"] for r in env["data"]["results"]] == ["refused"] * len(argv)
+        code, env = run_json(["track", "undo", *argv, "--yes"], capsys)
+        assert (code, env["outcome"], env["message"], env["job"]) == (OK, "ok", why, None), env
+
+
+def test_discard_with_nothing_to_discard_asks_nothing_and_says_why(lib, stale_keys, capsys):
+    found = lib(["mp3", "mp3"])
+    before = untouched(found)
+    for argv, why in ((["nope"], words.NO_NEW_VERSION),
+                      (["nope", "nada"], words.skipped_why([words.NO_NEW_VERSION] * 2))):
+        code, env = run_json(["upgrade", "discard", *argv], capsys)
+        assert (code, env["outcome"], env["message"], env["job"]) == (OK, "ok", why, None), env
+        assert [r["state"] for r in env["data"]["results"]] == ["skipped"] * len(argv)
+        assert (env["data"]["done"], env["data"]["skipped"]) == (0, len(argv))
+    (found.paths.root / found.olds[0]).unlink()  # two reasons: the count
+    code, env = run_json(["upgrade", "discard", found.tracks[0], "nope"], capsys)
+    assert (code, env["message"]) == (OK, words.nothing_to_discard(2)), env
+    assert [r["reason"] for r in env["data"]["results"]] == ["file_missing", "no_upgrade"]
+    assert untouched(found)[1:] == before[1:]
+    code, env = run_json(["upgrade", "discard", found.tracks[1], "--if-rev", "0000000000", "--yes"], capsys)
+    assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "rev_changed"), env
 
 
 def test_track_undo_of_a_mix_is_partial_with_the_refused_track_in_the_results(lib, capsys):
@@ -563,19 +584,20 @@ def test_track_undo_of_a_same_track_needs_rekordbox_quit_and_changes_nothing(lib
 
 
 def test_stop_before_the_first_track_is_exit_5_for_discard_and_undo_and_changes_nothing(lib, capsys):
-    found = lib(["mp3", "mp3"])
-    assert run_json(["upgrade", "apply", *found.tracks, *NEW], capsys)[0] == OK
+    found = lib(["mp3", "mp3", "mp3"])
+    assert run_json(["upgrade", "apply", *found.tracks[:2], *NEW], capsys)[0] == OK
     before = untouched(found)
     STOP["at_start"] = True
-    for argv in (["track", "undo", *found.tracks, "--yes"], ["upgrade", "discard", *found.tracks, "--yes"]):
+    for argv in (["track", "undo", *found.tracks[:2], "--yes"], ["upgrade", "discard", found.tracks[2], "--yes"]):
         code, env = run_json(argv, capsys)
         assert (code, env["outcome"], env["reason"]) == (5, "stopped", "stop"), argv
     assert untouched(found) == before
 
 
 def test_discard_undo_and_check_take_the_library_lock_and_a_held_one_is_busy(lib, capsys):
-    found = lib(["mp3"])
-    for argv in (["upgrade", "discard", found.tracks[0], "--yes"], ["track", "undo", found.tracks[0], "--yes"],
+    found = lib(["mp3", "mp3"])
+    assert run_json(["upgrade", "apply", found.tracks[1], *NEW], capsys)[0] == OK  # something to undo
+    for argv in (["upgrade", "discard", found.tracks[0], "--yes"], ["track", "undo", found.tracks[1], "--yes"],
                  ["check", "done", found.tracks[0]]):
         with library.run_lock(found.paths.lock):
             code, env = run_json(argv, capsys)
@@ -612,7 +634,7 @@ def test_check_done_ends_the_check_and_its_undo_and_the_message_says_so(lib, cap
     assert (data["total"], data["done"], data["skipped"], data["checked"]) == (1, 1, 0, [found.tracks[0]])
     assert found.entry(0)["rekordbox_check"] is None and found.entry(1)["rekordbox_check"]
     code, env = run_json(["track", "undo", found.tracks[0], "--yes"], capsys)  # the check's undo ended with it
-    assert (code, env["outcome"]) == (REFUSED, "refused")
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", upgrades.UNDO_BLOCKED["nothing_to_undo"])
     lines = [json.loads(line) for line in found.paths.operations_log.read_text(encoding="utf-8").splitlines()]
     [line] = [x for x in lines if x["operation"] == "rekordbox_checked"]
     assert (line["track_id"], line["result"]) == (found.tracks[0], "done")

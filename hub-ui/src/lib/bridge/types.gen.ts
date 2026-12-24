@@ -1778,11 +1778,13 @@ export type DiscardPreviewItem = {
   action: 'discard';
   /** Whether it would run. */
   state: 'planned' | 'skipped';
-  /** Why not (`no_upgrade`). */
+  /** Why not (`no_upgrade`, or `file_missing`: its file isn't where it was). */
   reason: string | null;
+  /** The reason's words. */
+  message: string | null;
   /** The current file (it stays), an absolute path. */
   file: string | null;
-  /** The parked better version that is deleted for good, an absolute path. */
+  /** The parked better version that is deleted for good, an absolute path; null when the song is skipped. */
   parked: string | null;
 };
 /** What the new files need on one drive. */
@@ -1799,7 +1801,7 @@ export type UpgradePreviewSpace = {
 /**
  * What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's
  * items are the current file that stays and the parked download that is deleted, and it has no `space`,
- * `rekordbox`, `discard`, `ways` or `before_text`. Reads only.
+ * `rekordbox`, `discard`, `ways` or `before_text` but it has `why_text`. Reads only.
  */
 export type UpgradePreviewAnswer = {
   /** The mode asked. */
@@ -1829,6 +1831,8 @@ export type UpgradePreviewAnswer = {
   space?: UpgradePreviewSpace[];
   /** rekordbox's state (not for Discard). */
   rekordbox?: UpgradePreviewRekordbox;
+  /** Discard only: when no song would run, the one reason all of them share; else null. */
+  why_text?: string | null;
   /**
    * Discard's question over the planned songs; null for the two ways (they can be undone, so nothing is asked)
    * and when none runs.

@@ -10,7 +10,7 @@ import pytest
 
 from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, FIXTURES, NOW, song
-from discjockey import batches, db, rekordbox, words
+from discjockey import batches, db, macos_trash, missing, rekordbox, trash, upgrades, words
 from discjockey.events import BatchProgress
 from discjockey.hub.api import CliApi
 from discjockey.library import load_state, save_state
@@ -318,12 +318,12 @@ def preview_of(api, tracks, mode):
 @pytest.mark.parametrize("mode", ["same_track", "new_track", "discard"])
 def test_the_previews_ids_are_the_songs_the_job_does(hub, mode):
     lib, rb, api, rec = hub(["mp3", "aiff", "stale", "mp3"])
-    (lib.paths.root / lib.entry(3)["path"]).unlink()  # a missing file goes neither way, only Discard reaches it
+    (lib.paths.root / lib.entry(3)["path"]).unlink()  # a missing file goes neither way, and Discard leaves it too
     asked = [*lib.tracks, "nope"]
     seen = preview_of(api, asked, mode)
     assert seen["ids"] == [r["key"] for r in seen["items"] if r["state"] == "planned"] and seen["ids"]
     assert len(seen["ids"]) == seen["planned"]
-    assert seen["ids"] == {"same_track": lib.tracks[:2], "new_track": lib.tracks[:3], "discard": lib.tracks}[mode]
+    assert seen["ids"] == {"same_track": lib.tracks[:2], "new_track": lib.tracks[:3], "discard": lib.tracks[:3]}[mode]
     f = wait_job(api, rec, api.upgrade(seen["ids"], mode))
     assert f.ok and [r["state"] for r in f.result["results"]] == ["done"] * len(seen["ids"]), f.result
 
@@ -351,11 +351,11 @@ def test_a_preview_words_each_song_and_answers_the_same_card_for_both_ways(hub):
         ("new_track", "New track · 2", "Replace 2 with lossless",
          f"upgrade apply {' '.join(lib.tracks[:2])} --way new-track")]
     assert [r["key"] for r in same["items"] if r["state"] == "planned"] == lib.tracks[:2]
-    assert same["discard"]["label"] == "Discard 3 new versions"  # a missing file's parked version can be discarded
-    assert same["discard"]["command"] == f"upgrade discard {' '.join(lib.tracks)}"
+    assert same["discard"]["label"] == "Discard 2 new versions"  # a missing file's version is kept for Download again
+    assert same["discard"]["command"] == f"upgrade discard {' '.join(lib.tracks[:2])}"
     gone = preview_of(api, asked, "discard")
     assert "ways" not in gone and "before_text" not in gone and "discard" not in gone
-    assert all("what_text" not in r for r in gone["items"]) and gone["ids"] == lib.tracks
+    assert all("what_text" not in r for r in gone["items"]) and gone["ids"] == lib.tracks[:2]
 
 
 def test_without_rekordbox_the_selections_card_offers_no_choice_for_new_aiffs(tmp_path, monkeypatch):
@@ -519,9 +519,108 @@ def test_undo_asks_about_the_songs_it_will_undo_and_says_why_when_none_can(hub):
     assert one["confirm"]["body"].startswith("Your old audio goes back in the file.")  # the aiff was swapped in place
     none = api.undo_upgrade_preview([lib.tracks[2], "nope"])
     assert (none["planned"], none["confirm"]) == (0, None)
-    assert none["why_text"] == "There is no upgrade to undo for this track."
+    assert none["why_text"] == "There is no upgrade to undo for these tracks."  # one reason, two songs
     state = load_state(lib.paths)
     state["tracks"][asked[0]]["upgrade"] = dict(state["tracks"][lib.tracks[2]]["upgrade"])  # a newer version waits
     save_state(lib.paths, state)
     differ = api.undo_upgrade_preview([asked[0], "nope"])
     assert (differ["planned"], differ["confirm"], differ["why_text"]) == (0, None, None)
+
+
+def imported_song(lib, tmp_path, key="t9aaaaaaa"):
+    """A second song `key` in a watched import folder `crates`, with a better version waiting. Returns (folder, file)."""
+    crates = (tmp_path / "crates").resolve()
+    old = crates / "A/Mine.mp3"
+    old.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURES / "clicks-lame.mp3", old)
+    parked = "Upgrades ready/A/Artist - Mine.aiff"
+    shutil.copyfile(lib.paths.root / lib.entry(0)["upgrade"]["file"], lib.paths.root / parked)
+    with db.connect(lib.paths.db_file) as conn:
+        db.add_watched_folder(conn, crates, NOW)
+    state = load_state(lib.paths)
+    state["tracks"][key] = song(str(old), title="Mine", upgrade={"file": parked, "source": "qobuz", "source_id": "q9",
+                                                                 "source_format": "flac", "found": "2026-10-10",
+                                                                 "alignment": EXACT.to_dict()})
+    save_state(lib.paths, state)
+    return crates, old
+
+
+def test_an_undo_whose_folder_isnt_there_is_not_promised_and_says_so(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["mp3"])
+    rb = Rekordbox(lib, False)
+    api, rec = make_api(lib.paths, api_class=CliApi, **rb.services())
+    crates, _ = imported_song(lib, tmp_path)
+    mine, here = "t9aaaaaaa", lib.tracks[0]
+    done = wait_job(api, rec, api.upgrade([here, mine], "same_track")).result
+    assert api.undo_upgrade_preview([mine])["planned"] == 1
+    crates.rename(tmp_path / "moved")
+    away = "Its folder isn't found; put it back first."
+    for seen in (api.undo_upgrade_preview([mine, here]), api.batch_undo_preview(done["batch"])):
+        row = next(r for r in seen["items"] if r["key"] == mine)
+        assert (row["state"], row["reason"], row["message"], row["step"]) == ("skipped", "folder_missing", away, None)
+        assert seen["planned"] == 1
+    assert api.undo_upgrade_preview([mine])["why_text"] == away
+    f = wait_job(api, rec, api.undo_upgrade([mine]))
+    assert (f.ok, f.problem, f.message) == (False, "refused", away)
+    assert (f.result["results"][0]["reason"], f.result["results"][0]["message"]) == ("folder_missing", away)
+    assert "words" not in f.result  # nothing was undone, so nothing says it came back
+    # a step that wrote rekordbox but can't be reached asks nothing of rekordbox
+    state = load_state(lib.paths)
+    state["tracks"][mine]["rekordbox_check"]["undo"]["repoint"] = {"left": "out"}
+    save_state(lib.paths, state)
+    rb.running = True
+    f = wait_job(api, rec, api.undo_upgrade([mine]))
+    assert (f.ok, f.problem, f.message) == (False, "refused", away)
+    rb.running = False
+    state["tracks"][mine]["rekordbox_check"]["undo"].pop("repoint")
+    save_state(lib.paths, state)
+    f = wait_job(api, rec, api.batch_undo(done["batch"]))  # the song that is there goes back, the other waits
+    assert f.ok and f.result["undone"] == 1
+    assert {r["track"]: r["state"] for r in f.result["results"]} == {mine: "refused", here: "undone"}
+    (tmp_path / "moved").rename(crates)
+    assert api.undo_upgrade_preview([mine])["planned"] == 1  # the step is kept for when the folder is back
+
+
+@pytest.mark.parametrize("in_playlists,gone", [(True, words.DISCARD_MISSING_DOWNLOAD),
+                                               (False, words.DISCARD_MISSING_DONT_WANT)])
+def test_discard_leaves_a_song_whose_file_is_missing(hub, tmp_path, in_playlists, gone):
+    """It says what can be done: the actions the song is offered (`missing.action_for`)."""
+    lib, rb, api, rec = hub(["mp3"])
+    crates, old = imported_song(lib, tmp_path)
+    mine, here = "t9aaaaaaa", lib.tracks[0]
+    old.unlink()
+    state = load_state(lib.paths)
+    state["tracks"][mine]["in_playlists"] = in_playlists
+    save_state(lib.paths, state)
+    parked = lib.paths.root / state["tracks"][mine]["upgrade"]["file"]
+    seen = preview_of(api, [mine], "discard")
+    [row] = seen["items"]
+    assert (row["state"], row["reason"], row["message"], row["parked"]) == ("skipped", "file_missing", gone, None)
+    assert (seen["planned"], seen["confirm"], seen["why_text"]) == (0, None, gone)
+    card = preview_of(api, [mine], "same_track")["discard"]
+    assert card["blocked"] and card["blocked_text"] == words.discard_missing_blocked(1)
+    block = api.track(mine)["track"]["upgrade"]["discard"]
+    assert block["blocked"] and block["blocked_text"] == words.discard_missing_blocked(1)
+    both = preview_of(api, [mine, here], "same_track")["discard"]  # the button counts what Discard runs
+    assert (both["label"], both["blocked"]) == (words.discard_label(1), False)
+    f = wait_job(api, rec, api.upgrade([mine], "discard"))
+    assert (f.ok, f.problem, f.message) == (False, "changed", gone) and parked.is_file()
+    f = wait_job(api, rec, api.upgrade([mine, here], "discard"))  # a list: the other song's version goes
+    assert f.ok and [(r["state"], r["reason"], r["message"]) for r in f.result["results"]] == [
+        ("skipped", "file_missing", gone), ("done", None, "this Qobuz file won't be offered again")] and parked.is_file()
+
+
+def test_a_skipped_reason_shared_by_several_songs_is_said_in_the_plural():
+    """Every sentence a skip can share has a plural (one that carries one song's own detail has none)."""
+    singles = [
+        *(missing.REASONS[k] for k in missing.REASONS if k != "wrong_action"), missing.NO_SONG,
+        *(missing.REASONS["wrong_action"].format(other=w) for w in missing.ACTION_WORDS.values()),
+        *(v for v in trash.REASONS.values() if "{detail}" not in v),
+        *upgrades.UNDO_BLOCKED.values(),
+        words.NO_NEW_VERSION, words.DISCARD_MISSING_DOWNLOAD, words.DISCARD_MISSING_DONT_WANT]
+    for one in singles:
+        assert words.skipped_why([one]) == words.sentence(one), one
+        several = words.skipped_why([one, one])
+        assert several and (several != one or one == trash.REASONS[macos_trash.FINDER_REFUSED]), one
+    for detail in ("Finder couldn't move it to the Trash: in use", "A refusal of its own."):
+        assert words.skipped_why([detail]) and words.skipped_why([detail, detail]) is None

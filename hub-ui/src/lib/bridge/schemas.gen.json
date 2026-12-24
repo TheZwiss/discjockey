@@ -5200,6 +5200,18 @@
           "type": "string",
           "x-shown": false
         },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The reason's words.",
+          "x-shown": true
+        },
         "parked": {
           "anyOf": [
             {
@@ -5209,7 +5221,7 @@
               "type": "null"
             }
           ],
-          "description": "The parked better version that is deleted for good, an absolute path.",
+          "description": "The parked better version that is deleted for good, an absolute path; null when the song is skipped.",
           "x-shown": true
         },
         "reason": {
@@ -5221,7 +5233,7 @@
               "type": "null"
             }
           ],
-          "description": "Why not (`no_upgrade`).",
+          "description": "Why not (`no_upgrade`, or `file_missing`: its file isn't where it was).",
           "x-shown": true
         },
         "state": {
@@ -5238,6 +5250,7 @@
         "action",
         "state",
         "reason",
+        "message",
         "file",
         "parked"
       ],
@@ -23242,7 +23255,7 @@
     },
     "UpgradePreviewAnswer": {
       "additionalProperties": false,
-      "description": "What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's items are the current file that stays and the parked download that is deleted, and it has no `space`, `rekordbox`, `discard`, `ways` or `before_text`. Reads only.",
+      "description": "What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's items are the current file that stays and the parked download that is deleted, and it has no `space`, `rekordbox`, `discard`, `ways` or `before_text` but it has `why_text`. Reads only.",
       "properties": {
         "before_text": {
           "anyOf": [
@@ -23348,6 +23361,18 @@
         "ways": {
           "$ref": "#/$defs/UpgradeWays",
           "description": "The \"In rekordbox\" card of the selection, the same for both ways (not for Discard).",
+          "x-shown": true
+        },
+        "why_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Discard only: when no song would run, the one reason all of them share; else null.",
           "x-shown": true
         }
       },
@@ -23476,6 +23501,18 @@
         "ways": {
           "$ref": "#/$defs/UpgradeWays",
           "description": "The \"In rekordbox\" card of the selection, the same for both ways (not for Discard).",
+          "x-shown": true
+        },
+        "why_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Discard only: when no song would run, the one reason all of them share; else null.",
           "x-shown": true
         }
       },

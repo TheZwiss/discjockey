@@ -9,7 +9,7 @@ import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
 import { NEVER_BACK } from './switches';
 import { skippedWhy } from './questions';
-import { groupAllIds, songName } from './todoRows';
+import { groupAllIds, named } from './todoRows';
 import type { Confirm, MissingAction, MissingAll, MissingAlso, MissingDetail, MissingItemResult, MissingPreview, MissingPreviewItem,
   MissingReason, MissingResult, MissingView, TodoItem } from '../types';
 
@@ -289,12 +289,12 @@ export function runMissing(s: FakeState, ids: string[], action: MissingAction): 
     const t = s.tracks.find((x) => x.track_id === id);
     const reason = t ? whyNot(s, t, action) : 'not_missing';
     if (!t || reason) {
-      results.push({ track_id: id, name: songName(t), action, state: 'skipped', reason, words: reasonWords(reason!, action, t) });
+      results.push({ track_id: id, name: named(t, id), action, state: 'skipped', reason, words: reasonWords(reason!, action, t) });
       rows.push({ will: false, upgrade_waiting: false, never: false });
       continue;
     }
     const never = action === DONT_WANT && goesOnNever(t);
-    results.push({ track_id: id, name: songName(t), action, state: 'done', reason: null, words: willWords(action, !!t.upgrade, never) });
+    results.push({ track_id: id, name: named(t, id), action, state: 'done', reason: null, words: willWords(action, !!t.upgrade, never) });
     rows.push({ will: true, upgrade_waiting: !!t.upgrade, never });
     if (action === DOWNLOAD_AGAIN) t.fileGone = true;
     else {

@@ -459,7 +459,7 @@ def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[s
 @dataclass(frozen=True)
 class ItemResult:
     """One song of a run: `state` `done` | `skipped`; `reason` (a skip's `REASONS` key) and `words` (what was done, or
-    the reason's sentence). `name`: the song's "Artist – Title" as it was when asked. `never`: the song went on Never download (Don't want it for a playlist song); it is the
+    the reason's sentence). `name`: the song's "Artist – Title" as it was when asked, its key when it has neither. `never`: the song went on Never download (Don't want it for a playlist song); it is the
     run's own count for `run_words` and is not part of the answer (`to_dict`: the `words` already say it).
     `batches.ItemResult` carries rekordbox and file fields these actions never have."""
     track_id: str
@@ -484,20 +484,20 @@ def run_words(action: str, results: Sequence[ItemResult], state: Mapping | None 
     return summary(action, **_counts(action, rows), done=True)
 
 
-def _name(e: Mapping) -> str:
-    from .words import song_name  # at call time: words imports this module
-    return song_name(dict(e))
+def _name(key: str, e: Mapping) -> str:
+    from .words import named  # at call time: words imports this module
+    return named(e, key)
 
 
 def _skip(key: str, action: str, reason: str, e: Mapping) -> ItemResult:
-    return ItemResult(key, _name(e), action, "skipped", reason, reason_words(reason, action, e))
+    return ItemResult(key, _name(key, e), action, "skipped", reason, reason_words(reason, action, e))
 
 
 def skipped_results(p: Mapping) -> list[ItemResult]:
     """The results of a run in which every song is skipped, read off the dry run `p` (`preview` with `n` 0): one skipped
     `ItemResult` per item, with the reason and words the dry run gave. What the command line answers at once, with no
     job, when nothing would run."""
-    return [ItemResult(i["track_id"], _name(i), p["action"], "skipped", i["reason"], i["words"]) for i in p["items"]]
+    return [ItemResult(i["track_id"], _name(i["track_id"], i), p["action"], "skipped", i["reason"], i["words"]) for i in p["items"]]
 
 
 def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], datetime],
@@ -517,7 +517,7 @@ def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[
         if reason:
             results.append(_skip(key, DOWNLOAD_AGAIN, reason, e))
             continue
-        results.append(ItemResult(key, _name(e), DOWNLOAD_AGAIN, "done", None,
+        results.append(ItemResult(key, _name(key, e), DOWNLOAD_AGAIN, "done", None,
                                   will_words(DOWNLOAD_AGAIN, bool(e.get("upgrade")))))
         asked.append((dict(e), results[-1]))
         e["file_gone"] = when.date().isoformat()
@@ -553,7 +553,7 @@ def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], da
             results.append(_skip(key, DONT_WANT, reason, e))
             continue
         never = forget.goes_on_never(key, e)
-        results.append(ItemResult(key, _name(e), DONT_WANT, "done", None,
+        results.append(ItemResult(key, _name(key, e), DONT_WANT, "done", None,
                                   will_words(DONT_WANT, bool(e.get("upgrade")), never), never))
         going.append(key)
     notes = {r.track_id: r.words or "" for r in results if r.state == "done"}

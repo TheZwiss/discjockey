@@ -149,7 +149,8 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
                                  "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
-                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash"))  # `settings_view` needs none
+                                 "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash",
+                                 "prejob_undo_upgrade", "prejob_upgrade"))  # `settings_view` needs none
 TOOL_JOBS = ("update_tools", "rollback_tools")  # the support-only jobs of `HubApi._support_job`: one at a time per support folder
 # What a person types for a flag whose value `CliApi.resolve` turns into the method's own (`help` prints it as the flag's value)
 RESOLVE_WORDS = {"upgrade_way": "same-track|new-track", "since": "today|yesterday|Nd|Nh|DATE",
@@ -3632,10 +3633,13 @@ class HubApi:
                     results += [batches.ItemResult(t, mode, "planned", None, None, None, None) for t in ids[n:]]
                     break
                 e = state["tracks"].get(key)
-                if not e or not e.get("upgrade"):
+                why = batches.discard_reason(self._paths, e) if mode == "discard" else \
+                    None if e and e.get("upgrade") else "no_upgrade"
+                if why:  # `file_missing` (Discard only) says what to do instead
+                    message = batches.discard_words(state, key, why) if why == "file_missing" else None
                     if one:
-                        raise OpProblem("No better version is waiting for this track any more.", "changed")
-                    results.append(batches.ItemResult(key, mode, "skipped", "no_upgrade", None, None, None))
+                        raise OpProblem(message or "No better version is waiting for this track any more.", "changed")
+                    results.append(batches.ItemResult(key, mode, "skipped", why, message, None, None))
                     continue
                 ctx.emit(BatchProgress(0, n, len(ids), key, engine_words.song_name(e)))
                 up = dict(e["upgrade"])
@@ -3680,16 +3684,17 @@ class HubApi:
             asked = batches.tracks_of(self._paths, target) if isinstance(target, int) else target
             was = {t: ((state["tracks"].get(t) or {}).get("rekordbox_check") or {}).get("reason") for t in asked}
             try:
-                result = batches.undo(self._paths, target, **self._rekordbox_options(ctx, state))
+                result = batches.undo(self._paths, target, away=self._away_roots(),
+                                      **self._rekordbox_options(ctx, state))
             except (batches.RekordboxOpen, batches.UndoStopped) as e:
                 ctx.failed_result = {**e.result.to_dict(), "recovered": recovered}
                 raise
-            body = {**result.to_dict(), "recovered": recovered,
-                    "words": views.undone_words([was.get(r.track) for r in result.results if r.state == "undone"])}
+            body = {**result.to_dict(), "recovered": recovered}
             if result.total and not result.undone:
                 ctx.failed_result = body
                 raise OpProblem(result.results[0].message if result.total == 1 else UNDO_NONE, "refused")
-            return body
+            return {**body, "words": views.undone_words([was.get(r.track) for r in result.results
+                                                        if r.state == "undone"])}
         return work
 
     @bridge
@@ -3900,12 +3905,13 @@ class HubApi:
         else:
             rb = self._rekordbox_status()
             rows = batches.selection_rows(self._paths, state, ids, rb)
-            parked = [r["key"] for r in rows if r["new_track"] != "no_upgrade"]
+            parked = [r["key"] for r in rows if r["new_track"] not in ("no_upgrade", "file_missing")]  # as Discard runs
+            gone = sum(r["new_track"] == "file_missing" for r in rows)
             answer = batches.upgrade_preview(self._paths, state, ids, mode, rb, rows)
             ways = views.selection_ways(rows, rb.state)
             answer.update(items=views.selection_items(answer["items"], rows, ways), ways=ways,
                           before_text=views.selection_before(rows, rb.state) if mode == "same_track" else None,
-                          discard=actions.discard_button(parked, [r["key"] for r in rows]))
+                          discard=actions.discard_button(parked, [r["key"] for r in rows], gone))
         planned = [r["key"] for r in answer["items"] if r["state"] == "planned"]
         return {**answer, "ids": planned,
                 "rev": models.rev(state["tracks"][planned[0]]) if len(planned) == 1 else None,
@@ -3921,11 +3927,16 @@ class HubApi:
         since is only known when the undo runs."""
         ids = self._track_list(track_ids)
         state = self._state()
-        answer = batches.track_undo_preview(state, ids, self._svc.rekordbox_running(), self._paths.root)
+        answer = self._undo_dry_run(state, ids)
         checks = [views.undo_facts(state["tracks"][r["key"]].get("rekordbox_check"))
                   for r in answer["items"] if r["state"] == "planned"]
         return {**answer, "confirm": views.upgrade_undo_confirm(checks) if checks else None,
                 "why_text": None if checks else engine_words.skipped_why(r["message"] for r in answer["items"])}
+
+    def _undo_dry_run(self, state: dict, ids: list[str]) -> dict:
+        """`batches.track_undo_preview` of the songs `ids` as they stand now, the folders that are away asked live."""
+        return batches.track_undo_preview(state, ids, self._svc.rekordbox_running(), self._paths.root,
+                                          away=self._away_roots())
 
     def _plan_run(self, plan_id: str, mode: str, ids: list[str], state: dict, typed: set[str] | None = None
                   ) -> tuple[list[str], list[batches.ItemResult], dict]:
@@ -5760,6 +5771,46 @@ class CliApi(HubApi):
         return {}
 
     @_answering
+    def prejob_undo_upgrade(self, track_ids: list[str]) -> dict:
+        """`undo_upgrade` when no named song can be undone (the dry run plans none), answered before any job as
+        `prejob_missing_files` answers: `ok` with the reason they all share (else "None of these could be undone.") and
+        the result the job would have kept, every song `refused` with its reason. The window never calls `undo_upgrade`
+        when its preview's `confirm` is null, so only the command line comes here."""
+        ids = self._track_list(track_ids)
+        p = self._undo_dry_run(self._state(), ids)
+        if p["planned"]:
+            return {}
+        why = engine_words.skipped_why(i["message"] for i in p["items"]) or UNDO_NONE
+        results = [batches.UndoItem(i["key"], "refused", i["reason"], i["message"]) for i in p["items"]]
+        result = batches.UndoResult(None, p["total"], 0, len(results), 0, results)
+        return {"asks": False, "nothing": {"message": why, "data": {**result.to_dict(), "recovered": []}}}
+
+    @_answering
+    def prejob_upgrade(self, track_ids: list[str], mode: str, plan_id: str | None = None,
+                       expect: str | None = None) -> dict:
+        """`upgrade discard` when Discard leaves every named song (the dry run plans none), answered before any job as
+        `prejob_missing_files` answers: `ok` with the reason they all share (else the count) and the result the job would
+        have kept, every song `skipped` with its reason. `--if-rev` is asked first, as the job would ask it. The two ways
+        of `upgrade apply` have no check: the job says what it left."""
+        if mode != "discard":
+            return {}
+        ids = self._track_list(track_ids)
+        if expect is not None and len(ids) != 1:
+            raise BadId("usage", engine_words.IF_REV_ONE)
+        state = self._state()
+        if expect is not None:
+            self._rev_checked(state, ids[0], expect)
+        p = batches.discard_preview(self._paths, state, ids)
+        if p["planned"]:
+            return {}
+        results = [batches.ItemResult(i["key"], "discard", "skipped", i["reason"], i["message"], None, None).to_dict()
+                   for i in p["items"]]
+        return {"asks": False, "nothing": {
+            "message": p["why_text"] or engine_words.nothing_to_discard(p["total"]),
+            "data": {"batch": None, "state": "done", "stop_reason": None, "total": p["total"], "done": 0,
+                     "skipped": p["total"], "failed": 0, "results": results, "backup": None, "recovered": []}}}
+
+    @_answering
     def prejob_answer_same_song(self, song_key: str, own_key: str, same: bool) -> dict:
         """`answer_same_song`'s refusals (not an answerable pair, an own song as the playlist song, a question that is not
         open any more) answered before the job: `{ok: true}` when the job would record the answer."""
@@ -7031,10 +7082,12 @@ class CliApi(HubApi):
     def batch_undo_preview(self, batch_id: int) -> dict:
         """What `batch_undo` of this AIFF batch would do, before it runs (design §7.4: the dry run of `batch undo
         aiff:<n>`): `{batch: "aiff:<n>", total, planned, skipped, items, rekordbox}` as `undo_upgrade_preview` answers it, one
-        item per `done` song of the batch, newest first (the order an undo goes). A song `upgrades.can_undo` says no to is
-        `skipped` with its reason and words. Reads only; whether a file changed since is only known when the undo runs."""
+        item per `done` song of the batch, newest first (the order an undo goes). A song `upgrades.can_undo` says no to, or
+        whose folder or drive isn't there, is `skipped` with its reason and words. Reads only; whether a file changed
+        since is only known when the undo runs."""
         self._stopped_aiff(batch_id)
-        return batches.batch_undo_preview(self._paths, self._state(), batch_id, self._svc.rekordbox_running())
+        return batches.batch_undo_preview(self._paths, self._state(), batch_id, self._svc.rekordbox_running(),
+                                          self._away_roots())
 
     @cli_first
     def rekordbox_backups(self) -> dict:

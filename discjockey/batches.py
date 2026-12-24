@@ -55,7 +55,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-from . import align, audio, convert, db, library, ops, rbstep, rekordbox, rename, report as rep, upgrades
+from . import align, audio, convert, db, library, missing, ops, rbstep, rekordbox, rename, report as rep, trash, upgrades
 from .events import BatchProgress, Cancelled, CancelToken, Emit, Result, no_emit
 from .hub.outcomes import person_step
 from .models import AiffBatchRow, AiffItemRow
@@ -67,7 +67,7 @@ from .rekordbox.preview import REASON_WORDS
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import same_track_short, song_name, upgrade_reason, way_label
+from .words import discard_skipped, named, same_track_short, skipped_why, upgrade_reason, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -208,8 +208,8 @@ class Refused(Exception):
 
 
 def name_of(e: dict | None, track_id: str) -> str:
-    """The song of `track_id` for a line that names it (`words.song_name`); its id when the records don't have it."""
-    return song_name(e) if e else track_id
+    """The song of `track_id` for a line that names it (`words.named`): its id when the records don't have it."""
+    return named(e or {}, track_id)
 
 
 # The reason a Convert or Rename item is skipped with when its answer changed under it (never switched to the other action)
@@ -424,37 +424,69 @@ def upgrade_preview(paths, state: dict, tracks: Sequence[str], mode: str, rb: re
             "rekordbox": {"state": rb.state, "running": rb.running, "needs_rekordbox_closed": needs_closed}}
 
 
+def discard_reason(paths, e: dict | None, roots: Callable[[], list[Path]] | None = None) -> str | None:
+    """Why Discard leaves the song of entry `e` (None: no such song), else None. `no_upgrade`: no better version waits;
+    `file_missing`: its file isn't where it was (`present`, a drive that is away is not missing), so the parked version
+    is the one Download again puts in and it is not thrown away. `roots`: as `present`'s."""
+    if not (e or {}).get("upgrade"):
+        return "no_upgrade"
+    return "file_missing" if present(paths, e, roots) == "missing" else None
+
+
+def discard_words(state: dict, key: str, reason: str) -> str:
+    """What `discard_reason`'s `reason` says of the song `key`; a missing one names the actions it is offered."""
+    again = reason == "file_missing" and missing.action_for(key, state["tracks"][key], state) == missing.DOWNLOAD_AGAIN
+    return discard_skipped(reason, again)
+
+
 def discard_preview(paths, state: dict, tracks: Sequence[str]) -> dict:
-    """What Discard of `tracks` would do: `{mode: "discard", total, planned, skipped, items}`. One item per song,
-    `{key, action: "discard", state: planned | skipped, reason, file, parked}`: `file` is the current file (it stays),
-    `parked` the downloaded better version that is deleted for good and not offered again. Reads only."""
+    """What Discard of `tracks` would do: `{mode: "discard", total, planned, skipped, items, why_text}`. One item per
+    song, `{key, action: "discard", state: planned | skipped, reason, message, file, parked}`: `file` is the current file
+    (it stays), `parked` the downloaded better version that is deleted for good and not offered again (null when the song
+    is skipped: `discard_reason`, `message` its words). `why_text` is the one reason all the songs share when none would
+    run, else null. Reads only."""
+    roots = functools.cache(functools.partial(library.watched_roots, paths))
     rows = []
     for key in dict.fromkeys(tracks):
         e = state["tracks"].get(key)
-        up = (e or {}).get("upgrade")
-        reason = None if up else "no_upgrade"
+        reason = discard_reason(paths, e, roots)
         rows.append({"key": key, "action": "discard", "state": "skipped" if reason else "planned", "reason": reason,
+                     "message": discard_words(state, key, reason) if reason else None,
                      "file": str(paths.root / e["path"]) if e and e.get("path") else None,
-                     "parked": str(paths.root / up["file"]) if up else None})
+                     "parked": None if reason else str(paths.root / e["upgrade"]["file"])})
     planned = sum(1 for r in rows if r["state"] == "planned")
-    return {"mode": "discard", "total": len(rows), "planned": planned, "skipped": len(rows) - planned, "items": rows}
+    return {"mode": "discard", "total": len(rows), "planned": planned, "skipped": len(rows) - planned, "items": rows,
+            "why_text": None if planned else skipped_why(r["message"] for r in rows)}
+
+
+def _away_undo(e: dict | None, away: Mapping[str, str] | None) -> str | None:
+    """Why the song's last step can't be undone right now because its folder isn't there (`away` | `folder_missing`,
+    `views.file_state` asked live: `away` is import folder -> why), else None. Only for a step the records would undo
+    (`upgrades.undo_blocker`), whose files it would move."""
+    if upgrades.undo_blocker(e) is not None:
+        return None
+    from .hub import views  # the one rule of where a file is; views imports this module
+    return missing.AWAY_REASONS.get(views.file_state(dict(e), away))
 
 
 def track_undo_preview(state: dict, tracks: Sequence[str], rekordbox_running: bool, root,
-                       newer: Mapping[str, int] | None = None) -> dict:
+                       newer: Mapping[str, int] | None = None, away: Mapping[str, str] | None = None) -> dict:
     """What `undo_upgrade` of `tracks` would do: `{total, planned, skipped, items, rekordbox}`. One item per song,
     `{key, action: "undo", state: planned | skipped, reason, message, file, step}`: a track that `upgrades.can_undo`
     skips with `reason` and its words (`upgrades.UNDO_BLOCKED`); `step` is the kind of file step an undo would put back
     (`swap`, `add_new`, `convert`, `rename`). `rekordbox.needs_rekordbox_closed`: a step that wrote rekordbox can only be
     undone with rekordbox quit. Whether the files changed since is only known when the undo runs. `newer` ({song key:
     id of the later AIFF batch that did it again}, `batch_undo_preview` only): such a song is `skipped` with the reason
-    `newer_batch` and `NEWER_BATCH`'s words, as `undo` refuses it."""
+    `newer_batch` and `NEWER_BATCH`'s words, as `undo` refuses it. A song whose folder or drive isn't there now (`away`,
+    `_away_undo`) is `skipped` as `away` / `folder_missing`, in Move to Trash's words."""
     rows = []
     for key in dict.fromkeys(tracks):
         e = state["tracks"].get(key)
         later = (newer or {}).get(key)
         blocked = "newer_batch" if later else upgrades.undo_blocker(e)
         words = NEWER_BATCH.format(later=f"aiff:{later}") if later else upgrades.UNDO_BLOCKED.get(blocked)
+        if not blocked and (blocked := _away_undo(e, away)):
+            words = trash.REASONS[blocked]
         u = upgrades.upgrade_undo(e)
         rows.append({"key": key, "action": "undo", "state": "skipped" if blocked else "planned", "reason": blocked,
                      "message": words,
@@ -467,19 +499,21 @@ def track_undo_preview(state: dict, tracks: Sequence[str], rekordbox_running: bo
             "rekordbox": {"running": rekordbox_running, "needs_rekordbox_closed": needs_closed}}
 
 
-def batch_undo_preview(paths, state: dict, batch_id: int, rekordbox_running: bool) -> dict:
+def batch_undo_preview(paths, state: dict, batch_id: int, rekordbox_running: bool,
+                       away: Mapping[str, str] | None = None) -> dict:
     """What `undo` of the whole batch would do (design §7.4: the dry run of `batch undo aiff:<n>`): `track_undo_preview`
     of the batch's `done` items, newest first (the order an undo goes), with `batch` (`aiff:<n>`). A done item the
     undo cannot put back is `skipped` with its reason and words (`upgrades.undo_blocker`). ValueError for a batch
     that is not there. A done item whose song a later batch did again is `skipped` as `newer_batch` (`undo` refuses it
-    the same way). Opens library.db read only."""
+    the same way). Opens library.db read only. `away`: as `track_undo_preview`'s."""
     with db.connect(paths.db_file, read_only=True) as conn:
         row = db.aiff_batch(conn, batch_id)
         if row is None:
             raise ValueError(f"there is no AIFF batch {batch_id}")
         tracks = [i.track for i in reversed(row.items) if i.state == "done"]
         newer = {t: later for t in tracks if (later := _later_batch(conn, t, batch_id))}
-    return {"batch": f"aiff:{batch_id}", **track_undo_preview(state, tracks, rekordbox_running, paths.root, newer)}
+    return {"batch": f"aiff:{batch_id}",
+            **track_undo_preview(state, tracks, rekordbox_running, paths.root, newer, away)}
 
 
 def _needs_write(paths, state: dict, items: Sequence[tuple[str, str]]) -> Callable:
@@ -822,7 +856,7 @@ def _undo_kind(e: dict | None) -> str:
 
 def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: CancelToken | None = None,
          running: Callable[[], bool] | None = None, place=_DEFAULT, state: dict | None = None,
-         now: Callable[[], datetime] = datetime.now) -> UndoResult:
+         now: Callable[[], datetime] = datetime.now, away: Mapping[str, str] | None = None) -> UndoResult:
     """Puts back a batch's `done` items (`target` an id) or the given tracks, newest first, through one
     `Session` (one `rekordbox.lock`, one backup before the first rekordbox write). A track whose undo is refused
     (relocated, a file changed, nothing to undo) stays as it is and is listed with its reason; the others go on.
@@ -838,7 +872,9 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
     the rename's, then the Convert's, one `undone` result with the Convert's note and one batch item `undone`. When
     the second is refused the first stands (the clean name is back, the conversion stays) and the track is listed
     `refused` / `failed` with words that say so; its item stays `done`. The result's section stays `upgrade_undone`
-    for all three kinds (the UI maps it, D6)."""
+    for all three kinds (the UI maps it, D6). `away` (import folder -> why, looked up as the job starts): a song whose
+    folder or drive isn't there is refused `away` / `folder_missing` (`_away_undo`) and keeps its step for later; it
+    asks nothing of rekordbox."""
     token = token or CancelToken()
     state = library.load_state(paths) if state is None else state
     batch = target if isinstance(target, int) else None
@@ -853,8 +889,11 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
     def waiting(left: Sequence[str], reason: str | None) -> None:
         results.extend(UndoItem(t, "waiting", reason, "Not undone yet. Nothing was changed.") for t in left)
 
+    unreachable = {t: why for t in tracks if (why := _away_undo(state["tracks"].get(t), away))}
+
     def needs_rekordbox(view) -> bool:  # a track whose step wrote rekordbox needs it closed (plan §0.7)
-        return any((upgrades.upgrade_undo(state["tracks"].get(t)) or {}).get("repoint") for t in tracks)
+        return any((upgrades.upgrade_undo(state["tracks"].get(t)) or {}).get("repoint") for t in tracks
+                   if t not in unreachable)
 
     stop = None
     try:
@@ -879,6 +918,9 @@ def undo(paths, target: int | Sequence[str], *, emit: Emit = no_emit, token: Can
                         results.append(UndoItem(track, "refused", "newer_batch",
                                                 NEWER_BATCH.format(later=f"aiff:{later}")))
                         continue
+                if why := unreachable.get(track):
+                    results.append(UndoItem(track, "refused", why, trash.REASONS[why]))
+                    continue
                 kind = _undo_kind(e)
                 try:
                     done = upgrades.undo(paths, state, track, session=session)

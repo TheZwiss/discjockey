@@ -54,9 +54,64 @@ export function upgradeUndoConfirm(checks: UndoFacts[]): Confirm {
   return { title: `${label} ${what}?`, body, confirm_label: label, tone: 'primary' };
 }
 
-/** `words.skipped_why`: the one reason all share, as a sentence, else null */
+// why Discard leaves a song (`words.NO_NEW_VERSION`, `.DISCARD_MISSING_*`)
+export const NO_NEW_VERSION = 'No better version is waiting for this track.';
+export const DISCARD_MISSING_DOWNLOAD = "Its file is missing: use Download again, which puts this version in, or Don't want it.";
+export const DISCARD_MISSING_DONT_WANT = "Its file is missing: put it back, or use Don't want it.";
+
+/** `words.discard_skipped` */
+export const discardSkipped = (reason: string, downloadAgain: boolean): string =>
+  (reason === 'no_upgrade' ? NO_NEW_VERSION : downloadAgain ? DISCARD_MISSING_DOWNLOAD : DISCARD_MISSING_DONT_WANT);
+
+/** `batches._away_undo` with Move to Trash's words (`trash.REASONS`): why a step can't be undone while its folder or
+ *  drive isn't there, as [reason, words]; null when it is. */
+export function undoAway(away: string | null | undefined): [string, string] | null {
+  if (away === 'offline') return ['away', "Its drive isn't connected; plug it in first."];
+  if (away === 'folder_missing') return ['folder_missing', "Its folder isn't found; put it back first."];
+  return null;
+}
+
+/** `words._reason_plurals`: each sentence a skip can carry, beside what it says of several songs. Literal here (the
+ *  modules that word the singulars import this one); the parity cases run every entry. */
+const PLURALS: Record<string, string> = {
+  "This song gets Don't want it instead.": "These songs get Don't want it instead.",
+  'This song gets Download again instead.': 'These songs get Download again instead.',
+  'Discjockey has no record of this song.': 'Discjockey has no record of these songs.',
+  'Its file is back.': 'Their files are back.',
+  "Its drive isn't connected; plug it in to decide.": "Their drives aren't connected; plug them in to decide.",
+  "Its folder isn't found; put it back to decide.": "Their folders aren't found; put them back to decide.",
+  "Delete or move away the copies you don't want; the one left links again.":
+    "Delete or move away the copies you don't want; the one left of each song links again.",
+  'Its rekordbox check is still open: finish it first.': 'Their rekordbox checks are still open: finish them first.',
+  "The sync couldn't put its better version in; it tries again when that changes.":
+    "The sync couldn't put their better versions in; it tries again when that changes.",
+  'You asked for it already: it happens at your next sync.': 'You asked for them already: it happens at your next sync.',
+  'It was only just found to be missing, so it was left. Ask again to forget it.':
+    'They were only just found to be missing, so they were left. Ask again to forget them.',
+  'This song has no file.': 'These songs have no files.',
+  "Its file isn't there now: choose Don't want it for it.":
+    "Their files aren't there now: choose Don't want it for them.",
+  "Its drive isn't connected; plug it in first.": "Their drives aren't connected; plug them in first.",
+  "Its folder isn't found; put it back first.": "Their folders aren't found; put them back first.",
+  'Its drive has no Trash, so Discjockey leaves the file alone.':
+    'Their drives have no Trash, so Discjockey leaves the files alone.',
+  "macOS didn't let this app ask Finder to move files to the Trash. Allow it in System Settings › Privacy & Security › Automation, then try again.":
+    "macOS didn't let this app ask Finder to move files to the Trash. Allow it in System Settings › Privacy & Security › Automation, then try again.",
+  'Stopped before its turn.': 'Stopped before their turn.',
+  'There is no upgrade to undo for this track.': 'There is no upgrade to undo for these tracks.',
+  "This track has another file now, so its last step can't be undone.":
+    "These tracks have other files now, so their last steps can't be undone.",
+  "Another better version is waiting for this track now, so its last step can't be undone.":
+    "Other better versions are waiting for these tracks now, so their last steps can't be undone.",
+  [NO_NEW_VERSION]: 'No better version is waiting for these tracks.',
+  [DISCARD_MISSING_DOWNLOAD]: "Their files are missing: use Download again, which puts these versions in, or Don't want it.",
+  [DISCARD_MISSING_DONT_WANT]: "Their files are missing: put them back, or use Don't want it.",
+};
+
+/** `words.skipped_why`: the one reason all share, as a sentence (in the plural for several songs), else null */
 export function skippedWhy(reasons: (string | null)[]): string | null {
   const shared = new Set(reasons);
-  const why = shared.size === 1 ? [...shared][0] : null;
+  let why = shared.size === 1 ? [...shared][0] : null;
+  if (why && reasons.length > 1) why = PLURALS[why] ?? null;
   return why ? sentence(why) : null;
 }

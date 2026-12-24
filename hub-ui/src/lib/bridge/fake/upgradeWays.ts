@@ -53,13 +53,16 @@ export function editWords(a: Upgrade['alignment'] | null): Pick<Upgrade, 'edit_t
 export const upgradeButton = (way: UpgradeWayKey, keys: string[], label: string, blocked: string | null = null): Action =>
   action('upgrade', label, typed('upgrade apply', ...keys, '--way', way.replace('_', '-')),
     { primary: true, blocked_text: blocked });
-/** `actions.discard_button`: `keys` have a parked version; with none it is blocked and its command names `asked` */
-export const discardButton = (keys: string[], asked: string[] = []): Action => {
+/** `actions.discard_button`: `keys` have a parked version Discard would delete; with none it is blocked and its command
+ *  names `asked`. `missing`: how many of those have one that is kept because their file is missing. */
+export const discardButton = (keys: string[], asked: string[] = [], missing = 0): Action => {
   const many = keys.length > 1;
+  const why = missing > 1 ? "The files are missing: use Download again or Don't want it"
+    : missing ? "The file is missing: use Download again or Don't want it" : 'None of these has a new version';
   return action('upgrade', many ? `Discard ${count(keys.length)} new versions` : 'Discard the new version',
     typed('upgrade discard', ...(keys.length ? keys : asked)),
     { tip_text: many ? "Deletes the new versions; they aren't offered again" : "Deletes the new version; it isn't offered again",
-      blocked_text: keys.length ? null : 'None of these has a new version' });
+      blocked_text: keys.length ? null : why });
 };
 
 export function upgradeWays(up: FakeUpgradeBlock, key: string, folderGone = false): UpgradeWays {
@@ -107,8 +110,9 @@ export function upgradeWays(up: FakeUpgradeBlock, key: string, folderGone = fals
 
 /** The upgrade block as `track` answers it: built when the track is asked, since scenarios change rekordbox, `swap_how`
  *  and `why_not` after the upgrade was made. */
-export const withWays = (up: FakeUpgradeBlock, key: string, folderGone = false): Upgrade =>
-  ({ ...up, ...editWords(up.alignment), ways: upgradeWays(up, key, folderGone), discard: discardButton([key]) });
+export const withWays = (up: FakeUpgradeBlock, key: string, folderGone = false, fileMissing = false): Upgrade =>
+  ({ ...up, ...editWords(up.alignment), ways: upgradeWays(up, key, folderGone),
+    discard: discardButton(fileMissing ? [] : [key], [key], fileMissing ? 1 : 0) });
 
 // --- several upgrades selected (`upgrade_preview`): `views.selection_ways`, `.selection_items`, `.selection_before` and
 // their words ---

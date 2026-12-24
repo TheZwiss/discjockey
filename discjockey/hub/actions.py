@@ -25,12 +25,14 @@ def upgrade_button(way: str, keys: Sequence[str], label: str, blocked_text: str 
                    primary=True, blocked_text=blocked_text)
 
 
-def discard_button(keys: Sequence[str], asked: Sequence[str] = ()) -> dict:
+def discard_button(keys: Sequence[str], asked: Sequence[str] = (), missing_files: int = 0) -> dict:
     """The button that deletes the parked better versions of the songs `keys`; it asks first (the dry run's question).
-    With no song that has one it is blocked and its command names `asked`, which answers each song as it stands."""
+    With none it is blocked and its command names `asked`, which answers each song as it stands; `missing_files` says
+    how many of those have a new version that Discard leaves because their file is missing."""
+    why = words.discard_missing_blocked(missing_files) if missing_files else words.NOTHING_TO_DISCARD
     return _action("upgrade", words.discard_label(len(keys)), catalog.typed("upgrade discard", *(keys or asked)),
                    tip=words.DISCARD_TIP_MANY if len(keys) > 1 else words.DISCARD_TIP,
-                   blocked_text=None if keys else words.NOTHING_TO_DISCARD)
+                   blocked_text=None if keys else why)
 
 
 def _resume(batch_id: int, left: int) -> dict:

@@ -20,7 +20,7 @@ from pathlib import PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from . import convert, missing, ops, playlist_words, rbstep, rename, report
+from . import convert, macos_trash, missing, ops, playlist_words, rbstep, rename, report
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
@@ -454,7 +454,8 @@ def _keep_quality(file: Mapping) -> str:
 
 def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     """The button that keeps `file` of a duplicate group, naming the first thing that tells it from every other file:
-    its format, then its quality, then its folder (a short one). "Keep this file" when none does. `file` and `files`:
+    its format, then its quality, then its folder (a short one). "Keep this file" when none does. "lossy" tells it apart
+    only when no other file is lossy (a weak one is lossy too, though its own words are its cutoff). `file` and `files`:
     the sides as the answer has them (`file_id`, `format_text`, `quality`, `quality_label`, `folder_text`)."""
     others = [f for f in files if f["file_id"] != file["file_id"]]
 
@@ -464,7 +465,8 @@ def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     quality = _keep_quality(file)
     if file["format_text"] and alone("format_text"):
         return f"Keep the {file['format_text']}"
-    if all(_keep_quality(f) != quality for f in others):
+    if all(_keep_quality(f) != quality for f in others) and (
+            quality != "lossy" or all(f["quality"] in ("lossless", "fake") for f in others)):
         return f"Keep the {quality} file"
     if file["folder_text"] and len(file["folder_text"]) <= _FOLDER_IN_KEEP and alone("folder_text"):
         return f"Keep the one in {file['folder_text']}"
@@ -489,11 +491,16 @@ def keep_all_hint_text(n: int) -> str:
     return f"{'All' if n > 2 else 'Both'} stay; this to-do goes away"
 
 
-def song_name(e: Mapping) -> str:
+def named(e: Mapping, fallback: str) -> str:
     """A song's "Artist – Title" (the house dash) for a line or row that names it, as the window's `artistTitle` words
-    it: a part that is empty is left out; "?" for a song with neither (one the records no longer know)."""
+    it: a part that is empty is left out; `fallback` (the song's id, say) for a song with neither."""
     parts = (e.get("artist"), e.get("title"))
-    return " – ".join(p for p in parts if p and str(p).strip()) or "?"
+    return " – ".join(p for p in parts if p and str(p).strip()) or fallback
+
+
+def song_name(e: Mapping) -> str:
+    """`named`, with "?" for a song with neither (one the records no longer know)."""
+    return named(e, "?")
 
 
 # the badge of a batch whose tracks differ in quality
@@ -2849,11 +2856,79 @@ def undo_many_question(reasons: Sequence[str | None]) -> tuple[str, str]:
     return f"{undo_many_label(len(reasons))} {what}?", body
 
 
+# why Discard leaves a song (`batches.discard_preview`, and the job itself): nothing waits for it, or its file is not
+# where it was and the version waiting is the one Download again would put in
+NO_NEW_VERSION = "No better version is waiting for this track."
+DISCARD_MISSING_DOWNLOAD = "Its file is missing: use Download again, which puts this version in, or Don't want it."
+DISCARD_MISSING_DONT_WANT = "Its file is missing: put it back, or use Don't want it."
+
+
+def discard_skipped(reason: str, download_again: bool) -> str:
+    """The words of a song Discard leaves. `reason`: `no_upgrade` | `file_missing`; `download_again`: the song whose file
+    is missing is offered Download again (`missing.action_for`), not only Don't want it."""
+    if reason == "no_upgrade":
+        return NO_NEW_VERSION
+    return DISCARD_MISSING_DOWNLOAD if download_again else DISCARD_MISSING_DONT_WANT
+
+
+def discard_missing_blocked(n: int) -> str:
+    """Why the Discard button is off when the only new versions are of songs whose file is missing (`n` of them)."""
+    return plural(n, "The file is missing: use Download again or Don't want it",
+                  "The files are missing: use Download again or Don't want it")
+
+
+def nothing_to_discard(skipped: int) -> str:
+    """The line for a Discard in which every song is skipped, for different reasons."""
+    return f"Nothing to discard: {plural(skipped, '1 song is', '{n:,} songs are')} skipped."
+
+
+def _reason_plurals() -> dict[str, str]:
+    """A reason several songs share is said in the plural (`skipped_why`): each sentence a skip can carry, beside what it
+    says of several. A sentence with one song's own detail (Finder's, a refusal record's message) has no entry."""
+    from . import trash, upgrades  # at call time: trash's preview imports this module
+    wrong = {missing.REASONS["wrong_action"].format(other=missing.ACTION_WORDS[missing.other_action(a)]):
+             f"These songs get {missing.ACTION_WORDS[missing.other_action(a)]} instead." for a in missing.ACTIONS}
+    return {
+        **wrong,
+        missing.NO_SONG: "Discjockey has no record of these songs.",
+        missing.REASONS["not_missing"]: "Their files are back.",
+        missing.REASONS["away"]: "Their drives aren't connected; plug them in to decide.",
+        missing.REASONS["folder_missing"]: "Their folders aren't found; put them back to decide.",
+        missing.REASONS["found_twice"]: "Delete or move away the copies you don't want; the one left of each song links "
+                                        "again.",
+        missing.REASONS["check_open"]: "Their rekordbox checks are still open: finish them first.",
+        missing.REASONS["place_refused"]: "The sync couldn't put their better versions in; it tries again when that "
+                                          "changes.",
+        missing.REASONS["asked"]: "You asked for them already: it happens at your next sync.",
+        missing.REASONS["not_asked"]: "They were only just found to be missing, so they were left. Ask again to forget "
+                                      "them.",
+        trash.REASONS["no_file"]: "These songs have no files.",
+        trash.REASONS["not_here"]: "Their files aren't there now: choose Don't want it for them.",
+        trash.REASONS["away"]: "Their drives aren't connected; plug them in first.",
+        trash.REASONS["folder_missing"]: "Their folders aren't found; put them back first.",
+        trash.REASONS[macos_trash.NO_TRASH]: "Their drives have no Trash, so Discjockey leaves the files alone.",
+        trash.REASONS[macos_trash.FINDER_REFUSED]: trash.REASONS[macos_trash.FINDER_REFUSED],  # names no song
+        trash.REASONS[trash.STOPPED]: "Stopped before their turn.",
+        upgrades.UNDO_BLOCKED["nothing_to_undo"]: "There is no upgrade to undo for these tracks.",
+        upgrades.UNDO_BLOCKED["other_file"]: "These tracks have other files now, so their last steps can't be undone.",
+        upgrades.UNDO_BLOCKED["newer_waiting"]: "Other better versions are waiting for these tracks now, so their last "
+                                                "steps can't be undone.",
+        NO_NEW_VERSION: "No better version is waiting for these tracks.",
+        DISCARD_MISSING_DOWNLOAD: "Their files are missing: use Download again, which puts these versions in, or Don't "
+                                  "want it.",
+        DISCARD_MISSING_DONT_WANT: "Their files are missing: put them back, or use Don't want it.",
+    }
+
+
 def skipped_why(reasons: Iterable[str | None]) -> str | None:
-    """The one reason every song that will not run shares (its words, as a sentence), else None: what a selection with
-    nothing to do says once, and what a job in which every song is skipped says as its message."""
-    shared = set(reasons)
+    """The one reason every song that will not run shares (its words, as a sentence; in the plural for several songs),
+    else None: what a selection with nothing to do says once, and what a job in which every song is skipped says as its
+    message. None for several songs that share a sentence no plural is known for: the count line is said instead."""
+    said = list(reasons)
+    shared = set(said)
     why = shared.pop() if len(shared) == 1 else None
+    if why and len(said) > 1:
+        why = _reason_plurals().get(why)
     return sentence(why) if why else None
 
 

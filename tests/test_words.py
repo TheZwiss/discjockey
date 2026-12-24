@@ -404,7 +404,8 @@ def test_the_questions_count_with_thousands_and_name_the_one_reason_shared_by_al
     assert words.discard_title(1200) == "Throw away 1,200 new versions?"
     assert words.undo_many_label(1200) == "Undo 1,200"
     assert words.undo_many_question(["converted"] * 1200)[0] == "Undo 1,200 conversions?"
-    assert words.skipped_why(["a", "a"]) == "a."  # said as a sentence, also when a reason ends without a stop
+    assert words.skipped_why(["a"]) == "a."  # said as a sentence, also when a reason ends without a stop
+    assert words.skipped_why(["a", "a"]) is None  # no plural known for it: the count line is said instead
     assert words.skipped_why(["a", "b"]) is None and words.skipped_why([]) is None
 
 

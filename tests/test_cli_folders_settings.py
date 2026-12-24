@@ -109,7 +109,7 @@ def test_folder_remove_without_yes_is_needs_yes_with_the_removal_preview_in_data
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
     assert {k: env["data"][k] for k in ("name", "files", "redownload")} == {"name": "Music", "files": 3, "redownload": 0}
     assert env["data"]["confirm"]["title"] == "Remove Music?"
-    assert env["message"].startswith("Stop watching this folder?")
+    assert env["message"] == "Remove Music? Discjockey forgets its 3 files. The files stay where they are."  # the window's
     assert ("import", folder) in watched(paths)  # nothing was changed
 
 

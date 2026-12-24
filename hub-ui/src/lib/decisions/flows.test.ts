@@ -1209,7 +1209,7 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     toasts.clear();
     await flow.run([ids!.plain, ids!.own]);
     expect(get(toasts)).toMatchObject([{ title: 'Nothing to move: 2 files are skipped.',
-      body: "Its file isn't there now: choose Don't want it for it." }]);
+      body: "Their files aren't there now: choose Don't want it for them." }]);
     toasts.clear();
     // different reasons: the engine sends no `why_text`, so the line stands alone
     vi.spyOn(api, 'move_to_trash_preview').mockResolvedValueOnce({ ok: true, words: 'Nothing to move: 2 files are skipped.',

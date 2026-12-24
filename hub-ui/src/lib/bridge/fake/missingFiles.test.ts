@@ -7,7 +7,7 @@ import { createFakeBridge } from './bridge';
 import {
   ACTION_WORDS, COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_DOWNLOAD_LIBRARY_HIDDEN, HINT_PLACE_LIBRARY_HIDDEN, HINT_PLACE,
   HINT_PLACE_LIBRARY, HINT_DONT_WANT, HINT_DONT_WANT_LIBRARY, HINT_DONT_WANT_PARKED, HINT_TWICE, REASON_WORDS, WILL, neverSome,
-  missingSet, missingView, reasonWords, shortDay, summary, whyNot, NO_SONG,
+  missingSet, missingView, reasonWords, runMissing, shortDay, summary, whyNot, NO_SONG,
 } from './missingFiles';
 import { AUTO_REFUSED_WORDS, markRefused } from './auto';
 import { todoGroup, todoSub } from './data';
@@ -217,6 +217,11 @@ describe('the scenario missing_files', () => {
     s.tracks.find((x: { track_id: string }) => x.track_id === set.ownOffline).away = 'folder_missing';
     expect((await item(set.ownOffline))!.missing).toMatchObject({ why_not: 'folder_missing', words: REASON_WORDS.folder_missing, foot_note: null, dim: true });
     expect((await detail(set.ownOffline)).missing).toMatchObject({ hint: REASON_WORDS.folder_missing });
+  });
+
+  it('a key no song has is named by itself, never "?"', async () => {
+    const { s } = await setup();
+    expect(runMissing(s, ['nope'], 'dont_want').results[0]).toMatchObject({ name: 'nope', reason: 'not_missing', words: NO_SONG });
   });
 
   it('a hidden song is listed only with Show hidden and is left out of the group\'s all', async () => {

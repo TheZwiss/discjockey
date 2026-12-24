@@ -393,7 +393,8 @@ def test_with_no_folder_chosen_a_new_folder_asks_nothing_and_one_with_files_asks
     stuff.mkdir()
     (stuff / "notes.txt").write_text("mine")
     code, env = run_json(["setup", "music", str(stuff)], capsys)
-    assert (code, env["reason"], env["message"]) == (REFUSED, "needs_yes", catalog.confirm_words(catalog.entry_of("set_music_folder", "setup music"))), env
+    asked = env["data"]["confirm"]  # the window's question
+    assert (code, env["reason"], env["message"]) == (REFUSED, "needs_yes", f"{asked['title']} {asked['body']}"), env
     before = threading.active_count()
     code, env = run_json(["setup", "music", str(tmp_path / "Fresh")], capsys)
     assert (code, env["outcome"], env["data"]["restart"]) == (OK, "ok", False), env

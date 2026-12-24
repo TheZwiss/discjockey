@@ -15,10 +15,12 @@ type StateFields = 'away' | 'dim' | 'dim_text';
 /** A To-do item before its row words and marks. */
 export type RowSource = Omit<TodoItem, RowFields | StateFields>;
 
-/** words.song_name: "Artist – Title", a part that is empty left out; "?" for a song with neither. */
-export function songName(e: { artist?: string | null; title?: string | null } | undefined): string {
-  return artistTitle(e?.artist, e?.title) || '?';
+/** words.named: "Artist – Title", a part that is empty left out; `fallback` for a song with neither. */
+export function named(e: { artist?: string | null; title?: string | null } | undefined, fallback: string): string {
+  return artistTitle(e?.artist, e?.title) || fallback;
 }
+/** words.song_name: `named`, with "?" */
+export const songName = (e: { artist?: string | null; title?: string | null } | undefined): string => named(e, '?');
 
 /** words.row_sub: "folder · detail", a part that is empty left out. */
 export function rowSubText(folder: string, detail: string): string {

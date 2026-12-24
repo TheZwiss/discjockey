@@ -1552,7 +1552,8 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
              "rekordbox": {"state": (rb or UNKNOWN_REKORDBOX).state, "running": (rb or UNKNOWN_REKORDBOX).running},
              "auto_refused": None if waits else auto_refused_view(up), "auto_waits": waits,
              "audio_url": media(track_id, {**e, "path": up["file"]}) if media else None}
-    block["discard"] = actions.discard_button([track_id])
+    gone = file_state == "file_missing"  # Discard leaves such a song (`batches.discard_reason`)
+    block["discard"] = actions.discard_button([] if gone else [track_id], [track_id], int(gone))
     block["ways"] = upgrade_ways(block, track_id, file_state == "folder_missing")
     return block
 

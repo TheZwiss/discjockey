@@ -84,7 +84,8 @@ Every command follows the same rules, so you can drive all of them the same way.
   true). `--yes` is the window's confirmation, taken only by the commands whose `needs_yes` is true
   (`upgrade discard`, `track undo`, `batch undo`, `folder remove`, `missing dont-want`, `track trash`, `rekordbox restore`,
   `version reject`, `login sign-out`, `tools rollback`, `setup music`): without it
-  they answer `refused` / `needs_yes` with what they would do, and its `next` is the line you typed (paging and output
+  they answer `refused` / `needs_yes` with what they would do (`message` is the question the window asks, where it asks
+  one), and its `next` is the line you typed (paging and output
   flags left out) plus `--yes`, where the line could reach other songs by then (`--all`, `--rows`, or a typed song the
   dry run skips) with the dry run's `data.ids` in their place; a line that reads standard input names no `next`, the caller supplies that again. Any
   other command answers `bad_args` to the flag.
@@ -318,7 +319,10 @@ downloads again, any other is forgotten (Don't want it; `missing remove` no long
 6). When every song is skipped nothing is chosen, so no job is made: the answer is `ok` at once (exit 0), with or without
 `--yes`, says "Nothing to forget: 2 songs are skipped." (the dry run's words) and keeps each song's reason in
 `data.results` (`done` is empty): read the reasons, nothing was done. `track trash` answers the same when no named song
-can go ("Nothing to move: 2 files are skipped."). `--all` is the To-do group's list for that action.
+can go ("Nothing to move: 2 files are skipped."). `--all` is the To-do group's list for that action. `upgrade discard`
+and `track undo` do the same when every named song is skipped (`message` says why they all are, `data.results` each
+reason): Discard leaves a song whose file is missing (use `missing download` or `missing dont-want`), and an undo leaves
+one whose folder or drive isn't there.
 
 Before a gig, USB sticks the person exported before a replace still play the old file: tell them to rebuild the stick in
 rekordbox (Discjockey says so after a batch and never writes to sticks).

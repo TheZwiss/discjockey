@@ -4,6 +4,6 @@ Planned  1
 Skipped  0
 
 Items
-Key        Action   State    Reason  File                                        Parked
-t1aaaaaaa  discard  planned  none    <tmp>/music/Library/A/Artist - Song 1.aiff  <tmp>/music/Upgrades ready/A/Artist - Song 1.aiff
+Key        Action   State    Reason  Message  File                                        Parked
+t1aaaaaaa  discard  planned  none    none     <tmp>/music/Library/A/Artist - Song 1.aiff  <tmp>/music/Upgrades ready/A/Artist - Song 1.aiff
 1 of 1 shown

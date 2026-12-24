@@ -222,7 +222,8 @@ def test_every_song_skipped_ends_the_job_changed_with_the_result_kept(lib):
 
 def test_songs_skipped_for_one_reason_say_it_as_the_jobs_message_and_in_the_preview(lib):
     api, rec, paths = lib
-    why = "Discjockey has no record of this song."
+    why = "Discjockey has no record of these songs."
+    assert api.move_to_trash_preview(["nope"])["why_text"] == "Discjockey has no record of this song."
     assert api.move_to_trash_preview(["nope", "nope2"])["why_text"] == why
     assert api.move_to_trash_preview(["nope", "m1"])["why_text"] is None  # two different reasons
     assert api.move_to_trash_preview(["t1", "nope"])["why_text"] is None  # t1 goes
@@ -287,7 +288,8 @@ def cli_lib(tmp_path, monkeypatch, inline_workers):
 def test_track_trash_without_yes_is_refused_with_the_question_and_the_preview_and_moves_nothing(cli_lib, capsys):
     code, env = run_json(["track", "trash", "t1"], capsys)
     assert code == REFUSED and (env["outcome"], env["reason"]) == ("refused", "needs_yes"), env
-    assert env["message"] == catalog.confirm_words(catalog.entry_of("move_to_trash", "track trash"))
+    asked = env["data"]["confirm"]  # the window's question, with the dry run it belongs to
+    assert env["message"] == f"{asked['title']} {asked['body']}" and asked["title"] == "Move this file to the Trash?"
     assert [(i["track_id"], i["will"]) for i in env["data"]["items"]] == [("t1", True)]
     assert env["job"] is None and trashed() == [] and (cli_lib.root / LOSSLESS).exists()
 

@@ -313,7 +313,7 @@ def test_a_song_changed_since_the_press_is_skipped_with_its_reason_and_all_skipp
     assert (f.ok, f.problem) == (False, "changed")
     assert f.result["done"] == [] and f.result["skipped"] == ["t7", "t3"]
     assert [r["reason"] for r in f.result["results"]] == ["not_missing", "not_missing"]
-    assert f.message == "Its file is back."  # both songs share it
+    assert f.message == "Their files are back."  # both songs share it
     assert f.result["words"] == "Nothing to forget: 2 songs are skipped." and f.result["n_skipped"] == 2
     assert {"t7", "t3"} <= set(entries(paths)) and load_state(paths)["never"] == {}
 
@@ -493,6 +493,8 @@ def test_a_skipped_song_is_named_and_counted(lib):
     f = wait_job(api, rec, api.missing_files(["t4", "t7"], "dont_want"))  # t4 is forgotten, so named before it goes
     assert [(r["name"], r["state"]) for r in f.result["results"]] == [(names["t4"], "done"), (names["t7"], "skipped")]
     assert f.result["n_skipped"] == 1
+    f = wait_job(api, rec, api.missing_files(["nope", "t7"], "dont_want"))  # a key no song has is named by itself
+    assert [r["name"] for r in f.result["results"]] == ["nope", names["t7"]]
 
 
 def test_the_line_for_nothing_to_do_is_the_same_in_both_actions_answers(lib):
@@ -510,7 +512,8 @@ def test_the_line_for_nothing_to_do_is_the_same_in_both_actions_answers(lib):
 def test_why_text_is_the_one_reason_all_songs_share_and_only_when_nothing_runs(lib):
     api, rec, paths = lib
     none = api.missing_files_preview(["t7", "t3"], "download_again")
-    assert none["n"] == 0 and none["why_text"] == "Its file is back."
+    assert none["n"] == 0 and none["why_text"] == "Their files are back."  # said of both
+    assert api.missing_files_preview(["t7"], "download_again")["why_text"] == "Its file is back."
     assert api.missing_files_preview(["t7", "t4"], "download_again")["why_text"] is None  # two different reasons
     assert api.missing_files_preview(["t4", "t7"], "dont_want")["why_text"] is None       # t4 runs
 

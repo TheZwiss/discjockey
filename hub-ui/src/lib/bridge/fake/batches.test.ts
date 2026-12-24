@@ -86,6 +86,35 @@ describe('the fake bridge: Same track batches', () => {
       why_text: 'There is no upgrade to undo for this track.' });
   });
 
+  it("a step whose folder or drive isn't there is not promised: the preview and the job say so", async () => {
+    const { f, run, group, s } = setup();
+    const [id] = (await group('upgrade_ready'))!.items.filter((i) => i.same_track === null).map((i) => i.track_id);
+    await run(f.upgrade([id], 'same_track', null));
+    s.tracks.find((t: { track_id: string }) => t.track_id === id).away = 'folder_missing';
+    const why = "Its folder isn't found; put it back first.";
+    expect(await f.undo_upgrade_preview([id])).toMatchObject({ planned: 0, confirm: null, why_text: why,
+      items: [{ reason: 'folder_missing', message: why }] });
+    const done = await run(f.undo_upgrade([id]));
+    expect(done.result as UndoResult).toMatchObject({ undone: 0, results: [{ state: 'refused', reason: 'folder_missing', message: why }] });
+  });
+
+  it('Discard leaves a song whose file is missing, and its buttons count what it would delete', async () => {
+    const { f, run, group, s } = setup();
+    const ids = (await group('upgrade_ready'))!.items.map((i) => i.track_id).slice(0, 2);
+    s.tracks.find((t: { track_id: string }) => t.track_id === ids[0]).away = 'file_missing';
+    const gone = "Its file is missing: use Download again, which puts this version in, or Don't want it.";
+    expect(await f.upgrade_preview([ids[0]], 'discard')).toMatchObject({ planned: 0, confirm: null, why_text: gone,
+      items: [{ reason: 'file_missing', message: gone, parked: null }] });
+    const both = await f.upgrade_preview(ids, 'same_track');
+    expect(both).toMatchObject({ discard: { label: 'Discard the new version', blocked: false } });
+    const alone = await f.upgrade_preview([ids[0]], 'same_track');
+    expect(alone).toMatchObject({ discard: { blocked: true,
+      blocked_text: "The file is missing: use Download again or Don't want it" } });
+    const done = await run(f.upgrade(ids, 'discard', null));
+    expect((done.result as AiffBatchResult).results.map((r) => [r.state, r.reason])).toEqual(
+      [['skipped', 'file_missing'], ['done', null]]);
+  });
+
   it('Upgrade all runs one batch with progress; its checks are one item; Undo all puts them back', async () => {
     const { evs, f, run, group } = setup();
     const before = await group('upgrade_ready');

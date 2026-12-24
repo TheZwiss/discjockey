@@ -23,7 +23,7 @@ import { discardButton, sameTrackShort, selectionBefore, selectionItems, selecti
   type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, withRow } from './todoRows';
-import { discardConfirm, skippedWhy, undoFacts, upgradeUndoConfirm } from './questions';
+import { discardConfirm, discardSkipped, skippedWhy, undoAway, undoFacts, upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -44,7 +44,7 @@ import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, to
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, consoleHolder, consoleScenarios, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
-import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
+import { BAD_MISSING_ACTION, DOWNLOAD_AGAIN, MISSING_ACTIONS, itemDetail, missingAction, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
 import { previewTrash, runTrash, trashScenarios } from './trash';
 import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
@@ -601,13 +601,22 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       quick: alone, track_id });
   }
   /** Whether undoing the song's step writes rekordbox, so it needs rekordbox closed */
-  const undoNeedsClosed = (id: string) => track(id)?.rekordbox_check?.reason === 'repointed' && !!track(id)?.rekordbox_check?.rekordbox;
+  const undoNeedsClosed = (id: string) => track(id)?.rekordbox_check?.reason === 'repointed' && !!track(id)?.rekordbox_check?.rekordbox
+    && !undoAway(track(id)?.away);
   const NOTHING_TO_UNDO = 'There is no upgrade to undo for this track.';   // upgrades.NOTHING_TO_UNDO
-  /** As `upgrades.undo_blocker` with its words (`upgrades.UNDO_BLOCKED`); null when the step can be undone. */
+  /** As `batches.track_undo_preview` says why a step can't be undone, with its words: `upgrades.undo_blocker`, else a
+   *  folder or drive that isn't there (`batches._away_undo`); null when it can. */
   const undoBlocker = (t: FakeTrack | undefined): [string, string] | null => {
     if (!t?.rekordbox_check?.undo) return ['nothing_to_undo', NOTHING_TO_UNDO];
-    return t.upgrade ? ['newer_waiting', "Another better version is waiting for this track now, so its last step can't be undone."] : null;
+    if (t.upgrade) return ['newer_waiting', "Another better version is waiting for this track now, so its last step can't be undone."];
+    return undoAway(t.away);
   };
+  /** `batches.discard_reason`: a missing file's parked version is the one Download again puts in */
+  const discardReason = (t: FakeTrack | undefined): 'no_upgrade' | 'file_missing' | null =>
+    (!t?.upgrade ? 'no_upgrade' : presentOf(t) === 'missing' ? 'file_missing' : null);
+  /** `batches.discard_words` */
+  const discardWords = (t: FakeTrack | undefined, reason: string | null): string | null =>
+    reason && discardSkipped(reason, !!t && reason === 'file_missing' && missingAction(s, t) === DOWNLOAD_AGAIN);
   const UNDO_STEP: Record<string, string> = { added_as_new: 'add_new', swapped: 'swap', repointed: 'convert', converted: 'convert',
     renamed: 'rename', placed_missing: 'add_new' };
   function runUndo(kind: string, ids: string[], batch: AiffBatch | null): JobStart {
@@ -627,6 +636,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         const refuse = s.undoRefuse?.[id];
         if (refuse) { results.push({ track: id, state: 'refused', reason: 'changed', message: refuse }); continue; }
         const was = t?.rekordbox_check?.reason;
+        const away = t && before && !t.upgrade ? undoAway(t.away) : null;
+        if (away) { results.push({ track: id, state: 'refused', reason: away[0], message: away[1] }); continue; }
         if (!t || !before || t.upgrade) {
           // as `upgrades.undo` refuses: nothing to undo, or a newer version waits
           const step = was === 'converted' ? 'conversion' : was === 'renamed' ? 'clean-name change' : 'upgrade';
@@ -1016,7 +1027,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         bought_name_text: boughtNameText({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
         upgrade: t.upgrade ? withWays({ ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t), ...autoMarks(t) }, t.track_id,
-          t.away === 'folder_missing') : null,
+          t.away === 'folder_missing', presentOf(t) === 'missing') : null,
         aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail);
@@ -1601,9 +1612,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       });
       const items = rows.map((r) => {
         const t = track(r.key);
-        const reason = mode === 'discard' ? (t?.upgrade ? null : 'no_upgrade') : r[mode];
+        const reason = mode === 'discard' ? discardReason(t) : r[mode];
         const base = { key: r.key, state: (reason ? 'skipped' : 'planned') as 'skipped' | 'planned', reason, file: t ? pathOf(t) : null };
-        return mode === 'discard' ? { ...base, action: 'discard' as const, parked: t?.upgrade?.file ?? null }
+        return mode === 'discard' ? { ...base, action: 'discard' as const, message: discardWords(t, reason),
+          parked: reason ? null : t!.upgrade!.file }
           : { ...base, action: mode === 'new_track' ? 'add_new' : 'same_track', new_file: null, superseded: null,
             what_text: reason ? sameTrackShort(upgradeReason(reason, !!r.folder_gone)) : mode === 'new_track' ? 'New track' : 'Same track' };
       });
@@ -1612,12 +1624,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const rest = { mode, total: items.length, planned: ids.length, skipped: items.length - ids.length, items, ids,
         rev: one ? recordRev(one.status, pathOf(one), one.upgrade?.file ?? null) : null,
         confirm: mode === 'discard' && ids.length ? discardConfirm(ids.length) : null };
-      if (mode === 'discard') return ok({ ...rest, items: items as Extract<typeof items[number], { parked: unknown }>[] });
-      const parked = rows.filter((r) => r.new_track !== 'no_upgrade').map((r) => r.key);
+      if (mode === 'discard') {
+        const gone = items as Extract<typeof items[number], { parked: unknown }>[];
+        return ok({ ...rest, items: gone, why_text: ids.length ? null : skippedWhy(gone.map((i) => i.message)) });
+      }
+      const parked = rows.filter((r) => r.new_track !== 'no_upgrade' && r.new_track !== 'file_missing').map((r) => r.key);
+      const missing = rows.filter((r) => r.new_track === 'file_missing').length;
       const ways = selectionWays(rows, rekordboxStatus(s).state);
       return ok({ ...rest, items: selectionItems(items as Extract<typeof items[number], { what_text: string }>[], rows, ways),
         space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed: false },
-        ways, discard: discardButton(parked, asked),
+        ways, discard: discardButton(parked, asked, missing),
         before_text: mode === 'same_track' ? selectionBefore(rows, rekordboxStatus(s).state) : null });
     },
     async upgrade(track_ids: string[], way: 'same_track' | 'new_track' | 'discard', _plan_id?: string | null, _expect?: string | null) {
@@ -1644,8 +1660,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
             return finish(true, batchBody(null, 'done', null, results));
           }
           const t = track(ids[n++]);
-          if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: null,
-            path: null, rekordbox: null });
+          const why = mode === 'discard' ? discardReason(t) : t?.upgrade ? null : 'no_upgrade';
+          if (why || !t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: why,
+            message: why === 'file_missing' ? discardWords(t, why) : null, path: null, rekordbox: null });
           else {
             emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`, lead: '', count: '' } as HubEvent);
             if (mode === 'discard') { t.upgrade = null; results.push(itemOf(t, mode, 'upgrade discarded')); }

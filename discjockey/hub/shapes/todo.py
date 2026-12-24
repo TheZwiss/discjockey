@@ -971,9 +971,11 @@ class DiscardPreviewItem(TypedDict):
     key: Annotated[str, F("The song's key.", shown=False)]
     action: Annotated[Literal["discard"], F("Always discard.")]
     state: Annotated[Literal["planned", "skipped"], F("Whether it would run.")]
-    reason: Annotated[str | None, F("Why not (`no_upgrade`).")]
+    reason: Annotated[str | None, F("Why not (`no_upgrade`, or `file_missing`: its file isn't where it was).")]
+    message: Annotated[str | None, F("The reason's words.")]
     file: Annotated[str | None, F("The current file (it stays), an absolute path.")]
-    parked: Annotated[str | None, F("The parked better version that is deleted for good, an absolute path.")]
+    parked: Annotated[str | None, F("The parked better version that is deleted for good, an absolute path; null when "
+                                    "the song is skipped.")]
 
 
 @shape
@@ -989,7 +991,7 @@ class UpgradePreviewSpace(TypedDict):
 class UpgradePreviewAnswer(TypedDict):
     """What an upgrade would do, answered before it runs (the dry run of `upgrade apply`; Upgrade all). Discard's items
     are the current file that stays and the parked download that is deleted, and it has no `space`, `rekordbox`,
-    `discard`, `ways` or `before_text`. Reads only."""
+    `discard`, `ways` or `before_text` but it has `why_text`. Reads only."""
     mode: Annotated[Literal["same_track", "new_track", "discard"], F("The mode asked.")]
     total: Annotated[int, F("How many songs.")]
     planned: Annotated[int, F("How many would run.")]
@@ -1007,6 +1009,8 @@ class UpgradePreviewAnswer(TypedDict):
                                                      "Discard).")]]
     space: NotRequired[Annotated[list[UpgradePreviewSpace], F("What the new files need per drive (not for Discard).")]]
     rekordbox: NotRequired[Annotated[UpgradePreviewRekordbox, F("rekordbox's state (not for Discard).")]]
+    why_text: NotRequired[Annotated[str | None, F("Discard only: when no song would run, the one reason all of them "
+                                                  "share; else null.")]]
     confirm: Annotated[Confirm | None, F("Discard's question over the planned songs; null for the two ways (they can "
                                          "be undone, so nothing is asked) and when none runs.")]
 

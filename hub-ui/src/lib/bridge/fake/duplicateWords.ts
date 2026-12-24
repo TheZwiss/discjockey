@@ -33,7 +33,11 @@ export function keepFileText(file: Side, files: Side[]): string {
   const alone = (key: keyof Side) => others.every((x) => x[key] !== file[key]);
   if (file.format_text && alone('format_text')) return `Keep the ${file.format_text}`;
   const quality = keepQuality(file);
-  if (others.every((x) => keepQuality(x) !== quality)) return `Keep the ${quality} file`;
+  // "lossy" tells a file apart only from files that are not lossy at all
+  if (others.every((x) => keepQuality(x) !== quality)
+    && (quality !== 'lossy' || others.every((x) => x.quality === 'lossless' || x.quality === 'fake'))) {
+    return `Keep the ${quality} file`;
+  }
   if (file.folder_text && file.folder_text.length <= FOLDER_IN_KEEP && alone('folder_text')) {
     return `Keep the one in ${file.folder_text}`;
   }
