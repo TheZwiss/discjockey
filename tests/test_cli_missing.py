@@ -7,13 +7,14 @@ parked record names a file of the user's, t7 a playlist song whose file is there
 `tests/cli_golden/missing_list.txt` (the read) and `missing_download.txt` / `missing_dont_want.txt`."""
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
 from hub_helpers import choose_music, entry, make_root, write, write_state
 from rekordbox_helpers import make_master
 
-from discjockey import db
+from discjockey import db, words
 from discjockey.cli import follow
 from discjockey.hub import catalog, ids
 from discjockey.library import load_state
@@ -391,3 +392,28 @@ def test_a_song_on_never_download_is_let_go_not_downloaded(lib, capsys):
     assert (code, env["outcome"]) == (OK, "ok") and env["data"]["results"][0]["reason"] == "wrong_action", env
     code, env = run_json(["missing", "dont-want", "t1", "--yes"], capsys)
     assert code == OK and env["data"]["done"] == ["t1"], env
+
+
+def test_history_offers_an_undo_of_a_switch_only_where_its_command_can_run(lib, capsys):
+    """Issue 61: `track never` is refused for a song with nothing to leave out, `track hide` skips a song the library
+    has no record of: neither is offered as an undo."""
+    def line(track, operation):
+        return json.dumps({"time": "2026-11-12T10:00:00", "track_id": track, "artist": "A", "title": "T",
+                           "operation": operation, "result": "done", "message": ""})
+
+    # t2 waits as missing with a better version parked, zz1 is a forgotten song no playlist has, t7 has its file
+    lib.operations_log.parent.mkdir(parents=True, exist_ok=True)
+    lib.operations_log.write_text("\n".join([*(line(k, "download allowed") for k in ("t2", "zz1", "t7")),
+                                              line("zz1", "unhide")]) + "\n")
+    _, env = run_json(["history"], capsys)
+    undo = {(e["track_id"], e["text"].split(": ")[1]): (e["undo"], e["cant_text"]) for e in env["data"]["entries"]
+            if e["kind"] == "operation"}
+    assert undo == {
+        ("t2", words.OPERATION_WORDS["download allowed"]): (None, words.NOT_IN_PLAN),
+        ("zz1", words.OPERATION_WORDS["download allowed"]): (None, words.NOT_IN_PLAN),
+        ("t7", words.OPERATION_WORDS["download allowed"]): ("track never t7", None),
+        ("zz1", words.OPERATION_WORDS["unhide"]): (None, words.SONG_GONE)}
+    # the same rule that refuses the command
+    code, env = run_json(["track", "never", "t2"], capsys)
+    assert (env["outcome"], env["message"]) == ("refused", words.NOT_IN_PLAN)
+    assert run_json(["track", "never", "t7"], capsys)[1]["outcome"] == "ok"

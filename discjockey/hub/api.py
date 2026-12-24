@@ -3156,25 +3156,30 @@ class HubApi:
             raise OpProblem(none_left, "changed")
         return body
 
-    def _never_checked(self, ids: list[str], never: bool) -> tuple[dict[str, dict | None], list[str]]:
-        """What `never_download` asks before its job: per song the `{artist, title, folder}` it goes on the mark with,
-        None for a song it can't take. It can take a song with an action or a never row in the sync plan, and a playlist
-        song that has its file (`views.has_file_in_place`), row or no row: the mark then only means that it isn't
-        downloaded again if that file is rejected or lost. With `never`, `left` are the songs it can't take (a song
-        already on the mark is no `left`: there is nothing to change); every song left is `changed`: this track / none
-        of these songs is in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
-        prep = self._plan(strict=True)
+    def _never_takes(self, *, strict: bool) -> tuple[Collection[str], Callable[[str], dict | None]]:
+        """What Never download can take now, from the sync plan and the records: (the songs on the mark already, `takes`).
+        `takes(key)` is the `{artist, title, folder}` the song goes on the mark with, None for a song it can't take. It
+        can take a song with an action or a never row in the sync plan, and a playlist song that has its file
+        (`views.has_file_in_place`), row or no row: the mark then only means that it isn't downloaded again if that file
+        is rejected or lost. `strict`: a plan that can't be derived raises, it is no "not in the plan"."""
+        prep = self._plan(strict=strict)
         rows = {a.track_id: a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]}
         state = prep.state if prep else self._state()
-        info: dict[str, dict | None] = {}
-        for key in ids:
+
+        def takes(key: str) -> dict | None:
             a, e = rows.get(key), state["tracks"].get(key)
             if a is None and not (views.has_file_in_place(e) and in_playlists(e)):
-                info[key] = None
-                continue
+                return None
             artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
-            info[key] = {"artist": artist, "title": title, "folder": a.folder if a else e.get("folder")}
-        kept = set(state.get("never", {}))
+            return {"artist": artist, "title": title, "folder": a.folder if a else e.get("folder")}
+        return state.get("never", {}).keys(), takes
+
+    def _never_checked(self, ids: list[str], never: bool) -> tuple[dict[str, dict | None], list[str]]:
+        """What `never_download` asks before its job: per song what `_never_takes` says of it. With `never`, `left` are
+        the songs it can't take (a song already on the mark is no `left`: there is nothing to change); every song left is
+        `changed`: this track / none of these songs is in the plan any more."""
+        kept, takes = self._never_takes(strict=True)
+        info = {key: takes(key) for key in ids}
         left = [key for key in ids if never and info[key] is None and key not in kept]  # one already never needs none
         if left and len(left) == len(ids):
             raise OpProblem(engine_words.NOT_IN_PLAN if len(ids) == 1 else engine_words.NONE_IN_PLAN, "changed")
@@ -7273,6 +7278,14 @@ class CliApi(HubApi):
             entry = catalog.entry_of(method, command)
             return entry is not None and entry.planned is None
 
+        @functools.cache
+        def never_takes() -> tuple[Collection[str], Callable[[str], dict | None]]:
+            return self._never_takes(strict=False)  # the plan, once, and only when a line would offer the mark
+
+        def can_never(key: str) -> bool:  # as `_never_checked` leaves a song out: already on the mark is nothing to refuse
+            kept, takes = never_takes()
+            return key in kept or takes(key) is not None
+
         paths = self._paths
         rows = self._batch_rows()
         results = {r["batch"]: batches.result_of(paths, r["batch"]).results for r in rows if r["kind"] == "aiff"}
@@ -7283,7 +7296,8 @@ class CliApi(HubApi):
         found = history_mod.entries(
             views.runs(self._reports()), rows, self._operations(), tracks=self._state()["tracks"],
             batch_tracks=batch_tracks, batch_actions=batch_actions, move_undoable=move_undoable,
-            finished_order=batches.finished_order(paths), built=built, now=self._svc.now(), since=since,
+            finished_order=batches.finished_order(paths), built=built, can_never=can_never, now=self._svc.now(),
+            since=since,
             current={"playlists": pf.load(paths.playlists_file).version})
         return {"entries": found, "since": since}
 

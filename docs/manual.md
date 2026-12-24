@@ -685,7 +685,8 @@ waiting for a track, the list says so.
 syncs, newest first, and `report show <id>|last` shows one. `batch list [--since ...]` lists the batches Discjockey made
 (upgrades, AIFF, tidy-ups), newest first, with the same `--since` words. `history [--since ...]` is the one list of what
 changed (syncs, batches and single steps such as hiding a song), newest first, and for each entry the command that undoes
-it or the words that say why nothing does (a sync's downloads, for one, stay).
+it or the words that say why nothing does (a sync's downloads, for one, stay; a song that has since left your library
+can't be hidden or shown again, and one no sync would download can't go back on Never download).
 `open report <id>|last|not-lossless` opens a report, or the buy list, in the Finder's usual app; `open file <track>
 [--which current|upgrade]`, `open folder all|playlist:<name>|folder:<path>|<path>`, `open url <link>`, `open licences` and
 `open privacy-settings` show what the window's **Show in Finder** and its links do. Each says what it opened; `--print`

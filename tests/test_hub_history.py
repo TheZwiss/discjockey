@@ -48,7 +48,7 @@ def change(operation="playlist_remove", undo=("playlist", "add", "L", "--folder"
 
 
 def make(runs=(), batches=(), operations=(), *, tracks=None, batch_tracks=None, batch_actions=None, undoable=None,
-         finished=None, built=BUILT, since=None, current=None):
+         finished=None, built=BUILT, since=None, current=None, can_never=lambda track: True):
     """`operations` are the lines in order: line numbers are their positions. `finished`: track -> line, by default the
     last line of each upgrade-like step, as `batches.finished_order` reads the log. `undoable`: move batch number ->
     moves an undo could still make, by default every move it did."""
@@ -61,7 +61,8 @@ def make(runs=(), batches=(), operations=(), *, tracks=None, batch_tracks=None, 
     return history.entries(list(runs), list(batches), numbered, tracks={"t1": UNDOABLE} if tracks is None else tracks,
                            batch_tracks=batch_tracks or {}, batch_actions=batch_actions or {}, move_undoable=undoable,
                            finished_order=finished,
-                           built=lambda method, command: (method, command) in built, now=NOW, since=since,
+                           built=lambda method, command: (method, command) in built, can_never=can_never, now=NOW,
+                           since=since,
                            current=current)
 
 

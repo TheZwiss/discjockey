@@ -7,7 +7,8 @@ the batch's start and end, and the operation is one an AIFF batch writes): the b
 batch folds nothing: `tidy.py` writes no operations-log line.
 
 An undo is offered as a command only when the catalogue has built it (`built`): one that is still planned says so
-(`words.UNDO_NOT_YET`), so a later phase's verb appears in `history` by itself when it lands.
+(`words.UNDO_NOT_YET`), so a later phase's verb appears in `history` by itself when it lands. Nor is the opposite of a
+switch offered for a song that command would refuse or skip.
 
 A line of the operations log with a `group` (`ops.log_change`: a change to playlists.txt, or to the settings) is a step
 of its own: its text is its message, its undo the words the line holds. A line whose `did` (the command that made it)
@@ -66,15 +67,16 @@ GUARD = {"playlists": "--if-version"}
 def entries(runs: Sequence[Mapping], batches: Sequence[Mapping], operations: Sequence[tuple[int, Mapping]], *,
             tracks: Mapping[str, Mapping], batch_tracks: Mapping[int, Collection[str]],
             batch_actions: Mapping[int, Collection[str]], move_undoable: Mapping[int, int],
-            finished_order: Mapping[str, int], built: Built, now: datetime, since: str | None,
-            current: Mapping[str, str] | None = None) -> list[dict]:
+            finished_order: Mapping[str, int], built: Built, can_never: Callable[[str], bool], now: datetime,
+            since: str | None, current: Mapping[str, str] | None = None) -> list[dict]:
     """Every run, batch and single step from `since` on, newest first (equal times: runs, then batches, then steps, a
     step of a later log line first). `runs`: `views.runs` rows; `batches`: `batches` rows of both kinds; `operations`:
     `(line number, line)` of the operations log, the numbering of `finished_order` (track -> the line of its latest
     finished upgrade step); `tracks`: the library's records; `batch_tracks`: each AIFF batch's songs, by its number;
     `batch_actions`: the actions of each AIFF batch's items, by its number; `move_undoable`: how many moves an undo could
     still make, by each move batch's number (`BatchRow.undoable`);
-    `built(method, command)`: whether the catalogue has that command (not planned); `since`: an ISO time or None."""
+    `built(method, command)`: whether the catalogue has that command (not planned); `can_never(track)`: whether `track
+    never` can take the song now (asked only for a line that would offer it); `since`: an ISO time or None."""
     out = [_run(r) for r in runs if since_mod.after(r["started"], since)]
     out += [_batch(b, built, batch_actions.get(b["batch"], ()), move_undoable) for b in batches
             if since_mod.after(b["started"], since)]
@@ -82,7 +84,8 @@ def entries(runs: Sequence[Mapping], batches: Sequence[Mapping], operations: Seq
     undone, latest_switch, changes = _undone_steps(operations), _latest_switches(operations), _changes(operations)
     for n, op in sorted(operations, key=lambda numbered: numbered[0], reverse=True):
         if op.get("result") == "done" and since_mod.after(op.get("time"), since) and not _folded(op, spans):
-            out.append(_step(n, op, tracks, finished_order, built, undone, latest_switch, changes, current or {}))
+            out.append(_step(n, op, tracks, finished_order, built, can_never, undone, latest_switch, changes,
+                             current or {}))
     return sorted(out, key=lambda e: _moment(e["at"]), reverse=True)
 
 
@@ -229,8 +232,8 @@ def _folded(op: Mapping, spans: Sequence[tuple[datetime, datetime, Collection[st
 
 
 def _step(n: int, op: Mapping, tracks: Mapping[str, Mapping], finished_order: Mapping[str, int],
-          built: Built, undone: Collection[int], latest_switch: Mapping[tuple[str, str], int],
-          changes: Changes, current: Mapping[str, str]) -> dict:
+          built: Built, can_never: Callable[[str], bool], undone: Collection[int],
+          latest_switch: Mapping[tuple[str, str], int], changes: Changes, current: Mapping[str, str]) -> dict:
     name = _step_name(op)
     artist, title = op.get("artist"), op.get("title")
     said = words.OPERATION_WORDS.get(name, name)
@@ -241,13 +244,13 @@ def _step(n: int, op: Mapping, tracks: Mapping[str, Mapping], finished_order: Ma
         return _entry("operation", None, op.get("time") or "", text, undo, cant)
     song = " - ".join(part for part in (artist, title) if part)  # an own song without an artist has its title alone
     text = f"{song}: {said}" if song else said
-    undo, cant = _step_undo(name, n, track_id, tracks, finished_order, built, undone, latest_switch)
+    undo, cant = _step_undo(name, n, track_id, tracks, finished_order, built, can_never, undone, latest_switch)
     return _entry("operation", None, op.get("time") or "", text, undo, cant, track_id=track_id, artist=artist, title=title)
 
 
 def _step_undo(name: str, n: int, track_id: str | None, tracks: Mapping[str, Mapping],
-               finished_order: Mapping[str, int], built: Built, undone: Collection[int],
-               latest_switch: Mapping[tuple[str, str], int]) -> tuple[str | None, str | None]:
+               finished_order: Mapping[str, int], built: Built, can_never: Callable[[str], bool],
+               undone: Collection[int], latest_switch: Mapping[tuple[str, str], int]) -> tuple[str | None, str | None]:
     if name in _TRACK_UNDO:
         record = tracks.get(track_id) if track_id else None
         if record is None:
@@ -265,6 +268,10 @@ def _step_undo(name: str, n: int, track_id: str | None, tracks: Mapping[str, Map
             return None, words.UNKNOWN_CANT
         if latest_switch.get((track_id, method)) != n:  # the same switch was turned again since
             return None, words.LATER_STEP
+        if method == "hide" and track_id not in tracks:  # `track hide` skips a song the library has no record of
+            return None, words.SONG_GONE
+        if command == "track never" and not can_never(track_id):  # e.g. forgotten, or missing with nothing to leave out
+            return None, words.NOT_IN_PLAN
         return _command(built, method, command, track_id)
     return None, _CANT.get(name, words.UNKNOWN_CANT)
 
