@@ -309,7 +309,7 @@ def _needs_yes(entry: Entry, command: str, kwargs: Mapping | None = None, api=No
     dry = _dry_run(entry, command, kwargs, api, flags) if entry.dry_run and api is not None else None
     shown = dry is not None and dry["outcome"] == "ok"
     asked = dry["data"].get("confirm") if shown else None
-    message = f"{asked['title']} {asked['body']}" if asked else catalog.confirm_words(entry)
+    message = f"{asked['title']} {asked['body']}" if asked else entry.confirm
     return envelope.problem(command, "refused", "needs_yes", message,
                             data=dry["data"] if shown else None, as_of=dry["as_of"] if shown else None,
                             page=dry["page"] if shown else None)

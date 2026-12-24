@@ -511,7 +511,7 @@ def test_no_needs_yes_dry_run_stores_a_plan_so_its_next_needs_no_plan_flag():
 
 
 # What a `needs_yes` command asks before it does anything (`Entry.confirm`): the sentences, pinned here once; the tests of
-# the commands compare their refusal with `confirm_words` of the entry. A service's `login sign-out` is its own command.
+# the commands compare their refusal with the entry's `confirm`. A service's `login sign-out` is its own command.
 QUESTIONS = {
     "login sign-out": "Sign out? Discjockey forgets which browser holds the login. Downloads use the free streams until "
                       "you sign in again; your browser stays signed in.",
@@ -549,7 +549,6 @@ def test_every_needs_yes_command_has_its_own_question():
         if command not in SAYS_THE_REASONS_OWN_WORDS:
             assert entry.confirm, f"{command} needs a `confirm`, or a place in SAYS_THE_REASONS_OWN_WORDS"
             assert asked.setdefault(command, entry.confirm) == entry.confirm, command  # both `batch undo` entries ask it
-        assert catalog.confirm_words(entry) == entry.confirm, command
     assert asked == QUESTIONS
 
 

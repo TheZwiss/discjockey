@@ -615,9 +615,15 @@ export type UpgradeWays = {
   choice: boolean;
   /** The way the button runs before a pick (Same track with a choice). */
   way: UpgradeWayKey;
-  /** Both ways with a choice, else exactly the one that will run, its `outcomes` what will happen. */
+  /**
+   * Both ways with a choice, else exactly one (its button blocked when it can't run), its `outcomes` what will
+   * happen.
+   */
   options: UpgradeWay[];
-  /** The card's title: "In rekordbox", or "The new file" on a Mac without rekordbox. */
+  /**
+   * The card's title: "In rekordbox"; on a Mac without rekordbox "The new file", or "The new files" where
+   * several songs would get one.
+   */
   title_text: string;
   /** Why Same track isn't offered, or what it means without rekordbox; null with a choice. */
   reason_text: string | null;
@@ -626,7 +632,7 @@ export type UpgradeWays = {
 };
 /**
  * The better version parked for a song (`track().upgrade`); null on the song when none waits. Swap only when
- * `swap_safe` and `swap_possible`; `cue_text` is the line to show.
+ * `swap_safe` and `swap_possible`; a page draws `ways`, `track show` prints `cue_text`.
  */
 export type Upgrade = {
   /** The parked file's path, under Upgrades ready/. */
@@ -905,8 +911,8 @@ export type RekordboxCheckView = {
   /** A `renamed` check's old base name ("Artist - Title [FREE DL].aiff"), null for every other check. */
   old_name: string | null;
   /**
-   * What the check's undo button says ("Undo the conversion"; "Undo the replace" for a step that put in a
-   * better version).
+   * What the check's undo button says ("Undo the conversion", "Undo the clean name"; "Undo the replace" for a
+   * step that put in a better version).
    */
   undo_text: string;
   /**
@@ -965,8 +971,9 @@ export type TodoItemBase = Omit<TrackRow, 'own'> & {
    */
   away: AwayMark | null;
   /**
-   * The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is
-   * away (`away`), or a CDJ file's Convert has to wait (`aiff`).
+   * The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not
+   * found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ
+   * file's Convert has to wait (`aiff`).
    */
   dim: boolean;
   /**
@@ -1435,7 +1442,7 @@ export type TodoFilterChip = {
   label: string;
   /** The items it holds (`chips`). */
   count: number;
-  /** Its quality dot; null where the filter is no quality. */
+  /** The colour of its dot; null for a filter without one. */
   dot: Quality | null;
 };
 /**
@@ -6444,7 +6451,10 @@ export type StatusView = StatusData & {
 };
 /** One track of an AIFF batch, with its name. */
 export type BatchItem = ItemResult & {
-  /** The song as `Artist - Title`; its key when it is not in the library any more. */
+  /**
+   * The song as "Artist – Title" (a part that is empty is left out); its key when it has no name or is not in
+   * the library any more.
+   */
   name: string;
 };
 /** One move of a move batch as the records keep it. */

@@ -69,7 +69,7 @@ class Entry:
     kind: Kind
     locks: frozenset[str] = frozenset()
     needs_yes: bool = False
-    confirm: str | None = None          # what the window asks before it does a `needs_yes` command, and says under the question: a line run without `--yes` answers `refused`, `needs_yes` with it as `message` (None: the reason's own words)
+    confirm: str | None = None          # the question a `needs_yes` command run without `--yes` answers as `message` where its dry run sends no `confirm` of its own (None: the reason's own words); the window words its own
     dry_run: str | None = None          # the method that answers the command's --dry-run
     partial: frozenset[str] = frozenset()  # per-item states that make a run `partial` (filled by group 1.11)
     answers: frozenset[str] = frozenset()  # reasons the method answers with on its own rules, which no column above says (`cli/housekeeping.reasons_of` adds them)
@@ -250,11 +250,6 @@ def dry_pages(entry: "Entry") -> "Entry | None":
     command's `--dry-run` pages that dry run the same way."""
     method = entry.dry_run or entry.method
     return next((e for e in by_method(method) if e.pages), None)
-
-
-def confirm_words(entry: "Entry") -> str | None:
-    """The window's question for `entry`'s command, or None when the entry has none (the reason's own words say it)."""
-    return entry.confirm
 
 
 # --- the service word of a `login` command (`Entry.match`): which of the command's rows a typed word picks ---

@@ -317,12 +317,13 @@ command that writes (needs the person's go, dry run first where the command has 
 A song is a key or the old path of its missing file. The action of `missing` follows the song: a song in a playlist
 downloads again, any other is forgotten (Don't want it; `missing remove` no longer exists and answers `bad_args`), and one it does not fit is skipped with its reason; the run ends `partial` (exit
 6). When every song is skipped nothing is chosen, so no job is made: the answer is `ok` at once (exit 0), with or without
-`--yes`, says "Nothing to forget: 2 songs are skipped." (the dry run's words) and keeps each song's reason in
-`data.results` (`done` is empty): read the reasons, nothing was done. `track trash` answers the same when no named song
-can go ("Nothing to move: 2 files are skipped."). `--all` is the To-do group's list for that action. `upgrade discard`
-and `track undo` do the same when every named song is skipped (`message` says why they all are, `data.results` each
-reason): Discard leaves a song whose file is missing (use `missing download` or `missing dont-want`), and an undo leaves
-one whose folder or drive isn't there.
+`--yes`, says the reason when all the songs share one, else "Nothing to forget: 2 songs are skipped." (the dry run's
+words), and keeps each song's reason in `data.results` (`done` is empty): read the reasons, nothing was done.
+`track trash` answers the same way when no named song can go (else "Nothing to move: 2 files are skipped."). `--all` is
+the To-do group's list for that action. `upgrade discard` and `track undo` do the same when every named song is skipped
+(`message` is the reason they share, else that there is nothing to do; `data.results` has each reason): Discard leaves a
+song whose file is missing (use `missing download` or `missing dont-want`), and an undo leaves one whose folder or drive
+isn't there.
 
 Before a gig, USB sticks the person exported before a replace still play the old file: tell them to rebuild the stick in
 rekordbox (Discjockey says so after a batch and never writes to sticks).

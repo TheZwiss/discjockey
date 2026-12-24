@@ -41,9 +41,12 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
                           "by_quality_text", "also_count_text", "dim", "dim_text", "head_action", "keep_text",
                           "keep_all_text", "keep_all_hint_text", "filters",
-                          # a dry run's and a result's own words, again: the ids are the items that will run, `why_text`
-                          # their rows' words and `none_text` the line, `n_skipped` counts `skipped`
-                          "ids", "none_text", "why_text", "n_skipped"})
+                          # a dry run's and a result's own words, again: `why_text` is their rows' words and `none_text`
+                          # the line, `n_skipped` counts `skipped`
+                          "none_text", "why_text", "n_skipped"})
+# the songs a button or a run would take (`ids`) are its rows' again. Where they are all the answer says, with its
+# `message` at most (`select_listing`), they are printed: hiding them would leave an empty page
+ID_REPEATS = frozenset({"ids"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere
@@ -157,7 +160,8 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
     if verbose:
         return frozenset()
     keys = frozenset(keys)
-    return ((FILE_REPEATS if FILE_KEYS <= keys else frozenset()) | (ITEM_REPEATS if "item_key" in keys else frozenset())
+    return ((ID_REPEATS if keys - ID_REPEATS - {"message"} else frozenset())
+            | (FILE_REPEATS if FILE_KEYS <= keys else frozenset()) | (ITEM_REPEATS if "item_key" in keys else frozenset())
             | (QUESTION_FILE_REPEATS if keys == FILE_KEYS else frozenset())
             | (PAIR_REPEATS if keys == PAIR_KEYS else frozenset())
             | (SONG_REPEATS if keys == SONG_KEYS else frozenset())

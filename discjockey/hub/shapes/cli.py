@@ -359,7 +359,8 @@ class StatusView(StatusData):
 @shape
 class BatchItem(ItemResult):
     """One track of an AIFF batch, with its name."""
-    name: Annotated[str, F("The song as `Artist - Title`; its key when it is not in the library any more.")]
+    name: Annotated[str, F("The song as \"Artist – Title\" (a part that is empty is left out); its key when it has no name or "
+                              "is not in the library any more.")]
 
 
 @shape

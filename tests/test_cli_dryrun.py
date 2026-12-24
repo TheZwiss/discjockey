@@ -569,8 +569,9 @@ def test_the_dry_runs_text_page_leaves_the_selection_panels_fields_to_json_and_v
     again, so the page leaves them out."""
     apply = ["upgrade", "apply", *upgrades.tracks, "--way", "same-track", "--dry-run"]
     _, page, _ = run(apply, capsys)
-    assert "needs_choice" in page
-    for words_of_the_panel in ("needs your choice", "keep their cues", "Ways", "Replace ", "Discard ", "What text", "Dim"):
+    # a skipped row says why in the row's words; the raw key and a planned row's "Same track" are the window's
+    assert "needs your choice" in page and "needs_choice" not in page and "Reason" in page
+    for words_of_the_panel in ("Same track", "keep their cues", "Ways", "Replace ", "Discard ", "What text", "Reason text", "Dim"):
         assert words_of_the_panel not in page, words_of_the_panel
     _, verbose, _ = run([*apply, "--verbose"], capsys)
     assert "needs your choice" in verbose and "keep their cues" in verbose and "Ways" in verbose

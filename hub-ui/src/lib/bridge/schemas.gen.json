@@ -2079,7 +2079,7 @@
           "x-shown": true
         },
         "dim": {
-          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
           "type": "boolean",
           "x-shown": true
         },
@@ -2508,7 +2508,7 @@
           "x-shown": true
         },
         "name": {
-          "description": "The song as `Artist - Title`; its key when it is not in the library any more.",
+          "description": "The song as \"Artist – Title\" (a part that is empty is left out); its key when it has no name or is not in the library any more.",
           "type": "string",
           "x-shown": true
         },
@@ -6313,7 +6313,7 @@
           "x-shown": true
         },
         "dim": {
-          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
           "type": "boolean",
           "x-shown": true
         },
@@ -13153,7 +13153,7 @@
           "x-shown": true
         },
         "dim": {
-          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
           "type": "boolean",
           "x-shown": true
         },
@@ -13951,7 +13951,7 @@
           "x-shown": true
         },
         "undo_text": {
-          "description": "What the check's undo button says (\"Undo the conversion\"; \"Undo the replace\" for a step that put in a better version).",
+          "description": "What the check's undo button says (\"Undo the conversion\", \"Undo the clean name\"; \"Undo the replace\" for a step that put in a better version).",
           "type": "string",
           "x-shown": true
         }
@@ -19950,7 +19950,7 @@
               "type": "null"
             }
           ],
-          "description": "Its quality dot; null where the filter is no quality.",
+          "description": "The colour of its dot; null for a filter without one.",
           "x-shown": false
         },
         "key": {
@@ -20187,7 +20187,7 @@
           "x-shown": true
         },
         "dim": {
-          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
           "type": "boolean",
           "x-shown": true
         },
@@ -20510,7 +20510,7 @@
           "x-shown": true
         },
         "dim": {
-          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
           "type": "boolean",
           "x-shown": true
         },
@@ -20816,7 +20816,7 @@
           "x-shown": true
         },
         "dim": {
-          "description": "The row's cover and name are dimmed: no playlist holds the song any more (never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
+          "description": "The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).",
           "type": "boolean",
           "x-shown": true
         },
@@ -23163,7 +23163,7 @@
     },
     "Upgrade": {
       "additionalProperties": false,
-      "description": "The better version parked for a song (`track().upgrade`); null on the song when none waits. Swap only when `swap_safe` and `swap_possible`; `cue_text` is the line to show.",
+      "description": "The better version parked for a song (`track().upgrade`); null on the song when none waits. Swap only when `swap_safe` and `swap_possible`; a page draws `ways`, `track show` prints `cue_text`.",
       "properties": {
         "alignment": {
           "$ref": "#/$defs/Alignment",
@@ -24097,7 +24097,7 @@
           "x-shown": true
         },
         "options": {
-          "description": "Both ways with a choice, else exactly the one that will run, its `outcomes` what will happen.",
+          "description": "Both ways with a choice, else exactly one (its button blocked when it can't run), its `outcomes` what will happen.",
           "items": {
             "$ref": "#/$defs/UpgradeWay"
           },
@@ -24129,7 +24129,7 @@
           "x-shown": true
         },
         "title_text": {
-          "description": "The card's title: \"In rekordbox\", or \"The new file\" on a Mac without rekordbox.",
+          "description": "The card's title: \"In rekordbox\"; on a Mac without rekordbox \"The new file\", or \"The new files\" where several songs would get one.",
           "type": "string",
           "x-shown": true
         },

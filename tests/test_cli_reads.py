@@ -11,8 +11,9 @@ from rekordbox_helpers import make_master
 
 import discjockey.cli as cli
 from discjockey import library, words
-from discjockey.cli.render import layout, track as track_page
-from discjockey.hub import ids, views
+from discjockey.cli import call, housekeeping
+from discjockey.cli.render import generic, layout, page_for, track as track_page
+from discjockey.hub import catalog, ids, shapes, views
 from discjockey.hub.api import CliApi
 
 
@@ -248,6 +249,86 @@ def test_the_todo_page_says_an_empty_list_in_the_windows_words_not_an_engine_key
     plain = todo_text(payload)
     assert "Nothing to show  Everything is lossless." in plain and "all_lossless" not in plain
     assert "all_lossless" in todo_text(payload, verbose=True)  # --verbose prints the key and its words
+
+
+def test_the_todo_page_notes_why_a_rows_file_is_away_or_its_row_dimmed():
+    """What the window shows in the quality column's place (`away`) and as a row's tooltip (`dim_text`)."""
+    def item(n, **over):
+        return {"track_id": f"t{n}", "artist": "A", "title": "B", "quality_label": "Lossless", "detail": "d",
+                "away": None, "dim_text": None, **over}
+
+    def page(*items, **over):
+        group = {**todo_payload()["groups"][0], "items": list(items), **over}
+        return todo_text(todo_payload(groups=[group]))
+
+    away = {"text": "Offline", "tip_text": "Offline: connect the drive"}
+    text = page(item(1, away=away), item(2, dim_text="In no playlist any more"),
+                item(3, away=away, dim_text="rekordbox is open"))
+    assert re.search(r"Detail +Note", text)
+    assert re.search(r"t1 .* d +Offline\n", text) and re.search(r"t2 .* d +In no playlist any more\n", text)
+    assert re.search(r"t3 .* d +Offline · rekordbox is open", text)
+    assert "Note" not in page(item(1))  # no row of the group has anything to say
+    batch = {**item(4), "batch": {"aiff_id": "aiff:3", "size": 1, "tracks": [item(5, away=away)]}}
+    assert re.search(r"t5 .* d +Offline", page(batch))  # a batch's own songs are noted too
+
+
+def test_call_select_listing_prints_the_keys_it_selected(rich, capsys):
+    line = ["call", "select_listing", "--args", '{"listing": {"source": "todo", "group": "upgrade_ready"}}']
+    _, env = data_of(line, capsys)
+    assert env["data"]["ids"] == ["t2"]
+    code, out, _ = run(line, capsys)
+    assert code == 0 and "t2" in out
+
+
+def test_a_selections_ids_are_printed_only_where_they_are_the_whole_answer():
+    assert "t1" in layout.render(generic.page({"ids": ["t1"]}))
+    assert "t1" in layout.render(generic.page({"ids": ["t1"]}, message="No upgrade is ready."))
+    assert "Ids" not in layout.render(generic.page({"n": 1, "ids": ["t1"], "words": "1 song."}))
+
+
+def held(schema, defs):
+    """The smallest value of a JSON schema that holds something: an object's required fields (all of them when none
+    is), one element in a list."""
+    if "$ref" in schema:
+        return held(defs[schema["$ref"].rsplit("/", 1)[1]], defs)
+    if "anyOf" in schema:
+        return held(next(s for s in schema["anyOf"] if s.get("type") != "null"), defs)
+    if "const" in schema:
+        return schema["const"]
+    if "enum" in schema:
+        return schema["enum"][0]
+    if "type" not in schema:  # any value
+        return "held"
+    kind = schema["type"] if isinstance(schema["type"], str) else next(k for k in schema["type"] if k != "null")
+    if kind == "object":
+        properties = schema.get("properties")
+        if properties is None:  # a map: one entry
+            return {"held": held(schema["additionalProperties"], defs)}
+        return {name: held(properties[name], defs) for name in schema.get("required") or properties}
+    if kind == "array":
+        if "prefixItems" in schema:
+            return [held(s, defs) for s in schema["prefixItems"]]
+        return [held(schema["items"], defs)]
+    return {"string": "held", "integer": 7, "number": 7.5, "boolean": True, "null": None}[kind]
+
+
+READS = [e for e in catalog.ENTRIES
+         if not e.planned and e.kind in ("R", "RJ") and (e.command or e.method in housekeeping.call_methods())]
+# the two reads of `call` that have no shape, by the keys their answers hold
+UNSHAPED = {"resolve": {"kind": "track", "resolved": ["t1"]}, "result_words": {"data": {"batch": "aiff:1"}}}
+
+
+@pytest.mark.parametrize("entry", READS, ids=lambda e: f"{e.method}:{call.command_of(e)}")
+def test_no_read_answer_that_holds_something_prints_an_empty_page(entry):
+    """A field hidden by name must never be all an answer has (`select_listing`'s answer is its `ids`)."""
+    defs = shapes.DEFAULT.definitions()
+    if name := housekeeping.cli_data_shape(entry, False):
+        answers = [held(variant, defs) for variant in defs[name].get("anyOf", [defs[name]])]
+    else:
+        answers = [UNSHAPED[entry.method]]
+    for answer in answers:
+        page = page_for(call.command_of(entry))(answer, message=None, verbose=False, limit=200, offset=0)
+        assert layout.render(page).strip(), answer
 
 
 @pytest.mark.parametrize("argv, say", [(["question", "list"], "No questions are waiting."),

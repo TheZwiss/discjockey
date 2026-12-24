@@ -1,7 +1,8 @@
 """The To-do page (issue 39, design §4.2): `todo list`, `upgrade list` and `check list` print the same page, the window's
 groups under the window's own names (the payload's `label` and `hint`), each a table of its items with their ids. It
-places what the window shows of an item: the quality words, and `detail` (the payload's own line: "Waits for rekordbox
-to be closed" for an upgrade that waits, "next try in 3 days", the question's words). A check also says what to do in
+places what the window shows of an item: the quality words, `detail` (the payload's own line: "Waits for rekordbox
+to be closed" for an upgrade that waits, "next try in 3 days", the question's words) and, under Note, why its file isn't
+there or its row is dimmed (`note`). A check also says what to do in
 rekordbox (`check.text`); a missing file what its button would do for it (`missing.will`), what its second button, Don't want it,
 would do (`missing.also.will`, or `missing.also.words` when something holds that second button back) and, when something holds the first back, why (`missing.words`). Whatever the page does not place is printed by `generic.rest`; `--verbose` prints every
 field of every item as the generic table does."""
@@ -15,6 +16,7 @@ from .layout import Page, Row, Section
 ITEM_COLUMNS = (("track_id", "Id"), ("artist", "Artist"), ("title", "Title"), ("quality_label", "Quality"),
                 ("detail", "Detail"))
 HIDDEN_COLUMN = ("hidden", "Hidden")
+NOTE_COLUMN = ("note", "Note")
 CHECK_COLUMN = ("what_to_do", "What to do")
 WILL_COLUMN, OR_COLUMN, HELD_BACK_COLUMN = ("will", "Will"), ("or", "Or don't want it"), ("held_back", "Held back")  # a missing file's `missing.will`, `missing.also.will` and `missing.words`
 # a group's own fields that are not facts of their own to print: its name and lines, its items and their count (`n`,
@@ -30,10 +32,16 @@ def second_button(missing: Mapping) -> str | None:
     return also.get("words") if also.get("why_not") else also.get("will")
 
 
+def note(item: Mapping) -> str | None:
+    """What the window says of a row beside its facts: the word in the quality column's place when the file isn't there
+    to play (`away`), and the tooltip of a row dimmed for a reason no tag says (`dim_text`)."""
+    return " · ".join(w for w in ((item.get("away") or {}).get("text"), item.get("dim_text")) if w) or None
+
+
 def _item(item: Mapping) -> dict:
     """An item's placed fields: the payload's own words, and for a check what to do in rekordbox. A batch of checks is
     one item whose own key (`batch:<n>`) no command takes: it shows the id `check done --batch` takes and says so."""
-    placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"),
+    placed = {**{key: item.get(key) for key, _ in ITEM_COLUMNS}, "hidden": item.get("hidden"), "note": note(item),
               "what_to_do": (item.get("check") or {}).get("text"), "will": (item.get("missing") or {}).get("will"),
               "or": second_button(item.get("missing") or {}),
               "held_back": (item.get("missing") or {}).get("words")}
@@ -52,7 +60,8 @@ def _group(group: Mapping, *, verbose: bool, show_hidden: bool, limit: int, offs
                         lead=group.get("hint")),
                 *generic.rest({k: v for k, v in group.items() if isinstance(v, Mapping)}, (), heading=group.get("label"),
                               verbose=True)]  # what a group's own objects say (`all`, `stopped`): scalar_rows skips them
-    columns = [*ITEM_COLUMNS, *([HIDDEN_COLUMN] if show_hidden else []),
+    listed = [*items, *(t for i in items for t in (i.get("batch") or {}).get("tracks") or [])]
+    columns = [*ITEM_COLUMNS, *([NOTE_COLUMN] if any(map(note, listed)) else []), *([HIDDEN_COLUMN] if show_hidden else []),
                *([CHECK_COLUMN] if any((i.get("check") or {}).get("text") for i in items) else []),
                *([WILL_COLUMN] if any(i.get("missing") for i in items) else []),
                *([OR_COLUMN] if any((i.get("missing") or {}).get("also") for i in items) else []),

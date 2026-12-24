@@ -339,7 +339,7 @@ def test_another_folder_than_the_one_in_use_needs_yes_and_shows_the_check(lib, t
     before = library.read_music_folder(lib.support)
     code, env = run_json(["setup", "music", str(elsewhere(tmp_path))], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes"), env
-    assert env["message"] == catalog.confirm_words(catalog.entry_of("set_music_folder", "setup music")) and env["data"]["kind"] == "new"
+    assert env["message"] == catalog.entry_of("set_music_folder", "setup music").confirm and env["data"]["kind"] == "new"
     assert library.read_music_folder(lib.support) == before and not elsewhere(tmp_path).exists()
 
 

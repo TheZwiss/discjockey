@@ -249,7 +249,7 @@ def test_login_sign_out_without_yes_asks_with_the_windows_question_and_makes_no_
     for service, method in (("youtube", "setup_forget_account"), ("spotify", "spotify_sign_out")):
         code, env = run_json(["login", "sign-out", service], capsys)
         assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes"), env
-        assert env["message"] == catalog.confirm_words(catalog.entry_of(method, "login sign-out")) and env["job"] is None
+        assert env["message"] == catalog.entry_of(method, "login sign-out").confirm and env["job"] is None
     assert lib.settings_file.read_bytes() == settings and (lib.support / ".spotify_token.json").read_bytes() == token
     assert not jobs_folder(lib).exists()
 

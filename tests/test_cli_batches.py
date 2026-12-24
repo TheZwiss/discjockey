@@ -242,7 +242,7 @@ def test_batch_undo_moves_without_yes_asks_with_the_dry_runs_data_and_with_yes_r
     with_batches(lib)
     code, env = data_of(["batch", "undo", "moves:1"], capsys)
     answer = bind.default().undo_preview(1)
-    assert (code, env["outcome"], env["reason"], env["message"]) == (7, "refused", "needs_yes", catalog.confirm_words(catalog.entry_of("batch_undo", "batch undo")))
+    assert (code, env["outcome"], env["reason"], env["message"]) == (7, "refused", "needs_yes", catalog.entry_of("batch_undo", "batch undo").confirm)
     assert env["data"] == {**{k: v for k, v in answer.items() if k != "ok"}, "batch_id": "moves:1"} and "plan_id" not in env["data"]
     code, env = data_of(["batch", "undo", "moves:1", "--yes"], capsys)  # runs: this batch's one move was skipped, so nothing goes back
     assert (code, env["outcome"], env["data"]["moved"]) == (0, "ok", 0), env

@@ -89,9 +89,10 @@ class UpgradeWays(TypedDict):
     """The \"In rekordbox\" card of a parked better version."""
     choice: Annotated[bool, F("Both ways can be picked.")]
     way: Annotated[UpgradeWayKey, F("The way the button runs before a pick (Same track with a choice).")]
-    options: Annotated[list[UpgradeWay], F("Both ways with a choice, else exactly the one that will run, its "
-                                           "`outcomes` what will happen.")]
-    title_text: Annotated[str, F("The card's title: \"In rekordbox\", or \"The new file\" on a Mac without rekordbox.")]
+    options: Annotated[list[UpgradeWay], F("Both ways with a choice, else exactly one (its button blocked when it "
+                                           "can't run), its `outcomes` what will happen.")]
+    title_text: Annotated[str, F("The card's title: \"In rekordbox\"; on a Mac without rekordbox \"The new file\", or "
+                                 "\"The new files\" where several songs would get one.")]
     reason_text: Annotated[str | None, F("Why Same track isn't offered, or what it means without rekordbox; null with a "
                                          "choice.")]
     tip_text: Annotated[str | None, F("\"Quit rekordbox before you replace\", only where a rekordbox write follows and "
@@ -101,7 +102,7 @@ class UpgradeWays(TypedDict):
 @shape
 class Upgrade(TypedDict):
     """The better version parked for a song (`track().upgrade`); null on the song when none waits. Swap only when
-    `swap_safe` and `swap_possible`; `cue_text` is the line to show."""
+    `swap_safe` and `swap_possible`; a page draws `ways`, `track show` prints `cue_text`."""
     file: Annotated[str, F("The parked file's path, under Upgrades ready/.", shown=False)]
     source: Annotated[str, F("Where it came from: one of `Source`'s values or another word the engine reports.")]
     source_name: Annotated[str, F("The source in short words (Qobuz, YT Music, SoundCloud).")]
@@ -297,8 +298,8 @@ class RekordboxCheckView(TypedDict):
     rekordbox: Annotated[RekordboxCheckWritten | None, F("What was written in rekordbox, null when nothing.")]
     old_name: Annotated[str | None, F("A `renamed` check's old base name (\"Artist - Title [FREE DL].aiff\"), null for "
                                       "every other check.")]
-    undo_text: Annotated[str, F("What the check's undo button says (\"Undo the conversion\"; \"Undo the replace\" for "
-                                "a step that put in a better version).")]
+    undo_text: Annotated[str, F("What the check's undo button says (\"Undo the conversion\", \"Undo the clean name\"; "
+                                "\"Undo the replace\" for a step that put in a better version).")]
     person_steps: Annotated[list[FailPersonStep], F("The steps only the person can do in rekordbox (the command "
                                                     "line's; the window words its own); empty for a check that "
                                                     "leaves nothing to do.")]
@@ -334,8 +335,9 @@ class TodoItemBase(TrackRow):
     away: Annotated[AwayMark | None, F("Why the item's file isn't there to play, said in place of its badge; null for "
                                        "a file that is here, a song without a file, a batch, and in Missing files for "
                                        "a file that is missing (the group's head says it).")]
-    dim: Annotated[bool, F("The row's cover and name are dimmed: no playlist holds the song any more (never an own "
-                           "file), its file is away (`away`), or a CDJ file's Convert has to wait (`aiff`).")]
+    dim: Annotated[bool, F("The row's cover and name are dimmed: no playlist holds the song any more (only in Upgrade "
+                           "ready, Not found, Weak, Good lossy, Fake lossless and Other; never an own file), its file is "
+                           "away (`away`), or a CDJ file's Convert has to wait (`aiff`).")]
     dim_text: Annotated[str | None, F("Why the row is dimmed, for its tooltip, where no tag says it: a song that left "
                                       "every playlist, a Convert that waits; null on every other row and where those "
                                       "have no words.")]
@@ -705,7 +707,7 @@ class TodoFilterChip(TypedDict):
     key: Annotated[TodoFilter, F("The filter `todo` takes.", shown=False)]
     label: Annotated[str, F("The segment's words.")]
     count: Annotated[int, F("The items it holds (`chips`).")]
-    dot: Annotated[Quality | None, F("Its quality dot; null where the filter is no quality.", shown=False)]
+    dot: Annotated[Quality | None, F("The colour of its dot; null for a filter without one.", shown=False)]
 
 
 @shape
