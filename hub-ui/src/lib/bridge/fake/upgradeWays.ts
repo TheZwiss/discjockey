@@ -1,6 +1,7 @@
 // Fake mode only: a parked better version's "In rekordbox" card and its buttons (`Upgrade.ways`, `.discard`), as
 // discjockey/hub/views.upgrade_ways builds them: the window's own decision functions, moved here.
 import type { Action, Outcome, Upgrade, UpgradeWay, UpgradeWayKey, UpgradeWays } from '../types';
+import { count } from '../../format';
 import { action, typed } from './actions';
 
 export type FakeUpgradeBlock = Omit<Upgrade, 'ways' | 'discard' | 'edit_text' | 'edit_tone'>;
@@ -31,7 +32,7 @@ const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
 const fits = (r: string): boolean => r === 'exact' || r === 'shifted';
 
 /** `words.replace_label`: one song's button, or the `n` of a selection */
-export function replaceLabel(lossless: boolean, n?: number): string {
+function replaceLabel(lossless: boolean, n?: number): string {
   if (!n) return `Replace with ${lossless ? 'lossless' : 'the better version'}`;
   return `Replace ${count(n)} with ${lossless ? 'lossless' : plural(n, 'the better version', 'the better versions')}`;
 }
@@ -50,7 +51,7 @@ export function editWords(a: Upgrade['alignment'] | null): Pick<Upgrade, 'edit_t
   return { edit_text: ms ? `The same edit, ${count(ms)} ms apart` : 'The same edit as yours', edit_tone: 'good' };
 }
 
-export const upgradeButton = (way: UpgradeWayKey, keys: string[], label: string, blocked: string | null = null): Action =>
+const upgradeButton = (way: UpgradeWayKey, keys: string[], label: string, blocked: string | null = null): Action =>
   action('upgrade', label, typed('upgrade apply', ...keys, '--way', way.replace('_', '-')),
     { primary: true, blocked_text: blocked });
 /** `actions.discard_button`: `keys` have a parked version Discard would delete; with none it is blocked and its command
@@ -70,7 +71,7 @@ export function upgradeWays(up: FakeUpgradeBlock, key: string, folderGone = fals
   const newAiff = up.swap_how === 'new_aiff';
   const moved = Math.round(Math.abs(offset_ms ?? 0));
   const shifted: Outcome[] = result === 'shifted' && moved
-    ? [{ tone: 'kept', text: `Moved ${moved.toLocaleString('en-US')} ms to sit on your cues` }] : [];
+    ? [{ tone: 'kept', text: `Moved ${count(moved)} ms to sit on your cues` }] : [];
   const same: Outcome[] = newAiff
     ? [{ tone: 'kept', text: 'Your track keeps its cues, playlists and history' }, ...shifted, BECOMES_AIFF,
       { tone: 'step', text: QUIT_REKORDBOX }]
@@ -121,8 +122,6 @@ export const withWays = (up: FakeUpgradeBlock, key: string, folderGone = false, 
 export type SelectionRow = { key: string; same_track: string | null; new_track: string | null; aiff: boolean; lossless: boolean;
   folder_gone?: boolean };
 
-/** `words.count` */
-const count = (n: number): string => n.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace('{n}', count(n)));
 /** `words.become_aiff_text` */
 const becomeAiff = (n: number): string => plural(n, BECOMES_AIFF.text, 'Become AIFF files');

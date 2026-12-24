@@ -5,7 +5,7 @@
 // `away`, `upgrade`, the state's `rekordbox_state` / `rekordbox_running` and `freeBytes`. Pure: nothing here keeps state;
 // the bridge runs the jobs and keeps the batch records.
 import type { AiffLeft, AiffPlan, AiffPlanItem, AiffScope, CdjWhy, TrackAiff } from '../types';
-import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
+import { FAKE_MUSIC, NEW_AIFF, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
 import { libraryOf } from './library';
 import { fold } from './names';
 import { songName } from './todoRows';
@@ -345,7 +345,7 @@ export function applyItem(s: FakeState, t: FakeTrack, item: AiffPlanItem, batch:
   const old = storedAudio(t)!;
   t.file = item.new_path;
   if (item.action === 'convert') {
-    t.audio = { codec: 'pcm_s16be', rate: 44100, bits: 16, kbps: null, ext: 'aiff', tagsClean: true };
+    t.audio = { ...NEW_AIFF };
     t.rekordbox_check = { reason: 'converted', since, rekordbox: rb, batch, undo: before as never, old_path: item.superseded ?? undefined };
   } else {
     t.audio = { ...old, ext: extOf(item.new_path) };

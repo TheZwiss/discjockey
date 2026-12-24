@@ -7,7 +7,7 @@ import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
 import { shortDay } from './missingFiles';
 import { songName } from './todoRows';
-import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
+import { asMp3, dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, toLossy, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
 /** The switch (on unless the state says off). */
@@ -122,8 +122,12 @@ export function sameTrackReasonOf(s: FakeState, t: FakeTrack): string | null {
   const present = presentOf(t);
   if (present !== 'here') return present === 'away' ? 'away' : 'file_missing';
   if (!up.swap_safe) return 'needs_choice';
-  return (s.rekordbox_state ?? 'ready') === 'unreadable' && up.swap_how === 'new_aiff' ? 'rekordbox_unreadable' : null;
+  return sameTrackFormatOk(s, t) ? null : 'rekordbox_unreadable';
 }
+/** `views.same_track_format_ok`: an AIFF goes through Same track whatever the library says; any other format needs a
+ *  rekordbox library that can be opened, or none. */
+export const sameTrackFormatOk = (s: FakeState, t: FakeTrack): boolean =>
+  t.upgrade!.swap_how === 'in_place' || (s.rekordbox_state ?? 'ready') !== 'unreadable';
 
 /** The set of the sync's last phase, in To-do's order (auto_upgrade.plan): Upgrade all's list (hidden left out) filtered
  *  by the quick Same track answer, minus the tracks a recorded refusal still holds. The switch is not asked here. */
@@ -136,10 +140,6 @@ export const readyTracks = (s: FakeState): FakeTrack[] => s.tracks.filter((t) =>
 export const placeTracks = (s: FakeState): FakeTrack[] => s.tracks.filter((t) => !!t.missing && !!t.fileGone && !!t.upgrade
   && !t.missing.found?.length && !t.away);
 
-/** A lossless track as the lossy download the engine parks an upgrade for (it checks no lossless file). */
-export function toLossy(t: FakeTrack): void {
-  if (qualityOf(t) === 'lossless') Object.assign(t, { status: 'not_lossless', source: 'youtube_music', cutoff_hz: 20000, codec: 'aac', kbps: 128 });
-}
 /** Makes `n` more tracks of the playlists wait with a lossless version of the same edit (a scenario's Upgrade ready
  *  rows), lossy files first; every other one is an MP3 (Same track makes it a new AIFF). A lossless track is turned into
  *  the lossy file it would have had. `skip` leaves tracks out. */
@@ -151,8 +151,8 @@ export function seedUpgrades(s: FakeState, n: number, skip: readonly string[] = 
   const picked = [...pool.filter((t) => qualityOf(t) !== 'lossless'), ...pool.filter((t) => qualityOf(t) === 'lossless')].slice(0, n);
   picked.forEach((t, i) => {
     toLossy(t);
-    if (i % 2) Object.assign(t, { codec: 'mp3', kbps: 320 });
-    t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now), i % 2 === 0);
+    if (i % 2) asMp3(t);
+    t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now));
   });
   return picked;
 }

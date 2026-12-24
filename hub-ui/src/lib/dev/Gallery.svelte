@@ -96,7 +96,8 @@
     { key: 'crate', label: 'Crate, two lines' }];
   let tipShown = $state<'rail' | 'cut' | 'crate'>('rail');
   const now = new Date();
-  const tracks = sampleTracks(now).map(trackRow);
+  const songs = sampleTracks(now);
+  const tracks = songs.map(trackRow);
   const t = (id: string) => tracks.find((x) => x.track_id === id) as Row;
   const weak = t('t2');
   const lossless = t('t1');
@@ -108,8 +109,9 @@
   const specFull = fakeSpectrum(null, 5, 156);
   const env = envelope(specFull);
   const galleryPicture = (spectrum: typeof specFull | null, loading = false) => ({ spectrum, loading, error: null });
-  const upExact = withWays(makeUpgrade(weak, 'exact', dateOnly(now)), weak.track_id);
-  const upDifferent = withWays(makeUpgrade(weak, 'different', dateOnly(now)), weak.track_id);
+  const weakSong = songs.find((x) => x.track_id === weak.track_id)!;
+  const upExact = withWays(makeUpgrade(weakSong, 'exact', dateOnly(now)), weak.track_id);
+  const upDifferent = withWays(makeUpgrade(weakSong, 'different', dateOnly(now)), weak.track_id);
   const toneA = toneUrl(40, 220);
   const toneB = toneUrl(40, 330);
 

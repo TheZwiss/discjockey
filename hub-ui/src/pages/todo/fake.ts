@@ -1,8 +1,8 @@
 // Fake scenarios of the To-do page (fake mode only). Open them with ?scenario=todo:<name>.
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
-import { dateOnly, makeUpgrade, pathOf, qualityOf, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
-import { markRefused, markWaiting, seedUpgrades, toLossy } from '$lib/bridge/fake/auto';
+import { asMp3, dateOnly, makeUpgrade, pathOf, qualityOf, toLossy, type FakeMatch, type FakeTrack } from '$lib/bridge/fake/data';
+import { markRefused, markWaiting, seedUpgrades } from '$lib/bridge/fake/auto';
 import { notChecked, sameAudio, sameSong, sampleQuestions } from '$lib/bridge/fake/folders';
 import { CRASHED_MESSAGE } from '$lib/copy';
 import { aiffSet, seedBatch } from '$lib/bridge/fake/aiffScenes';
@@ -36,8 +36,8 @@ function longList(base: Candidate[]): Candidate[] {
 function upgradeOf(s: FakeState, match: FakeMatch, aiff: boolean) {
   const t = s.tracks.find((x) => x.track_id === 't2');
   if (!t) return;
-  if (!aiff) Object.assign(t, { codec: 'mp3', kbps: 320 });
-  t.upgrade = makeUpgrade(t, match, dateOnly(s.now), aiff);
+  if (!aiff) asMp3(t);
+  t.upgrade = makeUpgrade(t, match, dateOnly(s.now));
 }
 /** t2 after "Replace with lossless" (as the fake upgrade() leaves it): the rekordbox check, its undo while `undo`. */
 function replaced(s: FakeState, reason: 'swapped' | 'added_as_new', match: FakeMatch, undo = true, aligned = false,
@@ -60,8 +60,8 @@ function moreUpgrades(s: FakeState, n: number): FakeTrack[] {
     && qualityOf(t) !== 'missing').slice(0, n);
   more.forEach((t, i) => {
     toLossy(t);
-    if (i % 2) Object.assign(t, { codec: 'mp3', kbps: 320 });
-    t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now), i % 2 === 0);
+    if (i % 2) asMp3(t);
+    t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now));
   });
   return more;
 }
@@ -87,12 +87,14 @@ function batchChecks(s: FakeState, n: number, tune: (c: NonNullable<FakeTrack['r
   some.forEach((t, i) => {
     const mp3 = i % 2 === 1;
     const stem = userStem(t, i);
-    const old = `${stem}.${mp3 ? 'mp3' : 'aiff'}`;
+    t.file = `Library/${t.folder}/${stem}.aiff`;
+    delete t.at;
+    if (mp3) asMp3(t);
+    const old = pathOf(t)!.split('/').pop()!;
     const before: Partial<FakeTrack> = { status: t.status, cutoff_hz: t.cutoff_hz, source: t.source, codec: t.codec,
-      upgrade: makeUpgrade(t, 'exact', dateOnly(s.now), !mp3), rekordbox_check: null };
+      file: pathOf(t)!, upgrade: makeUpgrade(t, 'exact', dateOnly(s.now)), rekordbox_check: null };
     Object.assign(t, { status: 'lossless', cutoff_hz: null, source: 'qobuz', codec: 'flac', upgrade: null,
       file: `Library/${t.folder}/${stem}.aiff` });
-    delete t.at;
     t.rekordbox_check = { reason: mp3 ? 'repointed' : 'swapped', since: dateOnly(s.now), match: 'exact', offset_ms: 0,
       ...(mp3 ? { aligned: true } : { moved: false }), reload_tag: false, rekordbox: { entries: 1, kept: [] }, batch: 7,
       undo: before, old_path: `Superseded/${t.folder}/${mp3 ? old : old.replace(/\.aiff$/, ' (lossy).aiff')}` };
@@ -108,7 +110,7 @@ const fake: PageFake = {
     'upgrade-aiff-same'(s) { upgradeOf(s, 'exact', true); },
     // As above, the new version 12 ms apart: Same track also says it moves the audio onto the cues.
     'upgrade-aiff-shifted'(s) { upgradeOf(s, 'shifted', true); },
-    // An MP3 and the same edit: no choice, a new rekordbox track ("Same track needs an AIFF file").
+    // An MP3 and the same edit: both ways; Same track makes a new AIFF.
     'upgrade-mp3-same'(s) { upgradeOf(s, 'exact', false); },
     // An AIFF file, a different edit: no choice ("Same track needs the same edit").
     'upgrade-different'(s) { upgradeOf(s, 'different', true); },

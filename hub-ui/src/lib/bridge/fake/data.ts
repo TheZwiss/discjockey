@@ -435,9 +435,9 @@ export function stateGroup(t: FakeTrack): TodoGroupKey | null {
   const q = qualityOf(t);
   return q === 'missing' ? 'not_found' : q === 'lossless' ? null : q === 'good_lossy' ? 'good_lossy' : q;
 }
-export function todoDetail(t: FakeTrack, g: TodoGroupKey, upgrade?: (plain: string) => string): string {
+/** The row's short line in every group but Upgrade ready, whose line (`upgradeStatus`) asks rekordbox's state too. */
+export function todoDetail(t: FakeTrack, g: Exclude<TodoGroupKey, 'upgrade_ready'>): string {
   if (g === 'rekordbox_check') return checkStatus(t.rekordbox_check);
-  if (g === 'upgrade_ready') return upgrade ? upgrade(upgradeStatus(t.upgrade!)) : upgradeStatus(t.upgrade!);
   if (g === 'not_found') {
     const d = t.next_try_days;
     return d === null ? 'tried again at the next sync' : `next try in ${d} day${d === 1 ? '' : 's'}`;
@@ -483,10 +483,10 @@ export function sourceHowOf(t: FakeTrack): SourceHow | null {
   if (t.how !== undefined) return t.how;
   return t.source === 'qobuz' ? 'exact' : 'fallback';
 }
-/** As views.upgrade_status: the To-do row's short line for an upgrade. */
-export function upgradeStatus(up: FakeUpgradeBlock): string {
+/** As views.upgrade_status: the To-do row's short line for an upgrade; `canSwap` is `sameTrackFormatOk`. */
+export function upgradeStatus(up: FakeUpgradeBlock, canSwap: boolean): string {
   const r = up.alignment?.result;
-  const how = r === 'exact' || r === 'shifted' ? (up.why_not === 'rekordbox_unreadable' ? 'new rekordbox track' : 'cues can stay')
+  const how = r === 'exact' || r === 'shifted' ? (canSwap ? 'cues can stay' : 'new rekordbox track')
     : r === 'different' ? 'different edit' : 'not compared';
   return `${up.what === 'lossless version' ? 'Lossless' : up.what.replace(' version', '')} ready · ${how}`;
 }
@@ -605,9 +605,21 @@ export function cueText(kind: FakeMatch, swap: boolean, rekordbox = true, newAif
   return { exact: 'matches exactly, cues stay', shifted: 'aligned by 12 ms, cues stay',
     different: "doesn't match: would be a new rekordbox entry", unknown: 'could not compare the two versions' }[kind];
 }
-/** `swap_possible`: the current file is an AIFF (views.swap_possible). */
-export function makeUpgrade(t: { folder: string; artist: string; title: string }, kind: FakeMatch,
-  found: string, swap_possible = true): FakeUpgradeBlock {
+/** What a new file of an upgrade or a Convert holds (the app's download format, clean tags). */
+export const NEW_AIFF: FakeAudio = { codec: 'pcm_s16be', rate: 44100, bits: 16, kbps: null, ext: 'aiff', tagsClean: true };
+/** A lossless track as the lossy download the engine parks an upgrade for (it checks no lossless file). */
+export function toLossy(t: FakeTrack): void {
+  if (qualityOf(t) === 'lossless') Object.assign(t, { status: 'not_lossless', source: 'youtube_music', cutoff_hz: 20000, codec: 'aac', kbps: 128 });
+}
+/** The song's file is an MP3 (a lossless one turns lossy first), so Same track makes it a new AIFF. */
+export function asMp3(t: FakeTrack, kbps = 320): void {
+  toLossy(t);
+  Object.assign(t, { codec: 'mp3', kbps, file: pathOf(t)!.replace(/\.[^.]+$/, '.mp3') });
+}
+/** `upgrades.swap_possible`: an AIFF takes the new audio into its own file. */
+export const swapPossible = (t: FakeTrack): boolean => /\.aiff?$/i.test(pathOf(t) ?? '');
+/** The better version waiting for `t`, whose file is what `pathOf` says now: an AIFF takes it in place. */
+export function makeUpgrade(t: FakeTrack, kind: FakeMatch, found: string): FakeUpgradeBlock {
   return {
     file: `Upgrades ready/${t.folder}/${t.artist} - ${t.title}.aiff`, source: 'qobuz', source_name: 'Qobuz',
     source_id: `q${Math.abs(hash(t.title)) % 900000}`, found, what: 'lossless version',
@@ -615,7 +627,7 @@ export function makeUpgrade(t: { folder: string; artist: string; title: string }
     format_line: 'FLAC · lossless',
     alignment: ALIGN[kind], cue_text: cueText(kind, true),
     swap_safe: kind === 'exact' || kind === 'shifted', swap_possible: kind === 'exact' || kind === 'shifted',
-    why_not: kind === 'exact' || kind === 'shifted' ? null : 'needs_choice', swap_how: swap_possible ? 'in_place' : 'new_aiff',
+    why_not: kind === 'exact' || kind === 'shifted' ? null : 'needs_choice', swap_how: swapPossible(t) ? 'in_place' : 'new_aiff',
     rekordbox: { state: 'ready', running: false }, auto_refused: null, auto_waits: false, audio_url: null,
   };
 }
@@ -683,10 +695,10 @@ export function gate(t: FakeTrack, host = 'hypeddit.com'): FreeDownload {
 export function sampleTracks(now: Date, extra = 35): FakeTrack[] {
   const ts: FakeTrack[] = [];
   ts.push(base('t1', 'Vatoz Locoz', 'Gimme Gimme', 'Hard_Bounce', 156, now, 3));
-  ts.push({ ...lossy(base('t2', 'Armin Hermann', 'Get Naughty', 'Hard_Bounce', 268, now, 3), 'youtube', 16000, 'opus'),
-    playlists: ['Hard_Bounce', 'Powertrance'],
-    upgrade: makeUpgrade({ folder: 'Hard_Bounce', artist: 'Armin Hermann', title: 'Get Naughty' }, 'exact',
-      dateOnly(daysAgo(now, 0))) });
+  const naughty: FakeTrack = { ...lossy(base('t2', 'Armin Hermann', 'Get Naughty', 'Hard_Bounce', 268, now, 3),
+    'youtube', 16000, 'opus'), playlists: ['Hard_Bounce', 'Powertrance'] };
+  naughty.upgrade = makeUpgrade(naughty, 'exact', dateOnly(daysAgo(now, 0)));
+  ts.push(naughty);
   ts.push({ ...base('t3', 'Some Artist', 'Gone Track', 'Hard_Bounce', 180, now, 3), status: 'missing', source: null,
     codec: null, next_try_days: 5 });
   ts.push({ ...base('t6', 'DJ TALLBOY', 'THE WEEKEND', 'Hard_Bounce', 192, now, 9) });
@@ -1058,10 +1070,14 @@ export function makeState(scenario: string, now = new Date()): FakeState {
   }
   if (scenario === 'console') s.console_running = true;
   if (scenario === 'upgrade-multi' || scenario === 'upgrade-rekordbox-open') {
-    // Upgrade all has something to do: two more tracks of the same edit wait, one of them in a file that isn't an AIFF
+    // Upgrade all has something to do: two more tracks of the same edit wait, one of them in an MP3
     const more = s.tracks.filter((t) => t.in_playlists && !t.upgrade && !t.hidden && !t.rekordbox_check
       && qualityOf(t) !== 'missing').slice(0, 2);
-    more.forEach((t, i) => { t.upgrade = makeUpgrade(t, 'exact', dateOnly(daysAgo(now, 2)), i === 0); });
+    more.forEach((t, i) => {
+      toLossy(t);   // only a lossy file has a better version
+      if (i) asMp3(t);
+      t.upgrade = makeUpgrade(t, 'exact', dateOnly(daysAgo(now, 2)));
+    });
     if (scenario === 'upgrade-rekordbox-open') s.rekordbox_running = true;
   }
   if (scenario === 'update_available') {

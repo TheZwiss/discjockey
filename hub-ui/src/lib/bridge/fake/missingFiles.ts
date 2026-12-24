@@ -4,7 +4,7 @@
 // and the scenario `missing_files` (open it with ?scenario=missing_files) that shows every state the plan's shots need.
 // The words are the engine's: fake/missingFiles.test.ts reads missing.py and pins each one.
 import type { FakeState, FakeTrack } from './data';
-import { dateOnly, inMissingGroup, makeUpgrade, pathOf } from './data';
+import { asMp3, dateOnly, inMissingGroup, makeUpgrade, pathOf } from './data';
 import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
 import { NEVER_BACK } from './switches';
@@ -319,10 +319,11 @@ const daysBefore = (s: FakeState, n: number) => dateOnly(new Date(s.now.getTime(
 
 /** A parked better version for the song: it turns lossy first (a lossless song has nothing to upgrade). */
 function park(s: FakeState, t: FakeTrack): void {
-  Object.assign(t, { status: 'not_lossless', cutoff_hz: 16000, codec: 'mp3', kbps: 192 });
+  Object.assign(t, { status: 'not_lossless', cutoff_hz: 16000 });
   if (t.own) t.audio = { codec: 'mp3', rate: 44100, bits: null, kbps: 192, ext: 'mp3' };
   else Object.assign(t, { source: 'youtube_music' });
-  t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now), false);
+  asMp3(t, 192);
+  t.upgrade = makeUpgrade(t, 'exact', dateOnly(s.now));
 }
 
 /** The lossless playlist songs of the plain scenarios a scenario may change (the generated ones: t7 on). */

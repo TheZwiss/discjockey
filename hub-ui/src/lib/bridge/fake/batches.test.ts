@@ -2,7 +2,7 @@
 // Resume, rekordbox_open, the batch check item, batch undo.
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from './bridge';
-import { pathOf } from './data';
+import { asMp3 } from './data';
 import type { HubEvent } from '../events';
 import { isBatch, type AiffBatchResult, type CountedGroup, type Todo, type TodoItem, type UndoResult } from '../types';
 
@@ -250,6 +250,7 @@ describe('the fake bridge: one upgrade and the dry run of it agree (the block is
     const { f, s } = setup('todo:upgrade-group');
     s.rekordbox_state = 'unreadable';
     const t = s.tracks.find((x: { upgrade?: unknown }) => x.upgrade)!;
+    asMp3(t);
     Object.assign(t.upgrade, { swap_how: 'new_aiff', swap_safe: false, alignment: { ...t.upgrade.alignment, result: 'different' } });
     expect((await agree(f, t.track_id)).why_not).toBe('needs_choice');
   });
@@ -270,7 +271,7 @@ describe('the fake bridge: one upgrade and the dry run of it agree (the block is
     const ids = s.tracks.filter((t: { upgrade?: unknown }) => t.upgrade).map((t: { track_id: string }) => t.track_id);
     for (const id of ids) {
       const t = s.tracks.find((x: { track_id: string }) => x.track_id === id);
-      t.file = pathOf(t)!.replace(/\.aiff$/, '.mp3');
+      asMp3(t);
       Object.assign(t.upgrade, { swap_how: 'new_aiff', swap_safe: true });
     }
     const p = await f.upgrade_preview(ids, 'same_track');

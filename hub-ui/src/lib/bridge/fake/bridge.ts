@@ -8,7 +8,7 @@ import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
   cutoffOf, cutoffText, hasFileInPlace, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
-  readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
+  readStatus, sampleCandidates, readOk, swapPossible, upgradeStatus, NEW_AIFF, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack, recordRev, cueText, type FakeMatch,
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
@@ -16,7 +16,7 @@ import { addedWords, applyOp, changeFolders, checklistText, foldersChange, liste
 import { groupAction, libraryActions, searchGap, trackActions } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, songCollections, inTodo, trackDecision, trackPlace, trackWords, unreadNames, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
-  planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, presentOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
+  planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, sameTrackFormatOk, presentOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
 import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeReason, withWays,
@@ -130,6 +130,8 @@ const MSG = {
 const AUTO_READ_DONE = 'Your playlists were read by themselves once this session already. Use ↻ Read playlists to read them again.';
 const SYNC_READING = 'A sync is running; it reads your playlists itself.';
 const FILE_NOT_THERE = 'That file is not there.';
+/** `ops.NOT_THERE`, also `upgrades.precondition`'s words */
+const NOT_THERE = 'Your current file is not where Discjockey expects it. Run a sync first, so it can find the file again.';
 const ERROR_TURNS: [ProblemKind, string][] = [
   ['changed', 'This track changed in the meantime. Look at it again, then try once more.'],
   ['refused', 'Not possible: the file is open in another app.'],
@@ -153,7 +155,9 @@ export const SCENARIOS = ['normal', 'update_available', 'first_run', 'offline', 
   'soundcloud_unreadable', 'youtube_mix_refused',
   // the import of the user's own music (library stage 4)
   'folders_importing', 'folders_offline', 'folders_missing', 'folders_couldnt_read', 'folders_long_names', 'folders_library_only', 'setup_existing_empty',
-  'setup_existing_added', 'todo_same_song', 'todo_duplicates', 'todo_duplicates_three', 'sync_waiting_answers'] as const;
+  'setup_existing_added', 'todo_same_song', 'todo_duplicates', 'todo_duplicates_three', 'sync_waiting_answers',
+  // To-do's Upgrade all with something to do, and the same with rekordbox open
+  'upgrade-multi', 'upgrade-rekordbox-open'] as const;
 
 /** The dashboard's estimate has no minutes or uses tables (only the Sync page ticks subsets). */
 /** Setup's steps and where they stand for the fake state: the engine builds them in `setup_status` from the same facts, and
@@ -227,7 +231,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   /** The engine's answer for a word only the command line sends (api.py: `kind` and `outcome` `bad_args`, `reason` `usage`):
    *  a `CliFail`. The window's `Res` has no `bad_args` kind (it never sends one), so it is typed as the `Fail` it stands for.
    *  `reason` `unknown_id`: a word that names nothing. */
-  const badArgs = (message: string, reason: 'usage' | 'unknown_id' = 'usage'): Fail => {
+  const badArgs = (message: string, reason: 'usage' | 'unknown_id' | 'conflicting_flags' = 'usage'): Fail => {
     const answer: CliFail = { ok: false, kind: 'bad_args', message, outcome: 'bad_args', reason };
     return answer as unknown as Fail;
   };
@@ -251,8 +255,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     if (!pathOf(t)) return 'There is no file for this track yet.';
     const gap = gapOf(t);
     if (gap) return SEARCH_GAP[gap];
-    return fileThere(t) ? null
-      : 'Your current file is not where Discjockey expects it. Run a sync first, so it can find the file again.';
+    return fileThere(t) ? null : NOT_THERE;
   };
   /** Where "None of these" puts the song's file */
   const supersededPath = (t: FakeTrack) => `Superseded/${t.folder}/${t.artist} - ${t.title}.aiff`;
@@ -433,13 +436,13 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   /** words.NO_BUY_LIST */
   const NO_BUY_LIST = 'There is no buy list yet: Discjockey writes it when a sync finds songs it can only get lossy.';
   /** What `views.upgrade_block` asks when it builds the block, not stored with the upgrade: rekordbox's state, whether
-   *  Same track can run now (the quick answer) and, without rekordbox, the cue line. */
+   *  Same track can run now (the quick answer) and the cue line. */
   const rbOf = (t: FakeTrack) => {
     const state = s.rekordbox_state ?? 'ready';
     const why = sameTrackReasonOf(s, t);
     const up = t.upgrade!;
     return { rekordbox: { state, running: !!s.rekordbox_running }, why_not: why, swap_possible: why === null,
-      ...(state === 'none' ? { cue_text: cueText(up.alignment.result as FakeMatch, true, false, up.swap_how === 'new_aiff') } : {}) };
+      cue_text: cueText(up.alignment.result as FakeMatch, sameTrackFormatOk(s, t), state !== 'none', up.swap_how === 'new_aiff') };
   };
   /** `views.upgrade_block`'s two marks of the sync's phase: waiting is said first, so it hides the recorded refusal. */
   const autoMarks = (t: FakeTrack) => {
@@ -479,15 +482,23 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       skipped: results.filter((r) => r.state === 'skipped').length, failed: results.filter((r) => r.state === 'failed').length,
       results, backup: id ? '20261108T120000Z' : null, recovered: [] };
   };
+  /** The song's file is a new AIFF under its clean name (New track, a placement, another version, and Same track of a
+   *  file that isn't an AIFF: `upgrades.add_new_names`, `convert.plan_names`). */
+  function intoNewAiff(t: FakeTrack) {
+    if (!t.own) { delete t.file; return; }   // `pathOf` names a downloaded file by its song
+    t.file = pathOf(t)!.replace(/\.[^.]+$/, '.aiff');
+    t.audio = { ...NEW_AIFF };
+  }
   /** What a replace does to a fake track: the swap/add_new/Same track outcome, with its check and undo record. */
-  function apply(t: FakeTrack, mode: 'swap' | 'add_new' | 'same_track', batch: number | null) {
+  function apply(t: FakeTrack, mode: 'add_new' | 'same_track', batch: number | null) {
     const measured = t.upgrade!.alignment;
     const old = pathOf(t)!;
     const inPlace = t.upgrade!.swap_how === 'in_place';
     const oldPath = `Superseded/${t.folder}/${mode === 'add_new' ? old.split('/').pop() : inPlace
       ? old.split('/').pop()!.replace(/\.[^.]+$/, ' (lossy)$&') : old.split('/').pop()}`;
-    const before = { status: t.status, cutoff_hz: t.cutoff_hz, source: t.source, codec: t.codec, upgrade: t.upgrade,
-      rekordbox_check: t.rekordbox_check ? { ...t.rekordbox_check, undo: undefined } : null };
+    const before = { status: t.status, cutoff_hz: t.cutoff_hz, source: t.source, codec: t.codec, file: t.file,
+      audio: t.audio, upgrade: t.upgrade, rekordbox_check: t.rekordbox_check ? { ...t.rekordbox_check, undo: undefined } : null };
+    if (mode === 'add_new' || !inPlace) intoNewAiff(t);
     Object.assign(t, { status: 'lossless', cutoff_hz: null, source: 'qobuz', codec: 'flac', upgrade: null });
     if (mode === 'add_new') {
       t.rekordbox_check = { reason: 'added_as_new', since: dateOnly(new Date()), match: measured.result,
@@ -506,8 +517,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   function place(t: FakeTrack, batch: number | null) {
     const measured = t.upgrade!.alignment;
     const same = measured.result === 'exact' || measured.result === 'shifted';
-    const before = { status: t.status, cutoff_hz: t.cutoff_hz, source: t.source, codec: t.codec, upgrade: t.upgrade,
-      rekordbox_check: t.rekordbox_check ? { ...t.rekordbox_check, undo: undefined } : null, missing: t.missing, fileGone: false };   // an undo puts the song back in Missing files, Download again to be asked again
+    const before = { status: t.status, cutoff_hz: t.cutoff_hz, source: t.source, codec: t.codec, file: t.file, audio: t.audio,
+      upgrade: t.upgrade, rekordbox_check: t.rekordbox_check ? { ...t.rekordbox_check, undo: undefined } : null,
+      missing: t.missing, fileGone: false };   // an undo puts the song back in Missing files, Download again to be asked again
+    intoNewAiff(t);
     Object.assign(t, { status: 'lossless', cutoff_hz: null, source: 'qobuz', codec: 'flac', upgrade: null, missing: undefined, fileGone: false });
     t.rekordbox_check = { reason: 'placed_missing', since: dateOnly(new Date()), match: measured.result, offset_ms: measured.offset_ms ?? 0,
       aligned: true, repointed: same && t.inRekordbox !== false && s.rekordbox_state !== 'none', reload_tag: false,
@@ -615,9 +628,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return runAiff(started_by, [], null, { actions: plan.items.map((i) => [i.track, i.action]), scope: batchScope, left,
       quick: alone, track_id });
   }
-  /** Whether undoing the song's step writes rekordbox, so it needs rekordbox closed */
-  const undoNeedsClosed = (id: string) => track(id)?.rekordbox_check?.reason === 'repointed' && !!track(id)?.rekordbox_check?.rekordbox
-    && !undoAway(track(id)?.away);
+  /** Whether undoing the song's step writes rekordbox, so it needs rekordbox closed: the engine's undo record holds what
+   *  the step wrote there (`repoint`), which the fake's check says as the entries written (a placement's: `repointed`). */
+  const undoNeedsClosed = (id: string) => {
+    const t = track(id), c = t?.rekordbox_check;
+    return !!c?.undo && !!(c.rekordbox?.entries || c.repointed) && !undoAway(t!.away);
+  };
   const NOTHING_TO_UNDO = 'There is no upgrade to undo for this track.';   // upgrades.NOTHING_TO_UNDO
   /** As `batches.track_undo_preview` says why a step can't be undone, with its words: `upgrades.undo_blocker`, else a
    *  folder or drive that isn't there (`batches._away_undo`); null when it can. */
@@ -633,7 +649,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const discardWords = (t: FakeTrack | undefined, reason: string | null): string | null =>
     reason && discardSkipped(reason, !!t && reason === 'file_missing' && missingAction(s, t) === DOWNLOAD_AGAIN);
   const UNDO_STEP: Record<string, string> = { added_as_new: 'add_new', swapped: 'swap', repointed: 'convert', converted: 'convert',
-    renamed: 'rename', placed_missing: 'add_new' };
+    renamed: 'rename', placed_missing: 'convert' };
   function runUndo(kind: string, ids: string[], batch: AiffBatch | null): JobStart {
     return startJob(kind, kind === 'undo_upgrade' && ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
       const results: UndoItem[] = [];
@@ -1577,8 +1593,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!t) return fail('changed', CHANGED);
       if (!candidate || typeof candidate !== 'object' || !candidate.id) return fail('refused', 'That is not a version from the list.');
       if (candidate.current) return fail('refused', 'This is the version you have now.');
-      return startJob('use_candidate', track_id, (finish) => syntheticDownload(t, String(candidate.source), candidate.title,
-        () => finishReplace(t, String(candidate.source), finish)));
+      return replaceWith(t, 'use_candidate', String(candidate.source), candidate.title);
     },
     async use_link(track_id: string, url: string, _expect?: string | null) {
       if (syncRunning()) return fail('sync_running', MSG.sync_running);
@@ -1587,8 +1602,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const source = /qobuz\.com/.test(url) ? 'qobuz' : /music\.youtube/.test(url) ? 'youtube_music'
         : /soundcloud\.com/.test(url) ? 'soundcloud' : /youtu\.?be/.test(url) ? 'youtube' : null;
       if (!source) return fail('refused', 'Paste a Qobuz, YouTube, YouTube Music or SoundCloud link.');
-      return startJob('use_link', track_id, (finish) => syntheticDownload(t, source, t.title,
-        () => finishReplace(t, source, finish)));
+      return replaceWith(t, 'use_link', source, t.title);
     },
     async reject_current(track_id: string, _expect?: string | null) {
       const t = track(track_id);
@@ -1598,6 +1612,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         if (problem) return finish(false, null, 'refused', problem);
         const path = supersededPath(t);
         if (t.source) t.rejected_sources.push(`${t.source}:${t.track_id}`);
+        delete t.file;
         Object.assign(t, { status: 'missing', cutoff_hz: null, source: null, codec: null, next_try_days: null,
           upgrade: null, rekordbox_check: { reason: 'wrong_song', since: dateOnly(new Date()) } });
         finish(true, opResult(t, 'rejected', `moved to Superseded/${t.folder}/`, { path }));
@@ -1632,17 +1647,19 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     // no delay of its own, as `missing_files_preview`; its file names, room and rekordbox are not worked out here
     async upgrade_preview(track_ids: string[] | null, mode: 'same_track' | 'new_track' | 'discard' = 'same_track', all = false) {
       if (!['same_track', 'new_track', 'discard'].includes(mode)) return badArgs('mode must be one of same_track, new_track, discard.');
-      if (all && track_ids?.length) return badArgs('Name the songs, or ask for all of them: not both.');
-      if (all && mode !== 'same_track') return badArgs('Upgrade all is Same track: name the songs for a New track or a Discard.');
+      if (all && track_ids?.length) return badArgs('Name the songs, or ask for all of them: not both.', 'conflicting_flags');
+      if (all && mode !== 'same_track') {   // select.ALL_IS_SAME_TRACK
+        return badArgs('All of them is Same track only; name the songs to add them as new tracks.', 'conflicting_flags');
+      }
       if (!all && !Array.isArray(track_ids)) return badArgs('Name the songs, or ask for all of them.');
-      const asked = [...new Set(all ? readyTracks(s).map((t) => t.track_id) : track_ids!)];
+      const asked = all ? upgradeAllIds() : [...new Set(track_ids!)];
       const rows: SelectionRow[] = asked.map((key) => {
         const t = track(key);
         const up = t?.upgrade;
         const present = t && up ? presentOf(t) : null;
         return { key, same_track: t ? sameTrackReason(t) : 'no_upgrade',
           new_track: !up ? 'no_upgrade' : present === 'missing' ? 'file_missing' : present === 'away' ? 'away' : null,
-          aiff: !!t && /\.aiff?$/i.test(pathOf(t) ?? ''), lossless: up?.what === 'lossless version',
+          aiff: !!t && swapPossible(t), lossless: up?.what === 'lossless version',
           folder_gone: !!up && t?.away === 'folder_missing' };
       });
       const items = rows.map((r) => {
@@ -1666,8 +1683,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const parked = rows.filter((r) => r.new_track !== 'no_upgrade' && r.new_track !== 'file_missing').map((r) => r.key);
       const missing = rows.filter((r) => r.new_track === 'file_missing').length;
       const ways = selectionWays(rows, rekordboxStatus(s).state);
+      // as `batches.upgrade_preview`: a Same track that makes a new AIFF points rekordbox's track at it
+      const needs_rekordbox_closed = !!rekordboxStatus(s).running && mode === 'same_track'
+        && rows.some((r) => !r.aiff && ids.includes(r.key));
       return ok({ ...rest, items: selectionItems(items as Extract<typeof items[number], { what_text: string }>[], rows, ways),
-        space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed: false },
+        space: [], rekordbox: { ...rekordboxStatus(s), needs_rekordbox_closed },
         ways, discard: discardButton(parked, asked, missing),
         before_text: mode === 'same_track' ? selectionBefore(rows, rekordboxStatus(s).state) : null });
     },
@@ -1696,12 +1716,24 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           }
           const t = track(ids[n++]);
           const why = mode === 'discard' ? discardReason(t) : t?.upgrade ? null : 'no_upgrade';
-          if (why || !t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: why,
-            message: why === 'file_missing' ? discardWords(t, why) : null, path: null, rekordbox: null });
-          else {
+          // one song that can't go ends the job with its own words (`HubApi._each_work`)
+          if (why || !t?.upgrade) {
+            const message = why === 'file_missing' ? discardWords(t, why) : null;
+            if (ids.length === 1) {
+              batchStop = null;
+              return finish(false, null, 'changed', message ?? 'No better version is waiting for this track any more.');
+            }
+            results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: why, message, path: null, rekordbox: null });
+          } else {
             emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: songName(t), lead: '', count: '' } as HubEvent);
-            if (mode === 'discard') { t.upgrade = null; results.push(itemOf(t, mode, 'upgrade discarded')); }
-            else { apply(t, 'add_new', null); results.push(itemOf(t, mode, 'added as a new file, the old one is in Superseded')); }
+            if (mode === 'discard') {   // `upgrades.discard`: this version is never offered again
+              t.rejected_sources.push(`${t.upgrade.source}:${t.upgrade.source_id}`);
+              t.upgrade = null;
+              results.push(itemOf(t, mode, 'upgrade discarded'));
+            } else if (presentOf(t) !== 'here') {   // `upgrades.add_new` measures the current file first
+              if (ids.length === 1) { batchStop = null; return finish(false, null, 'refused', NOT_THERE); }
+              results.push({ track: t.track_id, action: mode, state: 'failed', reason: null, message: NOT_THERE, path: null, rekordbox: null });
+            } else { apply(t, 'add_new', null); results.push(itemOf(t, mode, 'added as a new file, the old one is in Superseded')); }
           }
           setTimeout(next, 500 / speed);
         };
@@ -1709,7 +1741,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       }, 'upgrade');
     },
     async upgrade_all() {
-      const ids = s.tracks.filter((t) => t.in_playlists && !t.hidden && t.upgrade && sameTrackReason(t) === null).map((t) => t.track_id);
+      const ids = upgradeAllIds();
       if (!ids.length) return fail('refused', 'None of these can be upgraded right now.');
       return runAiff('upgrade_all', ids);
     },
@@ -1969,13 +2001,34 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
   };
 
+  /** The job of `use_candidate` and `use_link`, as `ops.use_candidate`: refused when the song's file isn't where it was
+   *  (`ops.refusal`), else the download and the replacement. */
+  function replaceWith(t: FakeTrack, kind: 'use_candidate' | 'use_link', source: string, title: string): JobStart {
+    return startJob(kind, t.track_id, (finish) => {
+      if (pathOf(t) && !fileThere(t)) return void setTimeout(() => finish(false, null, 'refused', NOT_THERE), 300 / speed);
+      syntheticDownload(t, source, title, () => finishReplace(t, source, finish));
+    });
+  }
+  /** The new version is the song's file. An old file goes to Superseded/ with what belonged to it: its source is not
+   *  offered again, the check asks for new cues, and a better version waiting for it is deleted. */
   function finishReplace(t: FakeTrack, source: string, finish: Finish) {
     const lossless = source === 'qobuz';
+    if (pathOf(t)) {
+      if (t.source) t.rejected_sources.push(`${t.source}:${t.track_id}`);
+      t.rekordbox_check = { reason: 'wrong_song', since: dateOnly(new Date()) };
+      intoNewAiff(t);
+    }
     Object.assign(t, { status: lossless ? 'lossless' : 'not_lossless', cutoff_hz: lossless ? null : 20000, source,
-      codec: lossless ? 'flac' : 'aac', rekordbox_check: { reason: 'wrong_song', since: dateOnly(new Date()) } });
+      codec: lossless ? 'flac' : 'aac', upgrade: null });
     finish(true, opResult(t, 'replaced', 'the old file is in Superseded'));
   }
 
+  /** `HubApi._upgrade_all_ids`: the songs of To-do's Upgrade ready group whose Same track can run
+   *  (`select.upgrade_all_ids`), what Upgrade all runs and its dry run names. */
+  function upgradeAllIds(): string[] {
+    const items = todoView('upgrade_ready', false).groups[0]?.items ?? [];
+    return [...new Set(items.filter((i) => 'same_track' in i && i.same_track === null).map((i) => i.track_id))];
+  }
   /** views.same_track_reason for a fake track: null when Same track can run now. */
   function sameTrackReason(t: FakeTrack): string | null { return sameTrackReasonOf(s, t); }
   /** the CDJ group's `all` (Convert all can do n now, k wait: the `cdj` plan's total and waiting) and its stopped batch */
@@ -2057,7 +2110,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (t.hidden) { hidden_count++; hiddenIn[g] = (hiddenIn[g] ?? 0) + 1; }
       else { chips[g]++; counted.add(t.track_id); }
       if (!t.hidden || show_hidden) items[g].push(withRow({ ...trackRow(t), group: g, detail: g === 'missing_file' ? itemDetail(s, t)
-        : todoDetail(t, g, g === 'upgrade_ready' ? (plain) => autoDetail(s, t, sameTrackReason(t), plain) : undefined), free: todoFree(t, g),
+        : g === 'upgrade_ready' ? autoDetail(s, t, sameTrackReason(t), upgradeStatus(t.upgrade!, sameTrackFormatOk(s, t)))
+        : todoDetail(t, g), free: todoFree(t, g),
         file_state: todoFileState(t), ...(g === 'upgrade_ready' ? { same_track: sameTrackReason(t) } : {}),
         ...(g === 'missing_file' ? { missing: missingView(s, t)! } : {}) }));
     }

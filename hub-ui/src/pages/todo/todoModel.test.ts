@@ -636,6 +636,14 @@ describe('the U1 states in fake mode', () => {
     };
     expect(await block('todo:upgrade-mp3-same')).toMatchObject({ swap_possible: true, swap_how: 'new_aiff' });
     expect(await block('todo:upgrade-unreadable')).toMatchObject({ swap_possible: false, why_not: 'rekordbox_unreadable' });
+    // the row says what the card says, whatever else holds the song up
+    const row = async (away: boolean) => {
+      const f = createFakeBridge('todo:upgrade-unreadable');
+      if (away) f._ctx.s.tracks.find((t) => t.track_id === 't2')!.away = 'offline';
+      const todo = (await f.todo('upgrade_ready', false)) as Todo & { ok: true };
+      return todo.groups[0].items.find((i) => i.track_id === 't2')!.detail;
+    };
+    expect([await row(false), await row(true)]).toEqual(Array(2).fill('Lossless ready · new rekordbox track'));
     expect((await block('todo:upgrade-no-rekordbox')).rekordbox.state).toBe('none');
   });
 });
