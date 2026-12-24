@@ -1,7 +1,7 @@
 // Fake mode only: what each row of the Sync plan is and what the plan says of its kinds, as `views.plan_why`,
 // `in_scope`, `plan_section`, `plan_sections`, `plan_kinds` and `plan_scope` say it (issue 39, phase 6, V6.7/V6.8).
 // `numberPlan` (plan.ts) puts the facts on a scenario's rows.
-import type { PlanKind, PlanSection, PreviewAction, SyncKind } from '../types';
+import type { EmptyKind, PlanKind, PlanSection, PreviewAction, ReadStatus, SyncKind } from '../types';
 
 export type Scope = { off: string[]; weekly_off: string[] };
 type Held = Pick<PreviewAction, 'in'>;
@@ -109,3 +109,23 @@ export function planScope(rows: (Held & Pick<PreviewAction, 'run' | 'section' | 
   const allOff = !rows.some((a) => collectionsOn(a, off));
   return [taken.length, planScopeText(taken.length, playlists, isPlaylist.size - playlists, allOff)];
 }
+
+/** `words.waiting_answers_text` */
+export function waitingAnswersText(n: number): string | null {
+  if (n <= 0) return null;
+  return n === 1 ? '1 song waits for your answer on the To-do page.'
+    : `${n.toLocaleString('en-US')} songs wait for your answer on the To-do page.`;
+}
+
+/** `words.deferred_checks_text` */
+export function deferredChecksText(n: number): string | null {
+  if (n <= 0) return null;
+  const allowance = "so today's Qobuz allowance isn't used up.";
+  return n === 1 ? `1 first upgrade check of your imported music waits for later runs, ${allowance}`
+    : `${n.toLocaleString('en-US')} first upgrade checks of your imported music wait for later runs, ${allowance}`;
+}
+
+/** `views.auto_read_due`: whether the page starts the session's automatic read now. */
+export const autoReadDue = (status: Pick<ReadStatus, 'auto_read' | 'reading' | 'problem'>, empty: EmptyKind | null,
+  syncRunning: boolean): boolean =>
+  !status.auto_read && !status.reading && !syncRunning && status.problem !== 'not_set_up' && empty !== 'not_set_up';

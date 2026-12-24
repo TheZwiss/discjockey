@@ -274,6 +274,11 @@ REGISTRY = {
     "plan_sections": views.plan_sections,
     "plan_kinds": views.plan_kinds,
     "plan_scope": views.plan_scope,
+    # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
+    "waiting_answers_text": words.waiting_answers_text,
+    "deferred_checks_text": words.deferred_checks_text,
+    "login_block_line": words.login_block_line,
+    "auto_read_due": views.auto_read_due,
 }
 
 

@@ -6,9 +6,9 @@ const act = (kind: string, id: string, folder = 'Hard_Bounce', place = 1): Previ
   id: `act:${kind}:${id}:${place}`, kind, reason: kind === 'acquire' ? 'new' : null, track_id: id, artist: `Artist ${id}`, title: `Title ${id}`,
   folder, to_dir: `Library/${folder}`, to_not_lossless: false, src: null, cover_url: null, in: [], why: 'new' });
 const preview = (...actions: PreviewAction[]): SyncPreview => ({
-  read_status: { said: null, login_block: null, blocked: false, blocked_text: null, read_at: null, minutes_ago: 0, problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: true,
+  read_status: { said: null, login_block: null, login_block_text: null, blocked: false, blocked_text: null, read_at: null, minutes_ago: 0, problem: null, message: '', lines_changed: false, reading: false, offline: false, auto_read: true,
     problem_service: null, services: [] },
-  waiting_answers: 0, deferred_checks: 0,
+  waiting_answers: 0, waiting_answers_text: null, deferred_checks: 0, deferred_checks_text: null, auto_read_due: false,
   counts: null, groups: [{ key: 'acquire:new', label: 'Download (new)', actions }], estimate: null, never: [], folders: [],
   in_playlists: null, ambiguous: [],
   dropped: [], notes: [], empty: null, collections: {}, auto_upgrade: null, read_id: 'read:1', plan_id: null, presets: [], sections: [], kinds: [], weekly_kinds: [], scope_tracks: 0, scope_text: '',

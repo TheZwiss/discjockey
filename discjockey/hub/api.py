@@ -939,13 +939,17 @@ class HubApi:
         added, removed, switched or retargeted since). A file that can't be read: unchanged. No good read: False."""
         return stored is not None and now is not None and now != stored
 
-    def _logins(self) -> list[tuple[str, bool]]:
-        """(service, logged in) for each playlist service the switched-on playlists.txt lines use, in line order.
-        A local check of each service's login files, never a network call."""
+    def _playlist_rows(self) -> list[pf.Row]:
+        """The lines of playlists.txt for a read status; none when the file can't be read."""
         try:
-            used = list(dict.fromkeys(r.service for r in pf.load(self._paths.playlists_file).rows if r.enabled))
+            return pf.load(self._paths.playlists_file).rows
         except Exception:  # noqa: BLE001 - a file that can't be read or a library that is gone: no list, never a failed poll
             return []
+
+    def _logins(self, rows: Sequence[pf.Row]) -> list[tuple[str, bool]]:
+        """(service, logged in) for each playlist service the switched-on playlists.txt lines (of `rows`) use, in line
+        order. A local check of each service's login files, never a network call."""
+        used = list(dict.fromkeys(r.service for r in rows if r.enabled))
         logins = []
         for service in used:
             try:
@@ -1297,10 +1301,11 @@ class HubApi:
 
     def _dashboard_view(self) -> dict:
         """The Dashboard's answer: the window's `dashboard` and the command line's `status` both carry it."""
+        rows = self._playlist_rows()
         return views.dashboard(self._shown_state(), self._settings(), self._read_view(), self._reports(), self._folders(),
                                setup_status(self._support, self._paths, self._music_status(), self._svc.which),
                                self._today(), self._svc.now(),
-                               self._reading(), self._logins())
+                               self._reading(), self._logins(rows), rows)
 
     @bridge
     def sidebar(self) -> dict:
@@ -1360,10 +1365,12 @@ class HubApi:
         where = views.sites(state, lines, folders).place
         read = self._read_view(strict=True)  # a refused settings.json is the answer here, not an empty preview
         running = bool(self._svc.rekordbox_running())  # once for the whole answer: it is a `ps` of ~40 ms
+        # asked only while the automatic read is still open: the registry is read for it, on every later tick too
+        sync_running = not read.auto_read and self._jobs.sync_running()
         answer = views.sync_preview(read, state, self._settings(), self._today(), self._svc.now(),
-                                    self._reading(), self._cover(self._images(read.prep)), self._logins(), where,
+                                    self._reading(), self._cover(self._images(read.prep)), self._logins(lines), where,
                                     views.song_places(state, lines, folders, overrides),
-                                    self._auto_upgrade_ready(state, read.prep, running))
+                                    self._auto_upgrade_ready(state, read.prep, running), lines, sync_running)
         if read.prep is not None:
             answer["plan_id"] = self._store_sync_plan(answer, state.get("generation"))
         if words := views.search_query(search):
@@ -1488,8 +1495,9 @@ class HubApi:
     @bridge
     def job_status(self) -> dict:
         read = self._read_view(plan=False)  # the head only: this runs on every window refresh, no plan is derived
+        rows = self._playlist_rows()
         return {**self._jobs.status(), "read_status": views.read_status(read, self._svc.now(), self._reading(),
-                                                                           self._logins()),
+                                                                       self._logins(rows), rows),
                 "last_sync": self._last_sync()}
 
     @bridge

@@ -68,6 +68,8 @@ class ReadStatus(TypedDict):
                                                    "order.")]
     login_block: Annotated[ProblemWords | None, F("A playlist service that has to be connected (or connected again) "
                                                   "before a read: the banner's words and link; null when none.")]
+    login_block_text: Annotated[str | None, F("Which playlists wait for that login, in one sentence; null without a "
+                                              "`login_block`.")]
     blocked: Annotated[bool, F("Whether Read playlists can't run.")]
     blocked_text: Annotated[str | None, F("Why Read playlists can't run: a service to connect first, else setup to "
                                           "finish; null when it can. A running sync is no part of it.")]
@@ -595,8 +597,12 @@ class SyncPreview(TypedDict):
         "The line under that number: where they are, or that everything is switched off; empty when nothing is planned.")]
     waiting_answers: Annotated[int, F("Songs held back until the user answers \"Is this the same song?\" (not "
                                       "downloaded meanwhile).")]
+    waiting_answers_text: Annotated[str | None, F("The sentence for them; null with none.")]
     deferred_checks: Annotated[int, F("First upgrade checks of imported music that the per-run cap left for later "
                                       "runs.")]
+    deferred_checks_text: Annotated[str | None, F("The sentence for them; null with none.")]
+    auto_read_due: Annotated[bool, F("The Sync page should start this session's automatic read now: none has started, "
+                                     "setup is done, and no read and no sync runs.", shown=False)]
     groups: Annotated[list[PreviewGroup], F("The actions by group, in the order the page lists them.")]
     estimate: Annotated[SyncEstimate | None, F("How long it takes and which service does the downloads; null before "
                                                "a read.")]

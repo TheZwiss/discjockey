@@ -35,6 +35,23 @@
     {"id": "scope_text_one_name", "fn": "plan_scope", "args": [[{"kind": "upgrade", "reason": null, "why": "weekly", "in": ["folder:/Music/Techno"], "run": 1, "folder": "Techno", "section": "Techno", "left_out": false}, {"kind": "acquire", "reason": "new", "why": "new", "in": ["playlist:t"], "run": 0, "folder": "Techno", "section": "Techno", "left_out": false}], {"playlist:a": "A", "playlist:b": "B", "playlist:t": "Techno", "folder:/Music/House": "House", "folder:/Music/Techno": "Techno", "folder:/Music/Old": "Old Stuff"}, []], "expect": [2, "to sync in 1 playlist"]},
     {"id": "scope_text_everything_off", "fn": "plan_scope", "args": [[{"kind": "upgrade", "reason": null, "why": "weekly", "in": ["playlist:a"], "run": 0, "folder": "A", "section": "A", "left_out": true}, {"kind": "upgrade", "reason": null, "why": "weekly", "in": ["folder:/Music/House"], "run": 1, "folder": "House", "section": "House", "left_out": true}], {"playlist:a": "A", "playlist:b": "B", "playlist:t": "Techno", "folder:/Music/House": "House", "folder:/Music/Techno": "Techno", "folder:/Music/Old": "Old Stuff"}, []], "expect": [0, "everything switched off"]},
     {"id": "scope_text_every_collection_off", "fn": "plan_scope", "args": [[{"kind": "acquire", "reason": "new", "why": "new", "in": ["playlist:a"], "run": 0, "folder": "A", "section": "A", "left_out": true}, {"kind": "upgrade", "reason": null, "why": "weekly", "in": ["folder:/Music/House"], "run": 1, "folder": "House", "section": "House", "left_out": true}], {"playlist:a": "A", "playlist:b": "B", "playlist:t": "Techno", "folder:/Music/House": "House", "folder:/Music/Techno": "Techno", "folder:/Music/Old": "Old Stuff"}, ["playlist:a", "folder:/Music/House"]], "expect": [0, "every playlist and folder switched off"]},
-    {"id": "scope_text_nothing_planned", "fn": "plan_scope", "args": [[], {}, []], "expect": [0, ""]}
+    {"id": "scope_text_nothing_planned", "fn": "plan_scope", "args": [[], {}, []], "expect": [0, ""]},
+    {"id": "answers_none", "fn": "waiting_answers_text", "args": [0], "expect": null},
+    {"id": "answers_one", "fn": "waiting_answers_text", "args": [1], "expect": "1 song waits for your answer on the To-do page."},
+    {"id": "answers_many", "fn": "waiting_answers_text", "args": [3], "expect": "3 songs wait for your answer on the To-do page."},
+    {"id": "deferred_none", "fn": "deferred_checks_text", "args": [0], "expect": null},
+    {"id": "deferred_one", "fn": "deferred_checks_text", "args": [1], "expect": "1 first upgrade check of your imported music waits for later runs, so today's Qobuz allowance isn't used up."},
+    {"id": "deferred_many", "fn": "deferred_checks_text", "args": [40], "expect": "40 first upgrade checks of your imported music wait for later runs, so today's Qobuz allowance isn't used up."},
+    {"id": "login_one_line", "fn": "login_block_line", "args": ["not_set_up", "qobuz", ["Qobuz_Picks"], false], "expect": "Qobuz_Picks isn't read until Qobuz is connected."},
+    {"id": "login_two_lines", "fn": "login_block_line", "args": ["not_set_up", "qobuz", ["A", "B"], false], "expect": "A and B aren't read until Qobuz is connected."},
+    {"id": "login_five_lines", "fn": "login_block_line", "args": ["not_set_up", "qobuz", ["A", "B", "C", "D", "E"], false], "expect": "A, B, C and 2 more aren't read until Qobuz is connected."},
+    {"id": "login_no_line", "fn": "login_block_line", "args": ["not_set_up", "youtube_music", [], false], "expect": "Your YouTube Music playlists aren't read until YouTube Music is connected."},
+    {"id": "login_expired", "fn": "login_block_line", "args": ["login_expired", "soundcloud", ["Sets"], true], "expect": "Sets isn't read until you connect SoundCloud again. Your other playlists sync as usual."},
+    {"id": "login_only_this_service", "fn": "login_block_line", "args": ["not_set_up", "qobuz", ["Qobuz_Picks"], true], "expect": "Qobuz_Picks isn't read until Qobuz is connected. Your other playlists sync as usual."},
+    {"id": "auto_read_first", "fn": "auto_read_due", "args": [{"auto_read": false, "reading": false, "problem": null}, "no_preview", false], "expect": true},
+    {"id": "auto_read_done", "fn": "auto_read_due", "args": [{"auto_read": true, "reading": false, "problem": null}, null, false], "expect": false},
+    {"id": "auto_read_reading", "fn": "auto_read_due", "args": [{"auto_read": false, "reading": true, "problem": null}, null, false], "expect": false},
+    {"id": "auto_read_sync_runs", "fn": "auto_read_due", "args": [{"auto_read": false, "reading": false, "problem": null}, null, true], "expect": false},
+    {"id": "auto_read_not_set_up", "fn": "auto_read_due", "args": [{"auto_read": false, "reading": false, "problem": "not_set_up"}, "no_preview", false], "expect": false}
   ]
 }

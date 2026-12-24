@@ -952,19 +952,20 @@ export function setupComplete(): FakeSetup {
 export const readServices = (qobuzConnected = true): ReadStatus['services'] => [
   { service: 'spotify', name: 'Spotify', connected: true }, { service: 'qobuz', name: 'Qobuz', connected: qobuzConnected }];
 /** The read status without the words worked out from it */
-type StoredRead = Omit<ReadStatus, 'said' | 'login_block' | 'blocked' | 'blocked_text'>;
+type StoredRead = Omit<ReadStatus, 'said' | 'login_block' | 'login_block_text' | 'blocked' | 'blocked_text'>;
 /** The read status as the bridge answers it: `services` worked out now, like `api._logins` — the services the
  *  switched-on lines use, in line order, Spotify connected when its login is there, Qobuz unless the scenario took
  *  its login away. So a Spotify left out in Setup is no problem while no line uses it (plan stage 3, D1). Then the
  *  words from those facts (`views.read_words`). */
 export function readStatus(s: FakeState): ReadStatus {
-  const used = [...new Set(s.playlists.filter((p) => p.enabled).map((p) => serviceOfLink(p.link)))];
+  const lines = s.playlists.filter((p) => p.enabled).map((p): [string, PlaylistService] => [p.folder, serviceOfLink(p.link)]);
+  const used = [...new Set(lines.map(([, x]) => x))];
   // SoundCloud and YouTube Music are read without a login: always connected (not_needed)
   const connected = (x: PlaylistService) => (x === 'spotify' ? s.setup.spotify_login
     : x === 'qobuz' ? !s.qobuzNotConnected : true);
   const services = used.map((x) => ({ service: x, name: SERVICE_NAME[x], connected: connected(x) }));
   const r = s.read_status;
-  return { ...r, services, ...readWords(r.problem, r.problem_service, r.message, services, !s.setup.playlists) };
+  return { ...r, services, ...readWords(r.problem, r.problem_service, r.message, services, !s.setup.playlists, lines) };
 }
 export function readOk(minutes = 2, now = new Date()): StoredRead {
   return { read_at: iso(new Date(now.getTime() - minutes * 60000)), minutes_ago: minutes, problem: null,

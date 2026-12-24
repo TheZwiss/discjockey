@@ -439,6 +439,24 @@ def plan_scope_text(tracks: int, playlists: int, folders: int, all_off: bool) ->
     return f"to sync in {where}"
 
 
+def waiting_answers_text(n: int) -> str | None:
+    """Beside the Sync plan: the songs held back until the user answers "Is this the same song?"; None with none."""
+    if n <= 0:
+        return None
+    return plural(n, "1 song waits for your answer on the To-do page.",
+                  "{n:,} songs wait for your answer on the To-do page.")
+
+
+def deferred_checks_text(n: int) -> str | None:
+    """Beside the Sync plan: the first upgrade checks of imported music that the per-run cap left for later; None with
+    none."""
+    if n <= 0:
+        return None
+    allowance = "so today's Qobuz allowance isn't used up."
+    return plural(n, f"1 first upgrade check of your imported music waits for later runs, {allowance}",
+                  f"{{n:,}} first upgrade checks of your imported music wait for later runs, {allowance}")
+
+
 def before_start_line(n: int) -> str:
     """Plan stage C §3's Sync before-start Hint: said before a sync starts (the Sync page). The
     check happens when the phase begins, at the end of the sync, so rekordbox may still be quit until then. The phase
@@ -2832,6 +2850,24 @@ def read_blocked_text(service: str | None, needs_setup: bool) -> str | None:
     if service:
         return NOT_CONNECTED.format(name=PLAYLIST_NAMES[service])
     return FINISH_SETUP_FIRST if needs_setup else None
+
+
+def login_block_line(kind: str, service: str, folders: Sequence[str], others: bool) -> str:
+    """What the login of a read status' `login_block` holds up: the switched-on playlists of `service` by their
+    `folders` (three at most, the rest counted; none known: "Your Qobuz playlists"). `kind`: `not_set_up` |
+    `login_expired`; `others`: there are switched-on lines of another service."""
+    name = PLAYLIST_NAMES[service]
+    until = f"you connect {name} again" if kind == "login_expired" else f"{name} is connected"
+    shown, more = list(folders[:3]), len(folders) - 3
+    if more > 0:
+        subject = f"{', '.join(shown)} and {count(more)} more"
+    elif len(shown) > 1:
+        subject = f"{', '.join(shown[:-1])} and {shown[-1]}"
+    else:
+        subject = shown[0] if shown else f"Your {name} playlists"
+    verb = "isn't" if len(folders) == 1 else "aren't"
+    rest = " Your other playlists sync as usual." if others else ""
+    return f"{subject} {verb} read until {until}.{rest}"
 
 
 # --- To-do decisions (phase 6, V6.3) ---

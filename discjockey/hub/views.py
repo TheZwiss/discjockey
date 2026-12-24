@@ -313,10 +313,12 @@ class ReadView:
 
 
 def read_words(problem: str | None, problem_service: str | None, message: str, services: Sequence[Mapping],
-               no_active_playlist: bool) -> dict:
+               no_active_playlist: bool, lines: Sequence[Sequence[str]] = ()) -> dict:
     """What the read status says: `said`, the last read's problem in words; `login_block`, the playlist service that
-    has to be connected (or connected again) before a read; `blocked` and `blocked_text`, that Read playlists can't run and why. A running
-    sync is no part of it: no answer comes when one starts. `services`: the answer's rows (`service`, `connected`).
+    has to be connected (or connected again) before a read, and `login_block_text`, which playlists wait for that login;
+    `blocked` and `blocked_text`, that Read playlists can't run and why. A running sync is no part of it: no answer
+    comes when one starts. `services`: the answer's rows (`service`, `connected`); `lines`: the switched-on lines of
+    playlists.txt as (folder, service), in the file's order.
 
     A login is needed, in this order, when the read found one expired (Spotify when it names no service), when a
     service playlists.txt uses isn't connected, or when the read found one missing for a service that list doesn't
@@ -332,18 +334,24 @@ def read_words(problem: str | None, problem_service: str | None, message: str, s
         block = ("not_set_up", problem_service)
     needs_setup = problem == "not_set_up" and not problem_service and no_active_playlist
     blocked_text = read_blocked_text(block[1] if block else None, needs_setup)
+    held = None
+    if block:
+        held = words.login_block_line(block[0], block[1], [folder for folder, service in lines if service == block[1]],
+                                      any(service != block[1] for _, service in lines))
     return {"said": problem_words(problem, message, problem_service) if problem else None,
             "login_block": problem_words(block[0], None, block[1]) if block else None,
+            "login_block_text": held,
             "blocked": blocked_text is not None, "blocked_text": blocked_text}
 
 
-def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]]) -> dict:
+def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]],
+                lines: Sequence[pf.Row] = ()) -> dict:
     """"Playlists read 2 min ago · ↻" (the wire field is `read_status`). problem: the last read's problem kind
     (offline: the data shown is older); problem_service: the playlist service it is about, else null. auto_read: the
     hub's one automatic read of this session has started (the Sync page then never reads by itself). lines_changed:
     playlists.txt's lines changed since the read, so the plan is from the old lines. services: each playlist service
     playlists.txt uses with whether its login is there; `logins` is (service, connected) in that order, worked out by
-    the caller (this module does no I/O)."""
+    the caller (this module does no I/O). `lines`: the lines of playlists.txt, switched-off ones too."""
     read_at = read.read_at
     services = [{"service": s, "name": PLAYLIST_SERVICES[s], "connected": ok} for s, ok in logins]
     return {"read_at": read_at.isoformat(timespec="seconds") if read_at else None,
@@ -352,7 +360,16 @@ def read_status(read: ReadView, now: datetime, reading: bool, logins: Sequence[t
             "lines_changed": read.lines_changed, "reading": reading, "offline": read.problem == "offline",
             "auto_read": read.auto_read,
             "services": services,
-            **read_words(read.problem, read.problem_service, read.message, services, read.no_active_playlist)}
+            **read_words(read.problem, read.problem_service, read.message, services, read.no_active_playlist,
+                         [(r.folder, r.service) for r in lines if r.enabled])}
+
+
+def auto_read_due(status: Mapping, empty: str | None, sync_running: bool) -> bool:
+    """Whether the Sync page starts the session's one automatic read now: none has started, setup is done (`empty` and
+    the last read's problem are not `not_set_up`), and no read and no sync of any process runs. `status`: the preview's
+    read status, `empty` why the preview shows nothing."""
+    return not (status["auto_read"] or status["reading"] or sync_running
+                or "not_set_up" in (status["problem"], empty))
 
 
 # --- run history (reports/*.json) ---
@@ -453,7 +470,8 @@ def needs_you(state: dict) -> dict:
 
 
 def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tuple[str, dict]], folder_order: list[str],
-              setup: dict, today: date, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]] = ()) -> dict:
+              setup: dict, today: date, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]] = (),
+              lines: Sequence[pf.Row] = ()) -> dict:
     money = budget(state, settings, today)
     m = moneys(state, settings, today)
     prep = read.prep
@@ -470,7 +488,7 @@ def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tup
         empty = "not_set_up"
     elif not state["tracks"]:
         empty = "empty_library"
-    return {"greeting": greeting(now), "read_status": read_status(read, now, reading, logins),
+    return {"greeting": greeting(now), "read_status": read_status(read, now, reading, logins, lines),
             "tiles": {"lossless": lossless_share(state), "qobuz_today": money,
                       "still_to_load": still_to_load(prep, gate(m), state),
                       "account_today": next((c for c in limit_cards(state, settings, today) if c["set_up"]), None)},
@@ -3921,7 +3939,7 @@ def matches_search(query: str, artist: str, title: str) -> bool:
 def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, now: datetime, reading: bool,
                  cover: Url | None = None, logins: Sequence[tuple[str, bool]] = (),
                  where: Callable[[str], str] | None = None, places: Places | None = None,
-                 auto_upgrade: dict | None = None) -> dict:
+                 auto_upgrade: dict | None = None, lines: Sequence[pf.Row] = (), sync_running: bool = False) -> dict:
     """The check before the start: every planned action in groups, each with the id the page sends back ticked.
     `auto_upgrade` (issue 33 stage C, issue 43): `{on, ready, places, place_notes}` from the api (`ready`: the upgrades
     the sync's last phase would put in place; `places`: the missing songs it would give their parked better version;
@@ -3931,13 +3949,16 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     its song belongs to (`_members`; Sync's switches leave a row out only when every one of them is off, issue 37),
     and `collections` names each of them (target -> name). Every row says `why` it is planned; a row of `groups` also
     the `section` it stands under and whether the switches leave it out, and `sections` lists those the sync takes rows
-    from (`plan_sections`)."""
+    from (`plan_sections`). `lines`: the lines of playlists.txt (`read_status`); `sync_running`: a sync of any process
+    runs (`auto_read_due`)."""
     prep = read.prep
-    status = read_status(read, now, reading, logins)
+    status = read_status(read, now, reading, logins, lines)
     if prep is None:
-        return {"read_status": status, "counts": None, "groups": [], "estimate": None, "never": [], "folders": [],
+        return {"read_status": status, "auto_read_due": auto_read_due(status, "no_preview", sync_running),
+                "counts": None, "groups": [], "estimate": None, "never": [], "folders": [],
                 "in_playlists": None, "ambiguous": [], "dropped": [], "notes": [], "empty": "no_preview",
-                "waiting_answers": 0, "deferred_checks": 0, "collections": {}, "auto_upgrade": None,
+                "waiting_answers": 0, "waiting_answers_text": None, "deferred_checks": 0, "deferred_checks_text": None,
+                "collections": {}, "auto_upgrade": None,
                 "read_id": read.read_id, "plan_id": None, "presets": [], "default_how_many": None, "search": None,
                 "sections": [], "kinds": [], "weekly_kinds": [], "scope_tracks": 0, "scope_text": ""}
     from .. import run  # at call time: run imports this module
@@ -3968,7 +3989,10 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     presets, default = how_many(rows, size["left"], settings.scope_off, settings.weekly_off)
     kinds, weekly_kinds = plan_kinds(rows, settings.scope_off, settings.weekly_off)
     scope_tracks, scope_text = plan_scope(rows, names, settings.scope_off)
-    return {"read_status": status, "counts": plan_counts(todo), "kinds": kinds, "weekly_kinds": weekly_kinds,
+    empty = None if todo else "up_to_date"
+    waiting = len({q.song_key for q in prep.plan.questions})
+    return {"read_status": status, "auto_read_due": auto_read_due(status, empty, sync_running),
+            "counts": plan_counts(todo), "kinds": kinds, "weekly_kinds": weekly_kinds,
             "scope_tracks": scope_tracks, "scope_text": scope_text, "groups": grouped,
             "estimate": size,
             "never": [row(a) for a in never],
@@ -3979,10 +4003,11 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
             "dropped": [{"track_id": k, "artist": plan_state["tracks"][k]["artist"],
                          "title": plan_state["tracks"][k]["title"], "folder": plan_state["tracks"][k]["folder"]}
                         for k in prep.plan.dropped],
-            "notes": list(prep.plan.notes), "empty": None if todo else "up_to_date",
+            "notes": list(prep.plan.notes), "empty": empty,
             # W9: songs held for "Is this the same song?", first upgrade checks of imported music the cap left for later
-            "waiting_answers": len({q.song_key for q in prep.plan.questions}),
+            "waiting_answers": waiting, "waiting_answers_text": words.waiting_answers_text(waiting),
             "deferred_checks": prep.plan.deferred_checks,
+            "deferred_checks_text": words.deferred_checks_text(prep.plan.deferred_checks),
             # every collection a row is in, by its target (the browser column's key) -> its name (issue 37)
             "collections": names, "auto_upgrade": auto_upgrade, "read_id": read.read_id,
             # the id the plan is stored under is the api's to give (`HubApi.sync_preview` saves it): a view stores nothing

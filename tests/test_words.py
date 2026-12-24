@@ -576,3 +576,11 @@ def test_why_the_one_song_of_a_batch_did_not_go(row, note, said):
 
 def test_the_sync_scope_line_groups_the_thousands_of_its_counts():
     assert words.plan_scope_text(9, 1200, 1, False) == "to sync in 1,200 playlists and 1 folder"
+
+
+def test_the_lines_beside_the_sync_plan_group_their_thousands():
+    assert words.waiting_answers_text(1200) == "1,200 songs wait for your answer on the To-do page."
+    assert words.deferred_checks_text(1200).startswith("1,200 first upgrade checks of your imported music wait ")
+    folders = [f"F{n}" for n in range(1204)]
+    assert words.login_block_line("not_set_up", "qobuz", folders, False) == (
+        "F0, F1, F2 and 1,201 more aren't read until Qobuz is connected.")

@@ -2318,6 +2318,8 @@ export type ReadStatus = {
    * link; null when none.
    */
   login_block: ProblemWords | null;
+  /** Which playlists wait for that login, in one sentence; null without a `login_block`. */
+  login_block_text: string | null;
   /** Whether Read playlists can't run. */
   blocked: boolean;
   /**
@@ -3048,8 +3050,17 @@ export type SyncPreview = {
   scope_text: string;
   /** Songs held back until the user answers "Is this the same song?" (not downloaded meanwhile). */
   waiting_answers: number;
+  /** The sentence for them; null with none. */
+  waiting_answers_text: string | null;
   /** First upgrade checks of imported music that the per-run cap left for later runs. */
   deferred_checks: number;
+  /** The sentence for them; null with none. */
+  deferred_checks_text: string | null;
+  /**
+   * The Sync page should start this session's automatic read now: none has started, setup is done, and no read
+   * and no sync runs.
+   */
+  auto_read_due: boolean;
   /** The actions by group, in the order the page lists them. */
   groups: PreviewGroup[];
   /** How long it takes and which service does the downloads; null before a read. */

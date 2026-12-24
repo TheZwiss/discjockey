@@ -34,12 +34,13 @@ import { batchCard, batchProgress, checkButtons, checkCard, checkReplaced, dayTe
 import { aiffCard, aiffPlanWords, undoneWords } from './convert';
 import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
-import { inScope, planKinds, planScope, planSection, planSections, planWhy } from './syncPlan';
+import { autoReadDue, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
+  waitingAnswersText } from './syncPlan';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
 import { compareLines } from './folders';
 import { awayMark, batchTipText, groupAllIds, todoRow, todoRowState, type RowSource } from './todoRows';
-import { problemDetail, problemWords, readWords, sentence } from './problemWords';
+import { loginBlockLine, problemDetail, problemWords, readWords, sentence } from './problemWords';
 
 /** What the cutoff card reads of a song's record, as the fake's track has it. */
 type CutoffRecord = { status: FakeTrack['status']; cutoff_hz: number | null; path?: string | null; import_state?: string };
@@ -60,6 +61,11 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   plan_sections: planSections,
   plan_kinds: planKinds,
   plan_scope: planScope,
+  // the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
+  waiting_answers_text: waitingAnswersText,
+  deferred_checks_text: deferredChecksText,
+  login_block_line: loginBlockLine,
+  auto_read_due: autoReadDue,
   // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
   // second line are given
   todo_row: (item: RowSource, name?: string, sub?: string) =>

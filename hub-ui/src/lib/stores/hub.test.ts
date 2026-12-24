@@ -152,7 +152,7 @@ describe('readBlockIn: the read is blocked only by a service playlists.txt uses 
   const both = (spotify: boolean, qobuz: boolean): ReadStatus['services'] => [
     { service: 'spotify', name: 'Spotify', connected: spotify }, { service: 'qobuz', name: 'Qobuz', connected: qobuz }];
   const ok: ReadStatus = { read_at: '2026-10-21T10:00:00Z', minutes_ago: 2, problem: null, problem_service: null,
-    message: '', services: both(true, true), said: null, login_block: null, blocked: false, blocked_text: null, lines_changed: false, reading: false, offline: false, auto_read: false };
+    message: '', services: both(true, true), said: null, login_block: null, login_block_text: null, blocked: false, blocked_text: null, lines_changed: false, reading: false, offline: false, auto_read: false };
   it('is null while nothing is known yet and while every used service is connected', () => {
     expect(readBlockIn(null)).toBeNull();
     expect(readBlockIn(ok)).toBeNull();

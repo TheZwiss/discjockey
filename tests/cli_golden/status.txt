@@ -20,6 +20,7 @@ Lines changed    no
 Reading          no
 Offline          no
 Auto read        no
+Login block      Hard_Bounce and Powertrance aren't read until Spotify is connected.
 Blocked          Connect Spotify first.
 
 Dashboard › Read status › Services

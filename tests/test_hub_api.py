@@ -249,8 +249,10 @@ def started_reads(rec):
 def test_spotify_is_read_by_itself_once_per_session(root):
     api, rec = make_api(root)
     assert api.job_status()["read_status"]["auto_read"] is False
+    assert api.sync_preview()["auto_read_due"] is True
     assert wait_job(api, rec, api.refresh(auto=True)).ok  # the first automatic read
-    assert api.sync_preview()["read_status"]["auto_read"] is True
+    preview = api.sync_preview()
+    assert preview["read_status"]["auto_read"] is True and preview["auto_read_due"] is False
     again = api.refresh(auto=True)  # the Sync page opened again, or after a window reload
     assert again["ok"] is False and again["kind"] == "refused"
     assert len(started_reads(rec)) == 1
@@ -272,6 +274,7 @@ def test_a_qobuz_playlist_without_a_qobuz_login_blocks_the_read_under_qobuz(root
     for status in (api.job_status()["read_status"], api.sync_preview()["read_status"], api.dashboard()["read_status"]):
         assert (status["problem"], status["problem_service"]) == ("not_set_up", "qobuz")
         assert status["services"] == expected
+        assert status["login_block_text"].startswith("Example_Playlist isn't read until Qobuz is connected.")
 
 
 def test_only_the_services_the_switched_on_lines_use_are_listed(root, monkeypatch):

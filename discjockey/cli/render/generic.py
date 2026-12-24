@@ -49,7 +49,9 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           # the title a page puts over a plan's left files: `skipped` or `waiting` count them here
                           "left_text",
                           # how a batch ended, as a page says it (`BatchEnd`): the message and the rows say it here
-                          "end"})
+                          "end",
+                          # the window's own cue to start its automatic read: no command reads by itself
+                          "auto_read_due"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere
@@ -301,6 +303,9 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
         if key in skip or key in repeated or _hidden(key, verbose):
             continue
         if (button and (key in BUTTON_DRAWING or value is None)) or (plan and value in (None, [])):
+            continue
+        # a sentence with nothing to say, of a fact the plain page does not print: no "Login block  none"
+        if value is None and key.endswith(TEXT) and _hidden(key[:-len(TEXT)], verbose):
             continue
         if _one_row(value, verbose):
             out.append(Row(value["label"], value["url"]))

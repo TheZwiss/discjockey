@@ -8,10 +8,11 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan, PreviewAction } from '../types';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind } from '../types';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
-  stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey } from '../../../pages/sync/planModel';
+  stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
+  waitingAnswersLine } from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -197,6 +198,17 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
+  waiting_answers_text: waitingAnswersLine,
+  deferred_checks_text: deferredChecksLine,
+  // the window takes playlists.txt's rows: the lines of the service, and one of another for `others`
+  login_block_line: (kind: 'not_set_up' | 'login_expired', service: PlaylistService, folders: string[], others: boolean) =>
+    readBlockLine(kind, service, [...folders.map((folder) => ({ folder, service, enabled: true })),
+      ...(others ? [{ folder: 'Other', service: service === 'spotify' ? 'qobuz' as const : 'spotify' as const,
+        enabled: true }] : [])]),
+  auto_read_due: (status: Pick<ReadStatus, 'auto_read' | 'reading' | 'problem'>, empty: EmptyKind | null,
+    syncRunning: boolean) => shouldAutoRead({ read_status: status as ReadStatus, empty },
+    { refreshRunning: status.reading, syncRunning }),
   // what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
   plan_why: kindOf,
   in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, kinds: weekly_off as KindKey[] }),

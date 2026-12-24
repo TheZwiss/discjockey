@@ -629,6 +629,14 @@ def test_a_sync_of_any_music_folder_in_the_registry_stops_searches(root):
     assert api.search_candidates("t2")["ok"]
 
 
+def test_the_automatic_read_is_not_due_while_a_terminals_sync_runs(root):
+    api, rec = make_api(root, fallback=FakeFallback)
+    assert api.sync_preview()["auto_read_due"] is True
+    with registered_job(root, "sync", "start_sync"):
+        assert api.sync_preview()["auto_read_due"] is False
+    assert api.sync_preview()["auto_read_due"] is True
+
+
 def test_a_tidy_up_holding_the_library_no_longer_stops_a_search(root):
     api, rec = make_api(root, fallback=FakeFallback)
     with registered_job(root, "tidy", "tidy_up", library_lock=True), run_lock(root.lock):

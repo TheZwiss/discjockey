@@ -22,6 +22,7 @@ import { fold } from './names';
 import { batchBody } from './batchEnd';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
+import { autoReadDue, deferredChecksText, waitingAnswersText } from './syncPlan';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
 import { batchCard, batchProgress, checkButtons, itemText, notUndoneText, onDay, undoFacts } from './checks';
@@ -912,9 +913,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     },
     async sync_preview() {
       const p = preview();
-      if (!s.previewRead) return ok({ read_status: readStatus(s), counts: null, groups: [], estimate: null, never: [],
+      const status = readStatus(s);
+      if (!s.previewRead) return ok({ read_status: status, counts: null, groups: [], estimate: null, never: [],
         folders: [], in_playlists: null, ambiguous: [], dropped: [], notes: [], waiting_answers: 0, deferred_checks: 0,
-        empty: 'no_preview' as const, collections: {}, auto_upgrade: null, read_id: null, plan_id: null, presets: [],
+        waiting_answers_text: null, deferred_checks_text: null,
+        auto_read_due: autoReadDue(status, 'no_preview', syncRunning()), empty: 'no_preview' as const, collections: {}, auto_upgrade: null, read_id: null, plan_id: null, presets: [],
         default_how_many: null, search: null, sections: [], kinds: [], weekly_kinds: [], scope_tracks: 0,
         scope_text: '' });  // like views.sync_preview: never not_set_up
       // each row's collections, as views._members gives them (issue 37)
@@ -923,12 +926,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // the ids, the plan's id, the "how many" presets, the sections and each row's section, as the engine gives them
       const plan = numberPlan({ ...p, collections: m.names }, s.scope);
       knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions).map((a) => a.id));
-      return ok({ read_status: readStatus(s), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
+      const empty = p.actions ? null : 'up_to_date' as const;
+      return ok({ read_status: status, auto_read_due: autoReadDue(status, empty, syncRunning()), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
         collections: m.names, ...plan,
         folders: p.folders, in_playlists: p.in_playlists, ambiguous: [], dropped: [], notes: [],
-        waiting_answers: s.imp.questions.length, deferred_checks: s.imp.deferred,
+        waiting_answers: s.imp.questions.length, waiting_answers_text: waitingAnswersText(s.imp.questions.length),
+        deferred_checks: s.imp.deferred, deferred_checks_text: deferredChecksText(s.imp.deferred),
         auto_upgrade: autoPreview(s, autoReady(), placeTracks(s)),
-        empty: p.actions ? null : 'up_to_date' as const, read_id: readId(), search: null });
+        empty, read_id: readId(), search: null });
     },
     async refresh(auto = false) {
       if (auto && s.read_status.auto_read) return fail('refused', AUTO_READ_DONE);

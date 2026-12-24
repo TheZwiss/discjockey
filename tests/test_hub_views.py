@@ -2707,8 +2707,39 @@ def test_sync_preview_counts_the_songs_waiting_for_an_answer_and_the_checks_left
     read = views.ReadView(Prepared(None, st, Settings(), plan, None, [], []), NOW)
     p = views.sync_preview(read, st, Settings(), TODAY, NOW, False)
     assert (p["waiting_answers"], p["deferred_checks"]) == (2, 40)
+    assert p["waiting_answers_text"] == words.waiting_answers_text(2)
+    assert p["deferred_checks_text"] == words.deferred_checks_text(40)
     none = views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)
     assert (none["waiting_answers"], none["deferred_checks"]) == (0, 0)
+    assert (none["waiting_answers_text"], none["deferred_checks_text"]) == (None, None)
+
+
+def test_a_missing_login_names_the_switched_on_playlists_of_its_service_only():
+    rows = [Row("Peak", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
+            Row("Picks", "https://play.qobuz.com/playlist/900000001"),
+            Row("Off", "https://play.qobuz.com/playlist/900000002", enabled=False)]
+    st = views.read_status(read_with([]), NOW, False, [("spotify", True), ("qobuz", False)], rows)
+    assert st["login_block_text"] == ("Picks isn't read until Qobuz is connected. "
+                                      "Your other playlists sync as usual.")
+    assert views.read_status(read_with([]), NOW, False, [("qobuz", True)], rows)["login_block_text"] is None
+    board = views.dashboard(state(), Settings(), read_with([]), [], [], SETUP_OK, TODAY, NOW, False,
+                            [("qobuz", False)], rows)
+    preview = views.sync_preview(read_with([]), state(), Settings(), TODAY, NOW, False,
+                                 logins=[("qobuz", False)], lines=rows)
+    assert board["read_status"]["login_block_text"] == preview["read_status"]["login_block_text"] == (
+        st["login_block_text"])
+
+
+def test_the_automatic_read_is_due_until_one_started_and_only_after_setup():
+    preview = views.sync_preview(views.ReadView(), state(), Settings(), TODAY, NOW, False)
+    assert preview["auto_read_due"] is True and preview["empty"] == "no_preview"
+    for read, reading, running in ((views.ReadView(auto_read=True), False, False), (views.ReadView(), True, False),
+                                   (views.ReadView(), False, True),
+                                   (views.ReadView(problem="not_set_up"), False, False)):
+        assert views.sync_preview(read, state(), Settings(), TODAY, NOW, reading,
+                                  sync_running=running)["auto_read_due"] is False
+    status = views.read_status(views.ReadView(), NOW, False, [])
+    assert views.auto_read_due(status, "not_set_up", False) is False
 
 
 HOME = "/Users/you"

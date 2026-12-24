@@ -889,14 +889,15 @@ def test_a_read_status_says_why_reading_is_off_once():
     from discjockey.cli.render import generic, layout
     from discjockey.hub import views
     off = [{"service": "qobuz", "name": "Qobuz", "connected": False}]
-    words = views.read_words("not_set_up", "qobuz", "Connect Qobuz first.", off, False)
+    words = views.read_words("not_set_up", "qobuz", "Connect Qobuz first.", off, False, [("Picks", "qobuz")])
     stored = {"problem": "not_set_up", "message": "Connect Qobuz first.", **words}
     plain = layout.render(generic.page(stored))
-    assert plain.count("Connect Qobuz first.") == 1 and "Login block" not in plain and "Said" not in plain
+    assert plain.count("Connect Qobuz first.") == 1 and "Said" not in plain
+    assert "Login block  Picks isn't read until Qobuz is connected." in plain  # which playlists wait: said nowhere else
     fresh = {"problem": None, "message": "", **views.read_words(None, None, "", off, False)}
-    assert "Blocked  Connect Qobuz first." in layout.render(generic.page(fresh))
+    assert "Blocked      Connect Qobuz first." in layout.render(generic.page(fresh))  # aligned under "Login block"
     free = {"problem": None, "message": "", **views.read_words(None, None, "", [], False)}
-    assert "Blocked  no" in layout.render(generic.page(free))
+    assert "Blocked  no" in layout.render(generic.page(free)) and "Login block" not in layout.render(generic.page(free))
     verbose = layout.render(generic.page(stored, verbose=True))
     assert all(leaf in verbose for leaf in generic.leaves(stored))
 
