@@ -20,7 +20,7 @@ def test_report_sections_only_when_not_empty():
     log.add_text("skipped", "[Hard_Bounce] Local song (local file, not on Spotify)")
     text = render_report(log, FINISHED)
     assert "## New lossless tracks (1)" in text
-    assert "- [Hard_Bounce] Artist - Song — Qobuz FLAC · verified lossless — https://open.spotify.com/track/t1" in text
+    assert "- [Hard_Bounce] Artist – Song — Qobuz FLAC · verified lossless — https://open.spotify.com/track/t1" in text
     assert "- [Hard_Bounce] Local song (local file, not on Spotify)" in text
     assert "## Skipped playlist items (1)" in text  # Spotify's local files and Qobuz's "no Qobuz ID" entries alike
     assert "Moved" not in text
@@ -71,8 +71,8 @@ def test_not_lossless_md_when_everything_is_lossless(tmp_path):
 
 def test_a_song_of_the_users_own_is_labelled_your_music():
     line = render_line(Result("checked", "", "Example Artist", "Night Drive", "local:1", "no better version yet"))
-    assert line == "- [your music] Example Artist - Night Drive — no better version yet"
-    assert render_line(Result("checked", "A", "Artist", "Song", "t1")).startswith("- [A] Artist - Song")
+    assert line == "- [your music] Example Artist – Night Drive — no better version yet"
+    assert render_line(Result("checked", "A", "Artist", "Song", "t1")).startswith("- [A] Artist – Song")
 
 
 def test_parked_upgrades_are_listed_near_the_top_of_the_report():
@@ -95,8 +95,8 @@ def test_not_lossless_md_keeps_hidden_tracks_and_marks_them():
     state = {"tracks": {"t1": entry("not_lossless", source="youtube_music", cutoff_hz=16000, hidden=True),
                         "t2": entry("missing", title="Gone")}}
     text = render_not_lossless(state)
-    assert "**Artist - Song** (hidden) (not lossless" in text
-    assert "**Artist - Gone** (not found" in text
+    assert "**Artist – Song** (hidden) (not lossless" in text
+    assert "**Artist – Gone** (not found" in text
 
 
 def test_report_lists_the_tracks_to_check_in_rekordbox(tmp_path):
@@ -200,8 +200,8 @@ def test_links_follow_the_tracks_service():
     log.add(Result("missing", "A", "Artist", "Third", "soundcloud:900000101"))
     text = render_report(log, FINISHED)
     assert "Qobuz FLAC — https://open.qobuz.com/track/900000001" in text
-    assert "- [A] Artist - Third — https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/900000101" in text
-    assert "- [A] Artist - Other\n" in text and "spotify.com" not in text
+    assert "- [A] Artist – Third — https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/900000101" in text
+    assert "- [A] Artist – Other\n" in text and "spotify.com" not in text
     state = {"tracks": {"qobuz:900000001": entry("missing", title="Gone")}}
     assert "· [Qobuz](https://open.qobuz.com/track/900000001) · [Beatport]" in render_not_lossless(state)
 
@@ -291,7 +291,7 @@ def test_the_report_has_the_upgraded_section_the_backup_line_and_the_summary_lin
     assert "## Upgraded (your cues stayed) (2)" in text and "## Upgrades still waiting (1)" in text
     lines = text.splitlines()
     heading = lines.index("## Upgraded (your cues stayed) (2)")
-    assert lines[heading + 2].startswith("- [A] Artist - Song 0") and lines[heading + 3].startswith("- [A] Artist - Song 1")
+    assert lines[heading + 2].startswith("- [A] Artist – Song 0") and lines[heading + 3].startswith("- [A] Artist – Song 1")
     assert lines[heading + 4] == "" and lines[heading + 5] == \
         "Backup of your rekordbox library from before these upgrades: 20261109T030639Z"
     top = "Upgraded 2 tracks; your cues stayed. 1 waits for rekordbox to be closed."

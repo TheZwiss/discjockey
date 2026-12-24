@@ -921,7 +921,7 @@ def test_a_planned_file_moved_by_hand_since_is_skipped_changed_and_the_outcome_i
     assert f.ok and f.result["moved"] == 1
     [skipped] = f.result["skipped"]
     assert (skipped["label"], skipped["from"], skipped["to"], skipped["reason"], skipped["text"]) == (
-        "Armin Hermann - Get Naughty", "Elsewhere", "Hard_Bounce/not_lossless", "changed", "Changed since the list was shown")
+        "Armin Hermann – Get Naughty", "Elsewhere", "Hard_Bounce/not_lossless", "changed", "Changed since the list was shown")
     assert f.result["headline"] == "Moved 1 file. 1 not moved:"
     assert api._result_words("tidy_up", f.result)["outcome"] == "partial"
     assert load_state(root)["tracks"]["t2"]["path"].startswith("Library/Elsewhere2/")
@@ -1011,7 +1011,7 @@ def test_a_stopped_tidy_up_with_a_plan_still_carries_what_it_left_out(root, monk
     f = wait_job(api, rec, api.tidy_up(plan_id=bigger))
     assert (f.ok, f.problem) == (False, "stopped")
     assert f.result["stopped"] is True and f.result["moved"] == 1
-    assert [(s["reason"], s["label"]) for s in f.result["skipped"]] == [("stopped", "Vatoz Locoz - Gimme Gimme"),
+    assert [(s["reason"], s["label"]) for s in f.result["skipped"]] == [("stopped", "Vatoz Locoz – Gimme Gimme"),
                                                                       ("changed", "Gone.aiff")]
     assert f.result["headline"] == "Moved 1 file. 2 not moved:"
 

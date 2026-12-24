@@ -24,7 +24,7 @@ from . import db, rekordbox
 from .rekordbox import anlz, master, process
 from .rekordbox import write as rbwrite
 from .library import Paths, file_sha256, mark_op
-from .models import FILE_AUDIO_KEYS, FileAudio
+from .models import FILE_AUDIO_KEYS, FileAudio, named
 from .rekordbox.lock import Busy, writer_lock
 from .rekordbox.session import Session
 from .rekordbox.write import RekordboxOpened, WriteRefused
@@ -120,7 +120,7 @@ def abs_path(paths: Paths, rel: str) -> str:
 
 
 def track_name(e: dict, track_id: str) -> str:
-    return f"{e.get('artist', '?')} - {e.get('title', track_id)}"
+    return named(e, track_id)
 
 
 # --- the journal entry and the rekordbox part of the step ---

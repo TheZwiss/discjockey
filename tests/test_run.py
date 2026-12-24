@@ -734,7 +734,7 @@ def test_link_only_saves_the_links_and_downloads_nothing(paths, monkeypatch):
     assert tracks["local:1"]["aliases"] == ["t1"] and tracks["local:1"]["in_playlists"] is True
     assert "t2" not in tracks and "t3" not in tracks
     assert [(a.kind, a.track_id) for a in fresh.plan.actions] == [("acquire", "t2"), ("acquire", "t3")]
-    assert [e.text for e in events] == ["Artist - Song 1: the same song as a file of yours, not downloaded."]
+    assert [e.text for e in events] == ["Artist – Song 1: the same song as a file of yours, not downloaded."]
     assert library.load_state(paths)["tracks"]["local:1"]["last_attempt"] == "2026-10-02"  # the other write stays
 
 
@@ -758,7 +758,7 @@ def test_an_import_links_its_files_with_the_real_link_only_from_a_stale_read(pat
     assert tracks["local:1"]["aliases"] == ["t1"] and tracks["local:1"]["in_playlists"] is True
     assert tracks["local:1"]["import_state"] == "done"  # the link kept what the import wrote
     assert "t2" not in tracks  # nothing downloaded or planned into the records
-    assert "Artist - Song 1: the same song as a file of yours, not downloaded." in [
+    assert "Artist – Song 1: the same song as a file of yours, not downloaded." in [
         e.text for e in events if isinstance(e, Message)]
 
 

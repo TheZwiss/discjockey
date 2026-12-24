@@ -250,7 +250,7 @@ def test_job_follow_text_is_the_consoles_progress_lines(env, jobs, capsys):
     code = cli.main(["job", "follow", files.id])
     out = capsys.readouterr().out
     assert code == 0
-    assert "[1/2] Downloading [Hard Bounce] Artist - Title" in out and "Halfway there." in out and "All done." in out
+    assert "[1/2] Downloading [Hard Bounce] Artist – Title" in out and "Halfway there." in out and "All done." in out
 
 
 def test_job_follow_jsonl_is_one_event_per_line_then_the_envelope(env, jobs, capsys):

@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from typing import NamedTuple
 
 from .. import batches as batch_rule, folders, playlists_file as pf, report, settings, words
+from ..models import named
 from ..upgrades import can_undo
 from . import since as since_mod, views
 
@@ -242,7 +243,7 @@ def _step(n: int, op: Mapping, tracks: Mapping[str, Mapping], finished_order: Ma
         text = op.get("message") or said
         undo, cant = _change_undo(n, op, built, changes, current)
         return _entry("operation", None, op.get("time") or "", text, undo, cant)
-    song = " - ".join(part for part in (artist, title) if part)  # an own song without an artist has its title alone
+    song = named(op, "")  # none for a step on no song
     text = f"{song}: {said}" if song else said
     undo, cant = _step_undo(name, n, track_id, tracks, finished_order, built, can_never, undone, latest_switch)
     return _entry("operation", None, op.get("time") or "", text, undo, cant, track_id=track_id, artist=artist, title=title)

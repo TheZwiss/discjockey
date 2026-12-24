@@ -154,7 +154,7 @@ class FallbackSource:
         out = []
         if track.isrc:
             out.append(("youtube_music", f"{YTM_SEARCH}{quote_plus(track.isrc)}#songs", 3))
-        if not track.named:  # a search by name for no title finds nothing worth taking
+        if not track.has_title:  # a search by name for no title finds nothing worth taking
             return out
         out += [
             ("youtube_music", f"{YTM_SEARCH}{quote_plus(q)}#songs", 3),

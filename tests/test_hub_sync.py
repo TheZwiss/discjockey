@@ -319,7 +319,7 @@ def test_a_crash_during_the_run_files_a_crash_note_as_the_runs_report(env, monke
     assert result["exit_code"] == 1 and result["actions"] == 3 and result["new_since_plan"] == []
     md = open(result["report"], encoding="utf-8").read()
     note = main_text(md)
-    assert "The sync stopped unexpectedly" in note and "Artist - Song 2" in note and "KeyError" not in note
+    assert "The sync stopped unexpectedly" in note and "Artist – Song 2" in note and "KeyError" not in note
     assert "saved" in note and "Traceback" not in note
     assert "Traceback" in md and "KeyError: 'path'" in md.split("## Details for a bug report")[1]  # below the note
     data = json.loads(open(result["report"].replace(".md", ".json")).read())

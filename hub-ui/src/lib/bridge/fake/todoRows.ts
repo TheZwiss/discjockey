@@ -15,7 +15,7 @@ type StateFields = 'away' | 'dim' | 'dim_text';
 /** A To-do item before its row words and marks. */
 export type RowSource = Omit<TodoItem, RowFields | StateFields>;
 
-/** words.named: "Artist – Title", a part that is empty left out; `fallback` for a song with neither. */
+/** models.named: "Artist – Title", a part that is empty left out; `fallback` for a song with neither. */
 export function named(e: { artist?: string | null; title?: string | null } | undefined, fallback: string): string {
   return artistTitle(e?.artist, e?.title) || fallback;
 }

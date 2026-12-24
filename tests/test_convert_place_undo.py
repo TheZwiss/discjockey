@@ -23,7 +23,7 @@ from rekordbox_helpers import diff, dump, writer
 from test_convert_place import NEW, NOT_LOSSLESS_AIFF, SHIFTED, SINCE, make_missing, place, row_of
 
 pytestmark = needs_ffmpeg
-NAME = "Artist - Song"
+NAME = "Artist – Song"
 STAMPS = {"rb_local_usn", "updated_at"}
 FILE_COLUMNS = ("id, folder, path, size, mtime_ns, content_key, placed_by, missing_since, online, held, file_codec, "
                 "file_rate, file_bits, file_kbps")

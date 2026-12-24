@@ -162,7 +162,7 @@ def test_interrupted_steps_are_recovered_first_and_reported(root):
                                        "status": "lossless"}})
     save_state(root, state)
     f = wait_job(api, rec, api.hide(["t2"], True))
-    assert f.ok and f.result["recovered"] == [["Finished an interrupted step for Other - Nine", True]]
+    assert f.ok and f.result["recovered"] == [["Finished an interrupted step for Other – Nine", True]]
     assert (root.root / dst).read_bytes() == b"placed"
 
 

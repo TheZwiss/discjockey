@@ -22,7 +22,7 @@ import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeReason, withWays,
   type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { batchTipText, groupAllIds, withRow } from './todoRows';
+import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { SEARCH_GAP, discardConfirm, discardSkipped, dryParked, rejectConfirm, skippedWhy, undoAway, undoFacts,
   upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
@@ -564,7 +564,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open',
             'rekordbox is open. Quit rekordbox, then try again. Discjockey changes your rekordbox tracks only while rekordbox is closed.');
         }
-        emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} \u2013 ${t.title}` : item.track,
+        emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? songName(t) : item.track,
           ...progressWords(b.items.map((i) => i.action), done, total) } as HubEvent);
         setTimeout(() => {
           const late = s.batchSkip?.[item.track];
@@ -1699,7 +1699,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           if (why || !t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: why,
             message: why === 'file_missing' ? discardWords(t, why) : null, path: null, rekordbox: null });
           else {
-            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`, lead: '', count: '' } as HubEvent);
+            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: songName(t), lead: '', count: '' } as HubEvent);
             if (mode === 'discard') { t.upgrade = null; results.push(itemOf(t, mode, 'upgrade discarded')); }
             else { apply(t, 'add_new', null); results.push(itemOf(t, mode, 'added as a new file, the old one is in Superseded')); }
           }

@@ -627,8 +627,8 @@ def test_two_entries_on_one_file_are_refused(tmp_path, library):
     state = {"tracks": {"a": entry("A", "One", "Library/x.aiff"), "b": entry("B", "Two", "Library/x.aiff")}}
     with pytest.raises(StateError) as e:
         db.create(tmp_path / "library.db", state, library=library, facts=no_facts, now=NOW)
-    assert str(e.value) == ("Two songs in Discjockey's records point at the same file, Library/x.aiff (A - One and "
-                            "B - Two). Nothing was changed.")
+    assert str(e.value) == ("Two songs in Discjockey's records point at the same file, Library/x.aiff (A – One and "
+                            "B – Two). Nothing was changed.")
 
 
 def test_absent_keys_stay_absent_and_the_planner_sees_the_same_state(tmp_path, library):

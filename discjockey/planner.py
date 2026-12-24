@@ -12,7 +12,7 @@ from .identify import SAME_LENGTH_MS, compare
 from .library import op_paths
 from .matching import normalize, normalize_artist
 from .models import (Action, DuplicateGroup, FetchedPlaylist, Outcome, Placed, Plan, Question, SourceTrack,
-                     file_missing, group_id, is_own, sound_judged, track_of)
+                     file_missing, group_id, is_own, song_name, sound_judged, track_of)
 from .names import expected_stem, fold
 
 LOSSY = ("not_lossless", "fake_lossless")
@@ -205,7 +205,7 @@ def _twin(candidates: Lengths, duration_ms: int) -> str | None:
     return None
 
 
-def _song_name(artist: str, title: str, duration_ms: int | None) -> tuple[str, str] | None:
+def _link_name(artist: str, title: str, duration_ms: int | None) -> tuple[str, str] | None:
     """A song's name for a name link: its first artist and its title, normalised as the Qobuz search compares them
     (matching.qobuz_match), so "Artist feat. X" and "Title (Original Mix)" name the same song as the bare ones.
     None when the song can't be named by it: no artist or no title once normalised, or no known length (0 is
@@ -352,7 +352,7 @@ def _resolve(fetched: list[FetchedPlaylist], tracks: dict, notes: list[str], own
             continue
         if e.get("isrc"):
             by_isrc.setdefault(e["isrc"].upper(), []).append((key, e["duration_ms"]))
-        name = _song_name(e.get("artist"), e.get("title"), e["duration_ms"])
+        name = _link_name(e.get("artist"), e.get("title"), e["duration_ms"])
         if name:
             by_name.setdefault(name, []).append((key, e["duration_ms"]))
     for token, never_key in never_tokens(tracks, never).items():
@@ -364,21 +364,21 @@ def _resolve(fetched: list[FetchedPlaylist], tracks: dict, notes: list[str], own
             key = index.get(t.key)
             ask: Found | None = None
             if key is None:
-                name = _song_name(t.first_artist, t.title, t.duration_ms)
+                name = _link_name(t.first_artist, t.title, t.duration_ms)
                 if t.isrc:
                     key = _twin(by_isrc.get(t.isrc.upper(), []), t.duration_ms)
-                    note = (f"{t.first_artist} - {t.title}: same recording as a track you already have "
+                    note = (f"{t.song_name}: same recording as a track you already have "
                             f"(ISRC {t.isrc}), not downloaded again.")
                 else:  # a name link only without an ISRC: two different ISRCs are two recordings
                     key = _twin(by_name.get(name, []), t.duration_ms) if name else None
-                    note = (f"{t.first_artist} - {t.title}: same song as one you already have "
+                    note = (f"{t.song_name}: same song as one you already have "
                             f"(same artist, title and length), not downloaded again.")
                 if key is None:
                     found = own.candidates(t.key, t.first_artist, t.title, t.duration_ms, t.isrc)
                     certain, ask = own.pick(found, lambda b: True)
                     if certain is not None:
                         key, ask = certain[1], None
-                        note = f"{t.first_artist} - {t.title}: the same song as a file of yours, not downloaded."
+                        note = f"{t.song_name}: the same song as a file of yours, not downloaded."
                 if key is None:
                     key = t.key
                     if t.isrc:
@@ -498,7 +498,7 @@ def plan(fetched: list[FetchedPlaylist], state: dict, files: list[str], today: d
             continue
         if e["status"] == "missing":  # rule 2
             if fold(e["folder"]) != fold(w.folder):
-                notes.append(f"{e['artist']} - {e['title']}: now belongs to {w.folder} (still not found).")
+                notes.append(f"{song_name(e)}: now belongs to {w.folder} (still not found).")
             e["folder"] = w.folder
             bought = bought_file([f"Library/{w.folder}"], e)
             if bought:
@@ -519,7 +519,7 @@ def plan(fetched: list[FetchedPlaylist], state: dict, files: list[str], today: d
             _take_file(e, tracks.pop(certain[1]))
             if certain[1] in dropped:
                 dropped.remove(certain[1])
-            notes.append(f"{e['artist']} - {e['title']}: the same song as a file of yours, not downloaded again.")
+            notes.append(f"{song_name(e)}: the same song as a file of yours, not downloaded again.")
         # option A (spec §7): the file stays where it is, whatever folder the song belongs to now; only new downloads
         # follow the placement folder, and the tidy-up (stage 2) is where files move
         e["folder"] = w.folder

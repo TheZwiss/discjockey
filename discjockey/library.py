@@ -27,7 +27,7 @@ from typing import Literal
 
 from .content_key import content_key
 from .events import Emit, Message, no_emit
-from .models import FileAudio, ScanSummary
+from .models import FileAudio, ScanSummary, named
 from .names import fold, id_tags
 from .problem import Problem
 
@@ -1325,7 +1325,7 @@ def _recover_files(paths: Paths, op: dict, roots: Collection[Path]) -> tuple[tup
 def _step_name(op: dict) -> str:
     """How recover_pending's messages name a run_op step: its label, else its song."""
     e = op.get("entry") or {}
-    return op.get("label") or f"{e.get('artist', '?')} - {e.get('title', op['track_id'])}"
+    return op.get("label") or named(e, op["track_id"])
 
 
 def _recover_step(paths: Paths, op: dict, roots: Collection[Path]) -> tuple[tuple[str, bool] | Waits, bool]:

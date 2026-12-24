@@ -31,7 +31,7 @@ def compare(artist: str, title: str, duration_ms: int | None, isrc: str | None,
     - Both ISRCs known: two different ones are two recordings (None, D5). The same one is certain when the lengths
       are within SAME_LENGTH_MS, None when they are further apart; with a length unknown the names decide (below:
       To-do's words for "no_length" say the artist and title are the same, so the same ISRC alone isn't asked).
-    - Names (normalised as planner._song_name does: the artist and the title without "(Original Mix)", "feat. X"
+    - Names (normalised as planner._link_name does: the artist and the title without "(Original Mix)", "feat. X"
       and the like; the own song's tag may name several artists, "A & B", and its first one alone only
       makes a plausible match, see below): the same artist and title within CERTAIN_MS is certain ("name"); off by up to PLAUSIBLE_MS is
       plausible ("length"). The same title with a different or missing artist within CERTAIN_MS is plausible

@@ -76,13 +76,13 @@ def test_each_entry_says_what_happened_and_how_to_undo_it_or_why_not(lib, capsys
     stopped, never, tidy, step, run, upgrade = env["data"]["entries"]
     assert (stopped["text"], stopped["undo"], stopped["cant_text"]) == (
         "Made AIFF · 0 of 1 done", None, words.NOTHING_DONE)
-    assert never["text"] == "Some Artist - Gone Track: set to never download"
+    assert never["text"] == "Some Artist – Gone Track: set to never download"
     assert (never["track_id"], never["artist"], never["title"]) == ("t3", "Some Artist", "Gone Track")
     assert never["undo"] == "track download t3" and never["cant_text"] is None
     assert (tidy["text"], tidy["undo"], tidy["cant_text"]) == ("Tidy-up · 0 files moved · 1 not moved", None,
                                                               words.NOTHING_DONE)
     assert (step["text"], step["undo"], step["cant_text"]) == (
-        "Vatoz Locoz - Gimme Gimme: better version put in", "track undo t1", None)
+        "Vatoz Locoz – Gimme Gimme: better version put in", "track undo t1", None)
     assert run["text"] == "Sync: 2 lossless, 0 lossy, 0 moved, 0 to look at"
     assert (run["undo"], run["cant_text"]) == (None, words.RUN_CANT)
     assert (upgrade["text"], upgrade["undo"], upgrade["cant_text"]) == (

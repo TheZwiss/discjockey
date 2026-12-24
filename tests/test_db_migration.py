@@ -199,8 +199,8 @@ def test_a_file_two_entries_share_stays_with_the_one_it_is_named_after(lib, name
     assert tracks[keep]["path"] == shared
     assert {k: tracks[lose][k] for k in ("path", "status", "source", "source_id", "source_kbps")} == {
         "path": None, "status": "missing", "source": None, "source_id": None, "source_kbps": None}
-    assert Message("warning", "Two songs pointed at the same file, Library/House/B - Two.aiff: it stays with B - Two, "
-                              "and X - Other will be downloaded again.") in events
+    assert Message("warning", "Two songs pointed at the same file, Library/House/B - Two.aiff: it stays with B – Two, "
+                              "and X – Other will be downloaded again.") in events
 
 
 def test_without_a_name_match_the_earlier_added_entry_keeps_the_file(lib):
@@ -218,7 +218,7 @@ def test_an_alias_two_songs_share_stays_with_the_first_and_says_so(lib):
     run(lib, events=events)
     tracks = snapshot(lib)["tracks"]
     assert (tracks["a"]["aliases"], tracks["b"]["aliases"]) == (["x"], [])
-    assert Message("warning", "B - Two and A - One share a Spotify link; it stays with A - One.") in events
+    assert Message("warning", "B – Two and A – One share a Spotify link; it stays with A – One.") in events
 
 
 MISSING_WORDS = ("Discjockey's records (library.db) are missing from the .discjockey folder. Nothing was changed. "

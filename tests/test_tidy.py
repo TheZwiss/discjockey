@@ -111,8 +111,8 @@ def test_a_taken_name_a_vanished_file_and_a_refused_move_are_skipped_and_the_res
     result = tidy.tidy_up(paths, sent(state, "s1", "s2", "s3", "s4"))
     assert result.moved == 1
     assert [(m.label, m.reason, m.detail) for m in result.skipped] == [
-        ("A - s1", "name_taken", None), ("A - s2", "not_found", None),
-        ("A - s3", "failed", "Discjockey isn't allowed to change that folder")]
+        ("A – s1", "name_taken", None), ("A – s2", "not_found", None),
+        ("A – s3", "failed", "Discjockey isn't allowed to change that folder")]
     assert (paths.library / "A" / "A - s1.aiff").read_bytes() == b"someone else's file"
     assert (paths.library / "B" / "A - s1.aiff").exists() and (paths.library / "B" / "A - s3.aiff").exists()
     assert load_state(paths)["tracks"]["s4"]["path"] == "Library/A/A - s4.aiff"
@@ -346,7 +346,7 @@ def test_undo_moves_the_files_back_and_restores_placed_by(paths):
     after = load_state(paths)
     assert [after["tracks"][k]["path"] for k in ("s1", "s2")] == ["Library/B/A - s1.aiff", "Library/B/A - s2.aiff"]
     assert after["tracks"]["s2"]["placed_by"] == "user"
-    assert [m.label for m in moves_of(paths, result.batch_id)] == ["A - s2", "A - s1"]  # reverse order
+    assert [m.label for m in moves_of(paths, result.batch_id)] == ["A – s2", "A – s1"]  # reverse order
     with db.connect(paths.db_file) as conn:
         rows, _ = db.batches(conn)
     assert rows[0].undoes == done.batch_id and rows[1].undone_by == result.batch_id
@@ -361,8 +361,8 @@ def test_undo_skips_what_moved_on_or_lost_its_place(paths, monkeypatch):
     touch(paths, "Library/B/A - s3.aiff", b"a new file in its old place")
     library.scan_library(paths)  # the preview reads the records as the last scan left them
     preview = tidy.undo_preview(paths, load_state(paths), done.batch_id)
-    assert [(m.label, m.skip) for m in preview] == [("A - s4", None), ("A - s3", ("place_taken", None)),
-                                                    ("A - s2", ("moved_on", None)), ("A - s1", ("moved_on", None))]
+    assert [(m.label, m.skip) for m in preview] == [("A – s4", None), ("A – s3", ("place_taken", None)),
+                                                    ("A – s2", ("moved_on", None)), ("A – s1", ("moved_on", None))]
     result = tidy.undo(paths, done.batch_id)
     assert result.moved == 1 and [m.reason for m in result.skipped] == ["place_taken", "moved_on", "moved_on"]
     assert load_state(paths)["tracks"]["s4"]["path"] == "Library/B/A - s4.aiff"
@@ -621,7 +621,7 @@ def test_a_crash_after_the_move_and_before_it_is_marked_done_is_finished_next_st
     monkeypatch.undo()
     assert open_batches(paths) != []
     messages = library.recover_pending(paths, load_state(paths))
-    assert messages == [("Finished an interrupted step for A - s1", True),
+    assert messages == [("Finished an interrupted step for A – s1", True),
                         (tidy.RECOVERED.format(moved=1, left=1), True)]
     log = moves_of(paths, 1)
     assert [(m.state, m.reason) for m in log] == [("done", None), ("skipped", "stopped")]
@@ -848,7 +848,7 @@ def test_a_move_the_records_cannot_finish_is_failed_and_the_batch_goes_on(paths,
         real(conn, op)
     monkeypatch.setattr(db, "finish_file_op", refused_once)
     result = tidy.tidy_up(paths, sent(state, "s1", "s2"))
-    assert [(m.label, m.reason, m.detail) for m in result.skipped] == [("A - s1", "failed", tidy.MOVED_NOT_NOTED)]
+    assert [(m.label, m.reason, m.detail) for m in result.skipped] == [("A – s1", "failed", tidy.MOVED_NOT_NOTED)]
     assert result.moved == 1 and load_state(paths)["pending"] == []
     assert load_state(paths)["tracks"]["s2"]["path"] == "Library/A/A - s2.aiff"
 
@@ -872,6 +872,6 @@ def test_a_crash_in_a_tidy_across_drives_is_finished_next_start(xpaths, other_dr
     monkeypatch.undo()
     assert src.exists() and (xpaths.library / "A" / "A - s1.aiff").exists()
     messages = library.recover_pending(xpaths, load_state(xpaths))
-    assert messages == [("Finished an interrupted step for A - s1", True),
+    assert messages == [("Finished an interrupted step for A – s1", True),
                         (tidy.RECOVERED.format(moved=1, left=0), True)]
     assert not src.exists() and load_state(xpaths)["tracks"]["s1"]["path"] == "Library/A/A - s1.aiff"

@@ -404,7 +404,7 @@ def test_the_hidden_switch_lists_hidden_songs(rich, capsys):
 def test_the_track_page_has_the_windows_sections_and_the_cutoff_sentence(rich, capsys):
     code, text, err = run(["track", "show", LOSSY], capsys)
     assert code == 0 and err == ""
-    assert text.splitlines()[0] == "Armin Hermann - Get Naughty"
+    assert text.splitlines()[0] == "Armin Hermann – Get Naughty"
     for heading in ("Rating", "Verdict", "Cutoff", "Current file"):  # the window's panel: the verdict, then the file
         assert heading in text
     assert "16.0 kHz · where the highs end" in text and "YouTube OPUS" in text
@@ -419,7 +419,7 @@ def test_the_track_page_of_a_song_still_waiting_for_its_file_prints(rich, capsys
                                        in_playlists=False)
     write_state(rich, state)
     code, text, err = run(["track", "show", "local:1"], capsys)
-    assert code == 0 and text.splitlines()[0] == "Own - Waiting"
+    assert code == 0 and text.splitlines()[0] == "Own – Waiting"
     assert "\nSong\n" in text and "Current file" not in text and "\nMore" not in text
     assert "Length" not in text  # under half a second: no length is known
 

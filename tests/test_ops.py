@@ -781,7 +781,7 @@ def test_use_this_keeps_only_the_first_200_characters_of_an_account_error(paths)
         ops.use_candidate(paths, state, "t1aaaaaaa", YC, qobuz=None, fallback=source, budget=budget_for(state),
                           accounts={"youtube": yt}, process=fake_process("not_lossless"), now=lambda: NOW)
     signal = state["youtube_usage"]["signals"][-1]
-    who = f"{state['tracks']['t1aaaaaaa']['artist']} - {state['tracks']['t1aaaaaaa']['title']}"
+    who = models.song_name(state['tracks']['t1aaaaaaa'])
     assert signal["kind"] == "refused" and signal["message"] == f"{who}: {error[:200]}"
 
 

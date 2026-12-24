@@ -30,7 +30,8 @@ from .execute import Executor
 from .hub import views
 from .fallback import FallbackSource, stream_url
 from .library import Paths, StateError
-from .models import Action, FetchedPlaylist, LoadedRead, Plan, PlaylistInfo, PlaylistLine, StoredRead, file_missing, split_token
+from .models import (Action, FetchedPlaylist, LoadedRead, Plan, PlaylistInfo, PlaylistLine, StoredRead, file_missing,
+                     song_name, split_token)
 from .pacing import Budget, SharedPacer, paused_accounts, record_signal
 from .qobuz import QobuzError, QobuzNotSetUp, QobuzSource
 from .rekordbox import process
@@ -512,7 +513,7 @@ def fill_kbps(state: dict, fallback: FallbackSource, emit: Emit = no_emit) -> in
         except Cancelled:
             raise
         except Exception as ex:  # gone or offline: the next sync tries again
-            emit(Message("debug", f"Bitrate of {e['artist']} - {e['title']} not found: {str(ex)[:200]}"))
+            emit(Message("debug", f"Bitrate of {song_name(e)} not found: {str(ex)[:200]}"))
             return None
 
     with ThreadPoolExecutor(max_workers=min(8, len(todo))) as pool:
@@ -663,10 +664,9 @@ STEP_VERBS = {"acquire": "downloading", "upgrade": "looking for a better version
 
 
 def action_step(event: ActionStarted) -> str:
-    """The step a crash note names while an action runs: "downloading Artist - Title (track 2 of 9)"."""
+    """The step a crash note names while an action runs: "downloading Artist – Title (track 2 of 9)"."""
     a = event.action
-    return (f"{STEP_VERBS.get(a.kind, 'working on')} {a.track.first_artist} - {a.track.title} "
-            f"(track {event.index} of {event.total})")
+    return f"{STEP_VERBS.get(a.kind, 'working on')} {a.track.song_name} (track {event.index} of {event.total})"
 
 
 def execute(prep: Prepared, qobuz, *, emit: Emit = no_emit, token: CancelToken | None = None,

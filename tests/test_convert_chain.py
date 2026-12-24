@@ -186,9 +186,9 @@ def test_a_crash_inside_the_rename_is_recovered_and_keeps_the_converts_undo(tmp_
     messages, _state = next_start(env)
     now = load_state(env.paths)["tracks"][TID]
     if done:
-        assert messages == [(rename.FINISHED.format(name="Artist - Song"), True)]
+        assert messages == [(rename.FINISHED.format(name="Artist – Song"), True)]
         assert now["path"] == CLEAN
         assert now["rekordbox_check"]["undo"]["before"]["rekordbox_check"]["undo"]["kind"] == "convert"
     else:
-        assert messages == [(rename.NOT_FINISHED.format(name="Artist - Song"), False)]
+        assert messages == [(rename.NOT_FINISHED.format(name="Artist – Song"), False)]
         assert now["path"] == ID_NAME and now["rekordbox_check"]["reason"] == "converted"

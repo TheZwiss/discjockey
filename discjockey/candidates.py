@@ -102,7 +102,7 @@ def search(track: SourceTrack, entry: dict, qobuz, fallback,
 
     def search_qobuz() -> None:
         queries = [track.isrc] if track.isrc else []
-        if track.named:
+        if track.has_title:
             queries.append(f"{track.first_artist} {track.title}")
         for query in queries:
             if pace is not None:

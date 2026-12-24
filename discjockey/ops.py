@@ -28,7 +28,7 @@ from .events import AccountUsage, CancelToken, Emit, Result, SourceChosen, Track
 from .execute import Executor
 from .fallback import short_error
 from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
-from .models import Action, Candidate, FileAudio, Protected, SourceTrack, track_of
+from .models import Action, Candidate, FileAudio, Protected, SourceTrack, song_name, track_of
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .pacing import SharedPacer
 from .planner import replacement_dir, superseded_dir
@@ -410,9 +410,9 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
             raise  # the page says so plainly (problem "protected") and takes the version off the list
         except Exception as err:
             if cand.source == "qobuz" and not getattr(err, "permanent", False):
-                budget.failed(f"{e['artist']} - {e['title']}: {err}", getattr(err, "signal", "download_rejected"))
+                budget.failed(f"{song_name(e)}: {err}", getattr(err, "signal", "download_rejected"))
             if account is not None:
-                account.failed(f"{e['artist']} - {e['title']}: {short_error(err)}",
+                account.failed(f"{song_name(e)}: {short_error(err)}",
                                signal_of(err) or "download_rejected")
             raise OpProblem(f"The download did not work ({err}). Nothing was changed.", "failed") from None
         if cand.source == "qobuz":
@@ -424,7 +424,7 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
         ready = process(downloaded, track, cand, workdir, tracker)
         if ready is None:  # the length check failed
             if cand.source == "qobuz":
-                budget.note("duration_mismatch", f"{e['artist']} - {e['title']}: Qobuz file {cand.id} does not "
+                budget.note("duration_mismatch", f"{song_name(e)}: Qobuz file {cand.id} does not "
                                                  f"have the {'track' if track.duration_ms else 'stated'} length")
             if not track.duration_ms:  # against the version's own stated length: often an account's sample, no verdict
                 raise OpProblem("The download is more than 3 seconds longer or shorter than this version says it is "

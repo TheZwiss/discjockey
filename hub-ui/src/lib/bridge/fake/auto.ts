@@ -6,6 +6,7 @@
 import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
 import { shortDay } from './missingFiles';
+import { songName } from './todoRows';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
@@ -104,7 +105,7 @@ export function autoDetail(s: FakeState, t: FakeTrack, same: string | null, plai
 export function autoPreview(s: FakeState, ready: number, placing: FakeTrack[]): SyncPreview['auto_upgrade'] {
   const places = placing.length;
   if (!autoOn(s) && !places) return null;
-  const name = places === 1 ? `${placing[0].artist} \u2013 ${placing[0].title}` : undefined;   // one song is named
+  const name = places === 1 ? songName(placing[0]) : undefined;   // one song is named
   return { on: autoOn(s), ready: autoOn(s) ? ready : 0, places,
     place_notes: places ? { closed: placePlanLine(places, false, name), open: placePlanLine(places, true, name) } : null };
 }
@@ -232,7 +233,7 @@ export function planPhase(s: FakeState, batchId: number): PhasePlan | null {
   const set = [...places, ...(autoOn(s) ? readyTracks(s) : [])];   // placements first
   const placed = (t: FakeTrack) => places.includes(t);
   const row = (t: FakeTrack, state: AutoUpgradeResult['state'], reason: string | null, message: string | null): AutoUpgradeResult =>
-    ({ track: t.track_id, name: `${t.artist} \u2013 ${t.title}`, state, reason, message, action: placed(t) ? 'place' : 'same_track',
+    ({ track: t.track_id, name: songName(t), state, reason, message, action: placed(t) ? 'place' : 'same_track',
       how: placed(t) ? 'placed' : t.upgrade!.swap_how });
   const waits = (t: FakeTrack) => row(t, 'waiting', 'rekordbox_open', (placed(t) ? PLACE_WAITS_WORDS : AUTO_WAITS_WORDS).rekordbox_open);
   if (!set.length) return { batch: null, order: [], rows: [] };
@@ -316,7 +317,7 @@ export const backupId = (d: Date): string => d.toISOString().slice(0, 19).replac
  *  block, "Upgraded 3 tracks; your cues stayed."), `daysBack` days ago. Those tracks are lossless now. */
 export function addPastAutoRun(s: FakeState, daysBack = 2): void {
   const tracks = s.tracks.filter((t) => t.in_playlists && !t.upgrade && !t.rekordbox_check && !t.away && qualityOf(t) === 'lossless').slice(0, 3);
-  const rows: AutoUpgradeResult[] = tracks.map((t, i) => ({ track: t.track_id, name: `${t.artist} \u2013 ${t.title}`, state: 'done',
+  const rows: AutoUpgradeResult[] = tracks.map((t, i) => ({ track: t.track_id, name: songName(t), state: 'done',
     reason: null, message: AUTO_DONE_NOTE, how: i % 2 ? 'new_aiff' : 'in_place', action: 'same_track' }));
   const started = new Date(s.now);
   started.setDate(started.getDate() - daysBack);

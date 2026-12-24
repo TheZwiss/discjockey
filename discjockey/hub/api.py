@@ -2863,7 +2863,8 @@ class HubApi:
             if typed is None or key in typed:
                 item = plan.items[key]
                 entry = by_file.get(item["file_id"])
-                left.append(views.tidy_left(item, tidy._label(entry) if entry else PurePosixPath(item["from_path"]).name))
+                label = engine_words.song_name(entry) if entry else PurePosixPath(item["from_path"]).name
+                left.append(views.tidy_left(item, label))
         sent = [(plan.items[k]["file_id"], plan.items[k]["from_path"]) for k in bound.run]
         return sent, left, {"new_since_plan": list(bound.new)} if bound.new else {}
 
@@ -6284,8 +6285,7 @@ class CliApi(HubApi):
         budgets = self._account_budgets(state)
         account = service if service in budgets and not budgets[service].exhausted() else None  # the job tries this login
         source_name = SOURCE_NAMES[source]
-        what = (engine_words.song_name({"artist": cand.artist, "title": cand.title}) if cand
-                else engine_words.USE_DRY_LINK)
+        what = cand.song_name if cand else engine_words.USE_DRY_LINK
         if e.get("duration_ms") or self._spotify_track(track_id, e).duration_ms:  # the job's own `track`
             use = engine_words.USE_DRY
         else:  # a link's version is known only once the job looks it up

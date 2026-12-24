@@ -18,7 +18,7 @@
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.8435960818271901, "total": 4.84359608182719, "service": "qobuz"}
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.0, "total": 4.84359608182719, "service": "qobuz"}
 {"type": "Message", "level": "debug", "text": "Qobuz search by ISRC: DECE72605755 -> 1 results"}
-{"type": "Message", "level": "debug", "text": "  qobuz:112233  Vatoz Locoz Various - Gimme Gimme  (12 s)"}
+{"type": "Message", "level": "debug", "text": "  qobuz:112233  Vatoz Locoz Various \u2013 Gimme Gimme  (12 s)"}
 {"type": "SourceChosen", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "source": "qobuz", "query_kind": "isrc", "title": "Gimme Gimme", "duration_s": 12}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 329943, "total": 1319772, "unit": "bytes"}
@@ -52,7 +52,7 @@
 {"type": "Message", "level": "debug", "text": "Qobuz search by name: torbentorben non stop -> 0 results"}
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "search"}
 {"type": "Message", "level": "debug", "text": "Fallback: 1 results, 1 match"}
-{"type": "Message", "level": "debug", "text": "  youtube_music:nZ3pT0rB3n1  torbentorben - Topic - non stop  (12 s)"}
+{"type": "Message", "level": "debug", "text": "  youtube_music:nZ3pT0rB3n1  torbentorben - Topic \u2013 non stop  (12 s)"}
 {"type": "SourceChosen", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "source": "youtube_music", "query_kind": "fallback", "title": "non stop", "duration_s": 12}
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download"}
 {"type": "Progress", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download", "done": 90173, "total": 360693, "unit": "bytes"}
@@ -81,7 +81,7 @@
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.28239012581904754, "total": 2.2823901258190475, "service": "qobuz"}
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.0, "total": 2.2823901258190475, "service": "qobuz"}
 {"type": "Message", "level": "debug", "text": "Qobuz search by ISRC: DEXX12600001 -> 1 results"}
-{"type": "Message", "level": "debug", "text": "  qobuz:445566  Armin Hermann Various - Get Naughty  (31 s)"}
+{"type": "Message", "level": "debug", "text": "  qobuz:445566  Armin Hermann Various \u2013 Get Naughty  (31 s)"}
 {"type": "SourceChosen", "track_id": "7ouMYWpwJ422jRcDASZB7P", "source": "qobuz", "query_kind": "isrc", "title": "Get Naughty", "duration_s": 31}
 {"type": "Waiting", "kind": "between", "label": "Protection pause between Qobuz downloads", "remaining": 43.3115202361342, "total": 43.3115202361342, "service": "qobuz"}
 {"type": "Waiting", "kind": "between", "label": "Protection pause between Qobuz downloads", "remaining": 42.3115202361342, "total": 43.3115202361342, "service": "qobuz"}

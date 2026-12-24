@@ -18,7 +18,7 @@ from discjockey.rekordbox import anlz, master
 from rekordbox_helpers import dump, make_master, writer
 
 pytestmark = needs_ffmpeg
-NAME = "Artist - Song"
+NAME = "Artist – Song"
 
 
 def crash(env, monkeypatch, at, batch=None):

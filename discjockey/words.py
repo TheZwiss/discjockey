@@ -25,7 +25,7 @@ from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row na
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
 from .library import MUSIC_GONE_TITLE
-from .models import CONTAINER_NAMES
+from .models import CONTAINER_NAMES, song_name
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox.preview import REASON_WORDS
 
@@ -520,18 +520,6 @@ def keep_all_text(n: int) -> str:
 def keep_all_hint_text(n: int) -> str:
     """What that row does, under its name."""
     return f"{'All' if n > 2 else 'Both'} stay; this to-do goes away"
-
-
-def named(e: Mapping, fallback: str) -> str:
-    """A song's "Artist – Title" (the house dash) for a line or row that names it, as the window's `artistTitle` words
-    it: a part that is empty is left out; `fallback` (the song's id, say) for a song with neither."""
-    parts = (e.get("artist"), e.get("title"))
-    return " – ".join(p for p in parts if p and str(p).strip()) or fallback
-
-
-def song_name(e: Mapping) -> str:
-    """`named`, with "?" for a song with neither (one the records no longer know)."""
-    return named(e, "?")
 
 
 # the badge of a batch whose tracks differ in quality
@@ -1979,7 +1967,7 @@ def tidy_count(pairs: Sequence[tuple[str, str, int]]) -> str | None:
 
 
 def undo_row_name(label: str, kind: str) -> str:
-    """The name of a row of an undo: a folder says so ("Sets_2025, the whole folder"), a file is its "Artist - Title"."""
+    """The name of a row of an undo: a folder says so ("Sets_2025, the whole folder"), a file is its "Artist – Title"."""
     return f"{label}, the whole folder" if kind == "folder" else label
 
 

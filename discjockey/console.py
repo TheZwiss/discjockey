@@ -58,7 +58,7 @@ class ConsolePrinter:
         if isinstance(event, ActionStarted):
             a = event.action
             self.header = (f"[{event.index}/{event.total}] {VERBS[a.kind]} [{folder_label(a.folder)}] "
-                           f"{a.track.first_artist} - {a.track.title}")
+                           f"{a.track.song_name}")
         elif isinstance(event, ActionFinished) and event.result.section == "queued" and self.header:
             # nothing was tried for this track (e.g. --limit reached): one line for all of them, not one each
             self.header = ""

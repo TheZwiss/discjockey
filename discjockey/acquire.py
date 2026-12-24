@@ -171,7 +171,7 @@ class Acquirer:
             steps = []
             if track.isrc and qobuz_search:
                 steps.append(("ISRC", track.isrc, lambda c: isrc_match(track, c, skip)))
-            if qobuz_search and track.named:
+            if qobuz_search and track.has_title:
                 steps.append(("name", f"{track.first_artist} {track.title}", lambda c: qobuz_match(track, c, skip)))
             how = {"ISRC": "isrc", "name": "name"}
             searched = 0
@@ -184,13 +184,13 @@ class Acquirer:
                     cands = self.qobuz.search(query, limit=10)
                 except Exception as e:
                     res.errors.append(f"Qobuz search by {label} failed: {e}")
-                    self._qobuz_failed(f"{track.first_artist} - {track.title}: search failed ({e})", "search_failed")
+                    self._qobuz_failed(f"{track.song_name}: search failed ({e})", "search_failed")
                     continue
                 searched += 1
                 self.budget.succeeded()
                 self._debug(f"Qobuz search by {label}: {query} -> {len(cands)} results")
                 for c in cands:
-                    self._debug(f"  {c.key}  {c.artist} - {c.title}  ({c.duration_s} s)")
+                    self._debug(f"  {c.key}  {c.song_name}  ({c.duration_s} s)")
                 for c in rank(track, [c for c in cands if accept(c)])[:QOBUZ_TRIES_PER_STEP]:
                     if c.key in skip:
                         continue
@@ -320,7 +320,7 @@ class Acquirer:
         evidence that the account lacks Go+ streams (the upload simply has none better), so it adds to neither
         `misses` nor the account's signals. The caller keeps the stream and counts the listing itself."""
         budget = self.accounts[service]
-        who = f"{track.first_artist} - {track.title}"
+        who = track.song_name
         try:
             kbps = (self.fallback.stream_kbps(c.source, c.id, account=True, secret=c.secret) if c.secret
                     else self.fallback.stream_kbps(c.source, c.id, account=True))
@@ -412,7 +412,7 @@ class Acquirer:
                          key=lambda c: (stream_rank(c.source, usable), abs(c.duration_s * 1000 - track.duration_ms)))
         self._debug(f"Fallback: {len(cands)} results, {len(matches)} match")
         for c in cands:
-            self._debug(f"  {c.key}  {c.artist} - {c.title}  ({c.duration_s} s)")
+            self._debug(f"  {c.key}  {c.song_name}  ({c.duration_s} s)")
         if (upload is not None and upload.key not in skip and (sources is None or upload.source in sources)):
             matches = [upload] + [c for c in matches if c.key != upload.key]
         offers = self.fallback.free_downloads([c for c in matches if c.source == "soundcloud"])
@@ -618,11 +618,11 @@ class Acquirer:
                 else:
                     res.errors.append(f"Download from {c.source} ({c.id}) failed: {scrub(str(e))}")
                     if qobuz:  # also a preview-only answer: usually the account, so it counts toward the auto-stop
-                        self._qobuz_failed(f"{track.first_artist} - {track.title}: {e}",
+                        self._qobuz_failed(f"{track.song_name}: {e}",
                                            getattr(e, "signal", "download_rejected"))
                     elif account:
                         text = short_error(e)
-                        self._account_failed(account, f"{track.first_artist} - {track.title}: {text}",
+                        self._account_failed(account, f"{track.song_name}: {text}",
                                              signal_of(e) or "download_rejected")
                 return None
         finally:
@@ -643,7 +643,7 @@ class Acquirer:
         if ready is not None:
             ready.how = how
         if ready is None and qobuz:  # a Qobuz file shorter/longer than expected: often a 30 s preview
-            self.budget.note("duration_mismatch", f"{track.first_artist} - {track.title}: Qobuz file {c.id} "
+            self.budget.note("duration_mismatch", f"{track.song_name}: Qobuz file {c.id} "
                                                   f"does not have the {'track' if track.duration_ms else 'stated'} length")
         if ready is None and not track.duration_ms:
             # measured against what the version itself states: the download lacks that (often an account's sample), the

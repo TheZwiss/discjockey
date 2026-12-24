@@ -712,7 +712,7 @@ def test_the_track_page_of_a_check_says_its_steps_once_and_what_waits_behind_it(
             "detail": "Reload Tag", "check": check}
     song = {**SONG, "decision": {"kind": "check", "item_id": "t1", "item": item}, "upgrade": UPGRADE}
     page = _track_page(song)
-    assert list(page) == ["Example Artist - Example Song", "Head", "Current file", "Waiting for you",
+    assert list(page) == ["Example Artist – Example Song", "Head", "Current file", "Waiting for you",
                           "Waiting after that"]
     assert [line.split(None, 1)[0] for line in page["Waiting for you"]] == ["Check", "Do", "Then"]
     text = "\n".join(line for block in page.values() for line in block)

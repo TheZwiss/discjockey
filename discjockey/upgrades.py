@@ -43,7 +43,7 @@ from .library import (
     NameReserver, Paths, deferred_interrupt, delete_parked, end_op, forget_undo, fsync_dir, full_fsync, journal_op,
     mark_op, op_paths, run_op, safe_rename, save_state, upgrade_undo,
 )
-from .models import SOURCE_NAMES
+from .models import SOURCE_NAMES, named
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .quality import is_quality_line
 from .planner import declined, own_key, replacement_dir, superseded_dir
@@ -631,7 +631,7 @@ def recover_swap(paths: Paths, state: dict, op: dict, retry: bool = True) -> tup
     retry=False (right after a failure) undoes instead of trying the same steps again. The file is only ever
     written while a backup with its old content (checked by SHA-256) is in Superseded/."""
     e = op.get("entry") or {}
-    name = f"{e.get('artist', '?')} - {e.get('title', op['track_id'])}"
+    name = named(e, op["track_id"])
     what = upgrade_name({"status": e.get("status", "lossless"), "kbps": e.get("source_kbps")})
     try:
         where = _where(paths, op)
@@ -802,10 +802,6 @@ class _UndoStuck(Exception):
     """An undo of a swap can't go on; the message is for the user (the step was dropped or waits for help)."""
 
 
-def _track_name(e: dict, track_id: str) -> str:
-    return f"{e.get('artist', '?')} - {e.get('title', track_id)}"
-
-
 def _unchanged(paths: Paths, rel: str, key: str, step: str = "upgrade") -> None:
     """Refuses the undo unless the file at `rel` still has the content key it had right after the step (`step`: what
     the words call it, "upgrade" or "conversion")."""
@@ -876,12 +872,12 @@ def undo(paths: Paths, state: dict, track_id: str, *, session: Session | None = 
         # (library._prune_undo: its audio is the download's), then the kept download and the old file back
         renames = [(u["file"], held_place(paths, track_id, u["file"])), (u["held"], parked),
                    (u["old"], before["path"])]
-        run_op(paths, state, track_id, renames, entry, label=_track_name(e, track_id))
+        run_op(paths, state, track_id, renames, entry, label=named(e, track_id))
         note = f"the old file is back at {before['path']}; the {what} waits in {parked} again"
     elif u["kind"] == "add_new":
         # the new file first: it may have the old file's name (the old one moved away first in add_new)
         run_op(paths, state, track_id, [(u["file"], parked), (u["old"], before["path"])], entry,
-               label=_track_name(e, track_id))
+               label=named(e, track_id))
         note = f"the old file is back at {before['path']}; the {what} waits in {parked} again"
     elif u["kind"] == "convert":
         from .convert import undo_convert  # convert builds on this module
@@ -953,7 +949,7 @@ def _undo_swap_audio(paths: Paths, state: dict, track_id: str, u: dict, entry: d
 def _finish_undo(paths: Paths, state: dict, op: dict) -> None:
     """Every step of a swap's undo that is still to do; each one sees whether it was done before an interruption."""
     e = op.get("entry") or {}
-    name = _track_name(e, op["track_id"])
+    name = named(e, op["track_id"])
     where = next((rel for rel in (op["target"], op["home"]) if (paths.root / rel).is_file()), None)
     if where is None:
         end_op(paths, state, op, {})
@@ -982,7 +978,7 @@ def _finish_undo(paths: Paths, state: dict, op: dict) -> None:
 
 def recover_swap_undo(paths: Paths, state: dict, op: dict) -> tuple[str, bool]:
     """Finish an undo of a swap that was interrupted. Returns (message, finished)."""
-    name = _track_name(op.get("entry") or {}, op["track_id"])
+    name = named(op.get("entry") or {}, op["track_id"])
     try:
         _finish_undo(paths, state, op)
         return f"Finished undoing the swap for {name}", True

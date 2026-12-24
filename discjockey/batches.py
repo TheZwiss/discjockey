@@ -58,7 +58,7 @@ from pathlib import Path
 from . import align, audio, convert, db, library, missing, ops, rbstep, rekordbox, rename, report as rep, trash, upgrades
 from .events import BatchProgress, Cancelled, CancelToken, Emit, Result, no_emit
 from .hub.outcomes import person_step
-from .models import AiffBatchRow, AiffItemRow
+from .models import AiffBatchRow, AiffItemRow, named
 from .problem import Problem
 from .rekordbox import Session, eligible
 from .rekordbox import session as rbsession
@@ -67,7 +67,7 @@ from .rekordbox.preview import REASON_WORDS
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import discard_skipped, named, same_track_short, skipped_why, upgrade_reason, way_label
+from .words import discard_skipped, same_track_short, skipped_why, upgrade_reason, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -208,7 +208,7 @@ class Refused(Exception):
 
 
 def name_of(e: dict | None, track_id: str) -> str:
-    """The song of `track_id` for a line that names it (`words.named`): its id when the records don't have it."""
+    """The song of `track_id` for a line that names it (`models.named`): its id when the records don't have it."""
     return named(e or {}, track_id)
 
 

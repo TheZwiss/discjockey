@@ -153,11 +153,11 @@ def test_a_batch_of_the_sync_says_so_even_when_it_only_renamed_but_a_placement_c
 def test_a_step_names_the_song_and_what_happened():
     e = one(make(operations=[op("hide", artist="Armin", title="Naughty")], built=BUILT | {("hide", "track unhide")}))
     assert (e["kind"], e["id"], e["at"], e["text"], e["track_id"], e["artist"], e["title"]) == (
-        "operation", None, "2026-11-12T10:00:00", "Armin - Naughty: hidden", "t1", "Armin", "Naughty")
+        "operation", None, "2026-11-12T10:00:00", "Armin – Naughty: hidden", "t1", "Armin", "Naughty")
     assert e["undo"] == "track unhide t1" and e["cant_text"] is None
     assert one(make(operations=[op("move_to_superseded", track="", artist=None, title=None)]))["text"] == (
         words.OPERATION_WORDS[folders.SUPERSEDE])
-    assert one(make(operations=[op("something new")]))["text"] == "A - B: something new"
+    assert one(make(operations=[op("something new")]))["text"] == "A – B: something new"
 
 
 @pytest.mark.parametrize("name", sorted(history._TRACK_UNDO))
@@ -180,7 +180,7 @@ def test_a_step_that_is_not_the_latest_or_cannot_be_undone_says_why():
 
 
 @pytest.mark.parametrize("artist, title, text", [
-    ("Example Artist", "Example Song", "Example Artist - Example Song: forgotten (not wanted any more)"),
+    ("Example Artist", "Example Song", "Example Artist – Example Song: forgotten (not wanted any more)"),
     ("", "Example Song", "Example Song: forgotten (not wanted any more)"),   # an own song with no artist tag: its title
     (None, "Example Song", "Example Song: forgotten (not wanted any more)"),
     ("Example Artist", "", "Example Artist: forgotten (not wanted any more)"),
@@ -231,8 +231,8 @@ def test_a_step_an_aiff_batch_made_is_not_listed_but_the_same_step_outside_it_is
                   tracks={"t1": UNDOABLE, "t9": UNDOABLE})
     # newest first; the two steps of one second: the later log line first
     assert [(e["kind"], e["id"] or e["text"]) for e in listed] == [
-        ("operation", "A - B: better version put in"), ("operation", "A - B: hidden"),
-        ("operation", "A - B: better version put in"), ("batch", "aiff:1")]
+        ("operation", "A – B: better version put in"), ("operation", "A – B: hidden"),
+        ("operation", "A – B: better version put in"), ("batch", "aiff:1")]
     assert [e["track_id"] for e in listed[:3]] == ["t1", "t1", "t9"]  # `inside` and `other_song` are not both listed
 
 
@@ -265,8 +265,8 @@ def test_entries_are_newest_first_and_equal_times_keep_run_batch_step_order():
                   batches=[aiff(started=at, ended=at), moves(started="2026-11-11T12:00:00")],
                   operations=[op("hide", "t1", at), op("unhide", "t1", at), op("hide", "t1", "2026-11-12T08:00:00")])
     assert [e["id"] or e["text"] for e in listed] == [
-        "report:2026-11-12_080000", "A - B: hidden", "moves:1", "report:2026-11-10_110000", "aiff:1",
-        "A - B: shown again", "A - B: hidden"]
+        "report:2026-11-12_080000", "A – B: hidden", "moves:1", "report:2026-11-10_110000", "aiff:1",
+        "A – B: shown again", "A – B: hidden"]
 
 
 def test_since_keeps_runs_batches_and_steps_from_that_time_on():
@@ -344,10 +344,10 @@ def test_an_old_download_again_line_is_a_song_allowed_to_download_again_but_a_mi
     old = {**op("download again"), "message": "download again"}
     built = BUILT | {("never_download", "track never")}
     e = one(make(operations=[old], built=built))
-    assert e["text"] == "A - B: allowed to download again" and (e["undo"], e["cant_text"]) == ("track never t1", None)
+    assert e["text"] == "A – B: allowed to download again" and (e["undo"], e["cant_text"]) == ("track never t1", None)
     missing = {**op("download again"), "message": "Its file is missing; it downloads at the next sync."}
     e = one(make(operations=[missing], built=built))
-    assert e["text"] == f"A - B: {words.OPERATION_WORDS['download again']}" and e["cant_text"] == words.DOWNLOAD_CANT
+    assert e["text"] == f"A – B: {words.OPERATION_WORDS['download again']}" and e["cant_text"] == words.DOWNLOAD_CANT
 
 
 def test_a_switch_turned_the_other_way_since_is_not_undone_by_its_own_command():

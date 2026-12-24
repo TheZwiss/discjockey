@@ -423,7 +423,7 @@ def test_a_swap_a_crash_cut_off_is_finished_with_its_item(tmp_path, monkeypatch)
     monkeypatch.undo()
     assert states(lib, batch_id) == ["planned", "planned"]
     messages = library.recover_pending(lib.paths, load_state(lib.paths))
-    assert messages == [("Finished an interrupted swap for Artist - Song 0", True)]
+    assert messages == [("Finished an interrupted swap for Artist – Song 0", True)]
     row = lib.batch(batch_id)
     assert [i.state for i in row.items] == ["done", "planned"] and (row.state, row.stop_reason) == ("stopped", "crash")
     assert row.items[0].result["path"] == lib.olds[0] and lib.entry(0)["rekordbox_check"]["reload_tag"] is True

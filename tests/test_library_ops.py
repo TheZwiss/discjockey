@@ -517,7 +517,7 @@ def test_a_step_cut_off_mid_way_stays_journaled_while_its_caller_goes_on(paths, 
     on_disk = load_state(paths)
     assert len(on_disk["pending"]) == 1 and on_disk["tracks"]["t2"]["hidden"] is True
     msgs = recover_pending(paths, on_disk)
-    assert msgs == [("Finished an interrupted step for A - S", True)]
+    assert msgs == [("Finished an interrupted step for A – S", True)]
     after = load_state(paths)
     assert after["pending"] == [] and after["tracks"]["t1"]["status"] == "lossless"
     assert (paths.root / "Library/A/S.aiff").read_bytes() == b"new"

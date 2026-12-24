@@ -26,7 +26,7 @@ from .models import (FILE_AUDIO_KEYS, OWN_PREFIX, AddedFolder, AiffBatchRow, Aif
                      DuplicateGroup, FetchedPlaylist, FileAudio, ImportCounts, ImportRow, KnownFile, MoveRow,
                      NOT_OPENABLE, LoadedRead, OwnFacts, PlannedMove, PlaylistInfo, PlaylistLine, PlaylistRecord,
                      ReadHead, RecordedTrack, RemovalCounts, ScanResult, SourceTrack, StoredRead, WatchedFolder,
-                     group_id, is_own, sound_judged, split_token, token)
+                     group_id, is_own, song_name, sound_judged, split_token, token)
 from .names import expected_stem
 from .planner import ENTRY_KEYS
 
@@ -105,7 +105,7 @@ SCHEMA_V2_STEP = (
       seq INTEGER NOT NULL,                       -- order in the batch; an undo goes in reverse
       kind TEXT NOT NULL CHECK (kind IN ('file', 'folder')),
       file INTEGER REFERENCES files (id) ON DELETE SET NULL,   -- NULL for a folder move or a file row since gone
-      label TEXT NOT NULL,                        -- "Artist - Title" of a file, the folder name of a folder move
+      label TEXT NOT NULL,                        -- a file's name (models.song_name), a folder move's folder
       src TEXT NOT NULL, dst TEXT NOT NULL,       -- snapshot paths: Library/<...>
       content_key TEXT,                           -- the file's key when planned; undo needs it unchanged
       placed_before TEXT, placed_after TEXT,      -- placed_by before / after this move (folder moves: NULL)
@@ -622,15 +622,11 @@ SHARED = ("Two songs in Discjockey's records point at the same file, {path} ({a}
           "Nothing was changed.")
 
 
-def _name(e: dict) -> str:
-    return f"{e.get('artist') or '?'} - {e.get('title') or '?'}"
-
-
 def _shared(path: str, a: dict, b: dict) -> disk.StateError:
-    return disk.StateError(SHARED.format(path=path, a=_name(a), b=_name(b)))
+    return disk.StateError(SHARED.format(path=path, a=song_name(a), b=song_name(b)))
 
 
-def _song_name(conn: sqlite3.Connection, song: int) -> dict:
+def _stored_song(conn: sqlite3.Connection, song: int) -> dict:
     """A stored song's artist and title, as an entry's (for SHARED)."""
     artist, title = conn.execute("SELECT artist, title FROM songs WHERE id = ?", (song,)).fetchone()
     return {"artist": artist, "title": title}
@@ -914,7 +910,7 @@ def _save_files(conn: sqlite3.Connection, tracks: dict, ids: dict[str, int], rem
             continue
         row = by_place.get(new)
         if part and row is not None and row["song"] is not None and row["song"] not in mine:
-            raise _shared(folders.path(*new), _song_name(conn, row["song"]), e)
+            raise _shared(folders.path(*new), _stored_song(conn, row["song"]), e)
         if row is not None and folders.rows[row["folder"]][1] == "import":
             placed = row["placed_by"]  # an imported file a playlist song takes over (stage 4, I4 rule 2) stays as placed
         if row is not None:  # the song's own row (new audio, same path) or one found there (a bought file)
@@ -2701,13 +2697,13 @@ def _settle(state: dict, emit: Emit) -> None:
         for k in keys:
             if k != keep:
                 tracks[k] = {**tracks[k], "path": None, "status": "missing", **dict.fromkeys(QUALITY[1:])}
-                emit(Message("warning", SHARED_SETTLED.format(path=path, keep=_name(tracks[keep]),
-                                                              other=_name(tracks[k]))))
+                emit(Message("warning", SHARED_SETTLED.format(path=path, keep=song_name(tracks[keep]),
+                                                              other=song_name(tracks[k]))))
     holders = {k: k for k in tracks}
     for key, e in tracks.items():
         for a in e.get("aliases") or []:
             if a != key and (other := holders.setdefault(a, key)) != key:
-                emit(Message("warning", ALIAS_SHARED.format(song=_name(e), other=_name(tracks[other]))))
+                emit(Message("warning", ALIAS_SHARED.format(song=song_name(e), other=song_name(tracks[other]))))
 
 
 def is_stub(path: Path) -> bool:

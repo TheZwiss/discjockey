@@ -12,7 +12,7 @@ from urllib.parse import quote_plus
 from .events import Result
 from .library import Paths
 from . import models
-from .models import SERVICE_NAMES, SOURCE_NAMES, Action, shown_offers
+from .models import SERVICE_NAMES, SOURCE_NAMES, Action, shown_offers, song_name
 from .names import expected_stem
 
 SECTIONS = [
@@ -186,7 +186,7 @@ def folder_label(folder: str | None) -> str:
 def render_line(r: Result) -> str:
     if not (r.artist or r.title):
         return f"- {r.note}"
-    text = f"- [{folder_label(r.folder)}] {r.artist} - {r.title}"
+    text = f"- [{folder_label(r.folder)}] {song_name({'artist': r.artist, 'title': r.title})}"
     if r.note:
         text += f" — {r.note}"
     if r.track_id and track_link(r.track_id):
@@ -397,7 +397,7 @@ def render_not_lossless(state: dict) -> str:
             if e.get("cutoff_hz"):
                 detail += f", cutoff {e['cutoff_hz'] / 1000:.1f} kHz"
             hidden = " (hidden)" if e.get("hidden") else ""
-            out.append(f"- **{e['artist']} - {e['title']}**{hidden} ({detail}) · {service_link(track_id)}"
+            out.append(f"- **{song_name(e)}**{hidden} ({detail}) · {service_link(track_id)}"
                        f"{buy_links(e['artist'], e['title'])}")
             for f in shown_offers(e.get("free_downloads")):
                 what = "on SoundCloud" if f.get("direct") else f"on {f.get('host')}"

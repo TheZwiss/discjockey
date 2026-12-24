@@ -19,7 +19,7 @@ def test_action_lines():
     p(ActionStarted(3, 12, A))
     p(ActionFinished(A, Result("new_lossless", "Hard_Bounce", "Artist", "Song", "t1", "Qobuz FLAC · verified lossless")))
     text = out.getvalue()
-    assert "[3/12] Downloading [Hard_Bounce] Artist - Song\n" in text
+    assert "[3/12] Downloading [Hard_Bounce] Artist – Song\n" in text
     assert "-> lossless (Qobuz FLAC · verified lossless)\n" in text
 
 
@@ -31,7 +31,7 @@ def test_upgrade_lines_say_better_version_since_it_can_be_a_256_kbps_stream():
     p(ActionStarted(2, 2, u))
     p(ActionFinished(u, Result("checked", "Hard_Bounce", "Artist", "Song", "t1", "")))
     text = out.getvalue()
-    assert "[1/2] Looking for a better version [Hard_Bounce] Artist - Song\n" in text
+    assert "[1/2] Looking for a better version [Hard_Bounce] Artist – Song\n" in text
     assert "-> better version found, waiting for you (lines up)\n" in text
     assert "-> no better version yet" in text and "lossless" not in text
 
@@ -78,7 +78,7 @@ def test_a_track_that_waits_after_work_was_shown_keeps_its_own_line():
     p(StepChanged("t1", "search"))
     p(ActionFinished(A, Result("queued", "Hard_Bounce", "Artist", "Song", "t1", "Qobuz limit for today reached")))
     text = out.getvalue()
-    assert "[1/3] Downloading [Hard_Bounce] Artist - Song\n" in text
+    assert "[1/3] Downloading [Hard_Bounce] Artist – Song\n" in text
     assert "-> waiting for the next run (Qobuz limit for today reached)\n" in text
 
 
@@ -88,7 +88,7 @@ def test_a_song_of_the_users_own_is_labelled_your_music():
     p, out = printer()
     p(ActionStarted(1, 1, own))
     p(ActionFinished(own, Result("checked", "", "Example Artist", "Night Drive", "local:1", "")))
-    assert "[1/1] Looking for a better version [your music] Example Artist - Night Drive\n" in out.getvalue()
+    assert "[1/1] Looking for a better version [your music] Example Artist – Night Drive\n" in out.getvalue()
 
 
 def test_the_upgrade_phase_prints_one_line_per_track_and_none_for_the_end():

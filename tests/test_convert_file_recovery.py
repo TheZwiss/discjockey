@@ -20,7 +20,7 @@ from discjockey.upgrades import UNDO_REFUSED, UndoRefused, UpgradeProblem
 from rekordbox_helpers import diff, dump, writer
 
 pytestmark = needs_ffmpeg
-NAME = "Artist - Song"
+NAME = "Artist – Song"
 NEW = "Library/A/not_lossless/Artist - Song.aiff"
 OLD_FACTS = (("A/Old Name.mp3", "import", "mp3", 44100, None, 64),)
 STAMPS = {"rb_local_usn", "updated_at"}
@@ -403,11 +403,11 @@ def test_done_checked_frees_the_backup_and_leaves_no_kept_file(tmp_path, monkeyp
 # --- words: a Convert never says "replace" or "upgrade" (plan stage D §3: "conversion" in the same sentence shape) ---
 
 def test_a_converts_words_say_conversion_where_same_track_says_replace_or_upgrade():
-    assert said(convert.FINISHED).format(name=NAME) == "Finished an interrupted conversion for Artist - Song."
-    assert said(convert.NOT_FINISHED).format(name=NAME).startswith("The conversion for Artist - Song was not finished")
-    assert said(convert.UNDO_FINISHED).format(name=NAME) == "Finished undoing the conversion for Artist - Song."
+    assert said(convert.FINISHED).format(name=NAME) == "Finished an interrupted conversion for Artist – Song."
+    assert said(convert.NOT_FINISHED).format(name=NAME).startswith("The conversion for Artist – Song was not finished")
+    assert said(convert.UNDO_FINISHED).format(name=NAME) == "Finished undoing the conversion for Artist – Song."
     assert said(convert.UNDO_NOT_FINISHED).format(name=NAME).startswith(
-        "Undoing the conversion for Artist - Song was not finished: the conversion stands as it was")
+        "Undoing the conversion for Artist – Song was not finished: the conversion stands as it was")
     texts = [convert.WAIT_REKORDBOX, convert.NOT_FINISHED, convert.FINISHED, convert.NEEDS_HELP, convert.OTHER_MAC_DONE,
              convert.OTHER_MAC_UNDONE, convert.UNREADABLE_WAIT, convert.UNCLEAN_WAIT, convert.FINISHED_MOST,
              convert.COULD_NOT_FINISH, convert.STEP_FAILED, convert.STEP_NOT_FINISHED, convert.UNDO_FINISHED,

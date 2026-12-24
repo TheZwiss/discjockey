@@ -9,6 +9,7 @@ import type {
 import { isoLocal, pathOf, trackRow, type FakeBatch, type FakeMove, type FakeState, type FakeTrack } from './data';
 import { filesCount } from './importWords';
 import { fold } from './names';
+import { songName } from './todoRows';
 import { undoCounts, undoGoing } from './playlists';
 
 const SKIP_OFFLINE = 'Offline, skipped';
@@ -171,7 +172,7 @@ export function seedTidy(s: FakeState): void {
   i.at = 'Elsewhere';
   const at = (ms: number) => isoLocal(new Date(s.now.getTime() - ms));
   const done = (t: FakeTrack, from: string): FakeMove => ({ kind: 'file', track_id: t.track_id,
-    label: `${t.artist} - ${t.title}`, src: `Library/${dirOf(t, from)}/${t.artist} - ${t.title}.aiff`,
+    label: songName(t), src: `Library/${dirOf(t, from)}/${t.artist} - ${t.title}.aiff`,
     dst: `Library/${dirOf(t, t.folder)}/${t.artist} - ${t.title}.aiff`, state: 'done', reason: null, text: null,
     placedBefore: 'app' });
   s.tidy.batches.push(
@@ -394,7 +395,7 @@ export function planTidy(s: FakeState, moves: [number, string][], accept: Map<st
       src: path, dst: path, skip: ['not_found', SKIP_NOT_FOUND], apply: () => {} }); continue; }
     const now = pathOf(t) ?? '';
     const dst = `Library/${dirOf(t, t.folder)}/${t.artist} - ${t.title}.aiff`;
-    const label = `${t.artist} - ${t.title}`;
+    const label = songName(t);
     const skip: [string, string] | null = path !== now && accept.get(t.track_id) !== path ? ['changed', SKIP_CHANGED]
       : !outOfPlace(t) ? ['not_found', SKIP_NOT_FOUND]
         : s.tidy.skips[t.track_id] ? [s.tidy.skips[t.track_id], skipOf(s, t, dirOf(t, t.folder))!.text]

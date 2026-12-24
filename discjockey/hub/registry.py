@@ -407,7 +407,8 @@ class ProgressReducer:
             f.update(done=0, total=event.total)
         elif isinstance(event, ev.ActionStarted):
             track = event.action.track
-            f.update(done=event.index - 1, total=event.total, item=f"{', '.join(track.artists)} - {track.title}")
+            item = words.song_name({"artist": ", ".join(track.artists), "title": track.title})
+            f.update(done=event.index - 1, total=event.total, item=item)
         elif isinstance(event, ev.ActionFinished):
             f["done"] = (f["done"] or 0) + 1
         elif isinstance(event, ev.StepChanged):

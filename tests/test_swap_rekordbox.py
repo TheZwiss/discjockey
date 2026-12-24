@@ -217,7 +217,7 @@ def test_a_crash_between_the_file_write_and_rekordbox_finishes_the_swap_only(env
     monkeypatch.undo()
     state = load_state(paths)
     messages = library.recover_pending(paths, state)
-    assert messages == [("Finished an interrupted swap for Artist - Song", True)]
+    assert messages == [("Finished an interrupted swap for Artist – Song", True)]
     check = state["tracks"][TID]["rekordbox_check"]
     assert check["reload_tag"] is True and check["rekordbox"] is None
     assert dump(place.db) == before

@@ -19,7 +19,7 @@ from rekordbox_helpers import diff, dump, writer
 from rename_helpers import CLEAN, OLD, file_facts_row, make_clean, next_start, power_off_undo, run_rename
 
 pytestmark = needs_ffmpeg
-NAME = "Artist - Song"
+NAME = "Artist – Song"
 STAMPS = {"rb_local_usn", "updated_at"}
 
 

@@ -373,7 +373,7 @@ def test_a_crash_while_undoing_a_swap_is_finished_at_the_next_start(env, monkeyp
     paths, state, original, inode = crash_swap_undo(env, monkeypatch, name, half, earlier, nth)
     clear_tmp(paths, state)  # the kept download survives the clean-up while the step is pending
     [(message, ok)] = recover_pending(paths, state)
-    assert ok and message == "Finished undoing the swap for Artist - Song"
+    assert ok and message == "Finished undoing the swap for Artist – Song"
     assert_as_before(paths, state, original, inode)
 
 

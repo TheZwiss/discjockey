@@ -147,6 +147,20 @@ class PlaylistLine:
         return token(self.service, self.playlist_id)
 
 
+def named(e: Mapping, fallback: str) -> str:
+    """A song as a line names it, "Artist – Title" (the house dash, as the window's `artistTitle` words it): a part that
+    is empty is left out; `fallback` (the song's id, say) for a song with neither. Every sentence, note, log and report
+    line a person reads names a song through this rule (tests/test_song_names.py holds the code to it); a file is named
+    by `names.expected_stem`."""
+    parts = (e.get("artist"), e.get("title"))
+    return " – ".join(p for p in parts if p and str(p).strip()) or fallback
+
+
+def song_name(e: Mapping) -> str:
+    """`named`, with "?" for a song with neither (one the records no longer know)."""
+    return named(e, "?")
+
+
 @dataclass(frozen=True)
 class SourceTrack:
     id: str  # the service's own id (Spotify base62, Qobuz digits as text)
@@ -207,7 +221,12 @@ class SourceTrack:
         return self.artists[0] if self.artists else ""
 
     @property
-    def named(self) -> bool:
+    def song_name(self) -> str:
+        """The track as a line names it: its first artist, as its record keeps it, and its title."""
+        return song_name({"artist": self.first_artist, "title": self.title})
+
+    @property
+    def has_title(self) -> bool:
         """Whether the track has a title. Without one a search by name asks for nothing (Qobuz answers 400, which
         counts as a failed request toward its auto-stop), so every name search is left out for such a track."""
         return bool(self.title.strip())
@@ -314,6 +333,11 @@ class Candidate:
     @property
     def key(self) -> str:
         return f"{self.source}:{self.id}"
+
+    @property
+    def song_name(self) -> str:
+        """The version as a line names it."""
+        return song_name({"artist": self.artist, "title": self.title})
 
 
 @dataclass(frozen=True)

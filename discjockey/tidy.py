@@ -21,7 +21,7 @@ from pathlib import Path, PurePosixPath
 from . import config, db, library, playlists_file as pf
 from .events import Cancelled, CancelToken, Emit, Message, MoveOutcome, MovesProgress, no_emit
 from .library import Paths
-from .models import BatchResult, MoveRow, PlannedMove, SaveChoice, file_missing
+from .models import BatchResult, MoveRow, PlannedMove, SaveChoice, file_missing, song_name
 from .names import fold
 from .planner import tidy_rows
 
@@ -93,10 +93,6 @@ def _in_folder(path: str, folder: str) -> bool:
 def _repath(path: str, new: str) -> str:
     parts = PurePosixPath(path).parts
     return "/".join(("Library", new, *parts[2:]))
-
-
-def _label(entry: dict) -> str:
-    return f"{entry.get('artist') or '?'} - {entry.get('title') or '?'}"
 
 
 def rename_offer(old: str, new: str, rows: list[pf.Row], library_dirs: Collection[str], *,
@@ -339,7 +335,7 @@ def _tidy(paths: Paths, state: dict, moves: Sequence[tuple[int, str]], started_b
             if PurePosixPath(path).parts[:1] != ("Library",) or len(PurePosixPath(path).parts) < 3:
                 continue  # nothing on record to log it against
             planned.append(PlannedMove("file", None if e is None else file_id,
-                                       PurePosixPath(path).stem if e is None else _label(e), path, path, None,
+                                       PurePosixPath(path).stem if e is None else song_name(e), path, path, None,
                                        None, None, skip=("not_found", None)))
             continue
         row = rows.get(file_id)
@@ -352,7 +348,7 @@ def _tidy(paths: Paths, state: dict, moves: Sequence[tuple[int, str]], started_b
             skip, dst = "in_place", e["path"]
         else:
             skip, dst = row.skip, row.dst
-        planned.append(PlannedMove("file", file_id, _label(e), src, dst, content.get(file_id),
+        planned.append(PlannedMove("file", file_id, song_name(e), src, dst, content.get(file_id),
                                    e.get("placed_by"), "app", skip=None if skip is None else (skip, None)))
     if not planned:
         return BatchResult(None, started_by, 0, (), False)

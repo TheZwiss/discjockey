@@ -843,7 +843,7 @@ as it is and says why, with nothing changed. A file that isn't in rekordbox need
 cues, playlists and history.
 
 **One batch, one backup, one undo.** Several files are one **batch**, as with Upgrade all: one copy of rekordbox's library
-made first, a progress line ("Converting 3 of 52: Artist - Title"), **Stop** between files and **Resume · {k} left** where
+made first, a progress line ("Converting 3 of 52: Artist – Title"), **Stop** between files and **Resume · {k} left** where
 you started it. It ends with "Made 52 files AIFF" and "{k} left as they are". The finished batch is one line under **Check
 in rekordbox**. There is nothing to analyse again, because the sound is the same and Discjockey wrote rekordbox's text
 itself; the one step is for a USB stick: it still plays the old files, so **Rebuild the stick** in rekordbox before your

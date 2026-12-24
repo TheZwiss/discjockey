@@ -19,7 +19,7 @@ from rename_helpers import (
 )
 
 pytestmark = needs_ffmpeg
-NAME = "Artist - Song"
+NAME = "Artist – Song"
 
 
 def snapshot(env):

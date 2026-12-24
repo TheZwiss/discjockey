@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from ...models import song_name
 from . import generic
 from .layout import Page, Row, Section
 from .todo import second_button
@@ -142,4 +143,4 @@ def page(payload: Mapping, *, message: str | None = None, verbose: bool = False,
     else:
         rest, placed = {k: v for k, v in t.items() if v not in (None, [], {})}, WORDED | RAW
     sections = [s for s in sections if s] + generic.rest(rest, placed, verbose=verbose, limit=limit, offset=offset)
-    return Page(f"{t['artist']} - {t['title']}", sections)
+    return Page(song_name(t), sections)

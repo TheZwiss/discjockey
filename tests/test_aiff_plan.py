@@ -192,7 +192,7 @@ def test_files_with_nothing_to_do_are_skipped_with_their_words_in_a_selection(li
     left = {s.track: s for s in plan.skipped}
     assert left["clean"].message == rbstep.CONVERT_REFUSED["named_already"]
     assert left["up"].message == "A better version is waiting: Same track makes it an AIFF."
-    assert left["clean"].name == "Ann - Clean" and left["noname"].name == "Ann - "
+    assert left["clean"].name == "Ann – Clean" and left["noname"].name == "Ann"
 
 
 def test_a_missing_file_a_missing_drive_and_an_unknown_track_are_skipped(tmp_path):
@@ -215,7 +215,7 @@ def test_a_track_picked_twice_counts_once(lib):
 def test_the_item_says_what_the_file_is_where_it_goes_and_what_it_costs(lib):
     paths, state = lib
     flac, name = (by_track(run(paths, state, picked("flac", "name")))[k] for k in ("flac", "name"))
-    assert (flac.name, flac.source, flac.path) == ("Ann - Flac", "FLAC · 24-bit · 96 kHz", "Library/Mine/a.flac")
+    assert (flac.name, flac.source, flac.path) == ("Ann – Flac", "FLAC · 24-bit · 96 kHz", "Library/Mine/a.flac")
     assert flac.new_path == "Library/Mine/Ann - Flac.aiff"
     assert flac.superseded == "Superseded/Mine/a.flac"
     assert flac.bytes == convert.needed_bytes(60, 2) and flac.old_bytes == 1000

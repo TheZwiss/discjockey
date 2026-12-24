@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, TypeVar
 from . import forget, library, macos_trash, missing
 from .events import BatchProgress, CancelToken, Emit, no_emit
 from .library import Paths, Recovered, Waits
+from .models import song_name
 
 if TYPE_CHECKING:  # master opens SQLCipher: only the annotations name it
     from .rekordbox.master import Master
@@ -318,7 +319,6 @@ def run(paths: Paths, keys: Sequence[str], *, now: Callable[[], datetime], state
         library.journal_op(paths, state, op)
         sent: dict[str, str] = {}
         never = {k: forget.goes_on_never(k, state["tracks"][k]) for k in going}
-        from .words import song_name  # at call time: words imports the outcome words, which import this module
         names = {k: song_name(state["tracks"][k]) for k in going}
         try:
             for n, key in enumerate(going):

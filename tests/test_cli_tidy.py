@@ -160,7 +160,7 @@ def test_all_with_nothing_out_of_place_says_so_and_makes_no_batch(lib, capsys):
 def test_a_file_in_place_is_skipped_and_no_batch_is_kept(lib, capsys):
     code, env = run_json(["tidy", "run", "file:1"], capsys)  # not out of place: a run of it only skips it
     assert (code, env["outcome"], env["data"]["moved"], env["data"]["batch_id"]) == (PARTIAL, "partial", 0, None)
-    assert [(s["reason"], s["label"]) for s in env["data"]["skipped"]] == [("in_place", "Vatoz Locoz - Gimme Gimme")]
+    assert [(s["reason"], s["label"]) for s in env["data"]["skipped"]] == [("in_place", "Vatoz Locoz – Gimme Gimme")]
     assert not any(n["run"].startswith("batch undo") for n in env["next"])
     assert run_json(["batch", "list"], capsys)[1]["data"]["batches"] == []
     assert run_json(["history"], capsys)[1]["data"]["entries"] == []

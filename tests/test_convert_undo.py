@@ -20,7 +20,7 @@ from discjockey.upgrades import UNDO_REFUSED, UndoRefused, UpgradeProblem
 from rekordbox_helpers import diff, dump, writer
 
 pytestmark = needs_ffmpeg
-NAME = "Artist - Song"
+NAME = "Artist – Song"
 STAMPS = {"rb_local_usn", "updated_at"}
 LOOKUPS = {"djmdArtist", "djmdAlbum", "djmdLabel"}
 

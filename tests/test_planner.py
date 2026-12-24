@@ -92,7 +92,7 @@ def test_alias_lookup_recognises_known_alias():
 
 # --- linking across services (spec §9.2): token, ISRC, name and length, new song ---
 
-NAME_NOTE = ("Artist - Title t1: same song as one you already have (same artist, title and length), "
+NAME_NOTE = ("Artist – Title t1: same song as one you already have (same artist, title and length), "
              "not downloaded again.")
 
 
@@ -1042,7 +1042,7 @@ def test_a_new_track_certainly_an_own_song_links_to_it_with_a_note():
     assert kinds(p) == [] and p.questions == []
     assert p.state["tracks"]["local:1"]["aliases"] == ["t1"]
     assert p.state["tracks"]["local:1"]["in_playlists"] is True
-    assert p.notes == ["Example Artist - Night Drive: the same song as a file of yours, not downloaded."]
+    assert p.notes == ["Example Artist – Night Drive: the same song as a file of yours, not downloaded."]
 
 
 def test_an_isrc_link_to_an_own_song_keeps_the_three_second_check():
@@ -1142,7 +1142,7 @@ def test_a_missing_playlist_song_takes_over_an_own_songs_file():
         f"{IMPORTED}/Example Artist - Night Drive 1.mp3", "lossless", 101, "import", "done")
     assert e["file_gone"] is None and e["in_playlists"] is True
     assert kinds(p) == [] and p.questions == [] and p.duplicates == []
-    assert p.notes == ["Example Artist - Night Drive: the same song as a file of yours, not downloaded again."]
+    assert p.notes == ["Example Artist – Night Drive: the same song as a file of yours, not downloaded again."]
     assert "local:1" in s["tracks"]  # input state untouched
 
 

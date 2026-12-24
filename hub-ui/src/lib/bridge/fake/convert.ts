@@ -8,6 +8,7 @@ import type { AiffLeft, AiffPlan, AiffPlanItem, AiffScope, CdjWhy, TrackAiff } f
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
 import { libraryOf } from './library';
 import { fold } from './names';
+import { songName } from './todoRows';
 
 export const AIFF_LINE = 'AIFF · 16-bit · 44.1 kHz';
 export const NOTHING_TO_CHANGE = 'Nothing to change: these are clean AIFFs already.';
@@ -54,7 +55,7 @@ const base = (p: string) => p.split('/').pop()!;
 const dirOf = (p: string) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 const extOf = (path: string) => (/\.([^./]+)$/.exec(path)?.[1] ?? '').toLowerCase();
 const khz = (rate: number) => `${rate / 1000}`;
-const nameOf = (t: { artist: string; title: string }) => `${t.artist} - ${t.title}`;
+const stemOf = (t: { artist: string; title: string }) => `${t.artist} - ${t.title}`;   // names.expected_stem: the file's name
 
 /** An own file: bought or found by the import (the engine's source `manual`). */
 export const isOwn = (t: FakeTrack) => t.source === 'manual';
@@ -172,13 +173,13 @@ function judge(s: FakeState, t: FakeTrack | undefined, taken: Set<string>, only:
   const blocked = (): Judged | null => state === 'unreadable' ? skipOf('rekordbox_unreadable') : t.cloud && state === 'ready' ? skipOf('cloud') : null;
   const ext = extOfTrack(t, a);
   const dir = dirOf(path);
-  const clean = `${dir}/${nameOf(t)}.aiff`;
+  const clean = `${dir}/${stemOf(t)}.aiff`;
   const id = Math.abs(hash(t.track_id)).toString(36).slice(0, 6);
-  const idName = `${dir}/${nameOf(t)} [${id}].aiff`;
+  const idName = `${dir}/${stemOf(t)} [${id}].aiff`;
   const held = heldInRekordbox(s, t);
   const make = (action: 'convert' | 'rename', kind: string, newPath: string, superseded: string | null): Judged => {
     taken.add(fold(newPath));
-    return { skip: null, item: { track: t.track_id, name: nameOf(t), action, kind, from: formatLine(a, ext), path, new_path: newPath,
+    return { skip: null, item: { track: t.track_id, name: songName(t), action, kind, from: formatLine(a, ext), path, new_path: newPath,
       superseded, bytes: action === 'convert' ? Math.ceil(t.duration_s * 44100) * 4 + 4096 : 0,
       cdj: cdjWords(cdjProblem(a, ext)), lossy: !isLosslessCodec(a.codec), oldBytes: action === 'convert' ? oldBytesOf(t, a) : 0, held } };
   };
@@ -246,7 +247,7 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
     const { item, skip } = judge(s, t, taken, only);
     if (item) { items.push(item); continue; }
     if (WAITING.includes(skip!.reason)) waits[skip!.reason] = (waits[skip!.reason] ?? 0) + 1;
-    if (sc.kind === 'tracks') left.push({ track: key, name: t ? nameOf(t) : key, reason: skip!.reason, message: skip!.message });
+    if (sc.kind === 'tracks') left.push({ track: key, name: t ? songName(t) : key, reason: skip!.reason, message: skip!.message });
   }
   const done = items as NonNullable<Judged['item']>[];
   const kinds = new Map<string, { kind: string; label: string; n: number }>();
