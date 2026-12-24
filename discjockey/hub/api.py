@@ -5023,8 +5023,8 @@ class HubApi:
             plan = result["plan"]  # a dry run with nothing to change and nothing left out says so, as the panel does
             if clean := plan.get("empty_text"):
                 return {"message": clean}
-            if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
-                return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
+            if lossy := plan.get("lossy_text"):  # lossy files grow when they become AIFF
+                return {"message": lossy}
             return {}
         if method == "never_download" and isinstance(result.get("words"), str):
             said = {"message": result["words"]}

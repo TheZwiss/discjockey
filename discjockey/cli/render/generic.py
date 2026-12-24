@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
-from ...hub.shapes.common import Action
-from ...hub.shapes.setup import AiffPlan, AiffPlanKind, Candidate
+from ...hub.shapes.common import Action, Outcome
+from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
 
@@ -76,9 +76,18 @@ ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # not stand beside a `file_state`)
 AWAY_REPEATS = frozenset({"away"})
 # an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the empty plan's line
-# is the dry run's message, and the tone is the window's colour of the button's reason
+# is the dry run's message, as is its lossy line, the originals' line says their size, and the tone is the window's
+# colour of the button's reason
 AIFF_PLAN_KEYS = frozenset(AiffPlan.__annotations__)
-AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone"})
+AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone", "lossy_text",
+                               "superseded_bytes"})
+# a drive's room (`AiffPlanSpace`): its words name the drive and the bytes, and a drive that is too full blocks the run
+# with its own words
+AIFF_SPACE_KEYS = frozenset(AiffPlanSpace.__annotations__)
+AIFF_SPACE_REPEATS = frozenset({"drive", "needed", "enough"})
+AIFF_SPACE_HEADERS = {"needs_text": "Room"}
+# the lines of what a confirmation promises (a list of `Outcome`): the tone is the window's colour of each
+OUTCOME_KEYS = frozenset(Outcome.__annotations__)
 # a kind of a plan's files (`AiffPlanKind`): its words stand for the id, under the heading "Kind"
 AIFF_KIND_KEYS = frozenset(AiffPlanKind.__annotations__)
 AIFF_KIND_REPEATS = frozenset({"kind"})
@@ -104,7 +113,7 @@ REPEATS_MESSAGE = frozenset({"blocked_text"})
 
 # a field name whose words the field name alone does not make (Missing files' `all.dont_want`, the sidebar's `todo` count)
 LABELS = {"dont_want": "Don't want it", "todo": "To-do", "to_do": "To-do", "in_todo": "In To-do",
-          "not_lossless_in_todo": "Not lossless in To-do"}
+          "not_lossless_in_todo": "Not lossless in To-do", "format_text": "Format"}
 
 
 def label(key: str) -> str:
@@ -177,6 +186,7 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (AWAY_REPEATS if "file_state" in keys else frozenset())
             | (AIFF_PLAN_REPEATS if keys == AIFF_PLAN_KEYS else frozenset())
             | (AIFF_KIND_REPEATS if keys == AIFF_KIND_KEYS else frozenset())
+            | (AIFF_SPACE_REPEATS if keys == AIFF_SPACE_KEYS else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 
 
@@ -216,11 +226,14 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     if "target" in keys and ("ref" in keys or "path" in keys):
         repeated |= {"target"}
     repeated |= _repeats(keys, verbose)
+    if not verbose and OUTCOME_KEYS == frozenset(keys):  # a lone tone and text elsewhere is a page's own block
+        repeated |= {"tone"}
     shown = [k for k in keys if verbose or (not _worded(k, keys, verbose) and not _hidden(k, verbose)
                                             and k.split(".")[0] not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
-    by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS, AIFF_KIND_KEYS: AIFF_KIND_HEADERS}
+    by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS, AIFF_KIND_KEYS: AIFF_KIND_HEADERS,
+                AIFF_SPACE_KEYS: AIFF_SPACE_HEADERS}
     headers = {} if verbose else BUTTON_HEADERS if buttons else by_shape.get(frozenset(keys), {})
     return [(k, headers[k] if k in headers else
              label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))

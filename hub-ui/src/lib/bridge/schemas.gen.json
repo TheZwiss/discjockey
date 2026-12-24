@@ -656,6 +656,18 @@
           "description": "The plan has no file to change and none left out: \"Every lossless file here is a clean AIFF already.\"; null otherwise.",
           "x-shown": false
         },
+        "format_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What every file becomes, \"Every file becomes a 16-bit/44.1 kHz AIFF, …\"; null when nothing is converted.",
+          "x-shown": true
+        },
         "items": {
           "description": "The files the run would change, in order.",
           "items": {
@@ -687,6 +699,26 @@
         "lossy": {
           "description": "How many items have a lossy file now (their AIFF sounds the same, only the format changes).",
           "type": "integer",
+          "x-shown": false
+        },
+        "lossy_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How many are lossy and what their AIFFs cost; null with none.",
+          "x-shown": true
+        },
+        "outcomes": {
+          "description": "What stays and what goes: the cues, playlists and history are kept (only when rekordbox holds one of the files), and the originals go to Superseded/ (only for converts).",
+          "items": {
+            "$ref": "#/$defs/Outcome"
+          },
+          "type": "array",
           "x-shown": true
         },
         "rekordbox": {
@@ -735,7 +767,7 @@
         "superseded_bytes": {
           "description": "What `Superseded/` takes.",
           "type": "integer",
-          "x-shown": true
+          "x-shown": false
         },
         "title_text": {
           "description": "What the plan is about: \"3 tracks selected\", \"2 files for CDJs\", \"Make all lossless files AIFF\".",
@@ -767,6 +799,9 @@
         "skipped",
         "waiting",
         "left_text",
+        "format_text",
+        "outcomes",
+        "lossy_text",
         "kinds",
         "lossy",
         "total",
@@ -1078,21 +1113,31 @@
         "drive": {
           "description": "A folder on the drive.",
           "type": "string",
-          "x-shown": true
+          "x-shown": false
         },
         "enough": {
-          "description": "Whether the room is enough.",
+          "description": "Whether the room is enough; `run.blocked_text` says which drive is short.",
           "type": "boolean",
-          "x-shown": true
+          "x-shown": false
         },
         "free": {
           "description": "Bytes free.",
           "type": "integer",
+          "x-shown": false
+        },
+        "free_text": {
+          "description": "\"412.3 GB free\".",
+          "type": "string",
           "x-shown": true
         },
         "needed": {
           "description": "Bytes needed.",
           "type": "integer",
+          "x-shown": false
+        },
+        "needs_text": {
+          "description": "\"Needs 1.2 GB on Example Drive\": the room needed and the drive's name.",
+          "type": "string",
           "x-shown": true
         }
       },
@@ -1100,7 +1145,9 @@
         "drive",
         "needed",
         "free",
-        "enough"
+        "enough",
+        "needs_text",
+        "free_text"
       ],
       "type": "object"
     },

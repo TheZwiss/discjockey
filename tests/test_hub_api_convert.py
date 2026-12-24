@@ -139,7 +139,8 @@ def test_the_plan_read_answers_every_scope_in_one_shape(hub):
     lib, box, api, rec = hub()
     one = api.aiff_plan({"kind": "tracks", "tracks": [lib.tracks[0], lib.tracks[4]]})["plan"]
     assert set(one) == {"scope", "items", "skipped", "waiting", "left_text", "kinds", "lossy", "total", "space",
-                        "superseded_bytes", "rekordbox", "title_text", "sub_text", "empty_text", "run", "blocked_tone"}
+                        "superseded_bytes", "rekordbox", "title_text", "sub_text", "empty_text", "run", "blocked_tone",
+                        "format_text", "outcomes", "lossy_text"}
     assert (one["scope"]["label"], one["total"], one["lossy"]) == ("Selection", 1, 1)
     assert [s["reason"] for s in one["skipped"]] == ["named_already"]
     assert (one["waiting"], one["left_text"]) == ([], "1 left as it is")

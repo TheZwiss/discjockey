@@ -7,8 +7,8 @@ those of `docs/hub-bridge-contract.md` ("Tidy-up and the move log", "Read with n
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (Action, CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result,
-                     StateTone, TextPart, Tone, TrackRow)
+from .common import (Action, CardTone, Confirm, Empty, FailNext, MarkTone, Outcome, PlaylistLine, PlaylistService,
+                     Result, StateTone, TextPart, Tone, TrackRow)
 from .kernel import F, alias, shape
 from .library import Browser, Crate, LibraryView, PlaylistInfo, PlaylistTrack, Service
 from .todo import AiffBatchResult, CdjWords, UndoResult
@@ -1387,10 +1387,13 @@ class AiffPlanKind(TypedDict):
 @shape
 class AiffPlanSpace(TypedDict):
     """The room the new files need on one drive."""
-    drive: Annotated[str, F("A folder on the drive.")]
-    needed: Annotated[int, F("Bytes needed.")]
-    free: Annotated[int, F("Bytes free.")]
-    enough: Annotated[bool, F("Whether the room is enough.")]
+    drive: Annotated[str, F("A folder on the drive.", shown=False)]
+    needed: Annotated[int, F("Bytes needed.", shown=False)]
+    free: Annotated[int, F("Bytes free.", shown=False)]
+    enough: Annotated[bool, F("Whether the room is enough; `run.blocked_text` says which drive is short.",
+                              shown=False)]
+    needs_text: Annotated[str, F("\"Needs 1.2 GB on Example Drive\": the room needed and the drive's name.")]
+    free_text: Annotated[str, F("\"412.3 GB free\".")]
 
 
 @shape
@@ -1428,12 +1431,18 @@ class AiffPlan(TypedDict):
                                                 "rekordbox_unreadable, cloud, rename_blocked, upgrade_waits.")]
     left_text: Annotated[str | None, F("The title of the files left as they are, with their number (\"3 left as they "
                                        "are\"): those of `skipped` or of `waiting`; null with none.")]
+    format_text: Annotated[str | None, F("What every file becomes, \"Every file becomes a 16-bit/44.1 kHz AIFF, "
+                                         "…\"; null when nothing is converted.")]
+    outcomes: Annotated[list[Outcome], F("What stays and what goes: the cues, playlists and history are kept (only "
+                                         "when rekordbox holds one of the files), and the originals go to "
+                                         "Superseded/ (only for converts).")]
+    lossy_text: Annotated[str | None, F("How many are lossy and what their AIFFs cost; null with none.")]
     kinds: Annotated[list[AiffPlanKind], F("The kinds with files, in the panel's order.")]
     lossy: Annotated[int, F("How many items have a lossy file now (their AIFF sounds the same, only the format "
-                            "changes).")]
+                            "changes).", shown=False)]
     total: Annotated[int, F("How many items.")]
     space: Annotated[list[AiffPlanSpace], F("The room the new files need per drive; a rename needs none.")]
-    superseded_bytes: Annotated[int, F("What `Superseded/` takes.")]
+    superseded_bytes: Annotated[int, F("What `Superseded/` takes.", shown=False)]
     rekordbox: Annotated[AiffPlanRekordbox, F("rekordbox as the plan found it.")]
 
 

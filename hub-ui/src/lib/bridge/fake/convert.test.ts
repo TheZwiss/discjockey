@@ -123,8 +123,9 @@ describe('the fake bridge: the CDJ rule and the plan', () => {
     expect(all.skipped).toEqual([]);                                        // skipped is for a selection only
     expect([all.waiting.map((w) => w.reason), all.left_text]).toEqual([['away'], '1 left as it is']);   // a view counts what waits
     expect(all.lossy).toBe(0);
-    expect(all.space).toEqual([{ drive: '/Users/you/Music/Discjockey', needed: expect.any(Number), free: 400_000_000_000, enough: true },
-      { drive: '/Volumes/Example', needed: expect.any(Number), free: 400_000_000_000, enough: true }]);
+    const room = (drive: string, name: string) => ({ drive, needed: expect.any(Number), free: 400_000_000_000, enough: true,
+      needs_text: expect.stringMatching(new RegExp(`^Needs .+ on ${name}$`)), free_text: '400.0 GB free' });
+    expect(all.space).toEqual([room('/Users/you/Music/Discjockey', 'this Mac'), room('/Volumes/Example', 'Example')]);
     // a short drive
     s.freeBytes = { '/Volumes/Example': 1000 };
     expect((await plan({ kind: 'lossless', view: 'all', key: null })).space.find((d) => d.drive === '/Volumes/Example'))

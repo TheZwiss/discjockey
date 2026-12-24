@@ -275,7 +275,6 @@ APPLY_LEAVE_WHY = "makes this change and leaves the files where they are"
 # file facts (`library facts`, and the dry runs that read a few in memory: design §5.3, §7.1)
 FACTS_MISSING = ("{n} files have not been read yet, which is more than can be read at once ({most} at most). "
                  "Read them once first, then try again.")
-LOSSY_NOTE = "{n} of these {are} lossy: an AIFF made from them sounds the same and takes 5–10 times the space."
 FACTS_READ = "Read the facts of {n} file{s}."
 FACTS_NONE = "Nothing to read: Discjockey knows the facts of every file already."
 FACTS_WOULD = "{n} file{s} would be read."
@@ -2536,7 +2535,8 @@ AIFF_NOW = "Now"
 AIFF_BECOMES = "Becomes"
 AIFF_NAME = "Name"
 AIFF_SPACE = "Space"
-AIFF_LOSSY = "An AIFF made from this sounds the same and takes 5–10 times the space."
+_AIFF_COST = "sounds the same and takes 5–10 times the space."  # what an AIFF of a lossy file is and takes
+AIFF_LOSSY = f"An AIFF made from this {_AIFF_COST}"
 
 
 def aiff_space_text(size: int) -> str:
@@ -2584,6 +2584,45 @@ def aiff_run_label(kinds: Sequence[Mapping], total: int, cdj: bool) -> str:
     if all(k["kind"] == "name" for k in kinds):
         return "Give 1 file its clean name" if total == 1 else f"Give {count(total)} files their clean names"
     return f"Make {files_count(total)} AIFF"
+
+
+# what a plan promises (`AiffPlan.format_text`, `outcomes`, `lossy_text`, `space`)
+AIFF_FORMAT = ("Every file becomes a 16-bit/44.1 kHz AIFF, the format every CDJ plays and every download has; your "
+               "original stays in Superseded/.")
+
+
+def aiff_format_text(converts: int) -> str | None:
+    """What every file of a plan becomes; None when nothing is converted."""
+    return AIFF_FORMAT if converts else None
+
+
+def aiff_keeps_text(n: int) -> str:
+    """What rekordbox keeps of the `n` files of a plan."""
+    return f"{'Your track keeps its' if n == 1 else 'Your tracks keep their'} cues, playlists and history"
+
+
+def aiff_originals_text(converts: int, size: int) -> str:
+    """Where the originals of the `converts` files a plan converts go, and their `size` together."""
+    who, goes = ("original", "goes") if converts == 1 else ("originals", "go")
+    return f"Your {who} ({convert.size_text(size)}) {goes} to Superseded/ on the same drive."
+
+
+def aiff_plan_lossy(n: int) -> str | None:
+    """How many of a plan's files are lossy and what their AIFFs cost; None with none."""
+    if not n:
+        return None
+    are, them = ("is", "it") if n == 1 else ("are", "them")
+    return f"{count(n)} of these {are} lossy: an AIFF made from {them} {_AIFF_COST}"
+
+
+def aiff_needs(space: Mapping) -> str:
+    """The room the new files of a plan need on the drive `space` (an `AiffPlanSpace`)."""
+    return f"Needs {convert.size_text(space['needed'])} on {drive_name(space['drive'])}"
+
+
+def aiff_free(space: Mapping) -> str:
+    """The room left on the drive `space` (an `AiffPlanSpace`)."""
+    return f"{convert.size_text(space['free'])} free"
 
 
 def drive_name(folder: str) -> str:

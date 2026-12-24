@@ -18,9 +18,10 @@ const CDJ: AiffScope = { kind: 'cdj' };
 function plan(o: Partial<AiffPlan> = {}, scope: AiffScope = SEL, label = 'Selection'): AiffPlan {
   const items = o.items ?? [item(1), item(2)];
   return { scope: { ...scope, label } as AiffPlan['scope'], items, skipped: [], waiting: [], left_text: null,
-    title_text: '', sub_text: '', empty_text: null, run: null, blocked_tone: null,
+    title_text: '', sub_text: '', empty_text: null, run: null, blocked_tone: null, format_text: null, outcomes: [], lossy_text: null,
     kinds: [{ kind: 'flac', label: 'FLAC → AIFF', n: items.length }], lossy: 0, total: items.length,
-    space: [{ drive: '/Volumes/Example Drive/Music', needed: 100_000_000, free: 400_000_000_000, enough: true }],
+    space: [{ drive: '/Volumes/Example Drive/Music', needed: 100_000_000, free: 400_000_000_000, enough: true,
+      needs_text: '', free_text: '' }],
     superseded_bytes: 60_000_000, rekordbox: { state: 'ready', running: false, needs_closed: true }, ...o };
 }
 const end = (o: Partial<BatchEnd>): BatchEnd => ({ mode: 'same_track', kind: 'done', done: 0, total: 0, message: '', resume: null, ...o });
@@ -73,7 +74,8 @@ describe('runLabel: the filled button', () => {
 
 describe('blockReason: why the filled button is off', () => {
   it('a short drive, in the problem tone, with its numbers', () => {
-    const p = plan({ space: [{ drive: '/Volumes/Example Drive/Music', needed: 1_240_000_000, free: 180_000_000, enough: false }] });
+    const p = plan({ space: [{ drive: '/Volumes/Example Drive/Music', needed: 1_240_000_000, free: 180_000_000, enough: false,
+      needs_text: '', free_text: '' }] });
     expect(blockReason(p)).toEqual({ tone: 'problem', text: 'Not enough space on Example Drive: 1.2 GB needed, 180 MB free' });
   });
   it('rekordbox running while it holds some of these files; running without them, or closed, is no reason', () => {
@@ -84,7 +86,7 @@ describe('blockReason: why the filled button is off', () => {
   });
   it('a short drive comes first when both hold', () => {
     const p = plan({ rekordbox: { state: 'ready', running: true, needs_closed: true },
-      space: [{ drive: '/Users/you/Music', needed: 2e9, free: 1e9, enough: false }] });
+      space: [{ drive: '/Users/you/Music', needed: 2e9, free: 1e9, enough: false, needs_text: '', free_text: '' }] });
     expect(blockReason(p)?.text).toBe('Not enough space on this Mac: 2.0 GB needed, 1.0 GB free');
   });
 });
@@ -95,8 +97,9 @@ describe('space rows', () => {
     expect(driveName('/Users/you/Music/Discjockey')).toBe('this Mac');
   });
   it('"Needs {size} on {drive}" over "{free} free"; a drive that needs nothing (renames only) has no row', () => {
-    const p = plan({ space: [{ drive: '/Volumes/Example Drive/Music', needed: 1_240_000_000, free: 412_300_000_000, enough: true },
-      { drive: '/Users/you/Music', needed: 0, free: 1e9, enough: true }] });
+    const p = plan({ space: [{ drive: '/Volumes/Example Drive/Music', needed: 1_240_000_000, free: 412_300_000_000, enough: true,
+      needs_text: '', free_text: '' },
+      { drive: '/Users/you/Music', needed: 0, free: 1e9, enough: true, needs_text: '', free_text: '' }] });
     expect(spaceRows(p)).toEqual([{ drive: '/Volumes/Example Drive/Music', needs: 'Needs 1.2 GB on Example Drive',
       free: '412.3 GB free', enough: true }]);
   });

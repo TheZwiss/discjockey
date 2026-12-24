@@ -12,7 +12,8 @@ import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoIt
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
-import { aiffEndNote, blockReason, emptyWords, madeWords, panelHead, panelPhase, runLabel } from '../../decisions/aiffBatchModel';
+import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
+  showsFormat, spaceRows } from '../../decisions/aiffBatchModel';
 import {
   batchCheckCard, batchEnd, canTryAgain, checkCard, endGroups, endNote, endNoteSaysCount, endRows, endWords, checkRow,
   doneLabel, isOwnCheck, keptLine, leftTitle, notDoneTitle, replacedCard, resumeLabel, sameTrackWhy, sinceText, undoFoot,
@@ -243,6 +244,8 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const block = plan.total ? blockReason(plan) : null;
     const empty = panelPhase({ phase: 'ready', plan }, null) === 'empty';
     return { title_text: head.title, sub_text: head.sub, empty_text: empty ? emptyWords(plan.scope) : null,
+      format_text: showsFormat(plan) ? FORMAT_SENTENCE : null, outcomes: planOutcomes(plan),
+      lossy_text: lossyNote(plan.lossy), space: spaceRows(plan).map((r) => ({ needs_text: r.needs, free_text: r.free })),
       run: plan.total ? { label: runLabel(plan.scope, plan, origin), blocked: !!block, blocked_text: block?.text ?? null }
         : null,
       blocked_tone: block?.tone ?? null };

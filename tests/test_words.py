@@ -534,6 +534,13 @@ def test_the_space_a_convert_takes(size, text):
     assert words.aiff_space_text(size) == f"{text}; your original goes to Superseded/"
 
 
+def test_what_a_plan_promises_counts_with_a_thousands_separator_and_says_one_as_one():
+    assert words.aiff_plan_lossy(0) is None and words.aiff_format_text(0) is None
+    assert words.aiff_plan_lossy(1200).startswith("1,200 of these are lossy: an AIFF made from them sounds")
+    assert words.aiff_originals_text(1, 60_000_000) == "Your original (60 MB) goes to Superseded/ on the same drive."
+    assert words.aiff_keeps_text(2).startswith("Your tracks keep their ")
+
+
 @pytest.mark.parametrize("row, note, said", [
     ({"state": "skipped", "message": "Analyse it again."}, "rekordbox is open.", "Analyse it again."),
     ({"state": "failed", "message": "Disk full."}, None, "Disk full."),

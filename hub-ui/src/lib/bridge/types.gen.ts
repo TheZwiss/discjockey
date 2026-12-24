@@ -6123,8 +6123,12 @@ export type AiffPlanSpace = {
   needed: number;
   /** Bytes free. */
   free: number;
-  /** Whether the room is enough. */
+  /** Whether the room is enough; `run.blocked_text` says which drive is short. */
   enough: boolean;
+  /** "Needs 1.2 GB on Example Drive": the room needed and the drive's name. */
+  needs_text: string;
+  /** "412.3 GB free". */
+  free_text: string;
 };
 /** rekordbox as the plan found it. */
 export type AiffPlanRekordbox = {
@@ -6185,6 +6189,17 @@ export type AiffPlan = {
    * of `waiting`; null with none.
    */
   left_text: string | null;
+  /**
+   * What every file becomes, "Every file becomes a 16-bit/44.1 kHz AIFF, …"; null when nothing is converted.
+   */
+  format_text: string | null;
+  /**
+   * What stays and what goes: the cues, playlists and history are kept (only when rekordbox holds one of the
+   * files), and the originals go to Superseded/ (only for converts).
+   */
+  outcomes: Outcome[];
+  /** How many are lossy and what their AIFFs cost; null with none. */
+  lossy_text: string | null;
   /** The kinds with files, in the panel's order. */
   kinds: AiffPlanKind[];
   /** How many items have a lossy file now (their AIFF sounds the same, only the format changes). */

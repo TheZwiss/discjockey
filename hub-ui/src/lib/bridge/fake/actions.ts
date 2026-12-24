@@ -38,10 +38,12 @@ export function scopeWords(scope: AiffScope): string[] {
   return ['--all', ...inView(scope.view, scope.key ?? null)];
 }
 
-type PlanFacts = Pick<AiffPlan, 'scope' | 'kinds' | 'total' | 'space' | 'rekordbox'>;
+/** A drive's room as `aiff_plan` counts it, before the words of it (`needs_text`, `free_text`) */
+export type DriveRoom = Pick<AiffPlan['space'][number], 'drive' | 'needed' | 'free' | 'enough'>;
+type PlanFacts = Pick<AiffPlan, 'scope' | 'kinds' | 'total' | 'rekordbox'> & { space: DriveRoom[] };
 
 /** `words.drive_name` */
-const driveName = (folder: string): string => /^\/Volumes\/([^/]+)/.exec(folder)?.[1] ?? 'this Mac';
+export const driveName = (folder: string): string => /^\/Volumes\/([^/]+)/.exec(folder)?.[1] ?? 'this Mac';
 
 /** `actions.plan_block`: why a plan can't run, and its colour; a drive that is too full comes first. */
 export function planBlock({ space, rekordbox }: PlanFacts): { text: string; tone: 'problem' | 'muted' } | null {

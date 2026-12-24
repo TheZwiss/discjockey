@@ -672,7 +672,8 @@ def test_a_dry_run_is_the_plan_the_window_shows_and_takes_no_lock_of_its_own(wor
     assert env["job"] is not None and env["data"]["plan_id"].startswith("plan:")  # the read ran as a job; its plan is saved
     plan = env["data"]["plan"]
     assert set(plan) == {"scope", "items", "skipped", "waiting", "left_text", "kinds", "lossy", "total", "space",
-                         "superseded_bytes", "rekordbox", "title_text", "sub_text", "empty_text", "run", "blocked_tone"}
+                         "superseded_bytes", "rekordbox", "title_text", "sub_text", "empty_text", "run", "blocked_tone",
+                         "format_text", "outcomes", "lossy_text"}
     assert plan["scope"] == {"kind": "lossless", "view": "all", "key": None, "label": "All tracks"}
     assert [(i["track"], i["action"], i["kind"]) for i in plan["items"]] == [
         (found.tracks[2], "rename", "name"), (found.tracks[3], "rename", "name"), (found.tracks[5], "convert", "aiff_hires")]
@@ -1120,9 +1121,12 @@ def test_a_dry_run_of_lossy_files_says_they_grow(world, capsys):
     found = world()
     code, env = run_json(["aiff", "convert", found.tracks[0], found.tracks[2], "--dry-run"], capsys)
     assert code == OK and env["data"]["plan"]["lossy"] == 1
-    assert env["message"] == "1 of these is lossy: an AIFF made from them sounds the same and takes 5–10 times the space."
+    said = "1 of these is lossy: an AIFF made from it sounds the same and takes 5–10 times the space."
+    assert env["message"] == env["data"]["plan"]["lossy_text"] == said
     code, out, err = run(["aiff", "convert", found.tracks[0], found.tracks[1], "--dry-run"], capsys)
-    assert "2 of these are lossy: an AIFF made from them sounds the same and takes 5–10 times the space." in out
+    assert out.count("2 of these are lossy: an AIFF made from them sounds the same and takes 5–10 times the space.") == 1
+    assert "Needs " in out and "Your originals (" in out  # the room and the originals in words
+    assert "kept" not in out and "Superseded bytes" not in out and "Enough" not in out  # no tone, no raw count beside them
     code, env = run_json(["aiff", "rename", "--all", "--dry-run"], capsys)  # no lossy file in it: no note
     assert code == OK and env["data"]["plan"]["lossy"] == 0 and env["message"] is None
 

@@ -6,7 +6,7 @@
 // the bridge runs the jobs and keeps the batch records.
 import { count, sizeWords } from '../../format';
 import type { AiffLeft, AiffPlan, AiffPlanItem, AiffRow, AiffScope, CdjWhy, Outcome, TrackAiff } from '../types';
-import { planBlock, planRun } from './actions';
+import { driveName, planBlock, planRun, type DriveRoom } from './actions';
 import { aiffLeftTitle } from './batchEnd';
 import { itemText } from './checks';
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
@@ -199,7 +199,8 @@ const kindRank = (k: string) => KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) :
 const driveOf = (p: string) => /^\/Volumes\/[^/]+/.exec(p)?.[0] ?? FAKE_MUSIC;
 
 /** what `aiff_plan.AiffPlan.to_dict` holds: a plan without the words and the button its panel reads */
-export type PlanFacts = Omit<AiffPlan, 'left_text' | 'title_text' | 'sub_text' | 'empty_text' | 'run' | 'blocked_tone'>;
+export type PlanFacts = Omit<AiffPlan, 'left_text' | 'title_text' | 'sub_text' | 'empty_text' | 'run' | 'blocked_tone'
+  | 'format_text' | 'outcomes' | 'lossy_text' | 'space'> & { space: DriveRoom[] };
 
 /** aiff_plan.plan for a scope, or `{refused}` with the words of a scope that isn't one of the three (api._aiff_scope).
  *  `only: 'rename'`: Rename's answer alone (a file that needs a Convert is left out). The plan's items are the batch's. */
@@ -297,12 +298,41 @@ function planSub(scope: AiffPlan['scope'], total: number): string {
 const emptyText = (kind: string): string =>
   (kind === 'lossless' ? 'Every lossless file here is a clean AIFF already.' : NOTHING_TO_CHANGE);
 
+/** `words.AIFF_FORMAT` */
+const AIFF_FORMAT = 'Every file becomes a 16-bit/44.1 kHz AIFF, the format every CDJ plays and every download has; your original stays in Superseded/.';
+/** `words._AIFF_COST` */
+const AIFF_COST = 'sounds the same and takes 5–10 times the space.';
+
+/** What stays and what goes, as `views.aiff_plan_words` says it: rekordbox keeps its songs' things where it holds one of
+ *  the files, and the originals of the converts go to Superseded/ (a Rename keeps its file). */
+function planOutcomes(plan: PlanFacts, converts: number): Outcome[] {
+  const out: Outcome[] = [];
+  if (plan.rekordbox.needs_closed) {
+    out.push({ tone: 'kept', text: `${plan.total === 1 ? 'Your track keeps its' : 'Your tracks keep their'} cues, playlists and history` });
+  }
+  if (converts && plan.superseded_bytes) {
+    const [who, goes] = converts === 1 ? ['original', 'goes'] : ['originals', 'go'];
+    out.push({ tone: 'file', text: `Your ${who} (${sizeWords(plan.superseded_bytes)}) ${goes} to Superseded/ on the same drive.` });
+  }
+  return out;
+}
+
+/** `words.aiff_plan_lossy` */
+const planLossy = (n: number): string | null =>
+  (n ? `${count(n)} of these ${n === 1 ? 'is' : 'are'} lossy: an AIFF made from ${n === 1 ? 'it' : 'them'} ${AIFF_COST}` : null);
+
 /** views.aiff_plan_words: the plan with what its panel says over it and the button that runs it. */
 export function aiffPlanWords(plan: PlanFacts, origin: 'library' | 'todo' = 'library', only?: 'rename' | null): AiffPlan {
   const waiting = plan.waiting.reduce((n, w) => n + w.n, 0);
   const left = plan.skipped.length + waiting;
   const run = planRun(plan, origin, only);
-  return { ...plan, title_text: planTitle(plan.scope, waiting, plan.total, origin), sub_text: planSub(plan.scope, plan.total),
+  const converts = plan.items.filter((i) => i.action === 'convert').length;
+  return { ...plan, format_text: converts ? AIFF_FORMAT : null, outcomes: planOutcomes(plan, converts),
+    lossy_text: planLossy(plan.lossy),
+    // `words.aiff_needs`, `words.aiff_free`
+    space: plan.space.map((d) => ({ ...d, needs_text: `Needs ${sizeWords(d.needed)} on ${driveName(d.drive)}`,
+      free_text: `${sizeWords(d.free)} free` })),
+    title_text: planTitle(plan.scope, waiting, plan.total, origin), sub_text: planSub(plan.scope, plan.total),
     // a plan of Rename alone says nothing of the files that need a Convert, so it can't call them clean AIFFs
     empty_text: plan.total || left ? null : only ? NOTHING_TO_CHANGE : emptyText(plan.scope.kind), left_text: aiffLeftTitle(left), run,
     blocked_tone: (run && planBlock(plan)?.tone) || null };
@@ -352,7 +382,7 @@ export function fileAnswer(s: FakeState, t: FakeTrack): FileAnswer | null {
 /** `words.QUIT_FIRST` */
 const QUIT_FIRST: Outcome = { tone: 'step', text: 'Quit rekordbox before you start' };
 /** `words.AIFF_LOSSY` */
-const AIFF_LOSSY = 'An AIFF made from this sounds the same and takes 5–10 times the space.';
+const AIFF_LOSSY = `An AIFF made from this ${AIFF_COST}`;
 
 /** views._aiff_rows: the step's own rows for a blocked one too, the format alone without a step */
 function aiffRows(a: FileAnswer): AiffRow[] {

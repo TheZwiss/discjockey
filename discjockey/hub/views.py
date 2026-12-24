@@ -1574,17 +1574,24 @@ def _aiff_rows(aiff: Mapping) -> list[dict]:
 
 
 def aiff_plan_words(plan: Mapping, origin: str = "library", only: str | None = None) -> dict:
-    """`aiff_plan().plan` (`AiffPlan`): `aiff_plan.AiffPlan.to_dict()` with what its panel says over it and the button
-    that runs it: `title_text`, `sub_text`, `empty_text` (no file to change and none left out), `left_text` (the title
-    of the files left as they are: a selection's `skipped`, a view's or the CDJ group's `waiting`, one of the two is
-    empty), `run` and `blocked_tone`. `origin` is where the panel was opened from (`"library"` or `"todo"`, words
-    only), `only` the plan's."""
+    """`aiff_plan().plan` (`AiffPlan`): `aiff_plan.AiffPlan.to_dict()` with what its panel says over it, what it
+    promises and the button that runs it: `title_text`, `sub_text`, `empty_text` (no file to change and none left out),
+    `left_text` (the title of the files left as they are: a selection's `skipped`, a view's or the CDJ group's
+    `waiting`, one of the two is empty), `format_text`, `outcomes` and `lossy_text` (each only where it holds: a plan of
+    clean names converts nothing), `space` with its words per drive, `run` and `blocked_tone`. `origin` is where the
+    panel was opened from (`"library"` or `"todo"`, words only), `only` the plan's."""
     from . import actions  # at call time: actions imports catalog, which imports this module
     scope, total = plan["scope"], plan["total"]
     waiting = sum(w["n"] for w in plan["waiting"])
     left = len(plan["skipped"]) + waiting
     run = actions.plan_run(plan, origin, only)
     block = actions.plan_block(plan) if run else None
+    converts = sum(i["action"] == "convert" for i in plan["items"])
+    outcomes = []
+    if plan["rekordbox"]["needs_closed"]:  # rekordbox holds one of the files
+        outcomes.append(("kept", words.aiff_keeps_text(total)))
+    if converts and plan["superseded_bytes"]:  # a Rename keeps its file
+        outcomes.append(("file", words.aiff_originals_text(converts, plan["superseded_bytes"])))
     # a plan of Rename alone says nothing of the files that need a Convert, so it can't call them clean AIFFs
     empty = words.NOTHING_TO_CHANGE if only else words.aiff_empty_text(scope["kind"])
     return {**plan,
@@ -1592,6 +1599,10 @@ def aiff_plan_words(plan: Mapping, origin: str = "library", only: str | None = N
             "sub_text": words.aiff_plan_sub(scope, total),
             "empty_text": None if total or left else empty,
             "left_text": words.aiff_left_title(left),
+            "format_text": words.aiff_format_text(converts),
+            "outcomes": [{"tone": tone, "text": text} for tone, text in outcomes],
+            "lossy_text": words.aiff_plan_lossy(plan["lossy"]),
+            "space": [{**s, "needs_text": words.aiff_needs(s), "free_text": words.aiff_free(s)} for s in plan["space"]],
             "run": run,
             "blocked_tone": block[1] if block else None}
 
