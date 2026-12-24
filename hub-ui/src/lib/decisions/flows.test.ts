@@ -1304,7 +1304,7 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     const never = vi.spyOn(api, 'never_download');
     await flow.run('never', []);
     expect(never).not.toHaveBeenCalled();
-    await flow.run('never', [here[0]]);   // a song the sync plan does not hold: the engine refuses with its words
+    await flow.run('never', ['gone']);    // no file and not in the sync plan: the engine refuses with its words
     expect(get(toasts)).toMatchObject([{ tone: 'problem', body: 'This track is not in the sync plan any more.' }]);
     toasts.clear();
     never.mockResolvedValueOnce(failed('busy', 'Wait.'));
