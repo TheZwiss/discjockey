@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import json
+import os
 import random
 import shutil
 import subprocess
@@ -286,6 +287,9 @@ def main() -> int:
     FIXTURES.mkdir(parents=True, exist_ok=True)
     for name, stop_at in (("hub_events_sync.jsonl", None), ("hub_events_stopped.jsonl", 3)):
         with tempfile.TemporaryDirectory() as tmp:
+            # never the maintainer's own: an empty rekordbox folder, and the support folder `build` makes
+            (Path(tmp) / "rekordbox").mkdir()
+            os.environ.update(DISCJOCKEY_REKORDBOX=str(Path(tmp) / "rekordbox"), DISCJOCKEY_SUPPORT=str(Path(tmp) / "support"))
             lines = record(Path(tmp), stop_at)
         (FIXTURES / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(f"{name}: {len(lines)} events")
