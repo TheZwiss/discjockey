@@ -3,12 +3,15 @@
 // (issue 39, phase 6, V6.7/V6.8). `numberPlan` (plan.ts) puts the facts on a scenario's rows.
 import { daysToLoad } from '../../days';
 import type { DayBar, DaySegment, EmptyKind, EstimateAccount, OutlookSection, PlanKind, PlanSection, PreviewAction,
-  ReadStatus, Service, ServiceUse, SyncKind, SyncOutlook } from '../types';
+  ReadStatus, Service, ServiceUse, SyncKind, SyncOutlook, SyncPreset, SyncPreview } from '../types';
 import { gate, minutesEstimate, split, type Money } from './limitsWords';
 import { runMinutes } from './minutes';
+import { playlistsCount, tracksCount } from './playlists';
 import { switchCountTip } from './scope';
 
 export type Scope = { off: string[]; weekly_off: string[] };
+export type PreviewWords = Pick<SyncPreview, 'left_out_text' | 'left_out_where_text' | 'limits_text' | 'never_text'
+  | 'dropped_text' | 'ambiguous_text' | 'notes_text' | 'up_to_date_text'>;
 type Held = Pick<PreviewAction, 'in'>;
 type Why = Pick<PreviewAction, 'kind' | 'reason'>;
 
@@ -223,9 +226,8 @@ export function planKinds(rows: (Held & Pick<PreviewAction, 'why'>)[], off: stri
 function planScopeText(tracks: number, playlists: number, folders: number, allOff: boolean): string {
   if (allOff) return 'every playlist and folder switched off';
   if (!tracks) return 'everything switched off';
-  const count = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
-  const lists = count(playlists, 'playlist');
-  const crates = count(folders, 'folder');
+  const lists = playlistsCount(playlists);
+  const crates = folders === 1 ? '1 folder' : `${count(folders)} folders`;
   return `to sync in ${playlists && folders ? `${lists} and ${crates}` : folders ? crates : lists}`;
 }
 
@@ -243,6 +245,65 @@ export function planScope(rows: (Held & Pick<PreviewAction, 'run' | 'section' | 
   const playlists = [...isPlaylist.values()].filter(Boolean).length;
   const allOff = !rows.some((a) => collectionsOn(a, off));
   return [taken.length, planScopeText(taken.length, playlists, isPlaylist.size - playlists, allOff)];
+}
+
+/** `words.left_out_text` */
+export function leftOutText(leftOut: number, taken: number): string | null {
+  if (!leftOut) return null;
+  if (!taken) return `${tracksCount(leftOut)} left out`;
+  return leftOut === 1 ? '1 more track left out' : `${count(leftOut)} more tracks left out`;
+}
+
+/** `words.left_out_where` */
+export function leftOutWhere(playlists: boolean, folders: boolean, kinds: boolean): string | null {
+  if (!(playlists || folders || kinds)) return null;
+  if (!(playlists || folders)) return 'Weekly checks you switched off on the right.';
+  const what = playlists && folders ? 'Playlists and folders' : folders ? 'Folders' : 'Playlists';
+  return kinds ? `${what} switched off on the left and weekly checks switched off on the right.`
+    : `${what} you switched off on the left.`;
+}
+
+/** `words.limits_line` */
+export function limitsLine(limit: number | null, fits: boolean): string | null {
+  return [fits && '✦ fits today', limit !== null && `${count(limit)} a day`].filter(Boolean).join(' · ') || null;
+}
+
+const FOLD_WORDS = {
+  never: ['your choice, the sync skips it', 'your choice, the sync skips them'],
+  dropped: ['its file stays', 'their files stay'],
+  ambiguous: ['the sync leaves it alone', 'the sync leaves them alone'],
+} as const;
+
+/** `words.plan_fold` */
+export function planFold(fold: keyof typeof FOLD_WORDS | 'notes', n: number): string | null {
+  if (!n) return null;
+  if (fold === 'notes') return n === 1 ? '1 note' : `${count(n)} notes`;
+  return `${tracksCount(n)} · ${FOLD_WORDS[fold][n === 1 ? 0 : 1]}`;
+}
+
+/** `words.up_to_date_line` */
+export const upToDateLine = (playlists: number, tracks: number): string =>
+  `${playlistsCount(playlists)} · ${tracksCount(tracks)}`;
+
+/** What `views.sync_preview` says of the object it built: the note on what the switches leave out, the line under the
+ *  day bar, the closed lists' lines and the up-to-date line. `rows`: the grouped ones, numbered. */
+export function previewWords(rows: (Why & Held & Pick<PreviewAction, 'why' | 'left_out'>)[], taken: number, scope: Scope,
+  p: Pick<SyncPreview, 'folders' | 'estimate'> & Partial<Pick<SyncPreview, 'never' | 'dropped' | 'ambiguous' | 'notes'
+    | 'empty' | 'in_playlists'>>, presets: Pick<SyncPreset, 'key'>[]): PreviewWords {
+  const leftOut = rows.filter((a) => a.left_out);
+  const off = leftOut.filter((a) => !collectionsOn(a, scope.off)).flatMap((a) => a.in.filter((t) => scope.off.includes(t)));
+  const left = p.estimate?.left ?? null;
+  return {
+    left_out_text: leftOutText(leftOut.length, taken),
+    left_out_where_text: leftOutWhere(off.some((t) => t.startsWith('playlist:')), off.some((t) => t.startsWith('folder:')),
+      leftOut.some((a) => scope.weekly_off.includes(a.why))),
+    limits_text: limitsLine(left === null ? null : p.estimate!.limit, presets.some((x) => x.key === 'fits')),
+    never_text: planFold('never', p.never?.length ?? 0),
+    dropped_text: planFold('dropped', p.dropped?.length ?? 0),
+    ambiguous_text: planFold('ambiguous', p.ambiguous?.length ?? 0),
+    notes_text: planFold('notes', p.notes?.length ?? 0),
+    up_to_date_text: p.empty === 'up_to_date' ? upToDateLine(p.folders.length, p.in_playlists ?? 0) : null,
+  };
 }
 
 /** `words.waiting_answers_text` */

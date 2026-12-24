@@ -497,6 +497,21 @@ describe('fake backend', () => {
       args: { plan_id: p.plan_id, selected: [rows[0].id] }, ended: null });
     await until(evs, (e) => e.type === 'JobFinished');
   });
+  it('words what the switches leave out, the limits and the closed lists, as the engine says them', async () => {
+    const f = createFakeBridge('normal');
+    const on = (await f.sync_preview()) as SyncPreview & { ok: true };
+    expect([on.left_out_text, on.left_out_where_text, on.up_to_date_text]).toEqual([null, null, null]);
+    expect(on.limits_text).toContain(' a day');
+    f._ctx.s.scope = { off: [], weekly_off: ['weekly'] };
+    const off = (await f.sync_preview()) as SyncPreview & { ok: true };
+    const n = off.groups.flatMap((g) => g.actions).filter((a) => a.left_out).length;
+    expect(n).toBeGreaterThan(0);
+    expect(off.left_out_text).toBe(`${n} more track${n === 1 ? '' : 's'} left out`);
+    expect(off.left_out_where_text).toBe('Weekly checks you switched off on the right.');
+    const done = (await createFakeBridge('sync:up-to-date').sync_preview()) as SyncPreview & { ok: true };
+    expect(done.never_text).toBe('2 tracks · your choice, the sync skips them');
+    expect(done.up_to_date_text).toBe(`${done.folders.length} playlists · ${done.in_playlists} tracks`);
+  });
   it('a scenario that shows a started sync names its ticked rows by id in last_sync, in the plan Start would check', async () => {
     const f = createFakeBridge('sync:own-cover');
     const p = (await f.sync_preview()) as SyncPreview & { ok: true };

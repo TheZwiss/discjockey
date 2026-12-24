@@ -55,7 +55,7 @@ REGISTRY = {
     "overlap_cards": views.overlap_cards,
     "playlist_found_line": views.found_line,
     "playlist_read_line": views.read_line,
-    "rows_text": words.rows_text,
+    "playlists_count": words.playlists_count,
     "overlap_unit": words.overlap_unit,
     "overlap_text": words.overlap_text,
     "folders_change": words.folders_change,
@@ -274,6 +274,12 @@ REGISTRY = {
     "plan_sections": views.plan_sections,
     "plan_kinds": views.plan_kinds,
     "plan_scope": views.plan_scope,
+    # what the switches leave out, the line under the bar, the closed lists and up to date (V6.7/V6.8, E7b3)
+    "left_out_text": words.left_out_text,
+    "left_out_where": words.left_out_where,
+    "limits_line": words.limits_line,
+    "plan_fold": words.plan_fold,
+    "up_to_date_line": words.up_to_date_line,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
     "waiting_answers_text": words.waiting_answers_text,
     "deferred_checks_text": words.deferred_checks_text,

@@ -5,12 +5,13 @@
 import type { SyncPreset, SyncPreview } from '../types';
 import { actionId, hash } from './data';
 import { gate, type Money } from './limitsWords';
-import { DOWNLOADS, collectionTips, inScope, planKinds, planScope, planSection, planSections, syncOutlook, type OutlookRow,
-  type Scope } from './syncPlan';
+import { DOWNLOADS, collectionTips, inScope, planKinds, planScope, planSection, planSections, previewWords, syncOutlook,
+  type OutlookRow, type PreviewWords, type Scope } from './syncPlan';
 
-type Parts = Pick<SyncPreview, 'groups' | 'never' | 'folders' | 'estimate'> & Partial<Pick<SyncPreview, 'collections'>>;
+type Parts = Pick<SyncPreview, 'groups' | 'never' | 'folders' | 'estimate'>
+  & Partial<Pick<SyncPreview, 'collections' | 'dropped' | 'ambiguous' | 'notes' | 'empty' | 'in_playlists'>>;
 export type PlanIdentity = Pick<SyncPreview, 'plan_id' | 'presets' | 'default_how_many' | 'sections' | 'kinds'
-  | 'weekly_kinds' | 'scope_tracks' | 'scope_text' | 'collections_text'>;
+  | 'weekly_kinds' | 'scope_tracks' | 'scope_text' | 'collections_text'> & PreviewWords;
 
 const HOW_MANY_STEPS = [5, 10, 25, 50];
 
@@ -66,7 +67,8 @@ export function howMany(rows: OutlookRow[], money: Money, sections: string[]):
 }
 
 /** Finishes a preview's rows: the ids of all, the section and `left_out` of the grouped ones. Answers the plan's id,
- *  presets (their outlook with `money`, as `moneys()`), default, sections, kinds and scope. Idempotent: a scenario that
+ *  presets (their outlook with `money`, as `moneys()`), default, sections, kinds, scope and the words said of the
+ *  finished plan (`previewWords`, from `p` as it is: hand it the lists the preview shows). Idempotent: a scenario that
  *  changes the rows runs it again on the final plan. */
 export function numberPlan(p: Parts, scope: Scope, money: Money): PlanIdentity {
   for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.id = actionId(a, p.folders);
@@ -80,6 +82,7 @@ export function numberPlan(p: Parts, scope: Scope, money: Money): PlanIdentity {
   const [scope_tracks, scope_text] = planScope(rows, p.collections ?? {}, scope.off);
   const sections = planSections(rows, p.folders, left);
   const collections_text = collectionTips(rows, p.collections ?? {}, scope.weekly_off);
-  return { plan_id: planIdOf(rows.map((a) => a.id)), ...howMany(rows, money, sections.map((x) => x.name)),
-    sections, kinds, weekly_kinds, scope_tracks, scope_text, collections_text };
+  const choices = howMany(rows, money, sections.map((x) => x.name));
+  return { plan_id: planIdOf(rows.map((a) => a.id)), ...choices, sections, kinds, weekly_kinds, scope_tracks, scope_text,
+    collections_text, ...previewWords(rows, scope_tracks, scope, p, choices.presets) };
 }

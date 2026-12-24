@@ -145,8 +145,8 @@ export function moveRoutes(reroutes: ChangeReroute[]): MoveRoute[] {
   return [...routes.values()].sort((a, b) => b.tracks.length - a.tracks.length);
 }
 
-/** words.rows_text: the list's count in words. */
-export const rowsText = (n: number): string => (n === 1 ? '1 playlist' : `${n} playlists`);
+/** `words.playlists_count`: "1 playlist", "1,240 playlists". */
+export const playlistsCount = (n: number): string => (n === 1 ? '1 playlist' : `${count(n)} playlists`);
 
 /** words.overlap_unit */
 export const overlapUnit = (n: number): string => (n === 1 ? 'track' : 'tracks');

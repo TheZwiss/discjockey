@@ -3230,6 +3230,21 @@ export type SyncPreview = {
    * planned.
    */
   scope_text: string;
+  /**
+   * The head of the note on what the switches leave out of the plan: "4 more tracks left out", without "more"
+   * when the sync takes no row; null when they leave nothing out.
+   */
+  left_out_text: string | null;
+  /**
+   * Which switches do that, as the page has them: playlists and folders on its left, the weekly checks on its
+   * right; null with `left_out_text`.
+   */
+  left_out_where_text: string | null;
+  /**
+   * Under the day bar: what the "✦" of a choice means while a preset is `fits`, and the daily limit while
+   * there is one; null with neither.
+   */
+  limits_text: string | null;
   /** Songs held back until the user answers "Is this the same song?" (not downloaded meanwhile). */
   waiting_answers: number;
   /** The sentence for them; null with none. */
@@ -3249,18 +3264,31 @@ export type SyncPreview = {
   estimate: SyncEstimate | null;
   /** Downloads left out because the user said "never download" (rows without `run`). */
   never: PreviewAction[];
+  /** The line of the closed list over `never`; null while it is empty. */
+  never_text: string | null;
   /** The playlist folders in playlists.txt order. */
   folders: string[];
   /** The unique Spotify tracks read; null before a read. */
   in_playlists: number | null;
   /** Songs whose files the sync cannot tell apart. */
   ambiguous: SyncPreviewAmbiguous[];
+  /** The line of the closed list over `ambiguous`; null while it is empty. */
+  ambiguous_text: string | null;
   /** Songs the plan dropped. */
   dropped: SyncPreviewDropped[];
+  /** The line of the closed list over `dropped`; null while it is empty. */
+  dropped_text: string | null;
   /** Notes of the plan, in words. */
   notes: string[];
+  /** The line of the closed list over `notes`: how many; null while it is empty. */
+  notes_text: string | null;
   /** Why the page has nothing to show, or null. */
   empty: EmptyKind | null;
+  /**
+   * Under "Up to date": "5 playlists · 49 tracks", the read's playlists and tracks; null unless `empty` is
+   * `up_to_date`.
+   */
+  up_to_date_text: string | null;
   /**
    * Every collection a row is `in`, by its target, to its name as the plan's sections name it ("Techno",
    * "Techno › 2019"); empty before the first read.

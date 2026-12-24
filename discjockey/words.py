@@ -446,10 +446,64 @@ def plan_scope_text(tracks: int, playlists: int, folders: int, all_off: bool) ->
         return "every playlist and folder switched off"
     if not tracks:
         return "everything switched off"
-    lists = plural(playlists, "1 playlist", "{n:,} playlists")
+    lists = playlists_count(playlists)
     crates = plural(folders, "1 folder", "{n:,} folders")
     where = f"{lists} and {crates}" if playlists and folders else crates if folders else lists
     return f"to sync in {where}"
+
+
+def left_out_text(left_out: int, taken: int) -> str | None:
+    """The head of the note on what the switches leave out of a plan (`left_out` rows; `taken`: the rows the sync still
+    takes): "4 more tracks left out", without "more" when no row stands above it. None: nothing is left out."""
+    if not left_out:
+        return None
+    if not taken:
+        return f"{tracks_count(left_out)} left out"
+    return plural(left_out, "1 more track left out", "{n:,} more tracks left out")
+
+
+def left_out_where(playlists: bool, folders: bool, kinds: bool) -> str | None:
+    """Which switches leave those out, where the Sync page has them: playlists and folders on its left, the weekly checks
+    on its right. None: none of the three does."""
+    if not (playlists or folders or kinds):
+        return None
+    if not (playlists or folders):
+        return "Weekly checks you switched off on the right."
+    what = "Playlists and folders" if playlists and folders else "Folders" if folders else "Playlists"
+    if kinds:
+        return f"{what} switched off on the left and weekly checks switched off on the right."
+    return f"{what} you switched off on the left."
+
+
+def limits_line(limit: int | None, fits: bool) -> str | None:
+    """The line under the day bar before a start: what the ✦ of a "how many" choice means while one has it (`fits`), and
+    the daily limit while there is one (`limit`; None: no limit). None: neither."""
+    parts = ["✦ fits today"] if fits else []
+    if limit is not None:
+        parts.append(f"{limit:,} a day")
+    return " · ".join(parts) or None
+
+
+# what each closed list of a plan says after its number of tracks, for one and for more
+_FOLD_WORDS = {
+    "never": ("your choice, the sync skips it", "your choice, the sync skips them"),
+    "dropped": ("its file stays", "their files stay"),
+    "ambiguous": ("the sync leaves it alone", "the sync leaves them alone"),
+}
+
+
+def plan_fold(fold: str, n: int) -> str | None:
+    """The summary of one of a plan's closed lists (`fold`: never, dropped, ambiguous, notes); None while it is empty."""
+    if not n:
+        return None
+    if fold == "notes":
+        return plural(n, "1 note", "{n:,} notes")
+    return f"{tracks_count(n)} · {plural(n, *_FOLD_WORDS[fold])}"
+
+
+def up_to_date_line(playlists: int, tracks: int) -> str:
+    """Under "Up to date": what the read holds."""
+    return f"{playlists_count(playlists)} · {tracks_count(tracks)}"
 
 
 def waiting_answers_text(n: int) -> str | None:
@@ -1446,9 +1500,9 @@ def overlap_hint(go_to: list[Mapping]) -> str:
     return " · ".join(f"{g['count']} in {g['to']}" for g in go_to)
 
 
-def rows_text(n: int) -> str:
-    """The playlists list's count in words: "1 playlist", "3 playlists"."""
-    return plural(n, "1 playlist", "{n} playlists")
+def playlists_count(n: int) -> str:
+    """"1 playlist", "1,240 playlists"."""
+    return plural(n, "1 playlist", "{n:,} playlists")
 
 
 def overlap_unit(n: int) -> str:

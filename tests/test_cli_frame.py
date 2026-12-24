@@ -873,6 +873,19 @@ def test_the_sync_plan_page_says_a_rows_section_only_where_it_is_not_its_folder(
     assert "Section" in layout.render(generic.page(moved)) and "Other list" in layout.render(generic.page(moved))
 
 
+def test_the_sync_plan_page_prints_the_notes_and_not_the_windows_lines_about_its_own_switches():
+    from discjockey.cli.render import generic, layout
+    payload = {"presets": [], "default_how_many": None, "sections": [], "notes": ["Two songs share a file."],
+               "notes_text": "1 note", "limits_text": "60 a day", "up_to_date_text": "1 playlist · 2 tracks",
+               "left_out_text": "4 more tracks left out",
+               "left_out_where_text": "Playlists you switched off on the left."}
+    plain = layout.render(generic.page(payload))
+    assert "Two songs share a file." in plain and "Left out" in plain and "4 more tracks left out" in plain
+    assert not any(w in plain for w in ("1 note", "a day", "1 playlist", "on the left"))
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+
+
 def test_the_sync_plan_page_says_the_note_under_start_that_holds():
     from discjockey.cli.render import generic, layout
     from discjockey.hub import views

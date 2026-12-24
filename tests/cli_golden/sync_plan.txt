@@ -1,5 +1,6 @@
 To sync           3
 Scope             to sync in 2 playlists
+Left out          none
 Never             none
 Folders           Hard_Bounce, Powertrance
 In playlists      5

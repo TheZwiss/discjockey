@@ -11,7 +11,7 @@ import {
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack, recordRev,
 } from './data';
-import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
+import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, playlistsCount,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { againButton, groupAction, inView, libraryActions, trackActions, wayWords } from './actions';
 import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS, round4 } from './library';
@@ -955,21 +955,25 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         waiting_answers_text: null, deferred_checks_text: null,
         auto_read_due: autoReadDue(status, 'no_preview', syncRunning()), empty: 'no_preview' as const, collections: {}, auto_upgrade: null, read_id: null, plan_id: null, presets: [],
         default_how_many: null, search: null, sections: [], kinds: [], weekly_kinds: [], scope_tracks: 0,
+        left_out_text: null, left_out_where_text: null, limits_text: null, never_text: null, dropped_text: null,
+        ambiguous_text: null, notes_text: null, up_to_date_text: null,
         scope_text: '' });  // like views.sync_preview: never not_set_up
       // each row's collections, as views._members gives them (issue 37)
       const m = membersOf(s, sidebarOf(s, 0, false));
       for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.in = m.of(a);
-      // the ids, the plan's id, the "how many" presets, the sections and each row's section, as the engine gives them
-      const plan = numberPlan({ ...p, collections: m.names }, s.scope, moneys(s));
-      knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions), plan.sections);
+      // the ids, the plan's id, the "how many" presets, the sections, each row's section and the words, as the engine
+      // gives them
       const empty = p.actions ? null : 'up_to_date' as const;
+      const lists = { ambiguous: [], dropped: [], notes: [], empty };
+      const plan = numberPlan({ ...p, ...lists, collections: m.names }, s.scope, moneys(s));
+      knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions), plan.sections);
       return ok({ read_status: status, auto_read_due: autoReadDue(status, empty, syncRunning()), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
         collections: m.names, ...plan,
-        folders: p.folders, in_playlists: p.in_playlists, ambiguous: [], dropped: [], notes: [],
+        folders: p.folders, in_playlists: p.in_playlists, ...lists,
         waiting_answers: s.imp.questions.length, waiting_answers_text: waitingAnswersText(s.imp.questions.length),
         deferred_checks: s.imp.deferred, deferred_checks_text: deferredChecksText(s.imp.deferred),
         auto_upgrade: autoPreview(s, autoReady(), placeTracks(s)),
-        empty, read_id: readId(), search: null });
+        read_id: readId(), search: null });
     },
     async sync_outlook(plan_id, selected) {
       // the engine plans again for another id; the fake's window has always read the plan it asks about
@@ -1102,7 +1106,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const rows = playlistRows(s);
       return ok({ version: versionHash(), problem: null, rows, overlaps, overlap_count: overlaps.length,
         overlap_unit: overlapUnit(overlaps.length), overlap_text: overlapText(overlaps.length),
-        overlap_cards: overlapCards(overlaps, rows), rows_text: rowsText(rows.length),
+        overlap_cards: overlapCards(overlaps, rows), rows_text: playlistsCount(rows.length),
         tidy: { waiting: rows.length ? tidyWaiting(s) : 0, blocked: !rows.length, blocked_text: rows.length ? null : TIDY_NO_PLAYLISTS },
         empty: s.playlists.length ? null : 'no_playlists' as const });
     },

@@ -14,7 +14,7 @@ import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoIt
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
-  waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
+  waitingAnswersLine, chosenOf, leftOutBody, leftOutCount, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
   sectionCounts, sectionSummary, serviceRows, waitsWhole, startNote, dayBarEmpty, dayBarInput, startLabel } from '../../../pages/sync/planModel';
 import { dayBar, type DayBarInput } from '../../components/dayBarModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
@@ -45,7 +45,7 @@ const ENGINE_ONLY_FNS = new Set([
   'signal_title', 'limit_suggestion', 'signals_card', 'left_today', 'days_used', 'usage_day', 'zone_rows',
   'change_folders', 'folder_problem', 'listed', 'move_routes', 'overlap_cards', 'playlist_found_line', 'playlist_info',
   'playlist_lossless', 'playlist_read_line', 'playlist_remove_confirm', 'playlist_setup', 'playlist_track_marks', 'tracks_move',
-  'undo_counts', 'rows_text', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text',
+  'undo_counts', 'playlists_count', 'overlap_unit', 'overlap_text', 'folders_change', 'undo_going', 'checklist_text', 'unknown_text',
   // the accounts and the ladder (V6.11, window W11a): AccountPanel, SourceLadder and AccountFlow read the engine's fields
   'account_view', 'qobuz_share', 'ladder', 'login_offer', 'login_menu', 'sign_in_phase', 'keychain_text', 'check_tone', 'sign_out_confirm',
   // Settings (V6.11/V6.12, window W11b): the rows, the Spotify and Liked music panels, the programs, the reopen note, the
@@ -65,6 +65,9 @@ const ENGINE_ONLY_FNS = new Set([
   'how_many',
   // the note under Start as one line (V6.7/V6.8, E7a6b): for the command line; the window draws the two sentences apart
   'note_line',
+  // the line under the day bar, the closed lists' lines and the up-to-date line (V6.7/V6.8, E7b3): written in
+  // RunPanel, PlanFolds and UpToDate, which no adapter reaches
+  'limits_line', 'plan_fold', 'up_to_date_line',
   // the move log's words (V6.11/V6.12, E2a): when a batch ran, what its Undo says, the undo preview's and a result's undo words;
   // the window's reads of them follow in W2a (`save_headline` keeps a window twin: the save question's heading follows the switches)
   'run_when', 'batch_undo', 'undo_texts', 'undo_blocked',
@@ -168,6 +171,10 @@ const ENGINE_ONLY_IDS = new Set([
   // the window draws no strip for a plan with nothing in it (the engine's line is empty then, not "everything switched
   // off")
   'scope_text_nothing_planned',
+  // the window draws its note on what is left out only while something is
+  'left_out_none', 'where_nothing',
+  // the window prints a number without its thousands
+  'left_out_thousands',
   // Start's other two reasons are written in BeforeStart.svelte, which no adapter reaches
   'blocked_all_off', 'blocked_nothing_ticked',
   // the window keeps the warning on a new AIFF rekordbox doesn't hold; nothing is left to do there, so the engine's
@@ -346,6 +353,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const k = kindShares(ordered, scope, names);
     return [k.total, stripLine(k.total, k.playlists, k.folders, everyOff(ordered, scope))];
   },
+  // the note on what the switches leave out: the card's title and its line, from the column's targets and the kinds off
+  left_out_text: (leftOut: number, taken: number) => `${leftOutCount(leftOut, taken)} left out`,
+  left_out_where: (playlists: boolean, folders: boolean, kinds: boolean) => leftOutBody({
+    off: [...(playlists ? ['playlist:a'] : []), ...(folders ? ['folder:/m'] : [])], kinds: kinds ? ['retry'] : [] }),
   // which login blocks a read, as Sync's card and the add row still work it out: the window's block has the kind and
   // the service of the engine's `login_block`, whose words the fake's twin of `problem_words` says
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, message: string,

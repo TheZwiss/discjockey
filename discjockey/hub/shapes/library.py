@@ -726,6 +726,15 @@ class SyncPreview(TypedDict):
     scope_tracks: Annotated[int, F("How many tracks the sync would take with these switches; 0 before a read.")]
     scope_text: Annotated[str, F(
         "The line under that number: where they are, or that everything is switched off; empty when nothing is planned.")]
+    left_out_text: Annotated[str | None, F(
+        "The head of the note on what the switches leave out of the plan: \"4 more tracks left out\", without \"more\" "
+        "when the sync takes no row; null when they leave nothing out.")]
+    left_out_where_text: Annotated[str | None, F(
+        "Which switches do that, as the page has them: playlists and folders on its left, the weekly checks on its right; "
+        "null with `left_out_text`.", shown=False)]
+    limits_text: Annotated[str | None, F(
+        "Under the day bar: what the \"✦\" of a choice means while a preset is `fits`, and the daily limit while there is "
+        "one; null with neither.", shown=False)]
     waiting_answers: Annotated[int, F("Songs held back until the user answers \"Is this the same song?\" (not "
                                       "downloaded meanwhile).")]
     waiting_answers_text: Annotated[str | None, F("The sentence for them; null with none.")]
@@ -739,12 +748,19 @@ class SyncPreview(TypedDict):
                                                "a read.")]
     never: Annotated[list[PreviewAction], F("Downloads left out because the user said \"never download\" (rows "
                                             "without `run`).")]
+    never_text: Annotated[str | None, F("The line of the closed list over `never`; null while it is empty.")]
     folders: Annotated[list[str], F("The playlist folders in playlists.txt order.")]
     in_playlists: Annotated[int | None, F("The unique Spotify tracks read; null before a read.")]
     ambiguous: Annotated[list[SyncPreviewAmbiguous], F("Songs whose files the sync cannot tell apart.")]
+    ambiguous_text: Annotated[str | None, F("The line of the closed list over `ambiguous`; null while it is empty.")]
     dropped: Annotated[list[SyncPreviewDropped], F("Songs the plan dropped.")]
+    dropped_text: Annotated[str | None, F("The line of the closed list over `dropped`; null while it is empty.")]
     notes: Annotated[list[str], F("Notes of the plan, in words.")]
+    notes_text: Annotated[str | None, F("The line of the closed list over `notes`: how many; null while it is empty.")]
     empty: Annotated[EmptyKind | None, F("Why the page has nothing to show, or null.")]
+    up_to_date_text: Annotated[str | None, F(
+        "Under \"Up to date\": \"5 playlists · 49 tracks\", the read's playlists and tracks; null unless `empty` is "
+        "`up_to_date`.")]
     collections: Annotated[dict[str, str], F(
         "Every collection a row is `in`, by its target, to its name as the plan's sections name it (\"Techno\", "
         "\"Techno › 2019\"); empty before the first read.")]

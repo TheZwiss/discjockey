@@ -204,6 +204,54 @@ def test_sync_preview_says_its_kinds_and_scope_line():
     assert (empty["kinds"], empty["weekly_kinds"], empty["scope_tracks"], empty["scope_text"]) == ([], [], 0, "")
 
 
+def test_sync_preview_words_the_note_on_what_is_left_out():
+    lines = [PlaylistLine("A", "pa", 1), PlaylistLine("B", "pb", 2), PlaylistLine("C", "pc", 3)]
+    fetched = [FetchedPlaylist(lines[0], [t("both"), t("solo")], []), FetchedPlaylist(lines[1], [t("both"), t("weak")], []),
+               FetchedPlaylist(lines[2], [t("here")], [])]
+    st = state()
+    actions = [a("acquire", "solo", "new"), a("acquire", "both", "new"), a("upgrade", "weak"), a("acquire", "here", "new")]
+    read = views.ReadView(Prepared(None, st, Settings(), Plan(st, actions, [], []), None, lines, fetched), NOW)
+
+    def said(**settings):
+        p = views.sync_preview(read, st, Settings(**settings), TODAY, NOW, False)
+        return p["left_out_text"], p["left_out_where_text"]
+
+    assert said() == (None, None)
+    assert said(scope_off=("playlist:pa",)) == ("1 more track left out", "Playlists you switched off on the left.")
+    assert said(weekly_off=("weekly",)) == ("1 more track left out", "Weekly checks you switched off on the right.")
+    assert said(scope_off=("playlist:pa",), weekly_off=("weekly",)) == (
+        "2 more tracks left out", "Playlists switched off on the left and weekly checks switched off on the right.")
+    # a playlist that is off and keeps no row out is not named: each of its songs stands in another one too
+    assert said(scope_off=("playlist:nowhere",), weekly_off=("weekly",))[1] == "Weekly checks you switched off on the right."
+    assert said(scope_off=("playlist:pa", "playlist:pb", "playlist:pc")) == (
+        "4 tracks left out", "Playlists you switched off on the left.")
+    before = views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)
+    assert [before[k] for k in PLAN_WORDS] == [None] * len(PLAN_WORDS)
+
+
+PLAN_WORDS = ("left_out_text", "left_out_where_text", "limits_text", "never_text", "dropped_text", "ambiguous_text",
+              "notes_text", "up_to_date_text")
+
+
+def test_sync_preview_words_its_closed_lists_the_limits_and_up_to_date():
+    lines = [PlaylistLine("A", "pa", 1)]
+    fetched = [FetchedPlaylist(lines[0], [t("never"), t("gone")], [])]
+    st = state(gone=e("missing"), two=e())
+    st["never"] = {"never": {"artist": "Artist", "title": "x", "folder": "A", "at": "2026-10-18"}}
+    plan = Plan(st, [a("acquire", "never", "new")], [("two", t("two"), "A", ["1.aiff", "2.aiff"])], ["gone"],
+                ["A note."])
+    read = views.ReadView(Prepared(None, st, Settings(), plan, None, lines, fetched), NOW)
+    p = views.sync_preview(read, st, Settings(), TODAY, NOW, False)
+    assert (p["never_text"], p["dropped_text"], p["ambiguous_text"], p["notes_text"], p["up_to_date_text"]) == (
+        "1 track · your choice, the sync skips it", "1 track · its file stays", "1 track · the sync leaves it alone",
+        "1 note", "1 playlist · 2 tracks")
+    assert p["empty"] == "up_to_date" and p["limits_text"] == "60 a day"  # nothing to choose: the limit alone
+    full = views.sync_preview(read_with([a("acquire", f"n{i}", "new") for i in range(40)]), state(),
+                              Settings(daily_qobuz_limit=10), TODAY, NOW, False)
+    assert full["up_to_date_text"] is None and full["never_text"] is None
+    assert full["limits_text"] == "✦ fits today · 10 a day"
+
+
 def test_sync_preview_lists_every_collection_a_song_belongs_to():
     # issue 37: a row is in every playlist whose read holds it (a song in two playlists is in both, playlists.txt
     # order) and in every folder of the column its file sits in, outer to inner; a hidden crate has no row, so it is

@@ -14,7 +14,7 @@ import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutc
   undoBlocked, undoRowName, undoTexts } from './tidy';
 import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
 import {
-  changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
+  changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, playlistsCount,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
@@ -36,7 +36,8 @@ import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
 import { collectionSwitch } from './scope';
 import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
-  runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar } from './syncPlan';
+  runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
+  upToDateLine } from './syncPlan';
 import { howMany } from './plan';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
@@ -76,6 +77,12 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   sync_outlook: syncOutlook,
   // the day card's bar (V6.7/V6.8, E7b2)
   day_bar: dayBar,
+  // what the switches leave out, the line under the bar, the closed lists and up to date (V6.7/V6.8, E7b3)
+  left_out_text: leftOutText,
+  left_out_where: leftOutWhere,
+  limits_line: limitsLine,
+  plan_fold: planFold,
+  up_to_date_line: upToDateLine,
   collection_switch: collectionSwitch,
   blocks_of: blocksOf,
   collection_tips: collectionTips,
@@ -234,7 +241,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   overlap_cards: overlapCards,
   playlist_found_line: playlistFoundLine,
   playlist_read_line: playlistReadLine,
-  rows_text: rowsText,
+  playlists_count: playlistsCount,
   overlap_unit: overlapUnit,
   overlap_text: overlapText,
   folders_change: foldersChange,

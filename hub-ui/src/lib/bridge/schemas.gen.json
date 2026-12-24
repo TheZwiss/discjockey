@@ -20103,6 +20103,18 @@
           "type": "array",
           "x-shown": true
         },
+        "ambiguous_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line of the closed list over `ambiguous`; null while it is empty.",
+          "x-shown": true
+        },
         "auto_read_due": {
           "description": "The Sync page should start this session's automatic read now: none has started, setup is done, and no read and no sync runs.",
           "type": "boolean",
@@ -20185,6 +20197,18 @@
           "type": "array",
           "x-shown": true
         },
+        "dropped_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line of the closed list over `dropped`; null while it is empty.",
+          "x-shown": true
+        },
         "empty": {
           "anyOf": [
             {
@@ -20245,6 +20269,42 @@
           "type": "array",
           "x-shown": true
         },
+        "left_out_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The head of the note on what the switches leave out of the plan: \"4 more tracks left out\", without \"more\" when the sync takes no row; null when they leave nothing out.",
+          "x-shown": true
+        },
+        "left_out_where_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which switches do that, as the page has them: playlists and folders on its left, the weekly checks on its right; null with `left_out_text`.",
+          "x-shown": false
+        },
+        "limits_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Under the day bar: what the \"✦\" of a choice means while a preset is `fits`, and the daily limit while there is one; null with neither.",
+          "x-shown": false
+        },
         "never": {
           "description": "Downloads left out because the user said \"never download\" (rows without `run`).",
           "items": {
@@ -20253,12 +20313,36 @@
           "type": "array",
           "x-shown": true
         },
+        "never_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line of the closed list over `never`; null while it is empty.",
+          "x-shown": true
+        },
         "notes": {
           "description": "Notes of the plan, in words.",
           "items": {
             "type": "string"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "notes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line of the closed list over `notes`: how many; null while it is empty.",
           "x-shown": true
         },
         "plan_id": {
@@ -20328,6 +20412,18 @@
           "type": "array",
           "x-shown": true
         },
+        "up_to_date_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Under \"Up to date\": \"5 playlists · 49 tracks\", the read's playlists and tracks; null unless `empty` is `up_to_date`.",
+          "x-shown": true
+        },
         "waiting_answers": {
           "description": "Songs held back until the user answers \"Is this the same song?\" (not downloaded meanwhile).",
           "type": "integer",
@@ -20361,6 +20457,9 @@
         "weekly_kinds",
         "scope_tracks",
         "scope_text",
+        "left_out_text",
+        "left_out_where_text",
+        "limits_text",
         "waiting_answers",
         "waiting_answers_text",
         "deferred_checks",
@@ -20369,12 +20468,17 @@
         "groups",
         "estimate",
         "never",
+        "never_text",
         "folders",
         "in_playlists",
         "ambiguous",
+        "ambiguous_text",
         "dropped",
+        "dropped_text",
         "notes",
+        "notes_text",
         "empty",
+        "up_to_date_text",
         "collections",
         "collections_text",
         "auto_upgrade",

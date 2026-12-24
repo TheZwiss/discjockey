@@ -90,6 +90,12 @@ AWAY_REPEATS = frozenset({"away"})
 PREVIEW_ROW_KEYS = frozenset({"why", "kind", "reason", "to_dir"})
 PREVIEW_ROW_REPEATS = frozenset({"why"})
 PREVIEW_KEYS = frozenset({"presets", "default_how_many", "sections"})  # the preview itself, by its own keys
+# what its page says without `--verbose` some other way, or not at all: the plan's sections and the two switchable kinds
+# (under the groups and Kinds); the words that point at the window's switches (`sync scope show` says what is off) and
+# at its chips' ✦ (the limit is under Estimate); the count of the notes (they are printed); and the line under "Up to
+# date" (Folders and In playlists)
+PREVIEW_REPEATS = frozenset({"sections", "weekly_kinds", "left_out_where_text", "limits_text", "notes_text",
+                             "up_to_date_text"})
 # Auto-upgrade before a start (`SyncPreviewAutoUpgrade`, known by its `start_note`): the sentences for each state of
 # rekordbox are the window's to pick from; `start_note` says the one that holds
 AUTO_PREVIEW_REPEATS = frozenset({"place_notes", "notes"})
@@ -139,7 +145,7 @@ REPEATS_MESSAGE = frozenset({"blocked_text"})
 # a field name whose words the field name alone does not make (Missing files' `all.dont_want`, the sidebar's `todo` count)
 LABELS = {"dont_want": "Don't want it", "todo": "To-do", "to_do": "To-do", "in_todo": "In To-do",
           "not_lossless_in_todo": "Not lossless in To-do", "format_text": "Format", "scope_tracks": "To sync",
-          "scope_text": "Scope"}
+          "scope_text": "Scope", "left_out_text": "Left out"}
 
 
 def label(key: str) -> str:
@@ -358,7 +364,7 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     if not verbose and frozenset(payload) == AIFF_PLAN_KEYS:
         payload = _plan_parts(payload)
     if not verbose and PREVIEW_KEYS <= frozenset(payload):
-        repeated = {"sections", "weekly_kinds"} | ({"counts"} if payload.get("kinds") else set())
+        repeated = PREVIEW_REPEATS | ({"counts"} if payload.get("kinds") else set())
         payload = {k: v for k, v in payload.items() if k not in repeated}
     if not verbose and "start_note" in payload and "places" in payload:
         payload = {k: v for k, v in payload.items() if k not in AUTO_PREVIEW_REPEATS}

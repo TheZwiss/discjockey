@@ -52,8 +52,8 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      minutes_estimate, music_close_body, names_text, next_try_text, no_file_text, overlap_hint, overlap_text, overlap_unit, person_steps,
                      playlist_found_line,
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
-                     playlist_setup_line, playlist_tip, playlist_track_note, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
-                     read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, rows_text, run_when,
+                     playlist_setup_line, playlist_tip, playlist_track_note, playlists_count, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
+                     read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, run_when,
                      save_headline, settings_row_line,
                      setup_step_blocked, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
                      signal_latest, signal_title, spotify_note, spotify_row, spotify_title, tidy_count, today_line,
@@ -4162,6 +4162,8 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
                 "in_playlists": None, "ambiguous": [], "dropped": [], "notes": [], "empty": "no_preview",
                 "waiting_answers": 0, "waiting_answers_text": None, "deferred_checks": 0, "deferred_checks_text": None,
                 "collections": {}, "auto_upgrade": None,
+                "left_out_text": None, "left_out_where_text": None, "limits_text": None, "never_text": None,
+                "dropped_text": None, "ambiguous_text": None, "notes_text": None, "up_to_date_text": None,
                 "read_id": read.read_id, "plan_id": None, "presets": [], "default_how_many": None, "search": None,
                 "sections": [], "kinds": [], "weekly_kinds": [], "scope_tracks": 0, "scope_text": "",
                 "collections_text": {}}
@@ -4196,19 +4198,33 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     scope_tracks, scope_text = plan_scope(rows, names, settings.scope_off)
     empty = None if todo else "up_to_date"
     waiting = len({q.song_key for q in prep.plan.questions})
+    never_rows = [row(a) for a in never]
+    ambiguous = [{"track_id": key, "artist": t.first_artist, "title": t.title, "folder": folder, "files": files}
+                 for key, t, folder, files in prep.plan.ambiguous]
+    dropped = [{"track_id": k, "artist": plan_state["tracks"][k]["artist"], "title": plan_state["tracks"][k]["title"],
+                "folder": plan_state["tracks"][k]["folder"]} for k in prep.plan.dropped]
+    notes = list(prep.plan.notes)
+    left_out = [r for r in rows if r["left_out"]]
+    # what is switched off and keeps one of them out: of a row's collections only when none of them keeps it
+    off = {t for r in left_out if not collections_on(r, settings.scope_off) for t in r["in"] if t in settings.scope_off}
     return {"read_status": status, "auto_read_due": auto_read_due(status, empty, sync_running),
             "counts": plan_counts(todo), "kinds": kinds, "weekly_kinds": weekly_kinds,
-            "scope_tracks": scope_tracks, "scope_text": scope_text, "groups": grouped,
-            "estimate": size,
-            "never": [row(a) for a in never],
+            "scope_tracks": scope_tracks, "scope_text": scope_text,
+            "left_out_text": words.left_out_text(len(left_out), scope_tracks),
+            "left_out_where_text": words.left_out_where(
+                any(t.startswith("playlist:") for t in off), any(t.startswith("folder:") for t in off),
+                any(r["why"] in settings.weekly_off for r in left_out)),
+            "groups": grouped, "estimate": size,
+            "limits_text": words.limits_line(size["limit"] if size["left"] is not None else None,
+                                             any(p["key"] == "fits" for p in presets)),
+            "never": never_rows, "never_text": words.plan_fold("never", len(never_rows)),
             "folders": folders,
             "in_playlists": len(in_playlists),
-            "ambiguous": [{"track_id": key, "artist": t.first_artist, "title": t.title, "folder": folder,
-                           "files": files} for key, t, folder, files in prep.plan.ambiguous],
-            "dropped": [{"track_id": k, "artist": plan_state["tracks"][k]["artist"],
-                         "title": plan_state["tracks"][k]["title"], "folder": plan_state["tracks"][k]["folder"]}
-                        for k in prep.plan.dropped],
-            "notes": list(prep.plan.notes), "empty": empty,
+            "ambiguous": ambiguous, "ambiguous_text": words.plan_fold("ambiguous", len(ambiguous)),
+            "dropped": dropped, "dropped_text": words.plan_fold("dropped", len(dropped)),
+            "notes": notes, "notes_text": words.plan_fold("notes", len(notes)), "empty": empty,
+            "up_to_date_text": (words.up_to_date_line(len(folders), len(in_playlists))
+                                if empty == "up_to_date" else None),
             # W9: songs held for "Is this the same song?", first upgrade checks of imported music the cap left for later
             "waiting_answers": waiting, "waiting_answers_text": words.waiting_answers_text(waiting),
             "deferred_checks": prep.plan.deferred_checks,
@@ -4799,7 +4815,7 @@ def playlists(loaded: pf.Loaded, tracks_by_id: dict, infos: dict, state: dict, c
     return {"version": loaded.version, "problem": loaded.problem, "rows": [{**r, **playlist_row_lines(r)} for r in rows],
             "overlaps": overlap, "overlap_count": len(overlap), "overlap_unit": overlap_unit(len(overlap)),
             "overlap_text": overlap_text(len(overlap)), "overlap_cards": overlap_cards(overlap, rows),
-            "rows_text": rows_text(len(rows)), "empty": None if loaded.rows else "no_playlists",
+            "rows_text": playlists_count(len(rows)), "empty": None if loaded.rows else "no_playlists",
             "tidy": {"waiting": out_of_place(state) if rows else 0, "blocked": not rows,
                      "blocked_text": None if rows else TIDY_NO_PLAYLISTS}}
 
