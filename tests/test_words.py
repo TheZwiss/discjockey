@@ -592,3 +592,16 @@ def test_the_heads_and_the_accounts_of_an_outlook_group_their_thousands():
     assert words.service_use(row) == ("YouTube Premium: uses about 1,000 of 1,500 left", "~1,000 of 1,500")
     assert words.service_use({**row, "uses": None}) == (
         "YouTube Premium: 1,500 left today · for tracks Qobuz doesn't have", "1,500 left")
+
+
+def test_the_day_bar_and_start_group_their_thousands_and_count_one_as_one():
+    assert [words.day_segment(part, 1200, 1200, False) for part in ("used", "today", "later", "free")] == [
+        "Used 1,200", "Today 1,200", "Later 1,200 · ~1,200 days", "1,200 left"]
+    assert words.day_segment("today", 1200, None, True) == "This sync 1,200"
+    assert words.day_segment("later", 1200, 1, False) == "Tomorrow 1,200"
+    assert words.day_segment("later", 1200, None, False) == "Later 1,200"
+    assert words.outlook_waiting(1) == "1 ticked waits for the next sync"
+    assert words.outlook_waiting(1200) == "1,200 ticked wait for the next sync"
+    assert [words.start_label(n) for n in (0, 1, 1200)] == ["Start sync", "Start sync · 1 track",
+                                                             "Start sync · 1,200 tracks"]
+

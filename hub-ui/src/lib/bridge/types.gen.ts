@@ -2991,6 +2991,37 @@ export type ServiceUse = {
    */
   share: number | null;
 };
+/** One part of the day bar. */
+export type DaySegment = {
+  /** The tracks it stands for, never 0; the bar draws its share by it. */
+  count: number;
+  /**
+   * Its words: "Used 37", "Today 23" ("This sync 23" on a bar of the whole day), "Tomorrow 12", "Later 215 ·
+   * ~4 days", "28 left".
+   */
+  text: string;
+};
+/** What a run takes of the daily download limit, part by part in the order the bar draws them. */
+export type DayBar = {
+  /** What earlier runs used today, on a bar of the whole day; null without it. */
+  used: DaySegment | null;
+  /** What downloads in this run; null when nothing does. */
+  today: DaySegment | null;
+  /** What is left for the days after; null when nothing is, or without a daily limit. */
+  later: DaySegment | null;
+  /**
+   * What is still left of today's limit after this run, on a bar of the whole day with nothing left for later;
+   * else null.
+   */
+  free: DaySegment | null;
+  /**
+   * The whole bar in words, "Today 23 · Tomorrow 12"; for one with no part, why: "Everything switched off",
+   * "Nothing ticked", "No downloads".
+   */
+  text: string;
+  /** "No daily limit" without one, else null. */
+  note_text: string | null;
+};
 /** The head of one section of the plan's rows, with these ticks. */
 export type OutlookSection = {
   /** Its name, as `SyncPreview.sections` says it. */
@@ -3003,6 +3034,10 @@ export type OutlookSection = {
   text: string;
   /** Every ticked download of it waits for the next sync: the head says it, the rows don't. */
   all_wait: boolean;
+  /** Every row of it the sync would take is ticked. */
+  all_ticked: boolean;
+  /** No row of it the sync would take is ticked. */
+  none_ticked: boolean;
 };
 /** What the ticked actions of a Sync plan mean before Start. */
 export type SyncOutlook = {
@@ -3023,6 +3058,15 @@ export type SyncOutlook = {
   later: number | null;
   /** The days those take at the daily limit; null when no limit gives a number (none is set, or it is 0). */
   later_days: number | null;
+  /** Downloads are ticked and nothing is left of today's limit: they start tomorrow. */
+  limit_reached: boolean;
+  /** The bar of today against the days after. */
+  day_bar: DayBar;
+  /**
+   * The ticked downloads over today's limit ("12 ticked wait for the next sync"); null when none waits, when
+   * nothing is left today, and when the bar's later part is that number already.
+   */
+  waiting_text: string | null;
   /**
    * The ids of the ticked downloads over today's allowance, in the order the sync works: they wait for the
    * next sync.
@@ -3042,6 +3086,8 @@ export type SyncOutlook = {
    * Never about a running job.
    */
   blocked_text: string | null;
+  /** Start's words: "Start sync · 66 tracks", or "Start sync" when nothing runs today. */
+  start_text: string;
 };
 /** One of the "how many" choices of a plan. */
 export type SyncPreset = {

@@ -553,6 +553,28 @@ class ServiceUse(TypedDict):
 
 
 @shape
+class DaySegment(TypedDict):
+    """One part of the day bar."""
+    count: Annotated[int, F("The tracks it stands for, never 0; the bar draws its share by it.")]
+    text: Annotated[str, F("Its words: \"Used 37\", \"Today 23\" (\"This sync 23\" on a bar of the whole day), "
+                           "\"Tomorrow 12\", \"Later 215 · ~4 days\", \"28 left\".")]
+
+
+@shape
+class DayBar(TypedDict):
+    """What a run takes of the daily download limit, part by part in the order the bar draws them."""
+    used: Annotated[DaySegment | None, F("What earlier runs used today, on a bar of the whole day; null without it.")]
+    today: Annotated[DaySegment | None, F("What downloads in this run; null when nothing does.")]
+    later: Annotated[DaySegment | None, F("What is left for the days after; null when nothing is, or without a daily "
+                                          "limit.")]
+    free: Annotated[DaySegment | None, F("What is still left of today's limit after this run, on a bar of the whole "
+                                         "day with nothing left for later; else null.")]
+    text: Annotated[str, F("The whole bar in words, \"Today 23 · Tomorrow 12\"; for one with no part, why: "
+                           "\"Everything switched off\", \"Nothing ticked\", \"No downloads\".")]
+    note_text: Annotated[str | None, F("\"No daily limit\" without one, else null.")]
+
+
+@shape
 class OutlookSection(TypedDict):
     """The head of one section of the plan's rows, with these ticks."""
     name: Annotated[str, F("Its name, as `SyncPreview.sections` says it.")]
@@ -561,6 +583,8 @@ class OutlookSection(TypedDict):
     text: Annotated[str, F("The count as a sentence: \"3 of 5 ticked · 1 next sync\".")]
     all_wait: Annotated[bool, F("Every ticked download of it waits for the next sync: the head says it, the rows "
                                 "don't.")]
+    all_ticked: Annotated[bool, F("Every row of it the sync would take is ticked.", shown=False)]
+    none_ticked: Annotated[bool, F("No row of it the sync would take is ticked.", shown=False)]
 
 
 @shape
@@ -576,6 +600,12 @@ class SyncOutlook(TypedDict):
                                    "without a daily limit.")]
     later_days: Annotated[int | None, F("The days those take at the daily limit; null when no limit gives a number (none "
                                         "is set, or it is 0).")]
+    limit_reached: Annotated[bool, F("Downloads are ticked and nothing is left of today's limit: they start "
+                                     "tomorrow.")]
+    day_bar: Annotated[DayBar, F("The bar of today against the days after.")]
+    waiting_text: Annotated[str | None, F("The ticked downloads over today's limit (\"12 ticked wait for the next "
+                                          "sync\"); null when none waits, when nothing is left today, and when the "
+                                          "bar's later part is that number already.")]
     next_sync: Annotated[list[str], F("The ids of the ticked downloads over today's allowance, in the order the sync "
                                       "works: they wait for the next sync.", shown=False)]
     services: Annotated[list[ServiceUse], F(
@@ -585,6 +615,8 @@ class SyncOutlook(TypedDict):
     blocked: Annotated[bool, F("These ticks leave Start nothing to run.")]
     blocked_text: Annotated[str | None, F("Why: everything switched off, nothing ticked, or nothing left to run today; "
                                           "null while something runs. Never about a running job.")]
+    start_text: Annotated[str, F("Start's words: \"Start sync · 66 tracks\", or \"Start sync\" when nothing runs "
+                                 "today.")]
 
 
 @shape

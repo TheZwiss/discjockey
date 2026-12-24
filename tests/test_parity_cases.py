@@ -292,6 +292,8 @@ REGISTRY = {
     "note_line": views.note_line,
     # what the running jobs keep from starting (V6.7/V6.8, E7b1a)
     "blocks_of": jobs.blocks_of,
+    # the day card's bar (V6.7/V6.8, E7b2)
+    "day_bar": views.day_bar,
 }
 
 

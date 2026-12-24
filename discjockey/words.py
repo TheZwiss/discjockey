@@ -508,6 +508,44 @@ def start_blocked_text(in_scope: int, ticked: int, run_tracks: int) -> str | Non
     return None if run_tracks else "Nothing to run today · downloads start tomorrow"
 
 
+# the day bar (`DayBar`): what a run takes of the daily download limit, and why a bar is empty
+NO_DAILY_LIMIT = "No daily limit"
+
+
+def day_segment(part: str, count: int, days: int | None, whole_day: bool) -> str:
+    """The words of one part of the day bar. `part`: "used" (by earlier runs today), "today" (this run's share; "This
+    sync" on a `whole_day` bar, where "Today" beside "Used" would read as used today), "later" (the days after: `days`
+    of them, None where no limit gives a number) or "free" (still left today)."""
+    n = f"{count:,}"
+    if part == "used":
+        return f"Used {n}"
+    if part == "today":
+        return f"{'This sync' if whole_day else 'Today'} {n}"
+    if part == "free":
+        return f"{n} left"
+    if days is None:
+        return f"Later {n}"
+    return f"Tomorrow {n}" if days <= 1 else f"Later {n} · ~{days:,} days"
+
+
+def day_bar_empty(in_scope: int, ticked: int) -> str:
+    """Why the day bar is empty, the first that holds: the switches leave no row (`in_scope`), none of those is `ticked`,
+    or nothing ticked is a download."""
+    if not in_scope:
+        return "Everything switched off"
+    return "No downloads" if ticked else NOTHING_TICKED
+
+
+def outlook_waiting(waiting: int) -> str:
+    """Under the day bar: the ticked downloads over today's limit."""
+    return plural(waiting, "1 ticked waits for the next sync", "{n:,} ticked wait for the next sync")
+
+
+def start_label(run_tracks: int) -> str:
+    """Start's words: what runs today, "Start sync" alone when nothing does."""
+    return f"Start sync · {tracks_count(run_tracks)}" if run_tracks else "Start sync"
+
+
 def before_start_line(n: int) -> str:
     """Plan stage C §3's Sync before-start Hint: said before a sync starts (the Sync page). The
     check happens when the phase begins, at the end of the sync, so rekordbox may still be quit until then. The phase

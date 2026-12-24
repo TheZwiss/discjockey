@@ -4331,6 +4331,30 @@ def test_the_outlook_counts_an_id_no_row_has_nowhere():
     assert (o["run_tracks"], o["next_sync"]) == (0, [rows[0]["id"]])
 
 
+def test_a_day_bar_of_the_whole_day_never_counts_below_nothing_and_needs_a_daily_limit():
+    lowered = views.day_bar(0, 0, None, "Nothing ticked", used=90, allowance=80)  # the limit was lowered today
+    assert (lowered["text"], lowered["free"]) == ("Used 90", None)
+    unlimited = views.day_bar(12, None, None, "Nothing ticked", used=4, allowance=0)
+    assert (unlimited["text"], unlimited["used"], unlimited["note_text"]) == ("Today 12", None, "No daily limit")
+
+
+@pytest.mark.parametrize("off,weekly_off,selected,planned,empty", [
+    ((S_A,), (), "all", True, "Everything switched off"),
+    ((), (), "none", True, "Nothing ticked"),
+    ((), (), "none", False, "Nothing ticked"),  # no row at all: nothing is switched off, there is nothing to tick
+    ((), (), "bought", True, "No downloads"),
+])
+def test_an_empty_day_bar_gives_the_reason_start_gives(off, weekly_off, selected, planned, empty):
+    rows = outlook_rows([srow("adopt_bought", "m", 0, [S_A])], off, weekly_off) if planned else []
+    ids = {"all": [r["id"] for r in rows], "none": [], "bought": [r["id"] for r in rows]}[selected]
+    o = outlook_of(rows, ids, qobuz(10, 60))
+    assert (o["day_bar"]["text"], [o["day_bar"][p] for p in ("used", "today", "later", "free")]) == (empty, [None] * 4)
+    if o["blocked_text"]:
+        assert o["blocked_text"].replace("is ", "") == empty
+    else:
+        assert empty == "No downloads"  # bought files run; only the bar has nothing to draw
+
+
 @pytest.mark.parametrize("left", [None, 0, 1, 2, 10])
 def test_the_run_tracks_of_a_chips_ticks_are_what_sync_run_how_many_runs_today(left):
     rows = [srow("adopt_bought", "m", 0, [S_A]), srow("upgrade", "u", 1, [S_A]),

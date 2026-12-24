@@ -179,9 +179,13 @@ def test_an_outlook_of_the_plan_the_window_read_reads_no_file_starts_no_process_
     assert api.sync_outlook(plan_id, ids) == {
         "ok": True, "run_tracks": 2, "time_value_text": "~5", "time_unit_text": "min", "today": 2, "later": 0,
         "later_days": 0, "next_sync": [], "blocked": False, "blocked_text": None,
+        "limit_reached": False, "waiting_text": None, "start_text": "Start sync · 2 tracks",
+        "day_bar": {"used": None, "today": {"count": 2, "text": "Today 2"}, "later": None, "free": None,
+                    "text": "Today 2", "note_text": None},
         "services": [{"service": "qobuz", "name": "Qobuz", "text": "Qobuz today: uses 2 of 80 left",
                       "short_text": "2 of 80", "share": 2 / 80}],
-        "sections": [{"name": name, "total": 1, "ticked": 1, "text": "1 of 1 ticked", "all_wait": False}
+        "sections": [{"name": name, "total": 1, "ticked": 1, "text": "1 of 1 ticked", "all_wait": False,
+                      "all_ticked": True, "none_ticked": False}
                      for name in ("Hard_Bounce", "Powertrance")]}
     assert counted(api.sync_outlook(plan_id, ids[:1])) == (1, 1, 1, 1, [])
 

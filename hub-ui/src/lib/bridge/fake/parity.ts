@@ -36,7 +36,7 @@ import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
 import { collectionSwitch } from './scope';
 import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
-  runTime, startBlockedText, syncOutlook, waitingAnswersText } from './syncPlan';
+  runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar } from './syncPlan';
 import { howMany } from './plan';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
@@ -74,6 +74,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // what the ticked songs of a plan mean (V6.7/V6.8, E7a4a)
   run_time: runTime,
   sync_outlook: syncOutlook,
+  // the day card's bar (V6.7/V6.8, E7b2)
+  day_bar: dayBar,
   collection_switch: collectionSwitch,
   blocks_of: blocksOf,
   collection_tips: collectionTips,

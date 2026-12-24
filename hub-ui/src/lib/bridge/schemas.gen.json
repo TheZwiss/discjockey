@@ -5969,6 +5969,107 @@
       ],
       "type": "object"
     },
+    "DayBar": {
+      "additionalProperties": false,
+      "description": "What a run takes of the daily download limit, part by part in the order the bar draws them.",
+      "properties": {
+        "free": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DaySegment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What is still left of today's limit after this run, on a bar of the whole day with nothing left for later; else null.",
+          "x-shown": true
+        },
+        "later": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DaySegment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What is left for the days after; null when nothing is, or without a daily limit.",
+          "x-shown": true
+        },
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"No daily limit\" without one, else null.",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The whole bar in words, \"Today 23 · Tomorrow 12\"; for one with no part, why: \"Everything switched off\", \"Nothing ticked\", \"No downloads\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "today": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DaySegment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What downloads in this run; null when nothing does.",
+          "x-shown": true
+        },
+        "used": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DaySegment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What earlier runs used today, on a bar of the whole day; null without it.",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "used",
+        "today",
+        "later",
+        "free",
+        "text",
+        "note_text"
+      ],
+      "type": "object"
+    },
+    "DaySegment": {
+      "additionalProperties": false,
+      "description": "One part of the day bar.",
+      "properties": {
+        "count": {
+          "description": "The tracks it stands for, never 0; the bar draws its share by it.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "text": {
+          "description": "Its words: \"Used 37\", \"Today 23\" (\"This sync 23\" on a bar of the whole day), \"Tomorrow 12\", \"Later 215 · ~4 days\", \"28 left\".",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "count",
+        "text"
+      ],
+      "type": "object"
+    },
     "DiscardPreviewItem": {
       "additionalProperties": false,
       "description": "One song of a Discard preview.",
@@ -12730,6 +12831,11 @@
       "additionalProperties": false,
       "description": "The head of one section of the plan's rows, with these ticks.",
       "properties": {
+        "all_ticked": {
+          "description": "Every row of it the sync would take is ticked.",
+          "type": "boolean",
+          "x-shown": false
+        },
         "all_wait": {
           "description": "Every ticked download of it waits for the next sync: the head says it, the rows don't.",
           "type": "boolean",
@@ -12739,6 +12845,11 @@
           "description": "Its name, as `SyncPreview.sections` says it.",
           "type": "string",
           "x-shown": true
+        },
+        "none_ticked": {
+          "description": "No row of it the sync would take is ticked.",
+          "type": "boolean",
+          "x-shown": false
         },
         "text": {
           "description": "The count as a sentence: \"3 of 5 ticked · 1 next sync\".",
@@ -12761,7 +12872,9 @@
         "total",
         "ticked",
         "text",
-        "all_wait"
+        "all_wait",
+        "all_ticked",
+        "none_ticked"
       ],
       "type": "object"
     },
@@ -19799,6 +19912,11 @@
           "description": "Why: everything switched off, nothing ticked, or nothing left to run today; null while something runs. Never about a running job.",
           "x-shown": true
         },
+        "day_bar": {
+          "$ref": "#/$defs/DayBar",
+          "description": "The bar of today against the days after.",
+          "x-shown": true
+        },
         "later": {
           "anyOf": [
             {
@@ -19821,6 +19939,11 @@
             }
           ],
           "description": "The days those take at the daily limit; null when no limit gives a number (none is set, or it is 0).",
+          "x-shown": true
+        },
+        "limit_reached": {
+          "description": "Downloads are ticked and nothing is left of today's limit: they start tomorrow.",
+          "type": "boolean",
           "x-shown": true
         },
         "next_sync": {
@@ -19852,6 +19975,11 @@
           "type": "array",
           "x-shown": true
         },
+        "start_text": {
+          "description": "Start's words: \"Start sync · 66 tracks\", or \"Start sync\" when nothing runs today.",
+          "type": "string",
+          "x-shown": true
+        },
         "time_unit_text": {
           "description": "The unit of that time (\"min\", \"h\").",
           "type": "string",
@@ -19866,6 +19994,18 @@
           "description": "The downloads that run today.",
           "type": "integer",
           "x-shown": true
+        },
+        "waiting_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The ticked downloads over today's limit (\"12 ticked wait for the next sync\"); null when none waits, when nothing is left today, and when the bar's later part is that number already.",
+          "x-shown": true
         }
       },
       "required": [
@@ -19875,11 +20015,15 @@
         "today",
         "later",
         "later_days",
+        "limit_reached",
+        "day_bar",
+        "waiting_text",
         "next_sync",
         "services",
         "sections",
         "blocked",
-        "blocked_text"
+        "blocked_text",
+        "start_text"
       ],
       "type": "object"
     },

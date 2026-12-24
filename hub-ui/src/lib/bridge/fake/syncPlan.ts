@@ -2,8 +2,8 @@
 // `views.plan_why`, `in_scope`, `plan_section`, `plan_sections`, `plan_kinds`, `plan_scope` and `sync_outlook` say it
 // (issue 39, phase 6, V6.7/V6.8). `numberPlan` (plan.ts) puts the facts on a scenario's rows.
 import { daysToLoad } from '../../days';
-import type { EmptyKind, EstimateAccount, OutlookSection, PlanKind, PlanSection, PreviewAction, ReadStatus, Service,
-  ServiceUse, SyncKind, SyncOutlook } from '../types';
+import type { DayBar, DaySegment, EmptyKind, EstimateAccount, OutlookSection, PlanKind, PlanSection, PreviewAction,
+  ReadStatus, Service, ServiceUse, SyncKind, SyncOutlook } from '../types';
 import { gate, minutesEstimate, split, type Money } from './limitsWords';
 import { runMinutes } from './minutes';
 import { switchCountTip } from './scope';
@@ -118,6 +118,43 @@ export function startBlockedText(inScope: number, ticked: number, runTracks: num
   return runTracks ? null : 'Nothing to run today · downloads start tomorrow';
 }
 
+type DayPart = 'used' | 'today' | 'later' | 'free';
+
+/** `words.day_segment` */
+export function daySegment(part: DayPart, n: number, days: number | null, wholeDay: boolean): string {
+  if (part === 'used') return `Used ${count(n)}`;
+  if (part === 'today') return `${wholeDay ? 'This sync' : 'Today'} ${count(n)}`;
+  if (part === 'free') return `${count(n)} left`;
+  if (days === null) return `Later ${count(n)}`;
+  return days <= 1 ? `Tomorrow ${count(n)}` : `Later ${count(n)} · ~${count(days)} days`;
+}
+
+/** `words.day_bar_empty` */
+export function dayBarEmpty(inScope: number, ticked: number): string {
+  if (!inScope) return 'Everything switched off';
+  return ticked ? 'No downloads' : 'Nothing ticked';
+}
+
+/** `views.day_bar`: today against the days after; `used` and `allowance` draw the whole day. */
+export function dayBar(today: number, later: number | null, later_days: number | null, empty_text: string,
+  used: number | null = null, allowance: number | null = null): DayBar {
+  const wholeDay = later !== null && used !== null && allowance !== null;
+  const part = (name: DayPart, n: number): DaySegment | null =>
+    n > 0 ? { count: n, text: daySegment(name, n, later_days, wholeDay) } : null;
+  const parts = { used: part('used', wholeDay ? used! : 0), today: part('today', today), later: part('later', later ?? 0),
+    free: part('free', wholeDay && !later ? allowance! - used! - today : 0) };
+  const text = Object.values(parts).flatMap((p) => (p ? [p.text] : [])).join(' · ') || empty_text;
+  return { ...parts, text, note_text: later === null ? 'No daily limit' : null };
+}
+
+/** `words.outlook_waiting` */
+export const outlookWaiting = (n: number): string =>
+  n === 1 ? '1 ticked waits for the next sync' : `${count(n)} ticked wait for the next sync`;
+
+/** `words.start_label` */
+export const startLabel = (runTracks: number): string =>
+  runTracks ? `Start sync · ${count(runTracks)} track${runTracks === 1 ? '' : 's'}` : 'Start sync';
+
 /** `views._section_heads` */
 function sectionHeads(rows: OutlookRow[], sections: string[], ticked: Set<string>, waits: Set<string>): OutlookSection[] {
   return sections.map((name) => {
@@ -126,7 +163,7 @@ function sectionHeads(rows: OutlookRow[], sections: string[], ticked: Set<string
     const waiting = on.filter((a) => waits.has(a.id)).length;
     const downloads = on.filter((a) => DOWNLOADS.includes(a.kind)).length;
     return { name, total: mine.length, ticked: on.length, text: sectionTicks(on.length, mine.length, waiting),
-      all_wait: waiting > 0 && waiting === downloads };
+      all_wait: waiting > 0 && waiting === downloads, all_ticked: on.length === mine.length, none_ticked: !on.length };
   });
 }
 
@@ -149,7 +186,11 @@ export function syncOutlook(rows: OutlookRow[], selected: string[], money: Money
   const usedUp = g !== null && g.remaining === 0;
   const services = downloads.length ? split(downloads.length, money).filter((a) => !(usedUp && a.left === 0)).map(useRow) : [];
   const blocked_text = rows.length ? startBlockedText(scoped.length, chosen.length, run_tracks) : 'Nothing ticked';
+  const empty_text = rows.length ? dayBarEmpty(scoped.length, chosen.length) : 'Nothing ticked';
+  const waiting = !usedUp && next_sync.length !== later ? next_sync.length : 0;
   return { run_tracks, time_value_text, time_unit_text, today, later, later_days, next_sync, services,
+    limit_reached: usedUp && downloads.length > 0, day_bar: dayBar(today, later, later_days, empty_text),
+    waiting_text: waiting ? outlookWaiting(waiting) : null, start_text: startLabel(run_tracks),
     sections: sectionHeads(scoped, sections, ticked, new Set(next_sync)), blocked: blocked_text !== null, blocked_text };
 }
 

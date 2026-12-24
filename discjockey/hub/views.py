@@ -4023,6 +4023,21 @@ def _service_use(row: Mapping) -> dict:
             "share": share}
 
 
+def day_bar(today: int, later: int | None, later_days: int | None, empty_text: str, used: int | None = None,
+            allowance: int | None = None) -> dict:
+    """A `DayBar`: `today` downloads in this run and `later` wait for the days after (null: no daily limit, so nothing
+    does), `later_days` of them (null: no limit gives a number). `used` and `allowance` draw the whole day: what earlier
+    runs took ahead of this one and what is left of the day after it, which a lowered limit leaves at nothing.
+    `empty_text` says why a bar with no part is empty."""
+    whole_day = later is not None and used is not None and allowance is not None
+    counts = {"used": used if whole_day else 0, "today": today, "later": later or 0,
+              "free": allowance - used - today if whole_day and not later else 0}
+    parts = {part: {"count": n, "text": words.day_segment(part, n, later_days, whole_day)} if n > 0 else None
+             for part, n in counts.items()}
+    return {**parts, "text": " · ".join(p["text"] for p in parts.values() if p) or empty_text,
+            "note_text": words.NO_DAILY_LIMIT if later is None else None}
+
+
 def _section_heads(totals: Mapping[str, int], sections: Sequence[str], chosen: Sequence[Mapping], waits: set[str]
                    ) -> list[dict]:
     """`SyncOutlook.sections`: the heads of `sections`. `totals`: the rows the sync would take, by section; `chosen`:
@@ -4032,7 +4047,8 @@ def _section_heads(totals: Mapping[str, int], sections: Sequence[str], chosen: S
     downloads = Counter(r["section"] for r in chosen if r["kind"] in DOWNLOAD_KINDS)
     return [{"name": name, "total": totals[name], "ticked": ticked[name],
              "text": words.section_ticks(ticked[name], totals[name], waiting[name]),
-             "all_wait": 0 < waiting[name] == downloads[name]} for name in sections]
+             "all_wait": 0 < waiting[name] == downloads[name], "all_ticked": ticked[name] == totals[name],
+             "none_ticked": not ticked[name]} for name in sections]
 
 
 def _outlooks(taken: Sequence[Mapping], planned_any: bool, money: dict[str, dict], sections: Sequence[str]
@@ -4061,10 +4077,19 @@ def _outlooks(taken: Sequence[Mapping], planned_any: bool, money: dict[str, dict
         services = [_service_use(a) for a in (split(len(downloads), money) if downloads else [])
                     if not (used_up and a["left"] == 0)]
         # a plan with no row at all has nothing switched off either: there is just nothing to tick
-        blocked_text = words.start_blocked_text(len(taken), len(chosen), run_tracks) if planned_any else words.NOTHING_TICKED
+        if planned_any:
+            blocked_text = words.start_blocked_text(len(taken), len(chosen), run_tracks)
+            empty_text = words.day_bar_empty(len(taken), len(chosen))
+        else:
+            blocked_text = empty_text = words.NOTHING_TICKED
+        # `later` counts the unticked downloads too: the line is for when the bar's later part is another number
+        waiting = len(next_sync) if not used_up and len(next_sync) != later else 0
         return {"run_tracks": run_tracks, "time_value_text": time_value, "time_unit_text": time_unit, "today": today,
                 "later": later, "later_days": later_days, "next_sync": next_sync, "services": services,
                 "sections": _section_heads(totals, sections, chosen, set(next_sync)),
+                "limit_reached": used_up and bool(downloads), "start_text": words.start_label(run_tracks),
+                "day_bar": day_bar(today, later, later_days, empty_text),
+                "waiting_text": words.outlook_waiting(waiting) if waiting else None,
                 "blocked": blocked_text is not None, "blocked_text": blocked_text}
     return outlook
 

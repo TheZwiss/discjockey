@@ -15,7 +15,8 @@ import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
   waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
-  sectionCounts, sectionSummary, serviceRows, waitsWhole, startNote } from '../../../pages/sync/planModel';
+  sectionCounts, sectionSummary, serviceRows, waitsWhole, startNote, dayBarEmpty, dayBarInput, startLabel } from '../../../pages/sync/planModel';
+import { dayBar, type DayBarInput } from '../../components/dayBarModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -160,6 +161,8 @@ const ENGINE_ONLY_FNS = new Set([
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
+  // the window says "Tomorrow" for a limit of 0, which gives no number of days
+  'day_later_without_days',
   // the window's count tooltip names a crate by its row, which the case's `names` (the plan's "Techno › 2019") is not
   'tips_crate_by_label',
   // the window draws no strip for a plan with nothing in it (the engine's line is empty then, not "everything switched
@@ -208,6 +211,17 @@ const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/** The window's `DayBar` as the engine's `day_bar` says it: the parts by kind, the whole in words and the caption. */
+const windowBar = (input: DayBarInput, empty: string) => {
+  const { segs, caption } = dayBar(input);
+  const part = (kind: string) => {
+    const seg = segs.find((s) => s.kind === kind);
+    return seg ? { count: seg.n, text: seg.label } : null;
+  };
+  return { used: part('used'), today: part('today'), later: part('later'), free: part('free'),
+    text: segs.map((s) => s.label).join(' · ') || empty, note_text: caption };
+};
+
 /** Neighbouring plain pieces as one: the window splits a sentence where it picks words for one song or several. */
 const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<typeof parts>((out, p) => {
   const last = out[out.length - 1];
@@ -239,6 +253,10 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     { refreshRunning: status.reading, syncRunning }),
   // what the ticked songs mean (V6.7/V6.8, E7a4a), as BeforeStart puts it together: a left-out row stands in a playlist
   // that is off, the engine's table of minutes is looked up, and no daily limit is an endless allowance
+  // the day card's bar (E7b2), as DayBar draws it from the page's numbers
+  day_bar: (today: number, later: number | null, later_days: number | null, empty: string, used?: number, allowance?: number) =>
+    windowBar({ today, later: later ?? 0, limited: later !== null, laterDays: later_days ?? 0,
+      ...(used === undefined ? {} : { day: { used, allowance: allowance! } }) }, empty),
   run_time: (minutes: number, tracks: number) => {
     const t = runTime(minutes, tracks);
     return [t.value, t.unit];
@@ -266,10 +284,18 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
       const mine = ordered.filter((a) => !a.left_out && a.section === name);
       const c = sectionCounts(mine, ticked, nextSync);
       return { name, total: c.total, ticked: c.ticked, text: sectionSummary(c.ticked, c.total, c.waiting),
-        all_wait: waitsWhole(c.waiting, c.downloads) };
+        all_wait: waitsWhole(c.waiting, c.downloads), all_ticked: c.ticked === c.total, none_ticked: c.ticked === 0 };
     });
+    const scopedRows = ordered.filter((a) => inScope(a, scope));
+    // the window draws no bar for a plan with nothing in it, and says "Tomorrow" where a limit of 0 gives no days
+    const bar = !rows.length || (day && !limit) ? {} : { day_bar: windowBar(dayBarInput(t, day ? left : null),
+      dayBarEmpty(scopedRows.length, chosen.length)) };
+    // as RunPanel says it: the line only when the bar's later part is another number
+    const waiting = day && left > 0 && t.waiting > 0 && t.waiting !== t.after ? `${t.waiting} ticked wait for the next sync` : null;
     return { run_tracks: tracks, time_value_text: time.value, time_unit_text: time.unit, today: t.uses,
-      later: day ? t.after : null, later_days: limit > 0 ? t.days : null, next_sync: [...nextSync], services, sections };
+      later: day ? t.after : null, later_days: limit > 0 ? t.days : null, next_sync: [...nextSync], services, sections,
+      ...bar, waiting_text: waiting, limit_reached: left === 0 && t.downloads > 0,
+      start_text: startLabel(t.tracks, t.downloads, t.uses) };
   },
   // Start's reason once something is ticked; the other two stand in BeforeStart.svelte itself
   start_blocked_text: (_inScope: number, ticked: number, runTracks: number) =>
