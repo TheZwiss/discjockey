@@ -11,6 +11,8 @@ import { readBlockIn } from '../../stores/hub';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap } from '../types';
+import { stepsFor } from '../../../pages/sync/cardState';
+import type { Action } from '../events';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
@@ -240,6 +242,10 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the song in work (V6.7/V6.8, E7c1a): the card's name (`who`) and the bar's steps, whose names StepBar keeps to
+  // itself (its `NAME` is the step's id with a capital); what it is doing and how many follow are words of its markup
+  song_start: (kind: string, artists: string[], title: string) => ({ name: artistTitle(artists.join(', '), title),
+    steps: stepsFor({ kind } as Action).map((step) => step[0].toUpperCase() + step.slice(1)) }),
   // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
   // holds the library and why Start is off, which `startNote` also says, are other fields of the engine
   start_notes: (on: boolean, ready: number, placeNotes: { closed: string; open: string } | null) => {

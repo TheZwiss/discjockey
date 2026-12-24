@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from discjockey import batches, candidates, models, rbstep, rename, upgrades, words
+from discjockey import batches, candidates, events, models, rbstep, rename, upgrades, words
 from discjockey.hub import shapes
 from discjockey.rekordbox import eligible
 from discjockey.rekordbox.write import WriteRefused
@@ -27,8 +27,12 @@ def test_short_day_never_follows_the_locale(monkeypatch):
         f"1 {mon}" for mon in ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")]
 
 
+def test_every_step_of_a_run_has_its_words():
+    assert tuple(words.STEP_WORDS) == events.STEPS
+
+
 @pytest.mark.parametrize("fields, said", [
-    ({"done": 3, "total": 12, "item": "Armin Hermann - Get Naughty", "message": "x"}, "3 of 12 · Armin Hermann - Get Naughty"),
+    ({"done": 3, "total": 12, "item": "Armin Hermann – Get Naughty", "message": "x"}, "3 of 12 · Armin Hermann – Get Naughty"),
     ({"done": 0, "total": 5, "item": None, "message": "Half way."}, "0 of 5"),  # a known total wins over the message
     ({"done": None, "total": None, "item": "A - B", "message": "Half way."}, "Half way."),  # no total: the message
     ({"done": None, "total": None, "item": "A - B", "message": None}, None),  # nothing to say

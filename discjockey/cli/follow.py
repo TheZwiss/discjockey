@@ -74,8 +74,10 @@ def first_line(job_id: str) -> str:
 # --- events ---
 
 def _build(cls: type, data: dict) -> object:
+    """The record `data` was made from, from its constructor's fields alone: an event fills the others itself."""
     hints = typing.get_type_hints(cls)
-    return cls(**{f.name: _value(hints[f.name], data[f.name]) for f in dataclasses.fields(cls) if f.name in data})
+    return cls(**{f.name: _value(hints[f.name], data[f.name])
+                  for f in dataclasses.fields(cls) if f.init and f.name in data})
 
 
 def _value(hint: object, value: object) -> object:

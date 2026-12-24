@@ -1,18 +1,36 @@
 """What the core tells its front ends (console now, hub window later), and how they ask it to stop.
 
 The core never prints. It calls `emit(event)` with one of the records below; a front end decides how to show it.
+
+An event that says something in words fills it itself: a field the emitter never passes (`_own`), set in
+`__post_init__` from the event's own fields by a function of `words`. So every emitter keeps its call, no event goes
+out without its words, and no front end words it again. A log written before such a field still reads: the schema
+does not require it (`may_be_absent`). `__post_init__` runs on the thread that emits, a download's too, so it only
+words what it was given: no I/O, no lock.
 """
 from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
 
 from .models import Action
 
 STEPS = ("search", "download", "check", "convert", "analyse", "compare")
+
+
+def _own(default):
+    """A field an event fills itself (module docstring)."""
+    return field(init=False, default=default, metadata={"may_be_absent": True})
+
+
+def _words():
+    """`words`, for an event that fills its words. Imported at the call, not at the top: `words` imports `ops`, which
+    imports this module. A process that emits has `words` loaded long before its first event, so this is a lookup."""
+    from . import words
+    return words
 
 
 class Cancelled(BaseException):
@@ -124,9 +142,25 @@ class RunStarted:
 
 @dataclass(frozen=True)
 class ActionStarted:
+    """A song's turn has come. `name`: "Artist, Artist – Title" (all its artists); `steps`: the names of the steps it
+    goes through, in order (none: a bought file is only added); `text`: what it is doing until its first step says so;
+    `after_text`: how many songs come after it ("after that 3 more", "last one")."""
     index: int  # 1-based
     total: int
     action: Action
+    name: str = _own("")
+    steps: tuple[str, ...] = _own(())
+    text: str = _own("")
+    after_text: str = _own("")
+
+    def __post_init__(self) -> None:
+        words, track = _words(), self.action.track
+        for field_name, value in (
+                ("name", words.song_name({"artist": ", ".join(track.artists), "title": track.title})),
+                ("steps", words.step_names(self.action.kind)),
+                ("text", words.song_start_text(self.action.kind)),
+                ("after_text", words.after_this_text(self.total - self.index))):
+            object.__setattr__(self, field_name, value)
 
 
 @dataclass(frozen=True)
@@ -183,8 +217,13 @@ class AccountUsage:
 
 @dataclass(frozen=True)
 class ActionFinished:
+    """A song is done. `steps`: as at its start, so that its finished bar can stand once the next song has begun."""
     action: Action
     result: Result
+    steps: tuple[str, ...] = _own(())
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", _words().step_names(self.action.kind))
 
 
 @dataclass(frozen=True)

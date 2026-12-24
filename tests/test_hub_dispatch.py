@@ -148,8 +148,8 @@ def test_emit_never_raises_even_after_stop():
     hub = HubEvents(lambda: FakeWindow())
     hub.start()
     hub.stop()
-    hub.emit(ActionFinished(None, None))  # not even for an event that cannot be turned into JSON
-    hub.emit(object())
+    hub.emit(Message("info", "late"))
+    hub.emit(object())  # not even for an event that cannot be turned into JSON
 
 
 def test_an_event_that_cannot_be_serialised_is_skipped():

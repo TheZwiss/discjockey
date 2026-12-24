@@ -1,5 +1,6 @@
 import dataclasses
 import json
+from pathlib import Path
 
 import pytest
 
@@ -7,6 +8,7 @@ from discjockey import events
 from discjockey.hub import jobs, shapes
 from discjockey.models import Action, SourceTrack
 
+FIXTURES = Path(__file__).parent / "fixtures"
 TRACK = SourceTrack("t1", "Gimme Gimme", ("Vatoz Locoz", "Other"), "Album", "https://i/x.jpg", 156000, "DE1")
 ACTION = Action("acquire", "t1", "Hard_Bounce", TRACK, (0, 3), dest_dir="Library/Hard_Bounce", reason="new")
 RESULT = events.Result("new_lossless", "Hard_Bounce", "Vatoz Locoz", "Gimme Gimme", "t1", "",
@@ -59,6 +61,21 @@ def test_nested_records_become_plain_json():
     assert data["action"]["order"] == [0, 3] and data["action"]["dest_dir"] == "Library/Hard_Bounce"
     finished = json.loads(jobs.event_json(events.ActionFinished(ACTION, RESULT)))
     assert finished["result"]["section"] == "new_lossless" and finished["result"]["error_kind"] is None
+
+
+def test_a_song_s_events_carry_their_words():
+    started = events.ActionStarted(1, 3, ACTION)
+    assert started.name == "Vatoz Locoz, Other – Gimme Gimme"
+    assert started.steps == ("Search", "Download", "Check", "Convert", "Analyse")
+    assert (started.text, started.after_text) == ("Searching", "after that 2 more")
+    assert events.ActionFinished(ACTION, RESULT).steps == started.steps
+    assert json.loads(jobs.event_json(started))["steps"] == list(started.steps)
+
+
+def test_a_log_written_before_a_song_s_words_still_reads():
+    defs = json.loads((FIXTURES / "hub_events.schema.json").read_text(encoding="utf-8"))["$defs"]
+    assert defs["ActionStarted"]["required"] == ["type", "index", "total", "action"]
+    assert defs["ActionFinished"]["required"] == ["type", "action", "result"]
 
 
 def test_json_is_safe_inside_javascript():

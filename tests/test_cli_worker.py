@@ -25,6 +25,7 @@ from discjockey import events as ev
 from discjockey.cli import call, envelope, parser, worker
 from discjockey.hub import catalog, jobs
 from discjockey.hub.registry import ProgressReducer, Registry
+from discjockey.models import Action, SourceTrack
 
 SHIM = """
 import json, os, pathlib, sys, time
@@ -286,13 +287,26 @@ def test_the_workers_stderr_goes_to_log_txt(env):
     assert (result["outcome"], result["reason"]) == ("failed", "crashed") and w.state()["status"] == "done"
 
 
+def test_progress_names_the_song_in_work_as_its_event_does(tmp_path):
+    files = Registry(tmp_path / "support").create("sync", "sync run", {}, "terminal",
+                                                  {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
+    reducer = ProgressReducer(files)
+    track = SourceTrack("t1", "Gimme Gimme", ("Vatoz Locoz", "Other"), "", None, 0, None)
+    reducer(ev.ActionStarted(2, 4, Action("acquire", "t1", "A", track, (0, 0))))
+    files.update(status="running")
+    progress = files.state()["progress"]
+    assert progress["item"] == "Vatoz Locoz, Other – Gimme Gimme"
+    assert progress["line"] == "1 of 4 · Vatoz Locoz, Other – Gimme Gimme"
+
+
 def test_progress_fields_are_reduced_from_the_events(tmp_path):
     files = Registry(tmp_path / "support").create("scan", "library scan", {}, "terminal",
                                                   {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
     reducer = ProgressReducer(files)
     reducer(ev.RunStarted(total=4))
     reducer(ev.StepChanged("t1", "download"))
-    reducer(ev.ActionFinished(None, None))
+    reducer(ev.ActionFinished(Action("acquire", "t1", "A", SourceTrack("t1", "T", ("Artist",), "", None, 0, None), (0, 0)),
+                              ev.Result("new_lossless", "A", "Artist", "T", "t1")))
     reducer(ev.Message("info", "Half way."))
     reducer(ev.MovesProgress(1, 1, 2, 3, 4, "moved"))  # the job's numbers, not the batch's
     assert files.state()["progress"] == {"step": "download", "done": 3, "total": 4, "item": None, "message": "Half way.",

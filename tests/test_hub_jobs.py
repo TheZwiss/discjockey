@@ -11,7 +11,7 @@ from discjockey.events import AccountUsage, ActionFinished, Cancelled, Message, 
 from discjockey.hub import jobs, outcomes, registry
 from discjockey.hub.api import HubApi, bridge
 from discjockey.hub.jobs import Busy, Jobs
-from discjockey.models import Protected
+from discjockey.models import Action, Protected, SourceTrack
 from discjockey.library import Paths, run_lock
 from discjockey.ops import OpProblem
 
@@ -166,8 +166,9 @@ def test_the_snapshot_keeps_the_last_event_of_each_kind_and_all_results(env):
         ctx.emit(RunStarted(2, (PlannedAction("acquire", "t1", "One", "Artist"),)))
         for i in range(3):
             ctx.emit(Progress("t1", "download", i, 2, "bytes"))
-        ctx.emit(ActionFinished(None, Result("new_lossless", "A", "Artist", "One", "t1")))
-        ctx.emit(ActionFinished(None, Result("missing", "A", "Artist", "Two", "t2")))
+        song = Action("acquire", "t1", "A", SourceTrack("t1", "One", ("Artist",), "", None, 0, None), (0, 0))
+        ctx.emit(ActionFinished(song, Result("new_lossless", "A", "Artist", "One", "t1")))
+        ctx.emit(ActionFinished(song, Result("missing", "A", "Artist", "Two", "t2")))
         ctx.emit(Message("info", "done"))
         return None
 

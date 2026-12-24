@@ -42,7 +42,7 @@ describe('cardState with the recorded sync', () => {
   const done1 = first((e) => e.type === 'ActionFinished');                                       // Gimme Gimme, lossless
   const dl1 = first((e) => e.type === 'Progress' && e.step === 'download');
   const conv1 = first((e) => e.type === 'Progress' && e.step === 'convert');
-  const pause = first((e) => e.type === 'Waiting' && e.kind === 'between' && e.remaining < 35);  // ~34 s left
+  const pause = first((e) => e.type === 'Waiting' && e.kind === 'between');  // ~9 s left
   const upId = (sync.find((e) => e.type === 'ActionStarted' && e.action.kind === 'upgrade') as
     Extract<HubEvent, { type: 'ActionStarted' }>).action.track_id;
   const upDl = first((e) => e.type === 'Progress' && e.track_id === upId && e.step === 'download');
@@ -112,7 +112,7 @@ describe('cardState with the recorded sync', () => {
     // today's usage is said once, in the run's progress card (liveUsage), not again on the pause card (§11)
     expect('usage' in c).toBe(false);
     expect(c.source).toBe('qobuz');
-    expect(c.remaining_s).toBeCloseTo(34.31, 1);
+    expect(c.remaining_s).toBeCloseTo(9.45, 1);
   });
   it('a pause between account downloads: the progress card counts that account', () => {
     let s = L(pause).s;

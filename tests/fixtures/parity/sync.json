@@ -166,6 +166,12 @@
     {"id": "never_several", "fn": "never_title", "args": [true, [{"artist": "Pegassi", "title": "AEIOU"}, {"artist": "Vatoz", "title": "Gimme"}]], "expect": "2 songs won't be downloaded"},
     {"id": "again_one", "fn": "never_title", "args": [false, [{"artist": "Pegassi", "title": "AEIOU"}]], "expect": "Back in the plan: Pegassi – AEIOU"},
     {"id": "again_several", "fn": "never_title", "args": [false, [{"artist": "Pegassi", "title": "AEIOU"}, {"artist": "Vatoz", "title": "Gimme"}, {"artist": "", "title": "Solo"}]], "expect": "3 songs are back in the plan"},
-    {"id": "never_no_artist", "fn": "never_title", "args": [true, [{"artist": "", "title": "Solo"}]], "expect": "Won't download Solo"}
+    {"id": "never_no_artist", "fn": "never_title", "args": [true, [{"artist": "", "title": "Solo"}]], "expect": "Won't download Solo"},
+    {"id": "song_new", "fn": "song_start", "args": ["acquire", ["Pegassi"], "AEIOU", 1, 4], "expect": {"name": "Pegassi – AEIOU", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "after that 3 more"}},
+    {"id": "song_upgrade", "fn": "song_start", "args": ["upgrade", ["Armin Hermann"], "Get Naughty", 2, 4], "expect": {"name": "Armin Hermann – Get Naughty", "steps": ["Search", "Download", "Check", "Convert", "Analyse", "Compare"], "text": "Searching", "after_text": "after that 2 more"}},
+    {"id": "song_bought", "fn": "song_start", "args": ["adopt_bought", ["Vatoz Locoz"], "Gimme Gimme", 1, 1500], "expect": {"name": "Vatoz Locoz – Gimme Gimme", "steps": [], "text": "Adding the bought file", "after_text": "after that 1,499 more"}},
+    {"id": "song_two_artists", "fn": "song_start", "args": ["acquire", ["Vatoz Locoz", "DJ TALLBOY"], "THE WEEKEND", 1, 2], "expect": {"name": "Vatoz Locoz, DJ TALLBOY – THE WEEKEND", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "after that 1 more"}},
+    {"id": "song_last", "fn": "song_start", "args": ["acquire", ["Pegassi"], "AEIOU", 4, 4], "expect": {"name": "Pegassi – AEIOU", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "last one"}},
+    {"id": "song_no_artist", "fn": "song_start", "args": ["acquire", [], "Solo", 1, 1], "expect": {"name": "Solo", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "last one"}}
   ]
 }

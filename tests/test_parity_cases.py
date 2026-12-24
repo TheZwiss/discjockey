@@ -11,10 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from discjockey import accounts, batches, missing, names, words
+from discjockey import accounts, batches, events, missing, names, words
 from discjockey import playlists_file as pf
 from discjockey.hub import actions, jobs, views
 from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
+from discjockey.models import Action, SourceTrack
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
@@ -24,6 +25,13 @@ def _folder_rows(answer: dict) -> dict:
     keys = ("state_text", "tone", "files_text", "label_text", "path_text", "crate_switches")
     return {"rows": [{k: r[k] for k in keys} for r in answer["folders"]], "watching": answer["watching"],
             "unreadable_text": answer["unreadable_text"], "row": answer["row"]}
+
+
+def _song_start(kind: str, artists: list[str], title: str, index: int, total: int) -> dict:
+    """What `ActionStarted` says of a song, filled by the event itself."""
+    track = SourceTrack("t", title, tuple(artists), "", None, 0, None)
+    said = events.ActionStarted(index, total, Action(kind, "t", "", track, (0, 0)))
+    return {"name": said.name, "steps": said.steps, "text": said.text, "after_text": said.after_text}
 
 
 REGISTRY = {
@@ -283,6 +291,8 @@ REGISTRY = {
     # the upgrades that wait and the heading of "Never download" (V6.7/V6.8, E7b4)
     "upgrades_ready": words.upgrades_ready,
     "never_title": words.never_title,
+    # the song a run has in work (V6.7/V6.8, E7c1a)
+    "song_start": _song_start,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
     "waiting_answers_text": words.waiting_answers_text,
     "deferred_checks_text": words.deferred_checks_text,

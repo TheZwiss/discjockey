@@ -931,8 +931,13 @@ streams to replay: `tests/fixtures/hub_events_sync.jsonl` (refresh + full sync: 
 YouTube Music lossy, network error, weekly check parking an upgrade) and `hub_events_stopped.jsonl` (Stop during
 the third action).
 
-Events are dataclasses (`discjockey/hub/jobs.py`), not shapes: `tests/fixtures/hub_events.schema.json` pins them on both
-sides, and `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`) follows it.
+Events are dataclasses (`discjockey/events.py`; the hub's own in `discjockey/hub/jobs.py`), not shapes:
+`tests/fixtures/hub_events.schema.json` pins them on both sides, and `hub-ui/src/lib/bridge/events.ts` (type and
+`EVENT_FIELDS`) follows it.
+
+An event that says something in words fills it itself from its own fields, through `words` (`ActionStarted.name`,
+`JobFinished.said`): the emitter never passes it, no event goes out without it, and the window prints it as it is. A
+log written before such a field lacks it, so the schema does not require it and events.ts types it optional.
 
 | type | fields |
 |---|---|
@@ -945,14 +950,14 @@ sides, and `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`) follows i
 | `AppUpdate` | `state`, `current`, `latest`, `url`, `about_text`, `link_text` as `app_update()` — sent when the update check's answer changes (at start, then at most daily) |
 | `DrivesChanged` | `away` int (how many watched folders are away now) — sent once when the set of import folders that are away (and why: `unmounted` or `missing`, `scanner.away_reason`) differs from the last look: a drive plugged in or ejected, a watched folder renamed or put back while the window is open. The hub's drives watch looks every 2 s, read only (no scan, no write); its first look is the baseline and sends nothing, and a look that can't read `library.db` sends nothing and keeps the last answer. The page re-reads what shows a file's or a watched folder's state (`library()` and the open `track()`, `todo()` and its panel, `watched_folders()`, `sidebar()`), not every page. A new event rather than `JobFinished` (no job ran) or `ConsoleBusy` (it means the window goes read-only) |
 | `RunStarted` | `total` int, `actions` [{`kind`, `track_id`, `title`, `artist`, `image_url` str\|null}] — every action of the run in the order the run does them ("Up next", time left; `image_url`: Spotify's cover for the rows) |
-| `ActionStarted` | `index` (1-based), `total`, `action` {kind, track_id, folder, track {id, title, artists[], album, image_url, duration_ms, isrc, service, link\|null, streamable, account_only}, order [int,int], src, dest_dir, aliases[], reason, qobuz_id\|null, upload SourceTrack\|null} (`track.service` `spotify\|qobuz\|soundcloud\|youtube_music`: the service the track was read from; `id` is that service's own id, and `link` its page; `track.account_only`: only the SoundCloud Go+ account plays the whole track; `upload`: the playlist's own SoundCloud or YouTube Music upload of the song, tried after Qobuz and before the search (null: none), a `SourceTrack` with the same fields as `track`) |
+| `ActionStarted` | `index` (1-based), `total`, `action` {kind, track_id, folder, track {id, title, artists[], album, image_url, duration_ms, isrc, service, link\|null, streamable, account_only}, order [int,int], src, dest_dir, aliases[], reason, qobuz_id\|null, upload SourceTrack\|null} (`track.service` `spotify\|qobuz\|soundcloud\|youtube_music`: the service the track was read from; `id` is that service's own id, and `link` its page; `track.account_only`: only the SoundCloud Go+ account plays the whole track; `upload`: the playlist's own SoundCloud or YouTube Music upload of the song, tried after Qobuz and before the search (null: none), a `SourceTrack` with the same fields as `track`); `name` ("Artist, Artist – Title": all its artists, the house dash), `steps` (the names of the steps it goes through, in order: `Search`, `Download`, `Check`, `Convert`, `Analyse`, `Compare` for an upgrade; empty for a bought file), `text` (what it is doing until its first step: "Searching", for a bought file "Adding the bought file"), `after_text` ("after that 3 more", "last one"). `progress.item` is `name` |
 | `StepChanged` | `track_id`, `step`: `search|download|check|convert|analyse|compare` |
 | `Progress` | `track_id`, `step`, `done` number, `total` number\|null, `unit` `bytes` (download) \| `seconds` (conversion) |
 | `Waiting` | `kind` `search|between|break|fallback`, `label`, `remaining` s, `total` s, `service` (`qobuz`, `youtube`, `soundcloud`; empty for free sources) — pause card only for `between`/`break` |
 | `SourceChosen` | `track_id`, `source`, `query_kind` `exact|isrc|name|fallback|chosen|upload` (`exact`: the Qobuz id the playlist track carries, "exact Qobuz track"; `upload`: the playlist's own upload, "the playlist's own upload" (W20), whether its free download, the account's stream or the free stream is the one tried), `title`, `duration_s`\|null ("Qobuz by ISRC") — sent before the protection pause (`Waiting` `between`/`break`) that precedes a Qobuz download, so the pause card can name the next source |
 | `Checked` | `track_id`, `file_duration_s`, `track_duration_s` (the playlist track's length, whichever service; was `spotify_duration_s`), `codec`, `ok` ("Length matches (3:12 = playlist 3:12)", "Length differs (3:12, playlist 3:20)") |
 | `AccountUsage` | `service`, `used`, `allowance` ("Qobuz 42 of 80 today") |
-| `ActionFinished` | `action` (as above), `result` Result — Problems = sections missing/errors/conflicts/ambiguous; `error_kind: network` → "NO INTERNET" |
+| `ActionFinished` | `action` (as above), `result` Result, `steps` (as at its `ActionStarted`: the finished song's bar stands when the next song has begun) — Problems = sections missing/errors/conflicts/ambiguous; `error_kind: network` → "NO INTERNET" |
 | `RunFinished` | `exit_code` (0, 1, 130), `report_path` (.md) — then `run(run_id)` with the report's stem for the end screen; also sent for a crashed sync (1, its crash note), before its `JobFinished` |
 | `Message` | `level` `info|warning|debug`, `text` (hide debug) |
 | `ReadingPlaylist` | `index`, `total`, `folder` — before each playlist is read (a refresh, or a sync's start) |
@@ -961,7 +966,7 @@ sides, and `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`) follows i
 | `ImportProgress` | `phase` `scan|facts|tags|sound|link`, `done`, `total` (0 of 0 for scan and link), `unreadable` (files this import couldn't read so far), `text` (the phase's line, `words.import_phase`: "Reading tags · 340 of 1,500"), `share` (the bar's fill 0..1, null for scan, link or a zero total; `words.import_share`) — during an import (importer.run_import), at each phase's start and end and at most every 25 files or 0.5 s between |
 
 Pause card: the pause runs inside the next action after its `ActionStarted` and search, so "next up" is the current
-action and "after that N more" = `total - index`. Progress and Waiting may be coalesced when the page lags (only the
+action and "after that N more" is its `after_text`. Progress and Waiting may be coalesced when the page lags (only the
 latest is sent). The pause card's source is the latest `SourceChosen` of the current action.
 
 

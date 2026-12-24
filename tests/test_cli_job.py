@@ -245,6 +245,13 @@ def test_revive_makes_the_engines_events_from_their_lines():
     assert follow.revive({"type": "JobStarted"}) is None and follow.revive({"type": "Truncated"}) is None
 
 
+def test_a_line_written_before_the_events_had_words_is_revived_with_them():
+    line = json.loads(registry.event_line(EVENTS[0]))
+    for word in ("name", "steps", "text", "after_text"):
+        del line[word]
+    assert follow.revive(line) == EVENTS[0]
+
+
 def test_job_follow_text_is_the_consoles_progress_lines(env, jobs, capsys):
     files = jobs.make("done", events=EVENTS)
     code = cli.main(["job", "follow", files.id])

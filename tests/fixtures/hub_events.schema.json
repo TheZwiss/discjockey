@@ -111,6 +111,21 @@
         },
         "action": {
           "$ref": "#/$defs/Action"
+        },
+        "name": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "text": {
+          "type": "string"
+        },
+        "after_text": {
+          "type": "string"
         }
       },
       "required": [
@@ -310,6 +325,12 @@
         },
         "result": {
           "$ref": "#/$defs/Result"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [

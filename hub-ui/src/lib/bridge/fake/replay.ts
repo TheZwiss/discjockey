@@ -44,8 +44,8 @@ export const SYNC_LINES = {
   converting: lineOf(sync, (e) => e.type === 'StepChanged' && e.track_id === 't5' && e.step === 'convert'),
   /** Get Naughty's source is chosen, the protection pause comes next */
   sourceBeforePause: lineOf(sync, (e) => e.type === 'SourceChosen' && e.track_id === 't2'),
-  /** well into the protection pause before Get Naughty (about 34 s left) */
-  inPause: lineOf(sync, (e) => e.type === 'Waiting' && e.kind === 'between' && e.remaining < 35),
+  /** the protection pause before Get Naughty (the searches before it have used up part: about 9 of 22 s left) */
+  inPause: lineOf(sync, (e) => e.type === 'Waiting' && e.kind === 'between'),
   /** Gone Track's (t3) fallback search started: the errors scenario crashes after it */
   crash: lineOf(sync, (e) => e.type === 'StepChanged' && e.track_id === 't3' && e.step === 'search', 1),
 };

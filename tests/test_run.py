@@ -20,7 +20,7 @@ from discjockey.events import (
 )
 from discjockey.library import Paths, empty_state, save_state
 from discjockey.pacing import SharedPacer
-from discjockey.models import FetchedPlaylist, Plan, PlannedMove, PlaylistLine, SourceTrack, StoredRead
+from discjockey.models import Action, FetchedPlaylist, Plan, PlannedMove, PlaylistLine, SourceTrack, StoredRead
 from discjockey.report import RunLog
 from discjockey.settings import Account, Settings, save_settings
 
@@ -353,7 +353,6 @@ def test_stop_between_playlists(paths, monkeypatch):
 # --- partial plans: the hub runs only what the user saw and left ticked ---
 
 def test_action_key():
-    from discjockey.models import Action
     t = TRACKS[0]
     assert run.action_key(Action("acquire", "t1", "A", t, (0, 0))) == ("acquire", "t1", "Library/A")
     assert run.action_key(Action("adopt_bought", "t1", "B", t, (0, 0), src="Library/A/x.aiff",
@@ -371,7 +370,6 @@ def test_select_actions_runs_only_ticked_ones_and_lists_the_rest(paths):
 
 
 def test_select_actions_decides_whether_qobuz_is_needed(paths, monkeypatch):
-    from discjockey.models import Action
     prep = run.prepare(paths, read_only=True)
     bought = Action("adopt_bought", "t9", "Hard_Bounce", TRACKS[0], (0, 0), src="Library/B/x.aiff",
                     dest_dir="Library/Hard_Bounce")
@@ -383,7 +381,6 @@ def test_select_actions_decides_whether_qobuz_is_needed(paths, monkeypatch):
 
 
 def test_a_bought_file_whose_target_changed_is_not_run(paths):
-    from discjockey.models import Action
     prep = run.prepare(paths, read_only=True)
     seen = ("adopt_bought", "t1", "Library/Old_Target")
     prep.plan.actions = [Action("adopt_bought", "t1", "Hard_Bounce", TRACKS[0], (0, 0), src="Library/B/x.aiff",
@@ -1187,7 +1184,6 @@ def test_the_sign_is_kept_in_the_snapshot_when_the_lock_is_not_ours(liked):
 
 def test_a_left_out_own_song_is_filed_under_the_folder_sync_names():
     """Leftovers C2 (issue 29): an own song's check has no playlist folder; the report names the folder of its file."""
-    from discjockey.models import Action
     t = TRACKS[0]
     own = Action("upgrade", "t1", "", t, (0, 0))
     state = {"tracks": {"t1": {"artist": "A", "title": "S", "path": "/Music/Rekordbox/Techno/a.mp3"}}}
@@ -1209,7 +1205,8 @@ class FakeExecutor:
         self.emit, self.token, self.log = emit, token, log
 
     def run(self, actions):
-        self.emit(ActionFinished(None, Result("new_lossless", "A", "Artist", "New", "tn")))
+        action = Action("acquire", "tn", "A", SourceTrack("tn", "New", ("Artist",), "", None, 0, None), (0, 0))
+        self.emit(ActionFinished(action, Result("new_lossless", "A", "Artist", "New", "tn")))
         if FakeExecutor.after:
             FakeExecutor.after(self)
 

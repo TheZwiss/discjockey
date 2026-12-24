@@ -698,6 +698,41 @@ def never_title(never: bool, songs: Sequence[Mapping]) -> str:
     return f"{len(songs):,} songs won't be downloaded" if never else f"{len(songs):,} songs are back in the plan"
 
 
+# The song a run has in work (`events.ActionStarted`): its steps and what it says before the first of them.
+class StepWords(NamedTuple):
+    name: str  # the step under the card's bar
+    doing: str  # what the card says while it runs, without the "…"
+
+
+# the one table of step words; its keys and their order are `events.STEPS`
+STEP_WORDS: dict[str, StepWords] = {
+    "search": StepWords("Search", "Searching"),
+    "download": StepWords("Download", "Downloading"),
+    "check": StepWords("Check", "Checking"),
+    "convert": StepWords("Convert", "Converting"),
+    "analyse": StepWords("Analyse", "Analysing"),
+    "compare": StepWords("Compare", "Comparing"),
+}
+
+
+def step_names(kind: str) -> tuple[str, ...]:
+    """The names of the steps a song of an action of `kind` goes through, in order: none for a bought file (it is only
+    added); Compare only for an upgrade, which compares the better version with the file there is."""
+    if kind == "adopt_bought":
+        return ()
+    return tuple(w.name for step, w in STEP_WORDS.items() if step != "compare" or kind == "upgrade")
+
+
+def song_start_text(kind: str) -> str:
+    """What a song of an action of `kind` is doing until its first step says it."""
+    return "Adding the bought file" if kind == "adopt_bought" else STEP_WORDS["search"].doing
+
+
+def after_this_text(left: int) -> str:
+    """How many songs of the run come after the one in work, `left`."""
+    return f"after that {count(left)} more" if left else "last one"
+
+
 # the badge of a batch whose tracks differ in quality
 MIXED = "MIXED"
 

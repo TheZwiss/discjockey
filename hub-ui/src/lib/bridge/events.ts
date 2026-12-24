@@ -15,7 +15,11 @@ export type MoveOutcome = 'moved' | 'skipped' | 'failed';
 export type Step = 'search' | 'download' | 'check' | 'convert' | 'analyse' | 'compare';
 export type HubEvent =
   | { type: 'RunStarted'; total: number; actions: PlannedAction[] }
-  | { type: 'ActionStarted'; index: number; total: number; action: Action }
+  /** A song's turn. The words are the engine's (a log written before them lacks them): `name` "Artist, Artist – Title";
+   *  `steps` the names of its steps in order (none: a bought file); `text` what it is doing until its first step;
+   *  `after_text` how many come after it */
+  | { type: 'ActionStarted'; index: number; total: number; action: Action; name?: string; steps?: string[];
+      text?: string; after_text?: string }
   | { type: 'StepChanged'; track_id: string; step: Step }
   | { type: 'Progress'; track_id: string; step: Step; done: number; total: number | null; unit: 'bytes' | 'seconds' }
   | { type: 'Waiting'; kind: 'search' | 'between' | 'break' | 'fallback'; label: string; remaining: number;
@@ -25,7 +29,8 @@ export type HubEvent =
   | { type: 'Checked'; track_id: string; file_duration_s: number; track_duration_s: number; codec: string;
       ok: boolean }
   | { type: 'AccountUsage'; service: string; used: number; allowance: number }
-  | { type: 'ActionFinished'; action: Action; result: Result }
+  /** `steps`: as at the song's start (a log written before it lacks it) */
+  | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[] }
   | { type: 'RunFinished'; exit_code: number; report_path: string }
   | { type: 'Message'; level: 'info' | 'warning' | 'debug'; text: string }
   | { type: 'ReadingPlaylist'; index: number; total: number; folder: string }
@@ -68,14 +73,14 @@ export const EVENT_TYPES = ['RunStarted', 'ActionStarted', 'StepChanged', 'Progr
 /** Runtime copy of the field names above, so a renamed field breaks a test (spec §9). */
 export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>)[] } = {
   RunStarted: ['type', 'total', 'actions'],
-  ActionStarted: ['type', 'index', 'total', 'action'],
+  ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text'],
   StepChanged: ['type', 'track_id', 'step'],
   Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit'],
   Waiting: ['type', 'kind', 'label', 'remaining', 'total', 'service'],
   SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s'],
   Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok'],
   AccountUsage: ['type', 'service', 'used', 'allowance'],
-  ActionFinished: ['type', 'action', 'result'],
+  ActionFinished: ['type', 'action', 'result', 'steps'],
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],

@@ -10,6 +10,7 @@ Needs ffmpeg. Two recordings: a whole sync, and one stopped by "Stop safely" dur
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 import random
 import shutil
@@ -27,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 from discjockey import events as ev, run  # noqa: E402
 from discjockey.sources import spotify  # noqa: E402
 from discjockey.sources.base import LoginState  # noqa: E402
-from discjockey.hub import jobs  # noqa: E402
+from discjockey.hub import ids, jobs, registry  # noqa: E402
 from discjockey.hub.api import HubApi, Services  # noqa: E402
 from discjockey.library import Paths, empty_state, save_state  # noqa: E402
 from discjockey.models import Candidate, FetchedPlaylist, PlaylistInfo, SourceTrack  # noqa: E402
@@ -192,6 +193,8 @@ def record(work: Path, stop_at: int | None = None) -> list[str]:
     def fetch(session, line):
         return FetchedPlaylist(line, list(PLAYLISTS[line.playlist_id]), [])
 
+    numbers = itertools.count(1)
+    patch(registry, "new_job_id", lambda: ids.fmt("job", f"{next(numbers):08x}"))  # the same ids at every recording
     patch(spotify, "load_session", lambda p: spotify.Session("cid", p.spotify_token, {}))
     patch(spotify, "login_state", lambda p: LoginState("ok"))
     patch(spotify, "fetch_playlist", fetch)
