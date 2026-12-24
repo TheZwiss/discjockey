@@ -176,8 +176,13 @@ def test_an_outlook_of_the_plan_the_window_read_reads_no_file_starts_no_process_
         monkeypatch.setattr(api, name, never)
     monkeypatch.setattr(api._svc, "rekordbox_running", never)
     monkeypatch.setattr(plan_store, "save", never)
-    assert api.sync_outlook(plan_id, ids) == {"ok": True, "run_tracks": 2, "time_value_text": "~5", "time_unit_text": "min",
-                                              "today": 2, "later": 0, "later_days": 0, "next_sync": []}
+    assert api.sync_outlook(plan_id, ids) == {
+        "ok": True, "run_tracks": 2, "time_value_text": "~5", "time_unit_text": "min", "today": 2, "later": 0,
+        "later_days": 0, "next_sync": [], "blocked": False, "blocked_text": None,
+        "services": [{"service": "qobuz", "name": "Qobuz", "text": "Qobuz today: uses 2 of 80 left",
+                      "short_text": "2 of 80", "share": 2 / 80}],
+        "sections": [{"name": name, "total": 1, "ticked": 1, "text": "1 of 1 ticked", "all_wait": False}
+                     for name in ("Hard_Bounce", "Powertrance")]}
     assert counted(api.sync_outlook(plan_id, ids[:1])) == (1, 1, 1, 1, [])
 
 
@@ -223,6 +228,8 @@ def test_every_preview_replaces_the_kept_plan_and_a_switched_off_playlist_counts
     assert sync_plan(api)[0] == plan_id  # the same actions, so the same id; what they say has changed
     assert counted(api.sync_outlook(plan_id, ids)) == (1, 1, 0, 0, [])
     assert api.sync_preview("pegassi") and counted(api.sync_outlook(plan_id, ids)) == (1, 1, 0, 0, [])  # a search keeps the whole plan
+    preview = api.sync_preview()  # the heads are the preview's sections: the one switched off has none
+    assert [h["name"] for h in api.sync_outlook(plan_id, ids)["sections"]] == [s["name"] for s in preview["sections"]] == ["Powertrance"]
     assert wait_job(api, rec, api.never_download(["t4", "t5"], True)).ok
     empty, none = sync_plan(api)  # a plan with no action: it replaces the one kept
     assert none == [] and counted(api.sync_outlook(empty, [])) == (0, 0, 0, 0, [])

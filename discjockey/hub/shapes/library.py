@@ -516,6 +516,29 @@ class PlanKind(TypedDict):
 
 
 @shape
+class ServiceUse(TypedDict):
+    """What a run uses of one account with a daily limit."""
+    service: Annotated[Service, F("The service.", shown=False)]
+    name: Annotated[str, F("Its short name (\"YouTube\").")]
+    text: Annotated[str, F("The sentence, with the account's full name (\"Qobuz today: uses 10 of 10 left\").")]
+    short_text: Annotated[str, F("The numbers alone: \"10 of 10\", \"~4 of 30\" for an estimate, \"30 left\" for a "
+                                 "backup behind Qobuz.")]
+    share: Annotated[float | None, F("The share of what is left today that the run uses, 0 to 1 (1 with nothing left); "
+                                     "null for a backup behind Qobuz, which has no share.")]
+
+
+@shape
+class OutlookSection(TypedDict):
+    """The head of one section of the plan's rows, with these ticks."""
+    name: Annotated[str, F("Its name, as `SyncPreview.sections` says it.")]
+    total: Annotated[int, F("Its rows the sync would take.")]
+    ticked: Annotated[int, F("The ticked ones among them.")]
+    text: Annotated[str, F("The count as a sentence: \"3 of 5 ticked · 1 next sync\".")]
+    all_wait: Annotated[bool, F("Every ticked download of it waits for the next sync: the head says it, the rows "
+                                "don't.")]
+
+
+@shape
 class SyncOutlook(TypedDict):
     """What the ticked actions of a Sync plan mean before Start."""
     run_tracks: Annotated[int, F("The tracks that run today: the ticked ones in the Sync scope, without the downloads "
@@ -530,6 +553,13 @@ class SyncOutlook(TypedDict):
                                         "is set, or it is 0).")]
     next_sync: Annotated[list[str], F("The ids of the ticked downloads over today's allowance, in the order the sync "
                                       "works: they wait for the next sync.", shown=False)]
+    services: Annotated[list[ServiceUse], F(
+        "What the ticked downloads use of each account with a daily limit, in quality order; empty without a ticked "
+        "download. While nothing is left to download today, an account with nothing left is not in it.")]
+    sections: Annotated[list[OutlookSection], F("The head of each of `SyncPreview.sections`, in its order.")]
+    blocked: Annotated[bool, F("These ticks leave Start nothing to run.")]
+    blocked_text: Annotated[str | None, F("Why: everything switched off, nothing ticked, or nothing left to run today; "
+                                          "null while something runs. Never about a running job.")]
 
 
 @shape

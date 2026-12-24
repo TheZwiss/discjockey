@@ -2941,6 +2941,35 @@ export type PlanKind = {
   /** Its songs can be set to "never download" (they have no file yet). */
   can_never: boolean;
 };
+/** What a run uses of one account with a daily limit. */
+export type ServiceUse = {
+  /** The service. */
+  service: Service;
+  /** Its short name ("YouTube"). */
+  name: string;
+  /** The sentence, with the account's full name ("Qobuz today: uses 10 of 10 left"). */
+  text: string;
+  /** The numbers alone: "10 of 10", "~4 of 30" for an estimate, "30 left" for a backup behind Qobuz. */
+  short_text: string;
+  /**
+   * The share of what is left today that the run uses, 0 to 1 (1 with nothing left); null for a backup behind
+   * Qobuz, which has no share.
+   */
+  share: number | null;
+};
+/** The head of one section of the plan's rows, with these ticks. */
+export type OutlookSection = {
+  /** Its name, as `SyncPreview.sections` says it. */
+  name: string;
+  /** Its rows the sync would take. */
+  total: number;
+  /** The ticked ones among them. */
+  ticked: number;
+  /** The count as a sentence: "3 of 5 ticked · 1 next sync". */
+  text: string;
+  /** Every ticked download of it waits for the next sync: the head says it, the rows don't. */
+  all_wait: boolean;
+};
 /** What the ticked actions of a Sync plan mean before Start. */
 export type SyncOutlook = {
   /** The tracks that run today: the ticked ones in the Sync scope, without the downloads that wait. */
@@ -2965,6 +2994,20 @@ export type SyncOutlook = {
    * next sync.
    */
   next_sync: string[];
+  /**
+   * What the ticked downloads use of each account with a daily limit, in quality order; empty without a ticked
+   * download. While nothing is left to download today, an account with nothing left is not in it.
+   */
+  services: ServiceUse[];
+  /** The head of each of `SyncPreview.sections`, in its order. */
+  sections: OutlookSection[];
+  /** These ticks leave Start nothing to run. */
+  blocked: boolean;
+  /**
+   * Why: everything switched off, nothing ticked, or nothing left to run today; null while something runs.
+   * Never about a running job.
+   */
+  blocked_text: string | null;
 };
 /** One of the "how many" choices of a plan. */
 export type SyncPreset = {

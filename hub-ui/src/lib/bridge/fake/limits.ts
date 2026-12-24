@@ -8,11 +8,11 @@ import {
   SERVICE_SIGNALS, ZONE_TONES, assessment as zoneAssessment, backlog, compareDays, compareRun, daysToLoadText,
   daysUsed, defaultService, downloadsCount, extraOptions, lastDownload, leftToday, serviceStatus, signalTitle,
   signalsByKind, signalsCard, suggestion, todayLine, usageDay, verdictSub, verdictTitle, watchedText, zoneRows, zonesOf,
-  gate as gateOf,
+  NAMES, gate as gateOf, split as splitOf,
 } from './limitsWords';
 
 export const SERVICES: Service[] = ['qobuz', 'youtube', 'soundcloud'];
-export const NAMES: Record<Service, string> = { qobuz: 'Qobuz', youtube: 'YouTube Premium', soundcloud: 'SoundCloud Go+' };
+export { NAMES };
 export const RECOMMENDED: Record<Service, number> = { qobuz: 60, youtube: 30, soundcloud: 60 };
 export const SIGNAL_KINDS = SERVICE_SIGNALS;
 
@@ -43,17 +43,7 @@ export const moneys = (s: FakeState): Partial<Record<Service, Budget>> =>
 export function gate(s: FakeState): { remaining: number; limit: number } | null {
   return gateOf(moneys(s));
 }
-export function split(s: FakeState, needed: number): EstimateAccount[] {
-  const up = setUp(s);
-  let rest = needed;
-  return up.map((service) => {
-    const b = budgetOf(serviceOf(s, service)!);
-    const behind = up.includes('qobuz') && service !== 'qobuz';
-    const uses = behind ? null : Math.min(rest, b.remaining);
-    rest -= uses ?? 0;
-    return { service, name: NAMES[service], uses, left: b.remaining, limit: b.limit, about: service !== 'qobuz' };
-  });
-}
+export const split = (s: FakeState, needed: number): EstimateAccount[] => splitOf(needed, moneys(s));
 /** views.sync_estimate's accounts: split() plus each account's `uses` for every count 0 … `most`. */
 export function syncSplit(s: FakeState, needed: number, most: number): SyncAccount[] {
   const tables = Array.from({ length: most + 1 }, (_, n) => split(s, n));

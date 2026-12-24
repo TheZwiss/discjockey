@@ -2,8 +2,9 @@
 // `views.plan_why`, `in_scope`, `plan_section`, `plan_sections`, `plan_kinds`, `plan_scope` and `sync_outlook` say it
 // (issue 39, phase 6, V6.7/V6.8). `numberPlan` (plan.ts) puts the facts on a scenario's rows.
 import { daysToLoad } from '../../days';
-import type { EmptyKind, PlanKind, PlanSection, PreviewAction, ReadStatus, SyncKind, SyncOutlook } from '../types';
-import { gate, minutesEstimate, type Money } from './limitsWords';
+import type { EmptyKind, EstimateAccount, OutlookSection, PlanKind, PlanSection, PreviewAction, ReadStatus, Service,
+  ServiceUse, SyncKind, SyncOutlook } from '../types';
+import { gate, minutesEstimate, split, type Money } from './limitsWords';
 import { runMinutes } from './minutes';
 
 export type Scope = { off: string[]; weekly_off: string[] };
@@ -68,10 +69,53 @@ export function runTime(minutes: number, tracks: number): [string, string] {
   return minutes <= 0 ? ['1–2', 'min'] : minutesEstimate(minutes);
 }
 
-export type OutlookRow = Pick<PreviewAction, 'id' | 'kind' | 'run' | 'left_out'>;
+const count = (n: number): string => n.toLocaleString('en-US');
 
-/** `views.sync_outlook`: what the ticked rows mean before a start; `money`: by service, as `moneys()`. */
-export function syncOutlook(rows: OutlookRow[], selected: string[], money: Money): SyncOutlook {
+/** `words.service_use`: (the sentence, the number column). */
+export function serviceUse(a: EstimateAccount): [string, string] {
+  if (a.uses === null) return [`${a.name}: ${count(a.left)} left today · for tracks Qobuz doesn't have`, `${count(a.left)} left`];
+  const [about, mark] = a.about ? ['about ', '~'] : ['', ''];
+  return [`${a.name}${a.service === 'qobuz' ? ' today' : ''}: uses ${about}${count(a.uses)} of ${count(a.left)} left`,
+    `${mark}${count(a.uses)} of ${count(a.left)}`];
+}
+
+const SHORT_NAMES: Record<Service, string> = { qobuz: 'Qobuz', youtube: 'YouTube', soundcloud: 'SoundCloud' };
+
+/** `views._service_use` */
+function useRow(a: EstimateAccount): ServiceUse {
+  const [text, short_text] = serviceUse(a);
+  const share = a.uses === null ? null : a.left ? a.uses / a.left : 1;
+  return { service: a.service, name: SHORT_NAMES[a.service], text, short_text, share };
+}
+
+/** `words.section_ticks` */
+export const sectionTicks = (ticked: number, total: number, waiting: number): string =>
+  `${count(ticked)} of ${count(total)} ticked${waiting ? ` · ${count(waiting)} next sync` : ''}`;
+
+/** `words.start_blocked_text` */
+export function startBlockedText(inScope: number, ticked: number, runTracks: number): string | null {
+  if (!inScope) return 'Everything is switched off';
+  if (!ticked) return 'Nothing ticked';
+  return runTracks ? null : 'Nothing to run today · downloads start tomorrow';
+}
+
+/** `views._section_heads` */
+function sectionHeads(rows: OutlookRow[], sections: string[], ticked: Set<string>, waits: Set<string>): OutlookSection[] {
+  return sections.map((name) => {
+    const mine = rows.filter((a) => a.section === name);
+    const on = mine.filter((a) => ticked.has(a.id));
+    const waiting = on.filter((a) => waits.has(a.id)).length;
+    const downloads = on.filter((a) => DOWNLOADS.includes(a.kind)).length;
+    return { name, total: mine.length, ticked: on.length, text: sectionTicks(on.length, mine.length, waiting),
+      all_wait: waiting > 0 && waiting === downloads };
+  });
+}
+
+export type OutlookRow = Pick<PreviewAction, 'id' | 'kind' | 'run' | 'section' | 'left_out'>;
+
+/** `views.sync_outlook`: what the ticked rows mean before a start; `money`: by service, as `moneys()`; `sections`: the
+ *  names of the plan's sections in their order. */
+export function syncOutlook(rows: OutlookRow[], selected: string[], money: Money, sections: string[]): SyncOutlook {
   const ticked = new Set(selected);
   const scoped = rows.filter((a) => !a.left_out).sort((a, b) => (a.run ?? 0) - (b.run ?? 0));
   const chosen = scoped.filter((a) => ticked.has(a.id));
@@ -83,7 +127,11 @@ export function syncOutlook(rows: OutlookRow[], selected: string[], money: Money
   const [time_value_text, time_unit_text] = runTime(runMinutes(today), run_tracks);
   const later = g === null ? null : scoped.filter((a) => DOWNLOADS.includes(a.kind)).length - today;
   const later_days = g !== null && g.limit > 0 ? daysToLoad(later!, g.remaining - today, g.limit) : null;
-  return { run_tracks, time_value_text, time_unit_text, today, later, later_days, next_sync };
+  const usedUp = g !== null && g.remaining === 0;
+  const services = downloads.length ? split(downloads.length, money).filter((a) => !(usedUp && a.left === 0)).map(useRow) : [];
+  const blocked_text = rows.length ? startBlockedText(scoped.length, chosen.length, run_tracks) : 'Nothing ticked';
+  return { run_tracks, time_value_text, time_unit_text, today, later, later_days, next_sync, services,
+    sections: sectionHeads(scoped, sections, ticked, new Set(next_sync)), blocked: blocked_text !== null, blocked_text };
 }
 
 /** `words.PLAN_KIND_WORDS`: (label, tip, why) by kind. */

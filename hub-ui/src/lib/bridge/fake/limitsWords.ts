@@ -3,7 +3,8 @@
 // parity cases (tests/fixtures/parity/limits.json) run each one here and in Python. Dates arrive as ISO strings and
 // `today` as an ISO date, as in Python; a time without an offset is the local clock, as Python reads it.
 import type {
-  AnySignalKind, CardTone, ExtraOption, LimitBacklog, LimitCard, LimitCompare, LimitSignalRow, LimitSuggestion, Service, Signal,
+  AnySignalKind, CardTone, EstimateAccount, ExtraOption, LimitBacklog, LimitCard, LimitCompare, LimitSignalRow, LimitSuggestion,
+  Service, Signal,
   MarkTone, StatusLine, UsageDay, UsageZone,
 } from '../types';
 
@@ -53,6 +54,20 @@ export function gate(money: Money): { remaining: number; limit: number } | null 
   if (!all.length) return null;
   const pick = money.qobuz ? [money.qobuz] : all;
   return { remaining: pick.reduce((a, x) => a + x.remaining, 0), limit: pick.reduce((a, x) => a + x.limit, 0) };
+}
+
+/** `accounts.SERVICE_NAMES` */
+export const NAMES: Record<Service, string> = { qobuz: 'Qobuz', youtube: 'YouTube Premium', soundcloud: 'SoundCloud Go+' };
+
+/** `views.split`: what `needed` downloads are expected to use of each account. */
+export function split(needed: number, money: Money): EstimateAccount[] {
+  let rest = needed;
+  return (Object.entries(money) as [Service, { remaining: number; limit: number }][]).map(([service, m]) => {
+    const behind = !!money.qobuz && service !== 'qobuz';
+    const uses = behind ? null : Math.min(rest, m.remaining);
+    rest -= uses ?? 0;
+    return { service, name: NAMES[service], uses, left: m.remaining, limit: m.limit, about: service !== 'qobuz' };
+  });
 }
 
 // ---------- words.py: shared formatters ----------

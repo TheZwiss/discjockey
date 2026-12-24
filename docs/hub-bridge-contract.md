@@ -201,7 +201,11 @@ ids of it, as `start_sync` takes them. It changes nothing. `run_tracks` run toda
 without the downloads that wait), `today` of them are downloads, `time_value_text` and `time_unit_text` say about how long
 that takes, `next_sync` are the ids of the ticked downloads over today's allowance, in run order, and `later` (with
 `later_days`) the downloads in scope this run leaves, ticked or not (both null without a daily limit; `later_days` null
-at a limit of 0). A ticked action that is left out counts nowhere. The rows and the allowance are the ones the last
+at a limit of 0). A ticked action that is left out counts nowhere. `services` says what the ticked downloads use of
+each account with a daily limit (`{service, name, text, short_text, share}`, in quality order; `share` null for a backup
+behind Qobuz; once nothing is left today, an account with nothing left is not in it), `sections` the head of each of the
+preview's `sections` (`{name, total, ticked, text, all_wait}`), and `blocked` with `blocked_text` whether these ticks
+leave Start nothing to run, and why. The rows, the sections and the allowance are the ones the last
 preview showed, kept in the window's process, so the window asks on every tick: no file is read, no lock taken, no job
 waited for. Any other `plan_id` plans again as `sync_preview` does; one that is then still another (the plan changed, or
 nothing was read) is `refused` `plan_expired`, and the window's next preview has the new id. An id the plan does not

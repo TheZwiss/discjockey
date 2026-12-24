@@ -371,10 +371,11 @@ def _answering(fn):
 class _ShownPlan:
     """What `sync_outlook` needs of the last Sync preview, so that a tick costs no new plan: `number`, the preview's place
     in the order they were asked; its `plan_id` (None: nothing was read, so there is no plan); its actions by id
-    (`rows`, as `views.sync_outlook` takes them) and `money` (`views.moneys`)."""
+    (`rows`) and the names of its `sections` (both as `views.sync_outlook` takes them) and `money` (`views.moneys`)."""
     number: int
     plan_id: str | None
     rows: Mapping[str, Mapping]
+    sections: tuple[str, ...]
     money: dict[str, dict]
 
 
@@ -1392,8 +1393,9 @@ class HubApi:
         if read.prep is not None:
             answer["plan_id"] = self._store_sync_plan(answer, state.get("generation"))
         shown = _ShownPlan(number, answer["plan_id"],
-                           {a["id"]: {k: a[k] for k in ("id", "kind", "run", "left_out")}
+                           {a["id"]: {k: a[k] for k in ("id", "kind", "run", "section", "left_out")}
                             for g in answer["groups"] for a in g["actions"]},
+                           tuple(s["name"] for s in answer["sections"]),
                            views.moneys(state, settings, today))
         if self._via == "window":
             with self._lock:  # a preview asked earlier can end later (two threads): the newest asked stays
@@ -1421,7 +1423,8 @@ class HubApi:
             shown = self._sync_preview_view()[1]
         if shown.plan_id is None or shown.plan_id != plan_id:
             raise plan_store.PlanExpired(outcomes.PLAN_SUPERSEDED, "sync run")
-        return views.sync_outlook(shown.rows.values(), self._checked_ids(selected, shown.rows, plan_id), shown.money)
+        return views.sync_outlook(shown.rows.values(), self._checked_ids(selected, shown.rows, plan_id), shown.money,
+                                  shown.sections)
 
     def _store_sync_plan(self, preview: dict, generation: int | None) -> str:
         """Stores the plan a Sync preview answers (design §7.1, §9.2) where every process finds it, and returns its id:

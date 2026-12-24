@@ -282,6 +282,7 @@ REGISTRY = {
     # what the ticked songs of a plan mean (V6.7/V6.8, E7a4a)
     "run_time": words.run_time,
     "sync_outlook": views.sync_outlook,
+    "start_blocked_text": words.start_blocked_text,
 }
 
 

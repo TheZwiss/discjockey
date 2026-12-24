@@ -3924,12 +3924,41 @@ def how_many(rows: Sequence[Mapping], left: int | None, off: Collection[str], we
              for key, label, n in sorted(offered, key=lambda o: o[2])], "fits" if fits else "all")
 
 
-def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict[str, dict]) -> dict:
+def _service_use(row: Mapping) -> dict:
+    """One `ServiceUse`, of a row of `split`. An account with nothing left has its whole share used."""
+    text, short = words.service_use(row)
+    uses, left = row["uses"], row["left"]
+    share = None if uses is None else uses / left if left else 1.0
+    return {"service": row["service"], "name": SHORT_SOURCE[row["service"]], "text": text, "short_text": short,
+            "share": share}
+
+
+def _section_heads(rows: Sequence[Mapping], sections: Sequence[str], ticked: set[str], waits: set[str]) -> list[dict]:
+    """`SyncOutlook.sections`: the heads of `sections` over `rows`, those the sync would take, each with its `section`
+    among them. `waits`: the ids of the ticked downloads that wait for the next sync."""
+    tallies = {name: Counter() for name in sections}
+    for r in rows:
+        tally = tallies[r["section"]]
+        tally["total"] += 1
+        if r["id"] in ticked:
+            tally["ticked"] += 1
+            tally["waiting"] += r["id"] in waits
+            tally["downloads"] += r["kind"] in DOWNLOAD_KINDS
+    return [{"name": name, "total": t["total"], "ticked": t["ticked"],
+             "text": words.section_ticks(t["ticked"], t["total"], t["waiting"]),
+             "all_wait": 0 < t["waiting"] == t["downloads"]} for name, t in tallies.items()]
+
+
+def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict[str, dict],
+                 sections: Sequence[str]) -> dict:
     """What the ticked songs of a plan mean before a start (`SyncOutlook`). `rows`: every row of the plan's groups, with
-    `id`, `kind`, `run` and `left_out`; `selected`: the ticked ids, as `start_sync` takes them; `money`: `moneys()`. A
-    ticked row that is left out counts nowhere, and so does an id no row has (refusing that one is the caller's).
+    `id`, `kind`, `run`, `section` and `left_out`; `selected`: the ticked ids, as `start_sync` takes them; `money`:
+    `moneys()`; `sections`: the names of the plan's sections in their order (`plan_sections`). A ticked row that is left
+    out counts nowhere, and so does an id no row has (refusing that one is the caller's).
     The ticked downloads over today's allowance (`gate`) are `next_sync`, in run order, and the rest of the ticked rows
-    run today. `later` counts the downloads in scope this run leaves, ticked or not; null without a daily limit."""
+    run today. `later` counts the downloads in scope this run leaves, ticked or not; null without a daily limit.
+    `services` says what the ticked downloads use of each account (`split`); once nothing is left to download today, an
+    account with nothing left is not said."""
     ticked = set(selected)
     scoped = sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
     chosen = [r for r in scoped if r["id"] in ticked]
@@ -3944,8 +3973,15 @@ def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict
         later = sum(r["kind"] in DOWNLOAD_KINDS for r in scoped) - today
         if money_gate["limit"] > 0:  # days_to_load divides by it
             later_days = days_to_load(later, money_gate["remaining"] - today, money_gate["limit"])
+    used_up = money_gate is not None and money_gate["remaining"] == 0
+    services = [_service_use(a) for a in (split(len(downloads), money) if downloads else [])
+                if not (used_up and a["left"] == 0)]
+    # a plan with no row at all has nothing switched off either: there is just nothing to tick
+    blocked_text = words.start_blocked_text(len(scoped), len(chosen), run_tracks) if rows else words.NOTHING_TICKED
     return {"run_tracks": run_tracks, "time_value_text": time_value, "time_unit_text": time_unit, "today": today,
-            "later": later, "later_days": later_days, "next_sync": next_sync}
+            "later": later, "later_days": later_days, "next_sync": next_sync, "services": services,
+            "sections": _section_heads(scoped, sections, ticked, set(next_sync)),
+            "blocked": blocked_text is not None, "blocked_text": blocked_text}
 
 
 def search_query(text: str | None) -> str:

@@ -12529,6 +12529,45 @@
         "file"
       ]
     },
+    "OutlookSection": {
+      "additionalProperties": false,
+      "description": "The head of one section of the plan's rows, with these ticks.",
+      "properties": {
+        "all_wait": {
+          "description": "Every ticked download of it waits for the next sync: the head says it, the rows don't.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "name": {
+          "description": "Its name, as `SyncPreview.sections` says it.",
+          "type": "string",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The count as a sentence: \"3 of 5 ticked · 1 next sync\".",
+          "type": "string",
+          "x-shown": true
+        },
+        "ticked": {
+          "description": "The ticked ones among them.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "total": {
+          "description": "Its rows the sync would take.",
+          "type": "integer",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "total",
+        "ticked",
+        "text",
+        "all_wait"
+      ],
+      "type": "object"
+    },
     "OverlapCard": {
       "additionalProperties": false,
       "description": "One switched-on playlist that loses tracks to a higher one.",
@@ -17136,6 +17175,52 @@
       ],
       "type": "object"
     },
+    "ServiceUse": {
+      "additionalProperties": false,
+      "description": "What a run uses of one account with a daily limit.",
+      "properties": {
+        "name": {
+          "description": "Its short name (\"YouTube\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "service": {
+          "$ref": "#/$defs/Service",
+          "description": "The service.",
+          "x-shown": false
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The share of what is left today that the run uses, 0 to 1 (1 with nothing left); null for a backup behind Qobuz, which has no share.",
+          "x-shown": true
+        },
+        "short_text": {
+          "description": "The numbers alone: \"10 of 10\", \"~4 of 30\" for an estimate, \"30 left\" for a backup behind Qobuz.",
+          "type": "string",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The sentence, with the account's full name (\"Qobuz today: uses 10 of 10 left\").",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "service",
+        "name",
+        "text",
+        "short_text",
+        "share"
+      ],
+      "type": "object"
+    },
     "SettingKey": {
       "const": "read_liked_music",
       "description": "A choice in Settings that a read needs (its key in settings.json): `setting_off` names it in `setting`."
@@ -19394,6 +19479,23 @@
       "additionalProperties": false,
       "description": "What the ticked actions of a Sync plan mean before Start.",
       "properties": {
+        "blocked": {
+          "description": "These ticks leave Start nothing to run.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why: everything switched off, nothing ticked, or nothing left to run today; null while something runs. Never about a running job.",
+          "x-shown": true
+        },
         "later": {
           "anyOf": [
             {
@@ -19431,6 +19533,22 @@
           "type": "integer",
           "x-shown": true
         },
+        "sections": {
+          "description": "The head of each of `SyncPreview.sections`, in its order.",
+          "items": {
+            "$ref": "#/$defs/OutlookSection"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "services": {
+          "description": "What the ticked downloads use of each account with a daily limit, in quality order; empty without a ticked download. While nothing is left to download today, an account with nothing left is not in it.",
+          "items": {
+            "$ref": "#/$defs/ServiceUse"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "time_unit_text": {
           "description": "The unit of that time (\"min\", \"h\").",
           "type": "string",
@@ -19454,7 +19572,11 @@
         "today",
         "later",
         "later_days",
-        "next_sync"
+        "next_sync",
+        "services",
+        "sections",
+        "blocked",
+        "blocked_text"
       ],
       "type": "object"
     },

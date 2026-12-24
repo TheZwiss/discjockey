@@ -2,7 +2,7 @@
 import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
-  Action, BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PreviewGroupKey, ProblemKind, Res, Result,
+  Action, BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PlanSection, PreviewGroupKey, ProblemKind, Res, Result,
   AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
@@ -106,7 +106,7 @@ export type FakeContext = {
   later<T>(ms: number, value: () => T): Promise<T>;
   /** the plan a scenario's own `sync_preview` shows: the only one `start_sync` and `sync_outlook` then know (as the
    *  engine's stored plan and the rows it keeps) */
-  knowPlan(id: string, rows: OutlookRow[]): void;
+  knowPlan(id: string, rows: OutlookRow[], sections: PlanSection[]): void;
   /** the Terminal's sync as a job the window can follow, in the registry from the moment its ConsoleBusy goes out (the engine
    *  has the job before the watch sees it): `last_sync` names it, `job_events` serves it. A scenario's own console already has it. */
   startTerminal(mode?: TerminalMode): void;
@@ -192,7 +192,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   let lastImport: JobRecord | null = null;   // the newest import job: its end stays after other jobs run (the engine's Jobs.last_ended)
   /** The plan the last `sync_preview` showed (its id, its rows by id and the allowance then): the only one `start_sync`
    *  and `sync_outlook` know, as the engine's stored plan and the rows it keeps */
-  let shownPlan: { id: string; rows: Map<string, OutlookRow>; money: Money } | null = null;
+  let shownPlan: { id: string; rows: Map<string, OutlookRow>; sections: string[]; money: Money } | null = null;
   /** What the last `start_sync` was given, as the registry's record of the job (`job_status().last_sync`); `ended` once seen over */
   let lastSync: { job: string; args: { plan_id: string; selected: string[] }; ended: string | null } | null = null;
   let refreshJob: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -331,9 +331,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     }, 0);
     return { ok: true, job_id: id };
   }
-  const knowPlan = (id: string, rows: OutlookRow[]) => {
-    shownPlan = { id, money: moneys(s),
-      rows: new Map(rows.map((a) => [a.id, { id: a.id, kind: a.kind, run: a.run, left_out: a.left_out }])) };
+  const knowPlan = (id: string, rows: OutlookRow[], sections: PlanSection[]) => {
+    shownPlan = { id, money: moneys(s), sections: sections.map((x) => x.name),
+      rows: new Map(rows.map((a) => [a.id, { id: a.id, kind: a.kind, run: a.run, section: a.section, left_out: a.left_out }])) };
   };
   /** `HubApi._checked_ids`: the refusal of a ticked id the shown plan does not hold. */
   const unknownId = (plan_id: string, selected: string[]): Fail | null => {
@@ -936,7 +936,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.in = m.of(a);
       // the ids, the plan's id, the "how many" presets, the sections and each row's section, as the engine gives them
       const plan = numberPlan({ ...p, collections: m.names }, s.scope);
-      knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions));
+      knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions), plan.sections);
       const empty = p.actions ? null : 'up_to_date' as const;
       return ok({ read_status: status, auto_read_due: autoReadDue(status, empty, syncRunning()), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
         collections: m.names, ...plan,
@@ -949,7 +949,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async sync_outlook(plan_id, selected) {
       // the engine plans again for another id; the fake's window has always read the plan it asks about
       if (!shownPlan || plan_id !== shownPlan.id) return fail('refused', 'That plan is out of date, so nothing was done.');
-      return unknownId(plan_id, selected) ?? ok(syncOutlook([...shownPlan.rows.values()], selected, shownPlan.money));
+      return unknownId(plan_id, selected)
+        ?? ok(syncOutlook([...shownPlan.rows.values()], selected, shownPlan.money, shownPlan.sections));
     },
     async refresh(auto = false) {
       if (auto && s.read_status.auto_read) return fail('refused', AUTO_READ_DONE);

@@ -6,13 +6,15 @@
 import { describe, expect, it } from 'vitest';
 import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
+import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind } from '../types';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
-  waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals } from '../../../pages/sync/planModel';
+  waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
+  sectionCounts, sectionSummary, serviceRows, waitsWhole } from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -155,6 +157,8 @@ const ENGINE_ONLY_IDS = new Set([
   // the window draws no strip for a plan with nothing in it (the engine's line is empty then, not "everything switched
   // off")
   'scope_text_nothing_planned',
+  // Start's other two reasons are written in BeforeStart.svelte, which no adapter reaches
+  'blocked_all_off', 'blocked_nothing_ticked',
   // the window keeps the warning on a new AIFF rekordbox doesn't hold; nothing is left to do there, so the engine's
   // card is a note
   'card_repointed_not_in_rekordbox',
@@ -216,21 +220,37 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const t = runTime(minutes, tracks);
     return [t.value, t.unit];
   },
-  sync_outlook: (rows: Obj[], selected: string[], money: Money) => {
+  sync_outlook: (rows: Obj[], selected: string[], money: Money, names: string[]) => {
     const scope = { off: ['playlist:off'], kinds: [] };
     const ordered = [...rows].sort((a, b) => a.run - b.run)
       .map((a) => ({ ...a, in: a.left_out ? ['playlist:off'] : [] })) as unknown as PreviewAction[];
-    const left = money.qobuz ? money.qobuz.remaining : Number.POSITIVE_INFINITY;
-    const limit = money.qobuz?.limit ?? 0;
+    const day = gate(money);
+    const left = day ? day.remaining : Number.POSITIVE_INFINITY;
+    const limit = day?.limit ?? 0;
     const ticked = new Set(selected);
     const chosen = chosenOf(ordered, ticked, scope);
     const t = runTotals(chosen, downloadsInScope(ordered, scope), left, limit, minutesByDownloads(ordered.length));
     const tracks = runCount(t.tracks, t.downloads, t.uses);
     const time = runTime(t.minutes, tracks);
+    const nextSync = nextSyncSet(ordered, ticked, scope, left);
+    // the engine's accounts, each with its `uses` for every count of downloads
+    const accounts = split(t.downloads, money).map((a) => ({ ...a, uses_by_downloads: a.uses === null ? null
+      : Array.from({ length: t.downloads + 1 }, (_, n) => split(n, money).find((x) => x.service === a.service)!.uses!) }));
+    const services = serviceRows(accounts, t.downloads, { limitReached: left === 0 && t.downloads > 0 })
+      .map((r) => ({ service: r.service, name: r.name, text: r.text, short_text: r.short, share: r.value }));
+    // as BeforeStart draws the heads: the counts of the rows in scope that stand under the name
+    const sections = names.map((name) => {
+      const mine = ordered.filter((a) => !a.left_out && a.section === name);
+      const c = sectionCounts(mine, ticked, nextSync);
+      return { name, total: c.total, ticked: c.ticked, text: sectionSummary(c.ticked, c.total, c.waiting),
+        all_wait: waitsWhole(c.waiting, c.downloads) };
+    });
     return { run_tracks: tracks, time_value_text: time.value, time_unit_text: time.unit, today: t.uses,
-      later: money.qobuz ? t.after : null, later_days: limit > 0 ? t.days : null,
-      next_sync: [...nextSyncSet(ordered, ticked, scope, left)] };
+      later: day ? t.after : null, later_days: limit > 0 ? t.days : null, next_sync: [...nextSync], services, sections };
   },
+  // Start's reason once something is ticked; the other two stand in BeforeStart.svelte itself
+  start_blocked_text: (_inScope: number, ticked: number, runTracks: number) =>
+    runsNothingToday(ticked, ticked - runTracks, 0) ? NOTHING_TODAY : null,
   // what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
   plan_why: kindOf,
   in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, kinds: weekly_off as KindKey[] }),

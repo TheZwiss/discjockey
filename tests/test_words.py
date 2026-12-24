@@ -584,3 +584,11 @@ def test_the_lines_beside_the_sync_plan_group_their_thousands():
     folders = [f"F{n}" for n in range(1204)]
     assert words.login_block_line("not_set_up", "qobuz", folders) == (
         "F0, F1, F2 and 1,201 more aren't read until Qobuz is connected.")
+
+
+def test_the_heads_and_the_accounts_of_an_outlook_group_their_thousands():
+    assert words.section_ticks(1200, 5000, 1100) == "1,200 of 5,000 ticked · 1,100 next sync"
+    row = {"service": "youtube", "name": "YouTube Premium", "uses": 1000, "left": 1500, "about": True}
+    assert words.service_use(row) == ("YouTube Premium: uses about 1,000 of 1,500 left", "~1,000 of 1,500")
+    assert words.service_use({**row, "uses": None}) == (
+        "YouTube Premium: 1,500 left today · for tracks Qobuz doesn't have", "1,500 left")

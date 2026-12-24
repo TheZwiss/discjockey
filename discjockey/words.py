@@ -468,6 +468,38 @@ def deferred_checks_text(n: int) -> str | None:
                   f"{{n:,}} first upgrade checks of your imported music wait for later runs, {allowance}")
 
 
+# what the ticked songs of a plan mean before a start (`SyncOutlook`)
+NOTHING_TICKED = "Nothing ticked"
+
+
+def service_use(row: Mapping) -> tuple[str, str]:
+    """(the sentence, the number column) of what a run uses of one account today; `row`: one of `views.split`'s. `uses`
+    None: a backup behind Qobuz, which takes only the songs Qobuz doesn't have, so what is left is said."""
+    name, uses, left = row["name"], row["uses"], row["left"]
+    if uses is None:
+        return f"{name}: {left:,} left today · for tracks Qobuz doesn't have", f"{left:,} left"
+    today = " today" if row["service"] == "qobuz" else ""
+    about, mark = ("about ", "~") if row["about"] else ("", "")
+    return f"{name}{today}: uses {about}{uses:,} of {left:,} left", f"{mark}{uses:,} of {left:,}"
+
+
+def section_ticks(ticked: int, total: int, waiting: int) -> str:
+    """A section head's count: the ticked rows of those the sync would take, and how many of the ticked ones wait for
+    the next sync."""
+    wait = f" · {waiting:,} next sync" if waiting else ""
+    return f"{ticked:,} of {total:,} ticked{wait}"
+
+
+def start_blocked_text(in_scope: int, ticked: int, run_tracks: int) -> str | None:
+    """Why Start has nothing to run, the first that holds: the switches leave no row (`in_scope`), none of those is
+    `ticked`, or every ticked one waits for the next sync (`run_tracks` 0). None while something runs."""
+    if not in_scope:
+        return "Everything is switched off"
+    if not ticked:
+        return NOTHING_TICKED
+    return None if run_tracks else "Nothing to run today · downloads start tomorrow"
+
+
 def before_start_line(n: int) -> str:
     """Plan stage C §3's Sync before-start Hint: said before a sync starts (the Sync page). The
     check happens when the phase begins, at the end of the sync, so rekordbox may still be quit until then. The phase

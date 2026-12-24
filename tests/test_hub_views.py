@@ -4252,7 +4252,11 @@ def test_ticks_is_what_each_preset_ticks_and_any_other_number_and_none_is_every_
 
 
 def outlook_rows(rows, off=(), weekly_off=()):
-    return [{**r, "left_out": not views.in_scope(r, off, weekly_off)} for r in rows]
+    return [{**r, "section": "A", "left_out": not views.in_scope(r, off, weekly_off)} for r in rows]
+
+
+def outlook_of(rows, selected, money):
+    return views.sync_outlook(rows, selected, money, ["A"])
 
 
 def qobuz(remaining, limit):
@@ -4262,25 +4266,25 @@ def qobuz(remaining, limit):
 def test_the_outlook_says_the_numbers_of_the_day_and_of_the_days_after():
     rows = outlook_rows(n_downloads(195))
     four = [r["id"] for r in rows[:4]]
-    o = views.sync_outlook(rows, four, qobuz(10, 60))  # 6 still fit today, so today counts among the days
+    o = outlook_of(rows, four, qobuz(10, 60))  # 6 still fit today, so today counts among the days
     assert (o["run_tracks"], o["today"], o["later"], o["later_days"], o["next_sync"]) == (4, 4, 191, 5, [])
     rows = outlook_rows(n_downloads(108))
-    o = views.sync_outlook(rows, [r["id"] for r in rows], qobuz(0, 66))  # 108 to go, the day used up: 2 more days
+    o = outlook_of(rows, [r["id"] for r in rows], qobuz(0, 66))  # 108 to go, the day used up: 2 more days
     assert (o["run_tracks"], o["today"], o["later"], o["later_days"]) == (0, 0, 108, 2)
     assert (o["time_value_text"], o["next_sync"]) == ("0", [r["id"] for r in rows])
-    o = views.sync_outlook(rows, [r["id"] for r in rows[:4]], qobuz(30, 66))
+    o = outlook_of(rows, [r["id"] for r in rows[:4]], qobuz(30, 66))
     assert (o["today"], o["later"], o["later_days"]) == (4, 104, 3)
 
 
 def test_the_outlook_of_a_limit_of_nothing_names_no_days():
     rows = outlook_rows(n_downloads(10))
-    o = views.sync_outlook(rows, [r["id"] for r in rows], qobuz(3, 0))  # extra downloads on top of no limit
+    o = outlook_of(rows, [r["id"] for r in rows], qobuz(3, 0))  # extra downloads on top of no limit
     assert (o["today"], o["later"], o["later_days"]) == (3, 7, None)
 
 
 def test_the_outlook_counts_an_id_no_row_has_nowhere():
     rows = outlook_rows(n_downloads(2))
-    o = views.sync_outlook(rows, [rows[0]["id"], "act:acquire:gone:1"], qobuz(0, 5))
+    o = outlook_of(rows, [rows[0]["id"], "act:acquire:gone:1"], qobuz(0, 5))
     assert (o["run_tracks"], o["next_sync"]) == (0, [rows[0]["id"]])
 
 
@@ -4296,7 +4300,7 @@ def test_the_run_tracks_of_a_chips_ticks_are_what_sync_run_how_many_runs_today(l
         ran = [SimpleNamespace(kind=r["kind"]) for r in rows if r["id"] in ids]
         downloads = views.downloads_in(ran)
         today = views.estimate(ran, views.gate(money))["qobuz_uses"]
-        o = views.sync_outlook(outlook_rows(rows, off), p["selected"], money)
+        o = outlook_of(outlook_rows(rows, off), p["selected"], money)
         assert (o["today"], o["run_tracks"]) == (today, len(ran) - downloads + today), p["key"]
 
 
