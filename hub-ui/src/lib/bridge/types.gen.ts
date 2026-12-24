@@ -2871,6 +2871,11 @@ export type CratesSaved = {
    */
   shown: boolean | null;
 };
+/**
+ * Why a row is in the Sync plan: a new song to download, one not found last time, one to download again, a
+ * bought file to add, a weekly check for a better version.
+ */
+export type SyncKind = 'new' | 'retry' | 'redownload' | 'bought' | 'weekly';
 export type PreviewAction = {
   /** The action's id in this plan (`act:<kind>:<track>:<n>`); sent back ticked to `start_sync`. */
   id: string;
@@ -2878,6 +2883,8 @@ export type PreviewAction = {
   kind: string;
   /** Why: new, retry or redownload for a download; null for the others. */
   reason: string | null;
+  /** Why the row is in the plan, one word per kind of row (on `never` rows too). */
+  why: SyncKind;
   /** The song's id. */
   track_id: string;
   /** The artist. */
@@ -2903,6 +2910,17 @@ export type PreviewAction = {
   in: string[];
   /** The order the sync works through the actions (kind, then playlist order); not on `never` rows. */
   run?: number;
+  /**
+   * The section it stands under: its `folder` while that collection is switched on, else the first playlist it
+   * is in that is on, else its innermost folder that is on; its `folder` when nothing it is in is on. Not on
+   * `never` rows.
+   */
+  section?: string;
+  /**
+   * The Sync switches leave it out: every collection it is in is off, or its weekly kind is. Not on `never`
+   * rows.
+   */
+  left_out?: boolean;
 };
 /** One of the "how many" choices of a plan. */
 export type SyncPreset = {
@@ -2929,6 +2947,16 @@ export type PreviewGroup = {
   label: string;
   /** Its actions. */
   actions: PreviewAction[];
+};
+/** One section of the plan's rows: the playlist or folder they stand under. */
+export type PlanSection = {
+  /** Its name, as the rows' `section` says it. */
+  name: string;
+  /**
+   * A row in it has something to say beside its name: it is no plain new song, or it is a download that may
+   * wait for the next sync while others run today.
+   */
+  marked: boolean;
 };
 /** A song whose files the sync cannot tell apart. */
 export type SyncPreviewAmbiguous = {
@@ -3035,6 +3063,11 @@ export type SyncPreview = {
    * plan. Everything else is the whole plan's.
    */
   search: string | null;
+  /**
+   * The sections that hold a row the sync would take (not left out), in the order the page draws them:
+   * playlists.txt, then the others as the sync reaches them.
+   */
+  sections: PlanSection[];
 };
 /** One planned action of a running job, copied from `RunStarted.actions`. */
 export type PlannedAction = {

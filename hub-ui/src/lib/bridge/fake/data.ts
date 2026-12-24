@@ -1,4 +1,5 @@
 // Fake mode only: an in-memory Discjockey state shaped like the contract. Reads are computed from it, writes change it.
+import { planWhy } from './syncPlan';
 import type {
   AppUpdate, FileState, LibraryRow,
   AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
@@ -833,7 +834,7 @@ export function previewAction(kind: string, reason: string | null, t: { track_id
   cover: number | null = null): PreviewAction {
   const to_dir = `Library/${t.folder}${to_not_lossless ? '/not_lossless' : ''}`;
   return { id: actionId({ kind, track_id: t.track_id, folder: t.folder }), kind, reason, track_id: t.track_id, artist: t.artist, title: t.title,
-    folder: t.folder, to_dir, to_not_lossless, src, cover_url: coverUri(cover), in: [] };
+    folder: t.folder, to_dir, to_not_lossless, src, cover_url: coverUri(cover), in: [], why: planWhy({ kind, reason }) };
 }
 
 // ---------- runs ----------

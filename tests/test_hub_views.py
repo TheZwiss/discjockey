@@ -160,6 +160,35 @@ def test_sync_preview_names_the_folder_of_an_own_song_never_blank():
     assert all(r["folder"] for r in bare)
 
 
+def test_sync_preview_says_why_where_and_whether_each_row_is_left_out():
+    lines = [PlaylistLine("A", "pa", 1), PlaylistLine("B", "pb", 2)]
+    fetched = [FetchedPlaylist(lines[0], [t("both"), t("solo")], []),
+               FetchedPlaylist(lines[1], [t("both"), t("never")], [])]
+    st = state()
+    st["never"] = {"never": {"artist": "Artist", "title": "x", "folder": "B", "at": "2026-10-18"}}
+    actions = [a("acquire", "solo", "retry"), a("acquire", "both", "new"), a("acquire", "never", "new")]
+    read = views.ReadView(Prepared(None, st, Settings(), Plan(st, actions, [], []), None, lines, fetched), NOW)
+
+    def preview(settings):
+        p = views.sync_preview(read, st, settings, TODAY, NOW, False)
+        return p, {r["track_id"]: r for g in p["groups"] for r in g["actions"]}
+
+    p, rows = preview(Settings())
+    assert {k: (r["why"], r["section"], r["left_out"]) for k, r in rows.items()} == {
+        "solo": ("retry", "A", False), "both": ("new", "A", False)}
+    assert p["sections"] == [{"name": "A", "marked": True}]
+    assert p["never"][0]["why"] == "new" and not {"section", "left_out", "run"} & set(p["never"][0])
+    # A switched off: the song only it holds is left out, the one in B too stands under B
+    p, rows = preview(Settings(scope_off=("playlist:pa",)))
+    assert (rows["solo"]["section"], rows["solo"]["left_out"]) == ("A", True)
+    assert (rows["both"]["section"], rows["both"]["left_out"]) == ("B", False)
+    assert p["sections"] == [{"name": "B", "marked": False}]
+    # everything off: no section to draw, every row still in the groups
+    p, rows = preview(Settings(scope_off=("playlist:pa", "playlist:pb")))
+    assert p["sections"] == [] and len(rows) == 2 and all(r["left_out"] for r in rows.values())
+    assert views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)["sections"] == []
+
+
 def test_sync_preview_lists_every_collection_a_song_belongs_to():
     # issue 37: a row is in every playlist whose read holds it (a song in two playlists is in both, playlists.txt
     # order) and in every folder of the column its file sits in, outer to inner; a hidden crate has no row, so it is

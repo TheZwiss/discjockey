@@ -157,5 +157,6 @@ def test_sync_plan_search_narrows_the_actions_and_keeps_the_plan_whole(songs, ca
     assert [a["title"] for g in found["data"]["groups"] for a in g["actions"]] == ["AEIOU"]
     assert found["data"]["search"] == "PEGASSI" and whole["data"]["search"] is None
     assert found["data"]["plan_id"] == whole["data"]["plan_id"] and found["data"]["counts"] == whole["data"]["counts"]
+    assert found["data"]["sections"] == whole["data"]["sections"] != []
     _, none = run_json(["sync", "plan", "--search", "zzz"], capsys)
     assert none["data"]["groups"] == [] and none["data"]["counts"] == whole["data"]["counts"]

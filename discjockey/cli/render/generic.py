@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action, Outcome
+from ...hub.shapes.library import SyncPreview
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
@@ -75,6 +76,12 @@ ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # a row's away mark says its `file_state` again (a Library row, a To-do item; a count of rekordbox's `away` tracks does
 # not stand beside a `file_state`)
 AWAY_REPEATS = frozenset({"away"})
+# a row of the Sync plan (`PreviewAction`, known by these keys): `why` says its kind and reason again. Its `section` is
+# printed only when some row stands under another one than its folder (`_columns`), and the plan's `sections` are the
+# order the window draws the rows in, which their folders and `left_out` already say
+PREVIEW_ROW_KEYS = frozenset({"why", "kind", "reason", "to_dir"})
+PREVIEW_ROW_REPEATS = frozenset({"why"})
+PREVIEW_KEYS = frozenset(SyncPreview.__annotations__)
 # an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the dry run's message
 # says how many files and why none, the originals' line says their size, and the tone is the window's colour of the
 # button's reason. Its empty lines (no format for clean names, no room needed) are not printed
@@ -186,7 +193,8 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (AIFF_PLAN_REPEATS if keys == AIFF_PLAN_KEYS else frozenset())
             | (AIFF_KIND_REPEATS if keys == AIFF_KIND_KEYS else frozenset())
             | (AIFF_SPACE_REPEATS if keys == AIFF_SPACE_KEYS else frozenset())
-            | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
+            | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset())
+            | (PREVIEW_ROW_REPEATS if PREVIEW_ROW_KEYS <= keys else frozenset()))
 
 
 def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
@@ -231,6 +239,9 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
                                             and k.split(".")[0] not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
+    if not verbose and PREVIEW_ROW_KEYS <= frozenset(keys) and all(r.get("section", r["folder"]) == r["folder"]
+                                                                  for r in rows):
+        shown = [k for k in shown if k != "section"]
     by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS, AIFF_KIND_KEYS: AIFF_KIND_HEADERS,
                 AIFF_SPACE_KEYS: AIFF_SPACE_HEADERS}
     headers = {} if verbose else BUTTON_HEADERS if buttons else by_shape.get(frozenset(keys), {})
@@ -322,6 +333,8 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     """The scalar rows under `heading`, then a section per nested object and a table per list of objects."""
     if not verbose and frozenset(payload) == AIFF_PLAN_KEYS:
         payload = _plan_parts(payload)
+    if not verbose and PREVIEW_KEYS <= frozenset(payload):
+        payload = {k: v for k, v in payload.items() if k != "sections"}
     out = []
     rows = _rows(payload, skip, verbose)
     if rows:

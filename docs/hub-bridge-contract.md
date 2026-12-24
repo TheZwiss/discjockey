@@ -175,7 +175,9 @@ folder in playlists.txt, opaque to the page) is sent back ticked to `start_sync`
 change, or an hour after its last save, so every process finds it. `presets` are the "how many" choices (`key`, `label`,
 `downloads`, the ids it ticks `selected`) for the actions in the Sync scope (settings.json's `sync_scope`) and
 `default_how_many` the key to start from (`fits` when offered, else `all`); null `plan_id`, no presets before the first
-read. `search` (the command line's `--search`; the window sends none) narrows the actions of `groups` to the songs the
+read. Each row says `why` it is planned; a row of `groups` also the `section` it stands under and whether the switches
+leave it out (`left_out`), and `sections` lists, in drawing order, the sections the sync takes rows from. `search` (the
+command line's `--search`; the window sends none) narrows the actions of `groups` to the songs the
 Library's search finds by artist and title (the same rule: case and accents ignored), a group left with none is left out,
 and the answer's `search` says the words (null for the whole plan); every other field, `plan_id` included, stays the
 whole plan's.

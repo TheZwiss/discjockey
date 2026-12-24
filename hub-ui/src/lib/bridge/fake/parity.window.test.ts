@@ -8,8 +8,10 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan } from '../types';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction } from '../types';
 import { artistTitle, duration } from '../../format';
+import { inScope, isDownload, kindOf, mayWaitToday, sectionOf, sections, whyColumn, type KindKey }
+  from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -176,7 +178,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window prints a number without its thousands, and knows no plan of Rename alone (V6.5/V6.6, E5c3)
   'plan_head_thousands', 'plan_run_rename_only',
   // the panel's `emptyWords` knows no Rename plan: nothing in the window asks for one that is empty
-  'plan_empty_rename']);
+  'plan_empty_rename',
+  // the window counts the rows the switches leave out among the downloads that may wait, though they never run
+  'sections_marked_left_out_waits_not']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -190,6 +194,17 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
+  plan_why: kindOf,
+  in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, kinds: weekly_off as KindKey[] }),
+  plan_section: (row, names: Record<string, string>, off: string[]) => sectionOf(row, { off, kinds: [] }, names),
+  // as BeforeStart draws them: the rows in scope in run order; the may-wait rule counts every download of the plan
+  plan_sections: (rows: Obj[], folders: string[], left: number | null) => {
+    const ordered = [...rows].sort((a, b) => a.run - b.run) as PreviewAction[];
+    const mayWait = mayWaitToday(ordered.filter(isDownload).length, left ?? Number.POSITIVE_INFINITY);
+    return sections(ordered.filter((a) => !a.left_out), folders, (a) => a.section!)
+      .map((s) => ({ name: s.folder, marked: whyColumn(s.rows, mayWait) }));
+  },
   // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
   // the engine's `login_block`
   read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,

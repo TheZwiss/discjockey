@@ -915,11 +915,12 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!s.previewRead) return ok({ read_status: readStatus(s), counts: null, groups: [], estimate: null, never: [],
         folders: [], in_playlists: null, ambiguous: [], dropped: [], notes: [], waiting_answers: 0, deferred_checks: 0,
         empty: 'no_preview' as const, collections: {}, auto_upgrade: null, read_id: null, plan_id: null, presets: [],
-        default_how_many: null, search: null });  // like views.sync_preview: never not_set_up
+        default_how_many: null, search: null, sections: [] });  // like views.sync_preview: never not_set_up
       // each row's collections, as views._members gives them (issue 37)
       const m = membersOf(s, sidebarOf(s, 0, false));
       for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.in = m.of(a);
-      const plan = numberPlan(p, s.scope);   // the ids, the plan's id and the "how many" presets, as the engine gives them
+      // the ids, the plan's id, the "how many" presets, the sections and each row's section, as the engine gives them
+      const plan = numberPlan({ ...p, collections: m.names }, s.scope);
       knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions).map((a) => a.id));
       return ok({ read_status: readStatus(s), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
         collections: m.names, ...plan,

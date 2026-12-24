@@ -463,11 +463,17 @@ class CratesSaved(TypedDict):
 
 # --- the Sync page's preview and the job snapshot ---
 
+SyncKind = alias(
+    "SyncKind", Literal["new", "retry", "redownload", "bought", "weekly"],
+    doc="Why a row is in the Sync plan: a new song to download, one not found last time, one to download again, a "
+        "bought file to add, a weekly check for a better version.")
+
 PreviewAction = TypedDict("PreviewAction", {
     "id": Annotated[str, F("The action's id in this plan (`act:<kind>:<track>:<n>`); sent back ticked to `start_sync`.",
                            shown=False)],
     "kind": Annotated[str, F("What the action does (acquire, adopt_bought, upgrade).")],
     "reason": Annotated[str | None, F("Why: new, retry or redownload for a download; null for the others.")],
+    "why": Annotated[SyncKind, F("Why the row is in the plan, one word per kind of row (on `never` rows too).")],
     "track_id": Annotated[str, F("The song's id.", shown=False)],
     "artist": Annotated[str, F("The artist.")],
     "title": Annotated[str, F("The title.")],
@@ -484,6 +490,13 @@ PreviewAction = TypedDict("PreviewAction", {
         "can switch it off.", shown=False)],
     "run": NotRequired[Annotated[int, F("The order the sync works through the actions (kind, then playlist order); "
                                         "not on `never` rows.")]],
+    "section": NotRequired[Annotated[str, F(
+        "The section it stands under: its `folder` while that collection is switched on, else the first playlist it is "
+        "in that is on, else its innermost folder that is on; its `folder` when nothing it is in is on. Not on `never` "
+        "rows.")]],
+    "left_out": NotRequired[Annotated[bool, F(
+        "The Sync switches leave it out: every collection it is in is off, or its weekly kind is. Not on `never` "
+        "rows.")]],
 })
 shape(PreviewAction)
 
@@ -505,6 +518,14 @@ class PreviewGroup(TypedDict):
     label: Annotated[str, F("The group's title (Download (new), Try again, Download again, Add a bought file, Look "
                             "for a better version).")]
     actions: Annotated[list[PreviewAction], F("Its actions.")]
+
+
+@shape
+class PlanSection(TypedDict):
+    """One section of the plan's rows: the playlist or folder they stand under."""
+    name: Annotated[str, F("Its name, as the rows' `section` says it.")]
+    marked: Annotated[bool, F("A row in it has something to say beside its name: it is no plain new song, or it is a "
+                              "download that may wait for the next sync while others run today.")]
 
 
 @shape
@@ -582,6 +603,9 @@ class SyncPreview(TypedDict):
                                               "else `all`; null when there are no choices.")]
     search: Annotated[str | None, F("The words the actions of `groups` were narrowed to (the command line's "
                                     "`--search`); null for the whole plan. Everything else is the whole plan's.")]
+    sections: Annotated[list[PlanSection], F(
+        "The sections that hold a row the sync would take (not left out), in the order the page draws them: "
+        "playlists.txt, then the others as the sync reaches them.")]
 
 
 @shape

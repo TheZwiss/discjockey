@@ -42,8 +42,8 @@ acquire:new  Download (new)
 1 of 1 shown
 
 Groups › acquire:new · Download (new) › Actions
-Kind     Reason  Track id  Artist   Title  Folder       To dir               To not lossless  Src   Cover url                   Id                In                               Run
-acquire  new     t4        Pegassi  AEIOU  Hard_Bounce  Library/Hard_Bounce  no               none  https://i.scdn.co/image/t4  act:acquire:t4:1  playlist:0DiscjockeyExampleList  0
+Kind     Reason  Track id  Artist   Title  Folder       To dir               To not lossless  Src   Cover url                   Id                In                               Run  Left out
+acquire  new     t4        Pegassi  AEIOU  Hard_Bounce  Library/Hard_Bounce  no               none  https://i.scdn.co/image/t4  act:acquire:t4:1  playlist:0DiscjockeyExampleList  0    no
 1 of 1 shown
 
 Estimate

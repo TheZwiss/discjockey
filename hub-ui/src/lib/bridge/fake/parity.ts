@@ -34,6 +34,7 @@ import { batchCard, batchProgress, checkButtons, checkCard, checkReplaced, dayTe
 import { aiffCard, aiffPlanWords, undoneWords } from './convert';
 import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
+import { inScope, planSection, planSections, planWhy } from './syncPlan';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
 import { compareLines } from './folders';
@@ -52,6 +53,11 @@ const fakeTrackOf = (id: string, e: SongRecord) => ({ track_id: id, status: e.st
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
+  // what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
+  plan_why: planWhy,
+  in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, weekly_off }),
+  plan_section: planSection,
+  plan_sections: planSections,
   // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
   // second line are given
   todo_row: (item: RowSource, name?: string, sub?: string) =>

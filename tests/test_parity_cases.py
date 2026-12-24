@@ -267,6 +267,11 @@ REGISTRY = {
     "aiff_card": views.aiff_card,
     # a plan with the title of the files left as they are (V6.5/V6.6, E5c2)
     "aiff_plan_words": views.aiff_plan_words,
+    # what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
+    "plan_why": views.plan_why,
+    "in_scope": views.in_scope,
+    "plan_section": views.plan_section,
+    "plan_sections": views.plan_sections,
 }
 
 

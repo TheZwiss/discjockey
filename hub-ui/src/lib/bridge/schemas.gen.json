@@ -12655,6 +12655,27 @@
       ],
       "type": "object"
     },
+    "PlanSection": {
+      "additionalProperties": false,
+      "description": "One section of the plan's rows: the playlist or folder they stand under.",
+      "properties": {
+        "marked": {
+          "description": "A row in it has something to say beside its name: it is no plain new song, or it is a download that may wait for the next sync while others run today.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "name": {
+          "description": "Its name, as the rows' `section` says it.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "name",
+        "marked"
+      ],
+      "type": "object"
+    },
     "PlannedAction": {
       "additionalProperties": false,
       "description": "One planned action of a running job, copied from `RunStarted.actions`.",
@@ -13385,6 +13406,11 @@
           "type": "string",
           "x-shown": true
         },
+        "left_out": {
+          "description": "The Sync switches leave it out: every collection it is in is off, or its weekly kind is. Not on `never` rows.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "reason": {
           "anyOf": [
             {
@@ -13400,6 +13426,11 @@
         "run": {
           "description": "The order the sync works through the actions (kind, then playlist order); not on `never` rows.",
           "type": "integer",
+          "x-shown": true
+        },
+        "section": {
+          "description": "The section it stands under: its `folder` while that collection is switched on, else the first playlist it is in that is on, else its innermost folder that is on; its `folder` when nothing it is in is on. Not on `never` rows.",
+          "type": "string",
           "x-shown": true
         },
         "src": {
@@ -13433,12 +13464,18 @@
           "description": "The song's id.",
           "type": "string",
           "x-shown": false
+        },
+        "why": {
+          "$ref": "#/$defs/SyncKind",
+          "description": "Why the row is in the plan, one word per kind of row (on `never` rows too).",
+          "x-shown": true
         }
       },
       "required": [
         "id",
         "kind",
         "reason",
+        "why",
         "track_id",
         "artist",
         "title",
@@ -19279,6 +19316,16 @@
       ],
       "type": "object"
     },
+    "SyncKind": {
+      "description": "Why a row is in the Sync plan: a new song to download, one not found last time, one to download again, a bought file to add, a weekly check for a better version.",
+      "enum": [
+        "new",
+        "retry",
+        "redownload",
+        "bought",
+        "weekly"
+      ]
+    },
     "SyncPreset": {
       "additionalProperties": false,
       "description": "One of the \"how many\" choices of a plan.",
@@ -19508,6 +19555,14 @@
           "description": "The words the actions of `groups` were narrowed to (the command line's `--search`); null for the whole plan. Everything else is the whole plan's.",
           "x-shown": true
         },
+        "sections": {
+          "description": "The sections that hold a row the sync would take (not left out), in the order the page draws them: playlists.txt, then the others as the sync reaches them.",
+          "items": {
+            "$ref": "#/$defs/PlanSection"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "waiting_answers": {
           "description": "Songs held back until the user answers \"Is this the same song?\" (not downloaded meanwhile).",
           "type": "integer",
@@ -19534,7 +19589,8 @@
         "plan_id",
         "presets",
         "default_how_many",
-        "search"
+        "search",
+        "sections"
       ],
       "type": "object"
     },
