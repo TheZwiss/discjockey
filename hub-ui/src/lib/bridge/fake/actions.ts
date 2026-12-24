@@ -57,7 +57,7 @@ export function aiffBlockedText(why_not: string | null, act: string | null, rb_s
 }
 
 type ActionsDetail = Pick<TrackDetail, 'track_id' | 'status' | 'file_state' | 'decision' | 'aiff' | 'missing' | 'in_todo'
-  | 'hidden' | 'upgrade'>;
+  | 'hidden' | 'upgrade'> & { in_playlists?: boolean };  // absent counts as true (`models.in_playlists`)
 
 /** Convert or Rename for a file that is there, when the step can run or waits for a reason the card explains. */
 function aiffStep({ aiff, file_state, track_id }: ActionsDetail, rb_state: string, running: boolean): Action | null {
@@ -88,8 +88,9 @@ export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, 
     const hasFile = detail.status !== 'missing';
     offered.push(action('search_candidates', hasFile ? 'Wrong song?' : 'Find a version', typed('version search', id),
       { primary: free && !hasFile }));
-    // the dialog's "None of these": the pages leave it out. A file that isn't there can't be moved
-    if (hasFile) {
+    // the dialog's "None of these": the pages leave it out. A song in no playlist would never be searched again
+    // (`ops.reject_problem`); a file that isn't there can't be moved
+    if (hasFile && detail.in_playlists !== false) {
       offered.push(action('reject_current', 'None of these', typed('version reject', id),
         { blocked_text: fileStateText(detail.file_state) }));
     }

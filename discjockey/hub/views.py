@@ -23,7 +23,7 @@ from ..accounts import (ZONE_TONES, assessment as service_assessment, zone_index
 from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
-                      PlaylistRecord, Question, WatchedFolder, file_missing, is_own, rev as record_rev, split_token, track_link as key_link)
+                      PlaylistRecord, Question, WatchedFolder, file_missing, in_playlists, is_own, rev as record_rev, split_token, track_link as key_link)
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
@@ -1134,7 +1134,7 @@ def track_row(track_id: str, e: dict, cover: Url | None = None) -> dict:
             "quality": quality_class(e), "quality_label": quality_label(e), "cutoff_hz": e.get("cutoff_hz"),
             "source": source,
             "source_name": (SHORT_OWN if is_own_file(e) else SHORT_SOURCE.get(source)) if source else None,
-            "in_playlists": bool(e.get("in_playlists")), "own": is_own_file(e), "hidden": bool(e.get("hidden")),
+            "in_playlists": in_playlists(e), "own": is_own_file(e), "hidden": bool(e.get("hidden")),
             "upgrade_ready": bool(e.get("upgrade")), "path": e.get("path"), "added": added,
             "cover_url": cover(track_id, e) if cover else None, "rev": record_rev(e)}
 
@@ -1473,6 +1473,14 @@ def upgrade_undo_confirm(checks: Sequence[Mapping]) -> dict:
     return {"title": title, "body": body, "confirm_label": words.undo_many_label(len(checks)), "tone": "primary"}
 
 
+def reject_confirm(parked: str | None) -> dict:
+    """"None of these"'s question. `parked`: the better version waiting for the song, which the change deletes."""
+    body = words.REJECT_CONFIRM_BODY
+    if parked:
+        body = f"{body} {words.DRY_PARKED.format(parked=parked)}"
+    return {"title": f"{words.NONE_OF_THESE}?", "body": body, "confirm_label": words.NONE_OF_THESE, "tone": "danger"}
+
+
 def discard_confirm(n: int) -> dict:
     """Discard's question over the `n` songs whose new version will be deleted (at least one)."""
     return {"title": words.discard_title(n), "body": words.discard_body(n),
@@ -1808,7 +1816,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
     today_iso = today.isoformat()
     never = (stored or {}).get("never") or {}
     wait = None
-    if not has_file(e) and e.get("in_playlists", True) and track_id not in never:
+    if not has_file(e) and in_playlists(e) and track_id not in never:
         wait = wait_of(track_id, e, held)
     off = bool(playlists) and all(p in switched_off for p in playlists)  # a song one switched-on playlist holds waits
     said = row_wait({"wait": wait, "next_try": next_due(e) if wait == "not_found" else None,

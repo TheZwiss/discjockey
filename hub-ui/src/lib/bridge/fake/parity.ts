@@ -25,7 +25,7 @@ import {
 } from './library';
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeWays } from './upgradeWays';
-import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
+import { discardConfirm, rejectConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { missingDim, noneLine, reasonWords, whyNot } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText, noWinnerHintText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
@@ -264,6 +264,14 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // which file of a duplicate group the panel picks, and the line when it picks none (V6.3/V6.4, FX3-E1b)
   recommend,
   no_winner_hint_text: noWinnerHintText,
+  // why an action can't run for a song whose file is not missing: it is back, or the song never had one (FX3-E3b)
+  not_missing: (hasFile: boolean) => {
+    const song = { track_id: 't1', status: hasFile ? 'lossless' : 'missing', artist: 'A', title: 'T', folder: 'F' } as unknown as FakeTrack;
+    const reason = whyNot({ never: [] } as unknown as FakeState, song, 'dont_want');
+    return reason && [reason, reasonWords(reason, 'dont_want', song)];
+  },
+  // "None of these"'s question (FX3-E3b)
+  reject_confirm: rejectConfirm,
   // a missing song whose drive or folder is away now (FX3-E1b): the engine's `why_not` with the folder looked up
   missing_away: (away: 'offline' | 'folder_missing', action: MissingAction) => {
     const song = { track_id: 't1', in_playlists: true, away, missing: { since: '2026-11-12' } } as unknown as FakeTrack;

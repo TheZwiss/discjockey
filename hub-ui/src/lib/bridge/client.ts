@@ -4,7 +4,7 @@ import type {
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, ProblemWords, Res,
   SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
-  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope, UpgradePreviewAnswer, UndoUpgradePreviewAnswer,
+  RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope, UpgradePreviewAnswer, UndoUpgradePreviewAnswer, RejectPreview,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
 } from './types';
 import { CONTRACT_METHODS } from './contract';
@@ -101,6 +101,9 @@ export interface Bridge {
   use_candidate(track_id: string, candidate: Candidate, expect?: string | null): Promise<JobStart>;
   use_link(track_id: string, url: string, expect?: string | null): Promise<JobStart>;
   reject_current(track_id: string, expect?: string | null): Promise<JobStart>;
+  /** What "None of these" would do and the question to ask before it (`confirm`: it names a waiting better version,
+   *  which goes too). Refused as `reject_current` would be. Reads only */
+  reject_preview(track_id: string): Promise<Res<RejectPreview>>;
   /** "Done, checked in rekordbox" for tracks (a batch card sends its done tracks) */
   rekordbox_checked(track_ids: string[]): Promise<JobStart>;
   /** `expect` (hide of one song, add_bought_file, use_candidate, use_link, reject_current, upgrade of one song): the `rev` of the

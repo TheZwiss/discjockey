@@ -11,6 +11,7 @@ import type { PlaylistService, ReadStatus, TrackAiff } from '../types';
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
+import { NONE_CONFIRM } from '../../../pages/todo/candidates';
 import {
   sameTrackWhy,
 } from '../../decisions/decisionModel';
@@ -37,7 +38,7 @@ const ENGINE_ONLY_FNS = new Set([
   'upgrade_ways', 'edit_words',
   // which file of a duplicate group is picked and the line when none is, and why a missing song whose drive or folder
   // is away is held (FX3-E1b): the card reads `pair`, the panels read `why_not` and `words`
-  'recommend', 'no_winner_hint_text', 'missing_away',
+  'recommend', 'no_winner_hint_text', 'missing_away', 'not_missing',
   // the Favourites' list operations (V6.1, E1c3): the window sends `edit_favourites`, the engine edits the stored list
   'favourites_edit',
   // the tidy-up and save windows (V6.11/V6.12, window W11c): the groups, the places, the count lines, the save's results, the
@@ -144,6 +145,12 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   aiff_blocked_text: (why_not: string | null, action: TrackAiff['action'], state: 'none' | 'ready' | 'unreadable', running: boolean) =>
     aiffBlocked({ why_not, action } as TrackAiff, { state, running }),
   source_how_text: sourceHowWords,
+  // "None of these"'s question (FX3-E3b): the window's fixed words never knew of a waiting version, so with one their body
+  // is not the window's to say
+  reject_confirm: (parked: string | null) => {
+    const { body, ...rest } = NONE_CONFIRM;
+    return parked ? rest : { ...rest, body };
+  },
   song_length: duration,
   same_track_short: sameTrackWhy,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's

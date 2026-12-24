@@ -23,7 +23,8 @@ import { discardButton, sameTrackShort, selectionBefore, selectionItems, selecti
   type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, withRow } from './todoRows';
-import { discardConfirm, discardSkipped, skippedWhy, undoAway, undoFacts, upgradeUndoConfirm } from './questions';
+import { REJECT_NO_PLAYLIST, discardConfirm, discardSkipped, dryParked, rejectConfirm, skippedWhy, undoAway, undoFacts,
+  upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
 import { JobRecord, Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
@@ -241,6 +242,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const networkBlock = (): Fail | null => syncRunning() ? fail('sync_running', MSG.sync_running)
     : s.offline ? fail('offline', MSG.offline) : null;
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
+  /** `ops.reject_problem`: why "None of these" can't turn the song's file down; null if it can */
+  const rejectProblem = (t: FakeTrack): string | null => {
+    if (!pathOf(t)) return 'There is no file for this track yet.';
+    if (!t.in_playlists) return REJECT_NO_PLAYLIST;
+    return fileThere(t) ? null
+      : 'Your current file is not where Discjockey expects it. Run a sync first, so it can find the file again.';
+  };
+  /** Where "None of these" puts the song's file */
+  const supersededPath = (t: FakeTrack) => `Superseded/${t.folder}/${t.artist} - ${t.title}.aiff`;
   /** setup_account / account_sign_in saving a login with its profile and check (as HubApi._account_result) */
   function saveAccount(service: 'youtube' | 'soundcloud', browser: Browser, profile: string | null, check: EngineCheck) {
     const old = s.accounts[service];
@@ -1572,12 +1582,25 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const t = track(track_id);
       if (!t) return fail('changed', CHANGED);
       return startJob('reject_current', track_id, (finish) => setTimeout(() => {
+        const problem = rejectProblem(t);
+        if (problem) return finish(false, null, 'refused', problem);
+        const path = supersededPath(t);
         if (t.source) t.rejected_sources.push(`${t.source}:${t.track_id}`);
         Object.assign(t, { status: 'missing', cutoff_hz: null, source: null, codec: null, next_try_days: null,
-          rekordbox_check: { reason: 'wrong_song', since: dateOnly(new Date()) } });
-        finish(true, opResult(t, 'rejected', `moved to Superseded/${t.folder}/`,
-          { path: `Superseded/${t.folder}/${t.artist} - ${t.title}.aiff` }));
+          upgrade: null, rekordbox_check: { reason: 'wrong_song', since: dateOnly(new Date()) } });
+        finish(true, opResult(t, 'rejected', `moved to Superseded/${t.folder}/`, { path }));
       }, 500 / speed));
+    },
+    // the dry run of `reject_current` and its question, with no delay of its own
+    async reject_preview(track_id: string) {
+      const t = track(track_id);
+      if (!t) return fail('changed', CHANGED);
+      const problem = rejectProblem(t);
+      if (problem) return fail('refused', problem);
+      const to = supersededPath(t), parked = t.upgrade?.file ?? null;
+      const words = `The current file would move to ${to}, and the next sync searches for another version.`;
+      return ok({ track_id, rev: recordRev(t.status, pathOf(t), parked), from_path: pathOf(t)!, to, parked,
+        words: parked ? `${words} ${dryParked(parked)}` : words, confirm: rejectConfirm(parked) });
     },
     async rekordbox_checked(track_ids: string[]) {
       const ids = listOf(track_ids);

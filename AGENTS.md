@@ -298,7 +298,7 @@ command that writes (needs the person's go, dry run first where the command has 
 | **W** Give a clean AIFF that is named wrongly its clean name (`Artist - Title.aiff`; only the name changes) | `aiff rename (TRACK… \| --all \| --rows) --dry-run`, then `--plan plan:ID` |
 | **W** Hide songs from the to-do list, or show them again (nothing moves or downloads) | `track hide TRACK…` / `track unhide TRACK…` (also `-` or `--rows`) |
 | **W** Add a file the person bought as a song's file (copied, never moved; FLAC and MP3 become AIFF) | `version add-file TRACK PATH --dry-run`, then without |
-| **W** None of these: the current file goes to `Superseded/` and the next sync searches again (needs `--yes`) | `version reject TRACK --dry-run`, then `--yes` |
+| **W** None of these: the current file goes to `Superseded/` and the next sync searches again (needs `--yes`; only a song in a playlist, since no sync searches for your own files; `data.confirm` is the question) | `version reject TRACK --dry-run`, then `--yes` |
 | Other versions of a song from Qobuz, YouTube Music, SoundCloud and YouTube, the one you have first, each with its id (a read job; refused while a sync runs) | `version search TRACK` |
 | 30 seconds of a version as a file to play (YouTube Music, SoundCloud, YouTube; not Qobuz) | `version preview TRACK cand:SOURCE:ID` |
 | **W** Use a version a search found, or one at a link: it is downloaded, used only if its length fits, and the current file goes to `Superseded/` | `version use TRACK cand:SOURCE:ID --dry-run`, then without (or `--link URL`) |

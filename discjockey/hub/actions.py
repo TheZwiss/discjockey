@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from .. import aiff_plan, words
+from ..models import in_playlists
 from ..upgrades import LOSSLESS_VERSION
 from . import catalog, ids
 from .shapes.common import ActionId
@@ -117,7 +118,9 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
         has_file = detail["status"] != "missing"
         offered.append(_action("search_candidates", words.WRONG_SONG if has_file else words.FIND_A_VERSION,
                                catalog.typed("version search", key), primary=free and not has_file))
-        if has_file:  # the dialog's "None of these": the pages leave it out. A file that isn't there can't be moved
+        # the dialog's "None of these": the pages leave it out. A song in no playlist would never be searched again
+        # (`ops.reject_problem`); a file that isn't there can't be moved
+        if has_file and in_playlists(detail):
             offered.append(_action("reject_current", words.NONE_OF_THESE, catalog.typed("version reject", key),
                                    blocked_text=words.file_state_text(detail["file_state"])))
     if _wants_bought_file(detail):

@@ -34,7 +34,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from .. import missing as missing_rule
+from .. import missing as missing_rule, words as engine_words
 from . import select, shapes
 
 Kind = Literal["R", "RJ", "J", "J-control", "B", "W", "dropped"]
@@ -440,7 +440,7 @@ ENTRIES: tuple[Entry, ...] = (
     _e("tidy_preview", "", "R", pages="rows", built=True),  # `tidy run --dry-run`
     _e("keep_preview", "", "R", cli_first=True, pages="moves", built=True),  # `duplicate keep --dry-run`
     _e("add_file_preview", "", "R", cli_first=True, built=True),  # `version add-file --dry-run`
-    _e("reject_preview", "", "R", cli_first=True, built=True),  # `version reject --dry-run`
+    _e("reject_preview", "", "R", built=True),  # `version reject --dry-run`
     _e("use_preview", "", "R", cli_first=True, built=True),  # `version use --dry-run`
     _e("move_batches", "", "R", built=True),  # the window's own list; `batch list` is `batches`
     _e("undo_preview", "", "R", params={"batch_id": _positional("moves", type="int")}, pages="rows",
@@ -675,8 +675,7 @@ ENTRIES: tuple[Entry, ...] = (
        answers=("sync_running", "changed", "refused")),
     _e("reject_current", "version reject", "J", 'version reject "Library/Hard_Bounce/not_lossless/Armin Hermann - Get Naughty.aiff" --dry-run', params={"track_id": TRACK},
        needs_yes=True, dry_run="reject_preview", built=True, locks={"library"}, answers=("changed", "refused"),
-       confirm="None of these? The current file moves to Superseded, and the next sync searches again. Your "
-               "playlists stay as they are."),
+       confirm=f"{engine_words.NONE_OF_THESE}? {engine_words.REJECT_CONFIRM_BODY}"),  # said when the dry run can't show
     # --- methods the command line needs and the window has not (their shapes belong to the group that builds them)
     _e("freshness", "", "R", cli_first=True, built=True),
     _e("resolve", "", "R", cli_first=True, built=True),

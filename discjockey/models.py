@@ -53,6 +53,12 @@ def is_own(key: str) -> bool:
     return key.startswith(OWN_PREFIX)
 
 
+def in_playlists(e: Mapping) -> bool:
+    """Whether the song is in a playlist, so a sync looks for it: `db.py` rule 1 reads a record that does not say as
+    True. False for the user's own songs and for a song no playlist lists any more."""
+    return bool(e.get("in_playlists", True))
+
+
 def snapshot(entry: dict | None) -> dict | None:
     """What a read shows of an entry's record; its `rev` is made from it: the status, which file stands (path, and the
     source it came from) and which better version waits (its file, source and when it was found)."""

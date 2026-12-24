@@ -28,7 +28,7 @@ from .events import AccountUsage, CancelToken, Emit, Result, SourceChosen, Track
 from .execute import Executor
 from .fallback import short_error
 from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
-from .models import Action, Candidate, FileAudio, Protected, SourceTrack, track_of
+from .models import Action, Candidate, FileAudio, Protected, SourceTrack, in_playlists, track_of
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .pacing import SharedPacer
 from .planner import replacement_dir, superseded_dir
@@ -457,10 +457,14 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
 
 
 def reject_problem(paths: Paths, e: dict) -> str | None:
-    """Why `reject_current` can't turn this record's file down (no file yet, or not where it should be); None if it
-    can."""
+    """Why `reject_current` can't turn this record's file down (no file yet, a song in no playlist, which no sync would
+    search for again, or the file not where it should be); None if it can. The one rule of the job, its pre-job answer
+    and its dry run; the button (`actions.track_actions`) offers it for the same songs."""
     if e["status"] == "missing" or not e.get("path"):
         return "There is no file for this track yet."
+    if not in_playlists(e):
+        from .words import REJECT_NO_PLAYLIST  # at call time: words imports this module
+        return REJECT_NO_PLAYLIST
     if not (paths.root / e["path"]).is_file():
         return NOT_THERE
     return None

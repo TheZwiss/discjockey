@@ -67,7 +67,7 @@ describe('the foot of a song without a decision: its actions the Library has a p
     expect(draw({ ...t, actions: others }).tests).toEqual([]);
   });
   it('None of these is the dialog\'s button: the panel draws it nowhere', async () => {
-    const t = await track('library:aiff-flac', 'own:1');
+    const t = await track('normal', 't2');   // a playlist song: the user's own songs are never offered it
     expect(t.actions.map((a) => a.id)).toContain('reject_current');
     expect(draw(t).body).not.toContain('None of these');
   });

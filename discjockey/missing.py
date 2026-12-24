@@ -42,6 +42,7 @@ ACTION_WORDS = {DOWNLOAD_AGAIN: "Download again", DONT_WANT: "Don't want it"}  #
 HINT_TWICE = "Delete or move away the copies you don't want; the one left links again."
 
 NO_SONG = "Discjockey has no record of this song."  # also Move to Trash's `no_song` (`trash.REASONS`)
+NEVER_HAD_FILE = "This song has no missing file."  # `not_missing` for a song without a file
 
 # `why_not`'s reasons, in the order they are tried, with their words (plan §5.4). `wrong_action` names the action the
 # song gets instead (`reason_words`). The last, `not_asked`, is no `why_not` answer: only a Don't want it run gives it
@@ -137,7 +138,7 @@ def in_group(e: Mapping) -> bool:
 def why_not(key: str, e: Mapping, state: Mapping, action: str,
             away: Mapping[str, str] | None = None) -> str | None:
     """Why `action` can't run for song `key` now (a `REASONS` key), else None. The first that applies:
-    `not_missing` (its file is back, or it has no file row), `away` / `folder_missing` (`views.file_state`: its drive
+    `not_missing` (its file is back, or it has no file row: `reason_words` says which), `away` / `folder_missing` (`views.file_state`: its drive
     isn't connected, or its watched folder isn't found; `away` is import folder -> why, looked up live, and the row's
     `online` says what the last scan saw; both actions: there is nothing to tell about the file), `wrong_action`
     (Download again only: the song's main action is Don't want it, which every missing song can have, so Don't want it
@@ -166,9 +167,13 @@ def why_not(key: str, e: Mapping, state: Mapping, action: str,
 def reason_words(reason: str, action: str, e: Mapping | None = None) -> str:
     """The words of a `why_not` reason for `action` (`wrong_action` names the action the song gets instead).
     `place_refused` says the refusal record's own message when the song's entry `e` is given (`REASONS`' sentence
-    otherwise), and `not_missing` for a key no song has (`e` empty) says there is no record: nothing came back."""
-    if reason == "not_missing" and e is not None and not e:
-        return NO_SONG
+    otherwise). Nothing came back for `not_missing` of a key no song has (`e` empty: there is no record) or of a song
+    that has no file (no `path`): they say so."""
+    if reason == "not_missing" and e is not None:
+        if not e:
+            return NO_SONG
+        if not e.get("path"):
+            return NEVER_HAD_FILE
     if reason == "place_refused" and e is not None and place_refused(e):
         return place_refused(e)
     return REASONS[reason].format(other=ACTION_WORDS[other_action(action)])

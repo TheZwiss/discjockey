@@ -12,7 +12,7 @@ import re
 import shlex
 
 import pytest
-from hub_helpers import LOSSY, choose_music, music_root
+from hub_helpers import LOSSY, PARKED, choose_music, music_root
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
 
 from discjockey import library, models
@@ -202,7 +202,8 @@ def test_reject_dry_run_names_where_the_file_goes_and_without_yes_it_is_the_ques
     assert to.startswith("Superseded/") and env["message"] == engine_words.REJECT_DRY.format(to=to)
     code, env = run_json(["version", "reject", LOSSY], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "needs_yes")
-    assert env["message"] == catalog.confirm_words(catalog.entry_of("reject_current", "version reject")) and env["data"]["to"] == to
+    asked = env["data"]["confirm"]
+    assert env["message"] == f"{asked['title']} {asked['body']}" and env["data"]["to"] == to
     assert jobs_of(lib) == before and operations(lib) == log and (lib.root / LOSSY).is_file()
 
 
@@ -213,6 +214,30 @@ def test_reject_with_yes_moves_the_file_where_the_dry_run_said(lib, capsys):
     assert env["message"] == engine_words.REJECTED.format(path=dry["data"]["to"])
     assert (lib.root / dry["data"]["to"]).is_file() and not (lib.root / LOSSY).exists()
     assert tracks(lib)["t2"]["status"] == "missing"
+
+
+def test_reject_refuses_a_song_that_is_in_no_playlist(lib, capsys):
+    state = library.load_state(lib)
+    state["tracks"]["t2"]["in_playlists"] = False  # no sync would search for another version of it
+    library.save_state(lib, state)
+    before, log = jobs_of(lib), operations(lib)
+    for line in (["version", "reject", "t2", "--dry-run"], ["version", "reject", "t2"],
+                 ["version", "reject", "t2", "--yes"]):
+        code, env = run_json(line, capsys)
+        assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", engine_words.REJECT_NO_PLAYLIST), line
+    assert jobs_of(lib) == before and operations(lib) == log and (lib.root / LOSSY).is_file()
+
+
+def test_reject_asks_the_question_that_names_the_version_that_would_go(lib, capsys):
+    state = library.load_state(lib)
+    state["tracks"]["t2"]["upgrade"] = {"file": PARKED, "source": "qobuz", "source_id": "q2", "source_format": "flac",
+                                        "found": "2026-10-18"}
+    library.save_state(lib, state)
+    _, dry = run_json(["version", "reject", LOSSY, "--dry-run"], capsys)
+    question = dry["data"]["confirm"]
+    assert engine_words.DRY_PARKED.format(parked=PARKED) in question["body"]
+    code, env = run_json(["version", "reject", LOSSY], capsys)
+    assert (env["reason"], env["message"]) == ("needs_yes", f"{question['title']} {question['body']}")
 
 
 def test_reject_refuses_before_any_job_and_a_dry_run_takes_no_if_rev(lib, capsys):

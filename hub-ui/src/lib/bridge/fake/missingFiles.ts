@@ -4,7 +4,7 @@
 // and the scenario `missing_files` (open it with ?scenario=missing_files) that shows every state the plan's shots need.
 // The words are the engine's: fake/missingFiles.test.ts reads missing.py and pins each one.
 import type { FakeState, FakeTrack } from './data';
-import { dateOnly, inMissingGroup, makeUpgrade } from './data';
+import { dateOnly, inMissingGroup, makeUpgrade, pathOf } from './data';
 import { placeAt, trackPlace } from './library';
 import { MUSIC_DIR, ownTrack } from './aiffScenes';
 import { NEVER_BACK } from './switches';
@@ -88,9 +88,13 @@ export function whyNot(s: FakeState, t: FakeTrack, action: MissingAction): Missi
   return null;
 }
 export const NO_SONG = 'Discjockey has no record of this song.';
-/** missing.reason_words; a skipped song with no record (`t` undefined) has none to say its file is back */
+export const NEVER_HAD_FILE = 'This song has no missing file.';
+/** missing.reason_words; nothing came back for a skipped song with no record (`t` undefined) or with no file */
 export function reasonWords(reason: MissingReason, action: MissingAction, t?: FakeTrack): string {
-  if (reason === 'not_missing' && !t) return NO_SONG;
+  if (reason === 'not_missing') {
+    if (!t) return NO_SONG;
+    if (pathOf(t) === null) return NEVER_HAD_FILE;
+  }
   if (reason === 'place_refused' && t && placeRefused(t)) return placeRefused(t)!;
   const other = action === DOWNLOAD_AGAIN ? DONT_WANT : DOWNLOAD_AGAIN;
   return REASON_WORDS[reason].replace('{other}', ACTION_WORDS[other]);

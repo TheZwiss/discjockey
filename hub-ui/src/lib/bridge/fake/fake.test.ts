@@ -539,6 +539,31 @@ describe('fake backend', () => {
   });
 });
 
+describe('fake "None of these"', () => {
+  it('is neither offered nor done for a song in no playlist (`ops.reject_problem`), and asks what else would go', async () => {
+    let own = '', waiting = '', parked = '';
+    const evs: HubEvent[] = [];
+    const f = createFakeBridge('normal', { speed: 50, emit: (e) => evs.push(e), prepare: (s) => {
+      own = s.tracks.find((t) => t.own && t.status !== 'missing' && !t.in_playlists)!.track_id;
+      const t = s.tracks.find((x) => x.upgrade && x.in_playlists && !x.away && !x.missing)!;
+      waiting = t.track_id;
+      parked = t.upgrade!.file;
+    } });
+    const offered = async (id: string) => {
+      const r = await f.track(id);
+      if (!r.ok) throw new Error(r.message);
+      return r.track.actions.map((a) => a.id);
+    };
+    expect(await offered(own)).not.toContain('reject_current');
+    expect(await offered(waiting)).toContain('reject_current');
+    expect(await f.reject_preview(own)).toMatchObject({ ok: false, message: expect.stringContaining('in no playlist') });
+    expect(await f.reject_preview(waiting)).toMatchObject({ ok: true, parked,
+      confirm: { title: 'None of these?', body: expect.stringContaining(parked) } });
+    await f.reject_current(own);
+    expect(await until(evs, (e) => e.type === 'JobFinished')).toMatchObject({ ok: false, problem: 'refused' });
+  });
+});
+
 describe('update notice', () => {
   it('app_update: up to date in normal, a newer version in update_available', async () => {
     expect(await createFakeBridge('normal').app_update())

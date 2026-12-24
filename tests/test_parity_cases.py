@@ -48,6 +48,13 @@ def _missing_away(where: str, action: str) -> list | None:
     return reason and [reason, missing.reason_words(reason, action, song)]
 
 
+def _not_missing(has_file: bool) -> list:
+    """A song whose file is not missing: it has its file, or it never had one."""
+    song = {"path": "/Volumes/Example/Music/x.aiff" if has_file else None}
+    reason = missing.why_not("t1", song, {}, "dont_want")
+    return [reason, missing.reason_words(reason, "dont_want", song)]
+
+
 REGISTRY = {
     "zone_index": accounts.zone_index,
     "assessment": accounts.assessment,
@@ -264,6 +271,8 @@ REGISTRY = {
     "recommend": _recommend,
     "no_winner_hint_text": words.no_winner_hint_text,
     "missing_away": _missing_away,
+    "not_missing": _not_missing,
+    "reject_confirm": views.reject_confirm,
 }
 
 

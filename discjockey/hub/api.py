@@ -139,7 +139,7 @@ LIBRARY_METHODS = frozenset((
     "watched_folders", "import_status", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "upgrade_preview",
-    "undo_upgrade_preview",
+    "undo_upgrade_preview", "reject_preview",
 ))
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
@@ -147,7 +147,7 @@ CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "hi
                                  "prejob_save_playlists", "prejob_add_liked_music", "plan_checked",
                                  "prejob_answer_same_song", "prejob_keep_file", "prejob_keep_duplicates",
                                  "keep_preview", "prejob_hide", "prejob_never_download", "prejob_add_bought_file",
-                                 "prejob_reject_current", "add_file_preview", "reject_preview", "prejob_use_candidate",
+                                 "prejob_reject_current", "add_file_preview", "prejob_use_candidate",
                                  "prejob_use_link", "prejob_preview", "use_preview", "prejob_save_limits",
                                  "prejob_mark_warnings_seen", "prejob_missing_files", "prejob_move_to_trash",
                                  "prejob_undo_upgrade", "prejob_upgrade"))  # `settings_view` needs none
@@ -3918,6 +3918,21 @@ class HubApi:
                 "confirm": views.discard_confirm(len(planned)) if mode == "discard" and planned else None}
 
     @bridge
+    def reject_preview(self, track_id: str) -> dict:
+        """What `reject_current` ("None of these") would do, before it runs (the dry run of `version reject`):
+        `{track_id, rev, from_path, to, parked, words, confirm}`: where the current file would go in Superseded/, the
+        waiting better version it deletes, and the question to ask (`confirm`). `rev` as `add_file_preview`'s. The
+        refusals are `reject_current`'s (`ops.reject_problem`). Reads only: no job, no lock, no plan."""
+        state, e = self._reject_checked(track_id, None)
+        to = ops.superseded_name(self._paths, state, track_id, e)
+        parked = (e.get("upgrade") or {}).get("file")  # `_move_away` deletes it: it belongs to the file that goes
+        said = engine_words.REJECT_DRY.format(to=to)
+        if parked:
+            said += " " + engine_words.DRY_PARKED.format(parked=parked)
+        return {"track_id": track_id, "rev": models.rev(e), "from_path": e["path"], "to": to, "parked": parked,
+                "words": said, "confirm": views.reject_confirm(parked)}
+
+    @bridge
     def undo_upgrade_preview(self, track_ids: list[str]) -> dict:
         """What `undo_upgrade` of these songs would do, before it runs (design §7.4: the dry run of `track undo`):
         `{total, planned, skipped, items, rekordbox}` (`batches.track_undo_preview`), `confirm` (Undo's question over the
@@ -6208,20 +6223,6 @@ class CliApi(HubApi):
             words += " " + engine_words.ADD_FILE_DRY_CHECK
         return {"track_id": track_id, "rev": models.rev(e), "file": path, "to": to, "to_aiff": to_aiff,
                 "current": current, "words": words}
-
-    @cli_first
-    def reject_preview(self, track_id: str) -> dict:
-        """The dry run of `version reject` ("None of these"): where the current file would go in Superseded/.
-        `{track_id, rev, from_path, to, words}`; `rev` as `add_file_preview`'s. The refusals are
-        `prejob_reject_current`'s. Reads only: no job, no lock, no plan."""
-        state, e = self._reject_checked(track_id, None)
-        to = ops.superseded_name(self._paths, state, track_id, e)
-        parked = (e.get("upgrade") or {}).get("file")  # `_move_away` deletes it: it belongs to the file that goes
-        words = engine_words.REJECT_DRY.format(to=to)
-        if parked:
-            words += " " + engine_words.DRY_PARKED.format(parked=parked)
-        return {"track_id": track_id, "rev": models.rev(e), "from_path": e["path"], "to": to, "parked": parked,
-                "words": words}
 
     @cli_first
     def use_preview(self, track_id: str, candidate: dict | None = None, url: str | None = None) -> dict:

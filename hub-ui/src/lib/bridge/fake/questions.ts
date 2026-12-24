@@ -16,6 +16,21 @@ export const undoText = (reason: string | null): string => UNDO_ONE[reason ?? ''
 export const undoFacts = (check: { reason: string; rekordbox?: { entries: number } | null }): UndoFacts =>
   ({ reason: check.reason, in_rekordbox: check.rekordbox ? check.rekordbox.entries > 0 : check.reason === 'swapped' });
 
+/** `words.REJECT_NO_PLAYLIST` */
+export const REJECT_NO_PLAYLIST = 'This song is in no playlist, so no sync would search for another version: choose one '
+  + 'yourself instead.';
+
+/** `words.DRY_PARKED` */
+export const dryParked = (parked: string): string =>
+  `The better version waiting for this song in Upgrades ready, ${parked}, would be deleted: it belongs to the file that goes.`;
+
+/** `views.reject_confirm`; `parked`: the better version waiting for the song, which the change deletes */
+export function rejectConfirm(parked: string | null): Confirm {
+  const body = 'The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.';
+  return { title: 'None of these?', body: parked ? `${body} ${dryParked(parked)}` : body, confirm_label: 'None of these',
+    tone: 'danger' };
+}
+
 /** `views.discard_confirm` */
 export function discardConfirm(n: number): Confirm {
   return { title: n === 1 ? 'Throw away the new version?' : `Throw away ${count(n)} new versions?`,
@@ -77,6 +92,7 @@ const PLURALS: Record<string, string> = {
   "This song gets Don't want it instead.": "These songs get Don't want it instead.",
   'This song gets Download again instead.': 'These songs get Download again instead.',
   'Discjockey has no record of this song.': 'Discjockey has no record of these songs.',
+  'This song has no missing file.': 'These songs have no missing files.',
   'Its file is back.': 'Their files are back.',
   "Its drive isn't connected; plug it in to decide.": "Their drives aren't connected; plug them in to decide.",
   "Its folder isn't found; put it back to decide.": "Their folders aren't found; put them back to decide.",

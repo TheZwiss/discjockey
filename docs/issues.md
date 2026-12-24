@@ -3,6 +3,15 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 60. Two dry runs and questions that promise too much (found by issue 39 phase 6, fix part FX3-E3b, 2026-12-24)
+
+- **"None of these" says "the next sync searches again" for a song no sync will search for now**: one on Never download
+  (`planner` plans no download for it) or one only in switched-off playlists. It is refused only for a song in no playlist
+  (`ops.reject_problem`). Recommended: refuse these two the same way, each with its own sentence.
+- **`version add-file --dry-run` does not say that the waiting better version is deleted.** The job drops it
+  (`Executor._adopt_bought`, `_drop_stale_upgrade`); `version reject` and `version use` say so with `words.DRY_PARKED`,
+  `add_file_preview` does not.
+
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 
 - **A watched folder that isn't found is called a drive that isn't connected** outside the upgrade cards, To-do's Missing

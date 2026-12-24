@@ -2888,6 +2888,9 @@ def test_the_prejob_check_of_reject_current_and_its_preview(root):
     assert dry["parked"] == PARKED  # the fixture's song has a better version waiting: the job deletes it too
     assert dry["words"] == (engine_words.REJECT_DRY.format(to=dry["to"]) + " " +
                             engine_words.DRY_PARKED.format(parked=PARKED))
+    plain = engine_words.REJECT_CONFIRM_BODY
+    assert dry["confirm"] == {"title": "None of these?", "body": f"{plain} {engine_words.DRY_PARKED.format(parked=PARKED)}",
+                              "confirm_label": "None of these", "tone": "danger"}
     assert api.reject_preview("t3")["kind"] == "refused"
     f = wait_job(api, rec, api.reject_current("t2", dry["rev"]))
     assert f.ok and f.result["result"]["path"] == dry["to"] and (root.root / dry["to"]).is_file()
@@ -3047,6 +3050,34 @@ def test_the_prejob_check_of_a_use_knows_a_paused_qobuz(root):
     assert api.prejob_use_candidate("t2", QOBUZ_ROW)["message"] == ops.QOBUZ_PAUSED
     assert api.prejob_use_link("t2", "https://open.qobuz.com/track/123")["message"] == ops.QOBUZ_PAUSED
     assert api.prejob_use_candidate("t2", a_row()) == {"ok": True}  # a YouTube Music version still works
+
+
+def test_none_of_these_of_a_song_with_nothing_waiting_asks_the_plain_question(root):
+    state = load_state(root)
+    state["tracks"]["t2"]["upgrade"] = None
+    save_state(root, state)
+    api, rec = make_api(root)
+    assert api.reject_preview("t2")["confirm"]["body"] == engine_words.REJECT_CONFIRM_BODY
+
+
+def test_none_of_these_is_refused_for_a_song_that_is_in_no_playlist(root):
+    state = load_state(root)
+    state["tracks"]["t2"]["in_playlists"] = False
+    save_state(root, state)
+    api, rec = make_api(root, api_class=CliApi)
+    assert "reject_current" not in [a["id"] for a in api.track("t2")["track"]["actions"]]
+    for answer in (api.prejob_reject_current("t2"), api.reject_preview("t2")):
+        assert (answer["kind"], answer["message"]) == ("refused", engine_words.REJECT_NO_PLAYLIST)
+    f = wait_job(api, rec, api.reject_current("t2"))
+    assert (f.ok, f.message) == (False, engine_words.REJECT_NO_PLAYLIST)
+    assert (root.root / LOSSY).is_file()
+
+
+def test_a_record_that_does_not_say_whether_it_is_in_a_playlist_is_in_one(root):
+    state = load_state(root)
+    del state["tracks"]["t2"]["in_playlists"]
+    assert ops.reject_problem(root, state["tracks"]["t2"]) is None
+    assert views.track_row("t2", state["tracks"]["t2"])["in_playlists"] is True
 
 
 def test_use_preview_says_what_the_job_does(root):

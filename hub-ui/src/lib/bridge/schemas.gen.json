@@ -13625,8 +13625,13 @@
     },
     "RejectPreview": {
       "additionalProperties": false,
-      "description": "The dry run of `version reject` (\"None of these\"): nothing moves.",
+      "description": "The dry run of `version reject` (\"None of these\"), which the window asks before it does it: nothing moves.",
       "properties": {
+        "confirm": {
+          "$ref": "#/$defs/Confirm",
+          "description": "The question to ask before it, naming the waiting version it deletes.",
+          "x-shown": true
+        },
         "from_path": {
           "description": "The current file, as the records hold it.",
           "type": "string",
@@ -13671,7 +13676,8 @@
         "from_path",
         "to",
         "parked",
-        "words"
+        "words",
+        "confirm"
       ],
       "type": "object"
     },

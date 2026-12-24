@@ -13,7 +13,7 @@ answer plus what the command line adds (a dry run's `plan_id`, a batch's `batch_
 method not in it prints its `ANSWERS` shape. `help --json` gives `data_schema` and `dry_run_schema` from it."""
 from typing import Annotated, Literal, NotRequired, TypedDict
 
-from .common import FailNext, FailPersonStep
+from .common import Confirm, FailNext, FailPersonStep
 from .kernel import F, alias, shape
 from .library import Browser, Dashboard, SyncResult
 from .setup import (AiffPlanAnswer, BatchResult, ChangePreview, LastCheck, SavePlaylistsResult, TidyPreview,
@@ -441,7 +441,7 @@ class AddFilePreview(TypedDict):
 
 @shape
 class RejectPreview(TypedDict):
-    """The dry run of `version reject` (\"None of these\"): nothing moves."""
+    """The dry run of `version reject` (\"None of these\"), which the window asks before it does it: nothing moves."""
     track_id: Annotated[str, F("The song's key, as `track …` takes it.", shown=False)]
     rev: Annotated[str, F("The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on "
                           "the song as it is now.", shown=False)]
@@ -449,6 +449,7 @@ class RejectPreview(TypedDict):
     to: Annotated[str, F("Where it would go, relative to the music folder: its place in Superseded/ as things stand.")]
     parked: Annotated[str | None, F("The upgrade waiting in Upgrades ready that the change deletes, else null.")]
     words: Annotated[str, F("What would happen, in words.")]
+    confirm: Annotated[Confirm, F("The question to ask before it, naming the waiting version it deletes.")]
 
 
 @shape

@@ -6529,7 +6529,9 @@ export type AddFilePreview = {
   /** What would happen, in words. */
   words: string;
 };
-/** The dry run of `version reject` ("None of these"): nothing moves. */
+/**
+ * The dry run of `version reject` ("None of these"), which the window asks before it does it: nothing moves.
+ */
 export type RejectPreview = {
   /** The song's key, as `track …` takes it. */
   track_id: string;
@@ -6546,6 +6548,8 @@ export type RejectPreview = {
   parked: string | null;
   /** What would happen, in words. */
   words: string;
+  /** The question to ask before it, naming the waiting version it deletes. */
+  confirm: Confirm;
 };
 /**
  * The dry run of `version use` (a version a search found, or a link): nothing is downloaded, moved or counted.
