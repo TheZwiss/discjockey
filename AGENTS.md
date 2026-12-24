@@ -301,7 +301,7 @@ command that writes (needs the person's go, dry run first where the command has 
 | **W** None of these: the current file goes to `Superseded/` and the next sync searches again (needs `--yes`; refused for a song no sync would search for: in no playlist (your own files), on Never download (`track download TRACK` first), only in switched-off playlists (`playlist enable` first) or left out on the Sync page, its playlists or `kind:retry` (`sync scope on` first); `data.confirm` is the question) | `version reject TRACK --dry-run`, then `--yes` |
 | Other versions of a song from Qobuz, YouTube Music, SoundCloud and YouTube, the one you have first, each with its id (a read job; refused while a sync runs) | `version search TRACK` |
 | 30 seconds of a version as a file to play (YouTube Music, SoundCloud, YouTube; not Qobuz) | `version preview TRACK cand:SOURCE:ID` |
-| **W** Use a version a search found, or one at a link: it is downloaded, used only if its length fits (a song of unknown length checks none), and the current file goes to `Superseded/` | `version use TRACK cand:SOURCE:ID --dry-run`, then without (or `--link URL`) |
+| **W** Use a version a search found, or one at a link: it is downloaded, used only if its length fits (the song's; for a song of unknown length the one the version states; with neither, none is checked), and the current file goes to `Superseded/` | `version use TRACK cand:SOURCE:ID --dry-run`, then without (or `--link URL`) |
 | What the person still has to check in rekordbox | `check list [--hidden]` |
 | **W** Mark those checks done (only after the person did them) | `check done (TRACK… \| --all \| --batch aiff:N)` |
 | Songs whose file is missing, with the day it went missing and where it was | `missing list [--hidden]` |

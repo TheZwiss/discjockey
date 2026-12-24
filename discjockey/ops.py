@@ -422,10 +422,14 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
             account.count()
             tracker.emit(AccountUsage(service, account.used_today(), account.allowance()))
         ready = process(downloaded, track, cand, workdir, tracker)
-        if ready is None:  # the length check failed: never offered again for this track
+        if ready is None:  # the length check failed
             if cand.source == "qobuz":
                 budget.note("duration_mismatch", f"{e['artist']} - {e['title']}: Qobuz file {cand.id} does not "
-                                                 "have the track's length")
+                                                 f"have the {'track' if track.duration_ms else 'stated'} length")
+            if not track.duration_ms:  # against the version's own stated length: often an account's sample, no verdict
+                raise OpProblem("The download is more than 3 seconds longer or shorter than this version says it is "
+                                "(often a 30 s sample), so Discjockey did not use it. Nothing was changed.", "failed")
+            # the version is not this song: never offered again for this track
             rejected = sorted(set(e.get("rejected_sources") or []) | {cand.key})
             state["tracks"][track_id] = {**e, "rejected_sources": rejected}
             library.save_state(paths, state)

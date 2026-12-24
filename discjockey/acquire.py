@@ -10,7 +10,7 @@ from . import audio, quality
 from .accounts import ACCOUNT_KBPS, ACCOUNT_OF, PREMIUM_MIN_KBPS, signal_of, stream_rank, tier
 from .events import AccountUsage, Checked, Emit, Message, SourceChosen, Tracker, no_emit, null_tracker
 from .fallback import drm_protected, short_error, stream_url
-from .matching import duration_ok, fallback_match, isrc_match, qobuz_match, rank
+from .matching import fallback_match, isrc_match, length_fits, qobuz_match, rank
 from .models import Candidate, SourceTrack, scrub
 
 QOBUZ_TRIES_PER_STEP = 2
@@ -46,14 +46,17 @@ class AcquireResult:
 
 def make_ready(downloaded: Path, track: SourceTrack, cand: Candidate, workdir: Path,
                tracker: Tracker | None = None) -> Ready | None:
-    """Duration check, convert, analyse, tag. None if the file is not the track (e.g. a 30 s preview). A song of unknown
-    length has nothing to check the file against: it rejects nothing, and no check is reported."""
+    """Duration check, convert, analyse, tag. None if the file is not the track (e.g. a 30 s preview). The file is
+    measured against the song's length; for a song of unknown length against the one the version itself states, so a
+    sample of a longer song is still turned down (that says nothing against the version: see the callers). With neither
+    known there is nothing to check. `Checked` reports the check against the song's length only."""
     tracker = tracker or null_tracker()
     tracker.step("check")
     info = quality.probe(downloaded)
-    if track.duration_ms:
-        ok = duration_ok(track, info.duration_s)
-        tracker.emit(Checked(tracker.track_id, info.duration_s, track.duration_ms / 1000, info.codec, ok))
+    if wanted_ms := track.duration_ms or round((cand.duration_s or 0) * 1000):
+        ok = length_fits(wanted_ms, info.duration_s)
+        if track.duration_ms:
+            tracker.emit(Checked(tracker.track_id, info.duration_s, track.duration_ms / 1000, info.codec, ok))
         if not ok:
             return None
     tracker.step("convert")
@@ -639,9 +642,15 @@ class Acquirer:
             return None
         if ready is not None:
             ready.how = how
-        if ready is None and qobuz:  # a Qobuz file shorter/longer than the track: often a 30 s preview
+        if ready is None and qobuz:  # a Qobuz file shorter/longer than expected: often a 30 s preview
             self.budget.note("duration_mismatch", f"{track.first_artist} - {track.title}: Qobuz file {c.id} "
-                                                  "does not have the track's length")
+                                                  f"does not have the {'track' if track.duration_ms else 'stated'} length")
+        if ready is None and not track.duration_ms:
+            # measured against what the version itself states: the download lacks that (often an account's sample), the
+            # version may well be right, so it is not remembered, only left alone for this run
+            self._debug(f"{c.key}: the download does not have the length the version states")
+            skip.add(c.key)
+            return None
         if ready is None or (lossless_only and ready.status != "lossless"):
             if ready is not None and c.direct:
                 return None  # a lossy original (a 320 MP3) is still the better file for a new download

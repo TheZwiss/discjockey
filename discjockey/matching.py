@@ -59,8 +59,13 @@ def fallback_title(title: str, first_artist: str) -> str:
     return normalize(title, FALLBACK_JUNK)
 
 
+def length_fits(wanted_ms: int, seconds: float | None) -> bool:
+    """Whether a length of `seconds` is within the tolerance of `wanted_ms`."""
+    return seconds is not None and abs(seconds * 1000 - wanted_ms) <= DURATION_TOLERANCE_MS
+
+
 def duration_ok(track: SourceTrack, seconds: float | None) -> bool:
-    return seconds is not None and abs(seconds * 1000 - track.duration_ms) <= DURATION_TOLERANCE_MS
+    return length_fits(track.duration_ms, seconds)
 
 
 def isrc_match(track: SourceTrack, cand: Candidate, rejected: set[str]) -> bool:

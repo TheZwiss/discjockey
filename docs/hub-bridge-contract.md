@@ -515,7 +515,7 @@ Shape: `UndoPreview` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjock
 ### Read with network (refused with `sync_running` while any sync runs)
 
 `search_candidates(track_id)` — the versions the sources offer for a song. The current version is first (`current: true`,
-"you marked it as wrong" when `rejected`); `length_tone` colours the length, null with `length_diff_s` when either length isn't known. A song of unknown length (`track_duration_s` 0) turns no version down: `use_candidate` and `use_link` check no length then. Send a Candidate back unchanged to
+"you marked it as wrong" when `rejected`); `length_tone` colours the length, null with `length_diff_s` when either length isn't known. A song of unknown length (`track_duration_s` 0) turns no listed version down for its length: `use_candidate` and `use_link` then hold the download to the length the version itself states, so a 30 s sample is still refused (`failed`, and the version is not remembered as wrong); with neither known nothing is checked. Send a Candidate back unchanged to
 `preview` / `use_candidate`. The current version's row carries its download link (`url`; null for Qobuz, whose
 versions have no link and no preview). Each row has `cand_id`, `cand:<source>:<id>`, the id the command line names the
 version by (the window ignores it): every search remembers its versions in `<support>/cache/versions/`, one file each
@@ -897,7 +897,7 @@ sides, and `hub-ui/src/lib/bridge/events.ts` (type and `EVENT_FIELDS`) follows i
 | `Progress` | `track_id`, `step`, `done` number, `total` number\|null, `unit` `bytes` (download) \| `seconds` (conversion) |
 | `Waiting` | `kind` `search|between|break|fallback`, `label`, `remaining` s, `total` s, `service` (`qobuz`, `youtube`, `soundcloud`; empty for free sources) — pause card only for `between`/`break` |
 | `SourceChosen` | `track_id`, `source`, `query_kind` `exact|isrc|name|fallback|chosen|upload` (`exact`: the Qobuz id the playlist track carries, "exact Qobuz track"; `upload`: the playlist's own upload, "the playlist's own upload" (W20), whether its free download, the account's stream or the free stream is the one tried), `title`, `duration_s`\|null ("Qobuz by ISRC") — sent before the protection pause (`Waiting` `between`/`break`) that precedes a Qobuz download, so the pause card can name the next source |
-| `Checked` | `track_id`, `file_duration_s`, `track_duration_s` (the playlist track's length, whichever service; was `spotify_duration_s`), `codec`, `ok` ("Length matches (3:12 = playlist 3:12)", "Length differs (3:12, playlist 3:20)"); not sent for a song whose length isn't known |
+| `Checked` | `track_id`, `file_duration_s`, `track_duration_s` (the playlist track's length, whichever service; was `spotify_duration_s`), `codec`, `ok` ("Length matches (3:12 = playlist 3:12)", "Length differs (3:12, playlist 3:20)"); not sent for a song whose length isn't known (the download is then held to the version's own stated length, without an event) |
 | `AccountUsage` | `service`, `used`, `allowance` ("Qobuz 42 of 80 today") |
 | `ActionFinished` | `action` (as above), `result` Result — Problems = sections missing/errors/conflicts/ambiguous; `error_kind: network` → "NO INTERNET" |
 | `RunFinished` | `exit_code` (0, 1, 130), `report_path` (.md) — then `run(run_id)` with the report's stem for the end screen; also sent for a crashed sync (1, its crash note), before its `JobFinished` |

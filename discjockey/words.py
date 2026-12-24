@@ -248,6 +248,11 @@ VERSION_PROTECTED = "{id} is protected, so Discjockey never offers it. Run versi
 VERSION_SEARCH_WHY = "lists the versions Discjockey can use for this song"
 NO_VERSION_GIVEN = "Say a version from version search, or a link."
 USE_DRY = "Discjockey would download {what} from {source}, and use it only if its length is within 3 seconds of the song's."
+# the same for a song of unknown length (`acquire.make_ready`): against the version's own, else nothing is checked
+USE_DRY_STATED = ("Discjockey would download {what} from {source}, and use it only if its length is within 3 seconds of "
+                  "the one the version states, as the song's own isn't known.")
+USE_DRY_ANY = ("Discjockey would download {what} from {source} and use it: neither the song nor this version states a "
+               "length to check.")
 USE_DRY_LINK = "the version at this link"
 USE_DRY_CURRENT = "Your current file, {current}, would then move to {to}."
 USE_DRY_QOBUZ = "It counts toward today's Qobuz downloads."

@@ -166,7 +166,8 @@ class SourceChosen:
 @dataclass(frozen=True)
 class Checked:
     """The length check after a download: the file's length against the playlist track's (ok: within 3 s). Not sent
-    for a track whose length isn't known: there is nothing to check against."""
+    for a track whose length isn't known: there is no playlist length to report against (`acquire.make_ready` then holds
+    the file to the version's own stated length, silently)."""
     track_id: str
     file_duration_s: float
     track_duration_s: float

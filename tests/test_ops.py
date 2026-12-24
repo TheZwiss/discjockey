@@ -78,12 +78,26 @@ def test_use_candidate_for_a_song_of_unknown_length(paths):
     state = load_state(paths)
     state["tracks"]["t1aaaaaaa"]["duration_ms"] = None
     assert models.track_of("t1aaaaaaa", state["tracks"]["t1aaaaaaa"]).duration_ms == 0
-    cand = Candidate("youtube", "zzzzzzzzzzz", "Song", "Artist", 200.0, url="https://youtu.be/zzzzzzzzzzz")
+    cand = Candidate("youtube", "zzzzzzzzzzz", "Song", "Artist", 30.0, url="https://youtu.be/zzzzzzzzzzz")
     ops.use_candidate(paths, state, "t1aaaaaaa", cand, qobuz=None, fallback=NoiseFallback(), budget=None,
                       pacer=NoPacer(), now=lambda: NOW)
     e = load_state(paths)["tracks"]["t1aaaaaaa"]
     assert (e["source"], e["source_id"]) == ("youtube", "zzzzzzzzzzz")
     assert e["rejected_sources"] == ["youtube_music:y1"]  # only the replaced version, not the one just used
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_a_sample_is_not_used_for_a_song_of_unknown_length_and_not_held_against_the_version(paths):
+    """Held to the length the version states, it fails; the version itself may be right, so it can be tried again."""
+    state = load_state(paths)
+    state["tracks"]["t1aaaaaaa"]["duration_ms"] = None
+    cand = Candidate("youtube", "zzzzzzzzzzz", "Song", "Artist", 200.0, url="https://youtu.be/zzzzzzzzzzz")
+    with pytest.raises(OpProblem, match="than this version says") as excinfo:
+        ops.use_candidate(paths, state, "t1aaaaaaa", cand, qobuz=None, fallback=NoiseFallback(), budget=None,
+                          pacer=NoPacer(), now=lambda: NOW)
+    assert excinfo.value.kind == "failed"
+    e = load_state(paths)["tracks"]["t1aaaaaaa"]
+    assert e["rejected_sources"] == [] and e["path"] == LOSSY and (paths.root / LOSSY).read_bytes() == b"old audio"
 
 
 def test_snapshot_and_rev():

@@ -340,6 +340,32 @@ def test_make_ready_checks_no_length_the_song_does_not_have(tmp_path):
     r = make_ready(src, track, Candidate("qobuz", "1", "Song", "Artist", 30.0), tmp_path, tracker)
     assert r is not None and r.path.is_file()
     assert not [e for e in events if isinstance(e, Checked)]
+    for unstated in (None, 0.0):  # the version states none either: there is nothing to check
+        assert make_ready(src, track, Candidate("qobuz", "2", "Song", "Artist", unstated), tmp_path) is not None
+
+
+@needs_ffmpeg
+def test_make_ready_holds_a_song_of_unknown_length_to_the_length_the_version_states(tmp_path):
+    """A 30 s sample can't pass for a longer song. No `Checked`: that reports the check against the song's length."""
+    src = tmp_path / "qobuz_1.flac"
+    noise_flac(src, 30)
+    track = SourceTrack("t1", "Song", ("Artist",), "Album", None, 0, None)
+    events = []
+    tracker = Tracker(events.append, CancelToken(), "t1", min_interval=0)
+    assert make_ready(src, track, Candidate("qobuz", "1", "Song", "Artist", 180.0), tmp_path, tracker) is None
+    assert not [e for e in events if isinstance(e, Checked)]
+    assert make_ready(src, track, Candidate("qobuz", "1", "Song", "Artist", 32.0), tmp_path, tracker) is not None
+
+
+def test_a_short_download_of_a_song_of_unknown_length_is_not_held_against_its_version(tmp_path):
+    """The version stated its length and the download lacks it: often an account's sample, no verdict on the version."""
+    upload = SourceTrack("abc", "Gimme Gimme", ("Vatoz Locoz",), "", None, 156000, None, "soundcloud")
+    for length, remembered in ((0, []), (156000, ["soundcloud:abc"])):  # a known length: the version is wrong
+        track = SourceTrack(T.id, T.title, T.artists, T.album, T.image_url, length, T.isrc)
+        fb = FakeFallback()
+        a, _ = acquirer(None, fb, statuses={"soundcloud:abc": None})
+        r = a.acquire(track, set(), tmp_path, False, upload=upload)
+        assert fb.downloads == ["abc"] and r.rejected == remembered, length
 
 
 class SpyPacer(NoPacer):

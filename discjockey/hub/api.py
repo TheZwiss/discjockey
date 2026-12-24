@@ -6281,7 +6281,11 @@ class CliApi(HubApi):
         source_name = SOURCE_NAMES[source]
         what = (engine_words.song_name({"artist": cand.artist, "title": cand.title}) if cand
                 else engine_words.USE_DRY_LINK)
-        words = engine_words.USE_DRY.format(what=what, source=source_name)
+        if e.get("duration_ms") or self._spotify_track(track_id, e).duration_ms:  # the job's own `track`
+            use = engine_words.USE_DRY
+        else:  # a link's version is known only once the job looks it up
+            use = engine_words.USE_DRY_ANY if cand and not cand.duration_s else engine_words.USE_DRY_STATED
+        words = use.format(what=what, source=source_name)
         if current:
             words += " " + engine_words.USE_DRY_CURRENT.format(current=current, to=to)
         if parked:

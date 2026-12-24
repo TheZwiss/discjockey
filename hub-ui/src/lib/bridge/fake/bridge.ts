@@ -686,8 +686,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       ...[1, 2, 3, 4].map((k) => ({ type: 'Progress', track_id: t.track_id, step: 'download', done: (total * k) / 4,
         total, unit: 'bytes' }) as HubEvent),
       { type: 'StepChanged', track_id: t.track_id, step: 'check' },
-      { type: 'Checked', track_id: t.track_id, file_duration_s: t.duration_s, track_duration_s: t.duration_s,
-        codec: source === 'qobuz' ? 'flac' : 'aac', ok: true },
+      // no `Checked` for a song of unknown length (events.Checked)
+      ...(t.duration_s ? [{ type: 'Checked', track_id: t.track_id, file_duration_s: t.duration_s, track_duration_s: t.duration_s,
+        codec: source === 'qobuz' ? 'flac' : 'aac', ok: true } as HubEvent] : []),
       { type: 'StepChanged', track_id: t.track_id, step: 'convert' },
       { type: 'Progress', track_id: t.track_id, step: 'convert', done: t.duration_s, total: t.duration_s,
         unit: 'seconds' },

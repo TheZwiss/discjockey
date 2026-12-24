@@ -206,6 +206,19 @@ def test_use_dry_run_says_where_the_file_goes_and_changes_nothing(lib, sources, 
     assert jobs_of(lib) == dirs and sources.downloads == [] and (lib.root / LOSSY).is_file()
 
 
+def test_use_dry_run_of_a_song_of_unknown_length_names_the_length_it_checks(lib, sources, capsys):
+    searched(lib, capsys)  # the version ids are remembered
+    state = library.load_state(lib)
+    state["tracks"]["t2"]["duration_ms"] = None
+    library.save_state(lib, state)
+    for line, what in ((["version", "use", LOSSY, FOUND_ID], engine_words.song_name(
+            {"artist": FOUND.artist, "title": FOUND.title})),
+                       (["version", "use", LOSSY, "--link", LINK], engine_words.USE_DRY_LINK)):
+        code, env = run_json([*line, "--dry-run"], capsys)
+        assert code == OK, env
+        assert env["message"].startswith(engine_words.USE_DRY_STATED.format(what=what, source="YouTube Music")), env
+
+
 def test_use_of_a_link_to_the_current_version_is_refused_before_any_job(lib, sources, capsys):
     before = jobs_of(lib)
     for extra in ([], ["--dry-run"]):
