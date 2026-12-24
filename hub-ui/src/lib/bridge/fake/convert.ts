@@ -4,13 +4,16 @@
 // library so a scenario only sets data: a track's `audio` (the facts the import stored), `cloud`, `inRekordbox`,
 // `away`, `upgrade`, the state's `rekordbox_state` / `rekordbox_running` and `freeBytes`. Pure: nothing here keeps state;
 // the bridge runs the jobs and keeps the batch records.
-import { sizeWords } from '../../format';
+import { count, sizeWords } from '../../format';
 import type { AiffLeft, AiffPlan, AiffPlanItem, AiffRow, AiffScope, CdjWhy, Outcome, TrackAiff } from '../types';
+import { planBlock, planRun } from './actions';
 import { aiffLeftTitle } from './batchEnd';
 import { itemText } from './checks';
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
+import { filesCount } from './importWords';
 import { libraryOf } from './library';
 import { fold } from './names';
+import { tracksCount } from './playlists';
 import { songName } from './todoRows';
 import { BECOMES_AIFF, KEEPS_EVERYTHING } from './upgradeWays';
 
@@ -195,9 +198,13 @@ const cdjWords = (p: CdjWhy | null) => p ? { short: p.short, words: p.words } : 
 const kindRank = (k: string) => KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : KIND_ORDER.length;
 const driveOf = (p: string) => /^\/Volumes\/[^/]+/.exec(p)?.[0] ?? FAKE_MUSIC;
 
+/** what `aiff_plan.AiffPlan.to_dict` holds: a plan without the words and the button its panel reads */
+export type PlanFacts = Omit<AiffPlan, 'left_text' | 'title_text' | 'sub_text' | 'empty_text' | 'run' | 'blocked_tone'>;
+
 /** aiff_plan.plan for a scope, or `{refused}` with the words of a scope that isn't one of the three (api._aiff_scope).
  *  `only: 'rename'`: Rename's answer alone (a file that needs a Convert is left out). The plan's items are the batch's. */
-export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan: AiffPlan } | { refused: string } {
+export function planOf(s: FakeState, scope: AiffScope, only?: 'rename', origin: 'library' | 'todo' = 'library'):
+  { plan: AiffPlan } | { refused: string } {
   let keys: string[]; let label: string;
   const sc = scope as { kind?: unknown; tracks?: unknown; view?: unknown; key?: unknown } | null;
   if (!sc || typeof sc !== 'object' || !['tracks', 'lossless', 'cdj'].includes(sc.kind as string)) {
@@ -257,7 +264,7 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
       return { drive, needed, free, enough: free >= needed };
     });
   const state = s.rekordbox_state ?? 'ready';
-  const plan: Omit<AiffPlan, 'left_text'> = {
+  const plan: PlanFacts = {
     scope: { ...scope, label },
     items: done.map(({ lossy: _l, oldBytes: _o, held: _h, ...i }) => i),
     skipped: left,
@@ -268,13 +275,37 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
     superseded_bytes: done.reduce((n, i) => n + i.oldBytes, 0),
     rekordbox: { state, running: !!s.rekordbox_running, needs_closed: state === 'ready' && done.some((i) => i.held) },
   };
-  return { plan: aiffPlanWords(plan) };
+  return { plan: aiffPlanWords(plan, origin, only) };
 }
 
-/** views.aiff_plan_words: the plan with what its panel says over it (the title of the files left as they are, those of
- *  `skipped` or of `waiting`). */
-export function aiffPlanWords(plan: Omit<AiffPlan, 'left_text'>): AiffPlan {
-  return { ...plan, left_text: aiffLeftTitle(plan.skipped.length + plan.waiting.reduce((n, w) => n + w.n, 0)) };
+/** `words.aiff_plan_title` */
+function planTitle(scope: AiffScope, waiting: number, total: number, origin: 'library' | 'todo'): string {
+  if (scope.kind === 'lossless') return 'Make all lossless files AIFF';
+  if (scope.kind === 'cdj') return `${filesCount(total + waiting)} for CDJs`;
+  const asked = scope.tracks.length;
+  return origin === 'todo' ? `${filesCount(asked)} for CDJs` : `${tracksCount(asked)} selected`;
+}
+
+/** `words.aiff_plan_sub` */
+function planSub(scope: AiffPlan['scope'], total: number): string {
+  if (scope.kind === 'lossless') return `in ${scope.label}`;
+  if (!total) return 'Nothing to change';
+  return scope.kind === 'cdj' ? `Convert all · ${count(total)}` : `${count(total)} can become clean AIFF`;
+}
+
+/** `words.aiff_empty_text` */
+const emptyText = (kind: string): string =>
+  (kind === 'lossless' ? 'Every lossless file here is a clean AIFF already.' : NOTHING_TO_CHANGE);
+
+/** views.aiff_plan_words: the plan with what its panel says over it and the button that runs it. */
+export function aiffPlanWords(plan: PlanFacts, origin: 'library' | 'todo' = 'library', only?: 'rename' | null): AiffPlan {
+  const waiting = plan.waiting.reduce((n, w) => n + w.n, 0);
+  const left = plan.skipped.length + waiting;
+  const run = planRun(plan, origin, only);
+  return { ...plan, title_text: planTitle(plan.scope, waiting, plan.total, origin), sub_text: planSub(plan.scope, plan.total),
+    // a plan of Rename alone says nothing of the files that need a Convert, so it can't call them clean AIFFs
+    empty_text: plan.total || left ? null : only ? NOTHING_TO_CHANGE : emptyText(plan.scope.kind), left_text: aiffLeftTitle(left), run,
+    blocked_tone: (run && planBlock(plan)?.tone) || null };
 }
 
 /** The reasons whose answer still says what the step would do (aiff_plan.BLOCKED): rekordbox's library can't be read, a

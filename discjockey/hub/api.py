@@ -285,6 +285,12 @@ def _never_began(rows: Sequence[batches.ItemResult]) -> batches.BatchResult:
     return batches.BatchResult(0, "done", None, len(rows), 0, len(rows), 0, list(rows), None)
 
 
+def _check_origin(origin: str) -> None:
+    """Where an AIFF request came from (`AIFF_ORIGINS`), else ValueError."""
+    if origin not in AIFF_ORIGINS:
+        raise ValueError(f"origin must be one of {', '.join(AIFF_ORIGINS)}")
+
+
 def _again(method: str, command: str, *words: str, plan_id: str | None = None) -> dict:
     """The `again` of a batch job (`actions.again_button`): the request as a person types it, `--plan` behind it."""
     plan = ("--plan", plan_id) if plan_id is not None else ()
@@ -1624,7 +1630,7 @@ class HubApi:
         return groups, {g.id: db.group_files(conn, g.id) for g in groups}
 
     @bridge
-    def aiff_plan(self, scope: dict, only: str | None = None) -> dict:
+    def aiff_plan(self, scope: dict, only: str | None = None, origin: str = "library") -> dict:
         """What Make all lossless files AIFF, a selection's Convert or the CDJ group's Convert all would do (`{plan:
         AiffPlan}`, `views.aiff_plan_words` over aiff_plan.AiffPlan.to_dict): `scope` `{kind: "tracks", tracks: [key, …]}`, `{kind: "lossless", view,
         key}` or `{kind: "cdj"}`. One read, off the window's thread like `spectrum` (pywebview gives every call its own);
@@ -1632,16 +1638,19 @@ class HubApi:
         files whose facts are not stored yet (a library from before the facts were kept) are read in memory, never
         stored (`aiff_plan.with_facts`): up to 50; with more the command line's answer is `refused` (`facts_missing`,
         `next: library facts`) and the window's plans on the stored facts alone (files without facts left out). `only`
-        `"rename"` (the command line's `aiff rename --dry-run`) plans Rename's answer alone, as `rename` runs it: a file that needs a Convert is left as it is. While a writer of any
+        `"rename"` (the command line's `aiff rename --dry-run`) plans Rename's answer alone, as `rename` runs it: a file
+        that needs a Convert is left as it is. `origin` `"library"` | `"todo"`, as `convert`'s: where the panel was
+        opened from, which changes its words and never its files. While a writer of any
         Discjockey process holds `rekordbox.lock` master.db is not opened: the plan takes rekordbox's cached state and no lookup, and its
         `rekordbox` part says `writing: true`."""
         if only not in (None, "rename"):
             raise ValueError(BAD_AIFF_ONLY)
+        _check_origin(origin)
         plan, blind = self._planned_reading_blind(self._state(), self._aiff_scope(scope), only)
         answer = plan.to_dict()
         if blind:
             answer["rekordbox"] = {**answer["rekordbox"], "writing": True}
-        return {"plan": views.aiff_plan_words(answer, only=only)}
+        return {"plan": views.aiff_plan_words(answer, origin, only)}
 
     @bridge
     def todo(self, filter: str | list[str] = "all", show_hidden: bool = False) -> dict:
@@ -3585,7 +3594,7 @@ class HubApi:
             if not found.total:
                 ctx.failed_result = _unbatched(skipped, recovered, extra)
                 raise OpProblem(str(batches.Refused(_never_began(skipped))) if scope["kind"] == "tracks"
-                                else plans.NOTHING_TO_CHANGE, "refused")
+                                else engine_words.NOTHING_TO_CHANGE, "refused")
             batch_id = batches.start(self._paths, found.actions(), started_by=started_by, scope=batch_scope,
                                      via=self._via, now=self._svc.now)
             return self._run_batch(ctx, state, recovered, batch_id, False, alone, skipped, extra)
@@ -4075,11 +4084,10 @@ class HubApi:
         a refusal still carries the songs left as they are). `origin` is where the page started it; the batch's scope
         says so ("library:selection", "todo:selection") for Resume to show in the same place. `plan_id`: see
         `_aiff_start`."""
-        if origin not in AIFF_ORIGINS:
-            raise ValueError(f"origin must be one of {', '.join(AIFF_ORIGINS)}")
+        _check_origin(origin)
         scope = self._aiff_scope({"kind": "tracks", "tracks": track_ids})
         verb = "rename" if kind_only == "rename" else "convert"
-        again = _again(verb, f"aiff {verb}", *scope["tracks"], plan_id=plan_id)
+        again = _again(verb, f"aiff {verb}", *actions.scope_words(scope), plan_id=plan_id)
         return self._aiff_start(scope, only=kind_only, started_by="user", plan_id=plan_id, again=again,
                                 batch_scope="selection" if self._via == "terminal" else f"{origin}:selection",
                                 track_id=scope["tracks"][0] if len(scope["tracks"]) == 1 else None)
@@ -4109,13 +4117,11 @@ class HubApi:
         the items of that plan that still stand run, the others are `skipped` (`changed`), `new_since_plan` lists the
         files the plan did not have; a plan with nothing standing ends the job done with `total` 0."""
         found = self._aiff_scope(scope, ("lossless", "cdj"))
+        again = _again("make_aiff", "aiff convert", *actions.scope_words(found), plan_id=plan_id)
         if found["kind"] == "cdj":
-            again = _again("make_aiff", "aiff convert", "--all", "--todo", "cdj", plan_id=plan_id)
             return self._aiff_start(found, only=None, started_by="cdj_all", batch_scope="todo:cdj", plan_id=plan_id,
                                     again=again)
         where = ":".join(p for p in (found["view"], found["key"]) if p)
-        again = _again("make_aiff", "aiff convert", "--all", *actions.in_view(found["view"], found["key"]),
-                       plan_id=plan_id)
         return self._aiff_start(found, only=None, started_by="make_aiff", batch_scope=f"library:{where}",
                                 plan_id=plan_id, again=again)
 
@@ -5014,10 +5020,9 @@ class HubApi:
         if method == "batch_resume" and isinstance(result.get("results"), list):
             return self._upgrade_words(result)
         if method == "aiff_plan" and isinstance(result.get("plan"), dict):
-            plan = result["plan"]  # a dry run that has nothing to change and nothing waiting says so, as the window's panel does
-            clean = not (plan.get("total") or plan.get("waiting") or plan.get("skipped")) and "total" in plan
-            if clean:
-                return {"message": plans.NOTHING_TO_CHANGE}
+            plan = result["plan"]  # a dry run with nothing to change and nothing left out says so, as the panel does
+            if clean := plan.get("empty_text"):
+                return {"message": clean}
             if lossy := plan.get("lossy"):  # lossy files grow when they become AIFF (the console's old line)
                 return {"message": engine_words.LOSSY_NOTE.format(n=lossy, are="is" if lossy == 1 else "are")}
             return {}
@@ -5123,7 +5128,7 @@ class HubApi:
         if method in ("convert", "rename", "make_aiff") and result.get("batch") is None and result.get("total") == 0 \
                 and result.get("state") == "done" \
                 and not result.get("new_since_plan"):
-            return {"message": plans.NOTHING_TO_CHANGE}  # a plan whose files are all clean AIFFs already
+            return {"message": engine_words.NOTHING_TO_CHANGE}  # a plan whose files are all clean AIFFs already
         if method in ("convert", "rename", "make_aiff") and isinstance(result.get("results"), list) and result.get("total"):
             return self._upgrade_words(result, aiff=True)
         if method in ("tidy_up", "undo_moves") and isinstance(result.get("skipped"), list) and "moved" in result:
@@ -7070,7 +7075,7 @@ class CliApi(HubApi):
             if want.plan is not None:  # a run with a plan answers for the plan's songs too (design §7.1)
                 plan = self._bind_plan(want.plan, {}, "aiff rename")[0]
                 ids = [*ids, *(k for k in plan.items if k not in ids)]
-            return self._nothing_left({"ids": ids}, plans.NOTHING_TO_CHANGE)
+            return self._nothing_left({"ids": ids}, engine_words.NOTHING_TO_CHANGE)
         if want.source == "todo":
             return {"ids": select.todo_ids(self._todo(state, None if want.group == "all" else (want.group,), want.hidden))}
         view, key = want.view, want.key

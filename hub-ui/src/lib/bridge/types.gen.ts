@@ -6142,9 +6142,32 @@ export type AiffPlanRekordbox = {
 };
 /**
  * The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's
- * Convert all (`aiff_plan.AiffPlan.to_dict`, with the text of `views.aiff_plan_words`).
+ * Convert all (`aiff_plan.AiffPlan.to_dict`, with the text and the button of `views.aiff_plan_words`).
  */
 export type AiffPlan = {
+  /** What the plan is about: "3 tracks selected", "2 files for CDJs", "Make all lossless files AIFF". */
+  title_text: string;
+  /**
+   * The line under it, how many can change or where: "2 can become clean AIFF", "Convert all · 2", "in Hard
+   * Bounce", "Nothing to change".
+   */
+  sub_text: string;
+  /**
+   * The plan has no file to change and none left out: "Every lossless file here is a clean AIFF already.";
+   * null otherwise.
+   */
+  empty_text: string | null;
+  /**
+   * The button that runs the plan (Convert, Rename, Make AIFF) with the command that does the same; null with
+   * no file to change. Blocked for a drive that is too full or for rekordbox being open while it holds a file
+   * of the plan.
+   */
+  run: Action | null;
+  /**
+   * The colour of `run.blocked_text`: `problem` for a drive that is too full, which takes more than a click,
+   * `muted` for rekordbox being open; null when it can run.
+   */
+  blocked_tone: 'problem' | 'muted' | null;
   /** The scope as asked plus `label`. */
   scope: AiffPlanScope;
   /** The files the run would change, in order. */

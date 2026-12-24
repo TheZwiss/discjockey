@@ -103,7 +103,8 @@ def group_action(key: str, n: int, stopped: Mapping | None) -> dict | None:
         return None
     if key == "upgrade_ready":
         return _action("upgrade_all", words.upgrade_all_label(n), catalog.typed("upgrade apply", "--all"))
-    return _action("make_aiff", words.convert_all_label(n), catalog.typed("aiff convert", "--all", "--todo", "cdj"))
+    return _action("make_aiff", words.convert_all_label(n),
+                   catalog.typed("aiff convert", *scope_words({"kind": "cdj"})))
 
 
 def in_view(view: str, key: str | None) -> list[str]:
@@ -111,6 +112,42 @@ def in_view(view: str, key: str | None) -> list[str]:
     if view == "all":
         return []
     return ["--in", view if key is None else f"{view}:{key}"]
+
+
+def scope_words(scope: Mapping) -> list[str]:
+    """The words a typed `aiff convert` / `aiff rename` names the files of an AIFF `scope` with (`aiff_plan.plan`'s):
+    the songs asked, else `--all` with the view's `--in` or the CDJ group's `--todo cdj` (`aiff rename` takes no
+    `--todo`: a CDJ file is never a clean AIFF, so that plan never has a button)."""
+    if scope["kind"] == "tracks":
+        return list(scope["tracks"])
+    if scope["kind"] == "cdj":
+        return ["--all", "--todo", "cdj"]
+    return ["--all", *in_view(scope["view"], scope["key"])]
+
+
+def plan_block(plan: Mapping) -> tuple[str, str] | None:
+    """Why an AIFF plan can't run, with its colour (`AiffPlan.blocked_tone`); None when it can. A drive that is too full
+    comes first, in the problem tone (it takes more than a click); then rekordbox running while it holds a file of the
+    plan, where the run would stop at once."""
+    short = next((d for d in plan["space"] if not d["enough"]), None)
+    if short:
+        return words.short_drive_text(short), "problem"
+    found = plan["rekordbox"]
+    return (words.QUIT_FIRST, "muted") if found["running"] and found["needs_closed"] else None
+
+
+def plan_run(plan: Mapping, origin: str, only: str | None) -> dict | None:
+    """The button that runs the AIFF `plan` (`AiffPlan.run`); None with no file to change. `only` "rename" is Rename,
+    of a selection or a collection; else a selection is Convert and a view or the CDJ group Make AIFF. `origin`
+    "todo" words it as To-do does."""
+    if not plan["total"]:
+        return None
+    scope = plan["scope"]
+    method: ActionId = "rename" if only else "convert" if scope["kind"] == "tracks" else "make_aiff"
+    block = plan_block(plan)
+    label = words.aiff_run_label(plan["kinds"], plan["total"], scope["kind"] == "cdj" or origin == "todo")
+    command = catalog.typed("aiff rename" if only else "aiff convert", *scope_words(scope))
+    return _action(method, label, command, primary=True, blocked_text=block[0] if block else None)
 
 
 def library_actions(lib: Mapping) -> list[dict]:
@@ -121,8 +158,8 @@ def library_actions(lib: Mapping) -> list[dict]:
         return []
     if stopped := lib["aiff_stopped"]:
         return [resume_button(stopped["batch_id"], stopped["left"])]
-    return [_action("make_aiff", words.MAKE_AIFF,
-                    catalog.typed("aiff convert", "--all", *in_view(lib["view"], lib["key"])),
+    view = {"kind": "lossless", "view": lib["view"], "key": lib["key"]}
+    return [_action("make_aiff", words.MAKE_AIFF, catalog.typed("aiff convert", *scope_words(view)),
                     tip=words.MAKE_AIFF_TIP)]
 
 

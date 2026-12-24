@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action
-from ...hub.shapes.setup import Candidate
+from ...hub.shapes.setup import AiffPlan, AiffPlanKind, Candidate
 from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
 
@@ -75,6 +75,14 @@ ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # a row's away mark says its `file_state` again (a Library row, a To-do item; a count of rekordbox's `away` tracks does
 # not stand beside a `file_state`)
 AWAY_REPEATS = frozenset({"away"})
+# an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the empty plan's line
+# is the dry run's message, and the tone is the window's colour of the button's reason
+AIFF_PLAN_KEYS = frozenset(AiffPlan.__annotations__)
+AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone"})
+# a kind of a plan's files (`AiffPlanKind`): its words stand for the id, under the heading "Kind"
+AIFF_KIND_KEYS = frozenset(AiffPlanKind.__annotations__)
+AIFF_KIND_REPEATS = frozenset({"kind"})
+AIFF_KIND_HEADERS = {"label": "Kind"}
 # a free download (`FreeDownload`): whether it is SoundCloud's own button is said by its hint
 FREE_KEYS = frozenset(FreeDownload.__annotations__)
 FREE_REPEATS = frozenset({"direct"})
@@ -167,6 +175,8 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (FREE_REPEATS if keys == FREE_KEYS else frozenset())
             | (CANDIDATE_REPEATS if keys == CANDIDATE_KEYS else frozenset())
             | (AWAY_REPEATS if "file_state" in keys else frozenset())
+            | (AIFF_PLAN_REPEATS if keys == AIFF_PLAN_KEYS else frozenset())
+            | (AIFF_KIND_REPEATS if keys == AIFF_KIND_KEYS else frozenset())
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset()))
 
 
@@ -210,7 +220,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
                                             and k.split(".")[0] not in drawing | repeated)]
     if buttons and not verbose:
         shown = [k for k in shown if any(row.get(k) for row in rows)]
-    by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS}
+    by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS, AIFF_KIND_KEYS: AIFF_KIND_HEADERS}
     headers = {} if verbose else BUTTON_HEADERS if buttons else by_shape.get(frozenset(keys), {})
     return [(k, headers[k] if k in headers else
              label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))

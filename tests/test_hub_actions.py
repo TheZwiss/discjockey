@@ -132,6 +132,46 @@ def test_discard_for_several_songs_names_them_and_with_none_to_discard_is_blocke
     assert parsed(none["command"]).args["track_ids"] == ["local:c"]
 
 
+def plan_of(scope, total=1, *, kinds=("flac",), rekordbox=None, space=()):
+    """An AIFF plan as `actions.plan_run` reads it: `total` files of `kinds` in `scope`."""
+    return {"scope": {**scope, "label": "Selection"}, "total": total, "kinds": [{"kind": k} for k in kinds],
+            "space": list(space),
+            "rekordbox": rekordbox or {"state": "ready", "running": False, "needs_closed": False}}
+
+
+SCOPES = [{"kind": "tracks", "tracks": [*KEYS, *(f"local:{name}" for name in NAMES)]}, {"kind": "cdj"},
+          {"kind": "lossless", "view": "all", "key": None}, {"kind": "lossless", "view": "unlisted", "key": None},
+          *({"kind": "lossless", "view": view, "key": name} for view in ("playlist", "folder") for name in NAMES)]
+
+
+def scope_of(line):
+    """The scope a parsed `aiff` command names, as `call._all_scope` / `_selection` read its words."""
+    if line.args.get("track_ids"):
+        return {"kind": "tracks", "tracks": line.args["track_ids"]}
+    assert line.flags.all
+    if line.flags.todo:
+        return {"kind": line.flags.todo}
+    view, _, key = (line.flags.where or "all").partition(":")
+    return {"kind": "lossless", "view": view, "key": key or None}
+
+
+@pytest.mark.parametrize("only", [None, "rename"])
+@pytest.mark.parametrize("scope", SCOPES, ids=str)
+def test_the_button_of_a_plan_types_a_command_the_parser_reads_as_the_same_scope(scope, only):
+    if only and scope["kind"] == "cdj":
+        pytest.skip("`aiff rename` takes no --todo, and a CDJ plan of Rename alone never has a file")
+    button = actions.plan_run(plan_of(scope), "library", only)
+    line = parsed(button["command"])
+    method = "rename" if only else "convert" if scope["kind"] == "tracks" else "make_aiff"
+    assert button["id"] == method and method in {e.method for e in line.entries}
+    assert scope_of(line) == scope
+    assert button["primary"] and not button["blocked"] and button["tip_text"] is None
+
+
+def test_a_plan_with_no_file_to_change_has_no_button():
+    assert actions.plan_run(plan_of({"kind": "cdj"}, total=0, kinds=()), "library", None) is None
+
+
 def test_the_rules_hold_for_every_mix_of_facts():
     steps = [None, *({"action": act, "why_not": why, "lossy": lossy, "cdj": cdj} for act, why, lossy, cdj in (
         ("convert", None, False, None), ("convert", None, True, None), ("convert", None, True, {"short": "x"}),

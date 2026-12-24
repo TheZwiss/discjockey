@@ -1574,11 +1574,26 @@ def _aiff_rows(aiff: Mapping) -> list[dict]:
 
 
 def aiff_plan_words(plan: Mapping, origin: str = "library", only: str | None = None) -> dict:
-    """`aiff_plan().plan` (`AiffPlan`): `aiff_plan.AiffPlan.to_dict()` with what its panel says over it: `left_text`,
-    the title of the files left as they are (a selection's `skipped`, a view's or the CDJ group's `waiting`: one of
-    the two is empty). `origin` (where the panel was opened from) and `only` (the plan's) change no text yet."""
-    left = len(plan["skipped"]) + sum(w["n"] for w in plan["waiting"])
-    return {**plan, "left_text": words.aiff_left_title(left)}
+    """`aiff_plan().plan` (`AiffPlan`): `aiff_plan.AiffPlan.to_dict()` with what its panel says over it and the button
+    that runs it: `title_text`, `sub_text`, `empty_text` (no file to change and none left out), `left_text` (the title
+    of the files left as they are: a selection's `skipped`, a view's or the CDJ group's `waiting`, one of the two is
+    empty), `run` and `blocked_tone`. `origin` is where the panel was opened from (`"library"` or `"todo"`, words
+    only), `only` the plan's."""
+    from . import actions  # at call time: actions imports catalog, which imports this module
+    scope, total = plan["scope"], plan["total"]
+    waiting = sum(w["n"] for w in plan["waiting"])
+    left = len(plan["skipped"]) + waiting
+    run = actions.plan_run(plan, origin, only)
+    block = actions.plan_block(plan) if run else None
+    # a plan of Rename alone says nothing of the files that need a Convert, so it can't call them clean AIFFs
+    empty = words.NOTHING_TO_CHANGE if only else words.aiff_empty_text(scope["kind"])
+    return {**plan,
+            "title_text": words.aiff_plan_title(scope, waiting, total, origin),
+            "sub_text": words.aiff_plan_sub(scope, total),
+            "empty_text": None if total or left else empty,
+            "left_text": words.aiff_left_title(left),
+            "run": run,
+            "blocked_tone": block[1] if block else None}
 
 
 def upgrade_ways(up: Mapping, key: str) -> dict:

@@ -7,8 +7,8 @@ those of `docs/hub-bridge-contract.md` ("Tidy-up and the move log", "Read with n
 maps a job kind to the shape of its `JobFinished.result`."""
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-from .common import (CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result, StateTone,
-                     TextPart, Tone, TrackRow)
+from .common import (Action, CardTone, Confirm, Empty, FailNext, MarkTone, PlaylistLine, PlaylistService, Result,
+                     StateTone, TextPart, Tone, TrackRow)
 from .kernel import F, alias, shape
 from .library import Browser, Crate, LibraryView, PlaylistInfo, PlaylistTrack, Service
 from .todo import AiffBatchResult, CdjWords, UndoResult
@@ -1406,7 +1406,19 @@ class AiffPlanRekordbox(TypedDict):
 @shape
 class AiffPlan(TypedDict):
     """The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's
-    Convert all (`aiff_plan.AiffPlan.to_dict`, with the text of `views.aiff_plan_words`)."""
+    Convert all (`aiff_plan.AiffPlan.to_dict`, with the text and the button of `views.aiff_plan_words`)."""
+    title_text: Annotated[str, F("What the plan is about: \"3 tracks selected\", \"2 files for CDJs\", \"Make all "
+                                 "lossless files AIFF\".", shown=False)]
+    sub_text: Annotated[str, F("The line under it, how many can change or where: \"2 can become clean AIFF\", "
+                               "\"Convert all · 2\", \"in Hard Bounce\", \"Nothing to change\".", shown=False)]
+    empty_text: Annotated[str | None, F("The plan has no file to change and none left out: \"Every lossless file "
+                                        "here is a clean AIFF already.\"; null otherwise.", shown=False)]
+    run: Annotated[Action | None, F("The button that runs the plan (Convert, Rename, Make AIFF) with the command that "
+                                    "does the same; null with no file to change. Blocked for a drive that is too full "
+                                    "or for rekordbox being open while it holds a file of the plan.")]
+    blocked_tone: Annotated[Literal["problem", "muted"] | None, F(
+        "The colour of `run.blocked_text`: `problem` for a drive that is too full, which takes more than a click, "
+        "`muted` for rekordbox being open; null when it can run.", shown=False)]
     scope: Annotated[AiffPlanScope, F("The scope as asked plus `label`.")]
     items: Annotated[list[AiffPlanItem], F("The files the run would change, in order.")]
     skipped: Annotated[list[AiffLeft], F("A `tracks` scope only: the songs left as they are.")]

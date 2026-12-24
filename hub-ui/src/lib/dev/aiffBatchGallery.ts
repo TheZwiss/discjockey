@@ -2,7 +2,7 @@
 // that holds a fixed plan or batch and never asks the bridge (its `load` does nothing; Make, Stop and Resume are the
 // real flow's, so a press in the gallery would run against the fake bridge like any page).
 import type { AiffPlan, AiffPlanItem, AiffScope } from '../bridge/types';
-import { aiffPlanWords } from '../bridge/fake/convert';
+import { aiffPlanWords, type PlanFacts } from '../bridge/fake/convert';
 import { AiffBatchFlow, type AiffRunView } from '../decisions/flows.svelte';
 import { scopeKey } from '../decisions/aiffBatchModel';
 import type { BatchEnd, RunRow } from '../decisions/decisionModel';
@@ -34,7 +34,7 @@ function item(n: number, kind: string): AiffPlanItem {
     path: `${DRIVE}/Music/${n}.flac`, new_path: `${DRIVE}/Music/${NAMES[n % NAMES.length]}.aiff`,
     superseded: k.action === 'convert' ? `Superseded/${n}.flac` : null, bytes: k.action === 'convert' ? 52 * MB : 0, cdj: null };
 }
-function plan(scope: AiffScope, label: string, kinds: [string, number][], o: Partial<AiffPlan> = {}): AiffPlan {
+function plan(scope: AiffScope, label: string, kinds: [string, number][], o: Partial<PlanFacts> = {}): AiffPlan {
   let n = 1;
   const items = kinds.flatMap(([kind, count]) => Array.from({ length: count }, () => item(n++, kind)));
   const needed = items.reduce((a, i) => a + i.bytes, 0);

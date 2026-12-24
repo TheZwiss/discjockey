@@ -61,8 +61,9 @@ export interface Bridge {
   rekordbox_status(): Promise<Res<RekordboxStatusAnswer>>;
   /** What Make all lossless files AIFF, a selection's Convert or the CDJ group's Convert all would do now (issue 33
    *  stage D): a read of the files' stored facts, no decoding; own files whose facts are not stored yet (at most 50) are
-   *  probed in memory and never stored, as the run fills them first. `refused` for a scope that is none of the three */
-  aiff_plan(scope: AiffScope): Promise<Res<AiffPlanAnswer>>;
+   *  probed in memory and never stored, as the run fills them first. `refused` for a scope that is none of the three.
+   *  `only` 'rename' plans Rename's answer alone; `origin` words the plan as To-do does (never changes its files) */
+  aiff_plan(scope: AiffScope, only?: 'rename' | null, origin?: 'library' | 'todo'): Promise<Res<AiffPlanAnswer>>;
   // read with network (refused with sync_running during any sync)
   search_candidates(track_id: string): Promise<Res<Candidates>>;
   preview(track_id: string, candidate: Candidate): Promise<Res<PreviewAnswer>>;

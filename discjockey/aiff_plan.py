@@ -54,7 +54,6 @@ AIFF_LINE = "AIFF · 16-bit · 44.1 kHz"  # what a Convert makes (the details ca
 # version waiting (the upgrade decision stands)
 NO_ANSWER = ("file_missing", "downloaded", "upgrade_waits")
 UNREADABLE = "Discjockey couldn't read this file. Nothing was changed."
-NOTHING_TO_CHANGE = "Nothing to change: these are clean AIFFs already."
 
 MOST_UNREAD = 50  # a dry run reads this many files that lack stored facts (in memory); more are `library facts`'s
 

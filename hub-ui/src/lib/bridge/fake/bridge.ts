@@ -1675,8 +1675,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!ids.length) return fail('refused', 'None of these can be upgraded right now.');
       return runAiff(againButton('upgrade_all', 'upgrade apply', '--all'), 'upgrade_all', ids);
     },
-    async aiff_plan(scope: AiffScope) {
-      const r = planOf(s, scope);
+    async aiff_plan(scope: AiffScope, only: 'rename' | null = null, origin: 'library' | 'todo' = 'library') {
+      if (origin !== 'library' && origin !== 'todo') return fail('refused', 'origin must be one of library, todo');
+      const r = planOf(s, scope, only ?? undefined, origin);
       return 'refused' in r ? fail('refused', r.refused) : ok({ plan: r.plan });
     },
     async convert(track_ids: string[], origin: 'library' | 'todo' = 'library') {

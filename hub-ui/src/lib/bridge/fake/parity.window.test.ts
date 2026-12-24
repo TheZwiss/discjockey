@@ -8,11 +8,11 @@ import { sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { readBlockIn } from '../../stores/hub';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult } from '../types';
+  ProblemKind, ItemResult, AiffPlan } from '../types';
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
-import { aiffEndNote, madeWords } from '../../decisions/aiffBatchModel';
+import { aiffEndNote, blockReason, emptyWords, madeWords, panelHead, panelPhase, runLabel } from '../../decisions/aiffBatchModel';
 import {
   batchCheckCard, batchEnd, canTryAgain, checkCard, endGroups, endNote, endNoteSaysCount, endRows, endWords, checkRow,
   doneLabel, isOwnCheck, keptLine, leftTitle, notDoneTitle, replacedCard, resumeLabel, sameTrackWhy, sinceText, undoFoot,
@@ -125,9 +125,6 @@ const ENGINE_ONLY_FNS = new Set([
   'undone_words',
   // the sentence of a song a batch skipped (V6.5/V6.6): the window shows the answer's `message` as it comes
   'item_text',
-  // the title of the files a plan leaves (V6.5/V6.6, E5c2): the panel puts "Left as they are" and a number of its own
-  // over them
-  'aiff_plan_words',
   // a running batch's words (V6.5/V6.6): the window's `runLabel` / `aiffRunLabel` say the lead alone and count in the
   // panels' templates
   'batch_progress',
@@ -174,7 +171,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window offers Try again after a song changed meanwhile: the request carries the old rev, so it never goes through
   'next_changed',
   // the window draws a Now row with a dash for a format nobody knows; the engine draws none
-  'card_unknown_format']);
+  'card_unknown_format',
+  // the window prints a number without its thousands, and knows no plan of Rename alone (V6.5/V6.6, E5c3)
+  'plan_head_thousands', 'plan_run_rename_only']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -236,6 +235,18 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     rows: aiffRows(aiff).map((r) => ({ label: r.k, text: r.v?.replaceAll('\u2011', '-') ?? null, file_name: r.from ?? null,
       new_name: r.to ?? null })),
     outcomes: aiffOutcomes(aiff, { state, running }), lossy_text: aiffNotes(aiff).below[0]?.text ?? null }),
+  // the head, the button and the empty state of a plan, as the panel still works them out (V6.5/V6.6, E5c3):
+  // `panelHead`, `runLabel`, `blockReason` and `emptyWords`; the title of the files left ("3 left as they are") is the
+  // engine's alone, the panel puts "Left as they are" and a number of its own over them
+  aiff_plan_words: (plan: AiffPlan, origin: 'library' | 'todo' = 'library') => {
+    const head = panelHead(plan.scope, plan, origin);
+    const block = plan.total ? blockReason(plan) : null;
+    const empty = panelPhase({ phase: 'ready', plan }, null) === 'empty';
+    return { title_text: head.title, sub_text: head.sub, empty_text: empty ? emptyWords(plan.scope) : null,
+      run: plan.total ? { label: runLabel(plan.scope, plan, origin), blocked: !!block, blocked_text: block?.text ?? null }
+        : null,
+      blocked_tone: block?.tone ?? null };
+  },
   // the two lists of an end, as the Upgrade panel still works them out (V6.5/V6.6, E5b4): `endRows` over the rows the
   // panel started with, their folder its second line, the mark by the row's state
   batch_end_lists: (results: ItemResult[], songs: Record<string, EndSong>) => {

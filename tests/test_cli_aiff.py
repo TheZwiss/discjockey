@@ -672,7 +672,7 @@ def test_a_dry_run_is_the_plan_the_window_shows_and_takes_no_lock_of_its_own(wor
     assert env["job"] is not None and env["data"]["plan_id"].startswith("plan:")  # the read ran as a job; its plan is saved
     plan = env["data"]["plan"]
     assert set(plan) == {"scope", "items", "skipped", "waiting", "left_text", "kinds", "lossy", "total", "space",
-                         "superseded_bytes", "rekordbox"}
+                         "superseded_bytes", "rekordbox", "title_text", "sub_text", "empty_text", "run", "blocked_tone"}
     assert plan["scope"] == {"kind": "lossless", "view": "all", "key": None, "label": "All tracks"}
     assert [(i["track"], i["action"], i["kind"]) for i in plan["items"]] == [
         (found.tracks[2], "rename", "name"), (found.tracks[3], "rename", "name"), (found.tracks[5], "convert", "aiff_hires")]

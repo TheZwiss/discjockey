@@ -139,7 +139,7 @@ def test_the_plan_read_answers_every_scope_in_one_shape(hub):
     lib, box, api, rec = hub()
     one = api.aiff_plan({"kind": "tracks", "tracks": [lib.tracks[0], lib.tracks[4]]})["plan"]
     assert set(one) == {"scope", "items", "skipped", "waiting", "left_text", "kinds", "lossy", "total", "space",
-                        "superseded_bytes", "rekordbox"}
+                        "superseded_bytes", "rekordbox", "title_text", "sub_text", "empty_text", "run", "blocked_tone"}
     assert (one["scope"]["label"], one["total"], one["lossy"]) == ("Selection", 1, 1)
     assert [s["reason"] for s in one["skipped"]] == ["named_already"]
     assert (one["waiting"], one["left_text"]) == ([], "1 left as it is")
@@ -161,6 +161,8 @@ def test_the_plan_read_while_a_writer_holds_rekordbox_lock_takes_rekordbox_as_la
         plan = api.aiff_plan({"kind": "tracks", "tracks": [lib.tracks[0], lib.tracks[1]]})["plan"]
     assert plan["total"] == 2 and plan["rekordbox"]["state"] == "ready"
     assert plan["rekordbox"]["needs_closed"] is True          # no lookup: any file may be in rekordbox
+    assert plan["rekordbox"]["writing"] is True               # ... said before the words, which are the same then
+    assert plan["run"]["label"] == "Make 2 files AIFF" and not plan["run"]["blocked"]
 
 
 @pytest.mark.parametrize("scope", [None, "cdj", {}, {"kind": "all"}, {"kind": "tracks", "tracks": []},
@@ -187,6 +189,25 @@ def test_the_tags_of_a_file_are_read_once_until_the_file_changes(hub, monkeypatc
     file.write_bytes(file.read_bytes() + b"\0")              # the file changed: its key is new
     api.aiff_plan(scope)
     assert len(reads) > first
+
+
+def test_the_plans_button_runs_it_the_way_of_its_scope(hub):
+    lib, box, api, rec = hub(running=True)
+    two = [lib.tracks[0], lib.tracks[1]]
+    one = api.aiff_plan({"kind": "tracks", "tracks": two})["plan"]
+    assert (one["run"]["id"], one["run"]["command"]) == ("convert", f"aiff convert {two[0]} {two[1]}")
+    assert (one["run"]["blocked_text"], one["blocked_tone"]) == ("Quit rekordbox before you start", "muted")
+    assert (one["title_text"], one["sub_text"], one["empty_text"]) == ("2 tracks selected", "2 can become clean AIFF",
+                                                                       None)
+    every = api.aiff_plan({"kind": "lossless", "view": "all"})["plan"]
+    assert (every["run"]["id"], every["run"]["command"]) == ("make_aiff", "aiff convert --all")
+    assert api.aiff_plan({"kind": "cdj"})["plan"]["run"] is None
+    renamed = api.aiff_plan({"kind": "tracks", "tracks": two}, "rename")["plan"]
+    assert renamed["run"] is None or renamed["run"]["id"] == "rename"
+    todo = api.aiff_plan({"kind": "tracks", "tracks": two}, origin="todo")["plan"]
+    assert (todo["title_text"], todo["run"]["label"]) == ("2 files for CDJs", "Convert 2 to AIFF")
+    assert todo["run"]["command"] == one["run"]["command"]   # words only: the same files
+    assert api.aiff_plan({"kind": "cdj"}, origin="nowhere")["kind"] == "refused"
 
 
 # --- the jobs ---

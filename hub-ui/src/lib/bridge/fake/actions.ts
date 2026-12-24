@@ -1,7 +1,9 @@
 // Fake mode only: the buttons an answer offers (`Action`), as discjockey/hub/actions.py builds them: the window's own
 // decision functions, moved here and joined into the one list.
-import type { Action, ActionId, Library, TodoGroupKey, TrackDetail } from '../types';
+import { count, sizeWords } from '../../format';
+import type { Action, ActionId, AiffPlan, AiffScope, Library, TodoGroupKey, TrackDetail } from '../types';
 import { fileStateText } from './data';
+import { filesCount } from './importWords';
 
 /** `shlex.quote`: a word the shell takes as typed. */
 const quote = (w: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'"'"'`)}'`);
@@ -28,6 +30,47 @@ export const wayWords = (way: 'same_track' | 'new_track'): [string, string] => [
 /** `actions.in_view`: `--in` for a Library view, no words for All tracks */
 export const inView = (view: string, key: string | null): string[] =>
   (view === 'all' ? [] : ['--in', key === null ? view : `${view}:${key}`]);
+
+/** `actions.scope_words`: the words a typed `aiff convert` / `aiff rename` names a scope's files with */
+export function scopeWords(scope: AiffScope): string[] {
+  if (scope.kind === 'tracks') return scope.tracks;
+  if (scope.kind === 'cdj') return ['--all', '--todo', 'cdj'];
+  return ['--all', ...inView(scope.view, scope.key ?? null)];
+}
+
+type PlanFacts = Pick<AiffPlan, 'scope' | 'kinds' | 'total' | 'space' | 'rekordbox'>;
+
+/** `words.drive_name` */
+const driveName = (folder: string): string => /^\/Volumes\/([^/]+)/.exec(folder)?.[1] ?? 'this Mac';
+
+/** `actions.plan_block`: why a plan can't run, and its colour; a drive that is too full comes first. */
+export function planBlock({ space, rekordbox }: PlanFacts): { text: string; tone: 'problem' | 'muted' } | null {
+  const short = space.find((d) => !d.enough);
+  if (short) {
+    return { tone: 'problem',
+      text: `Not enough space on ${driveName(short.drive)}: ${sizeWords(short.needed)} needed, ${sizeWords(short.free)} free` };
+  }
+  return rekordbox.running && rekordbox.needs_closed ? { tone: 'muted', text: 'Quit rekordbox before you start' } : null;
+}
+
+/** `words.aiff_run_label` */
+function runLabel(kinds: PlanFacts['kinds'], total: number, cdj: boolean): string {
+  if (cdj) return `Convert ${count(total)} to AIFF`;
+  if (kinds.every((k) => k.kind === 'name')) {
+    return total === 1 ? 'Give 1 file its clean name' : `Give ${count(total)} files their clean names`;
+  }
+  return `Make ${filesCount(total)} AIFF`;
+}
+
+/** `actions.plan_run`: the button that runs a plan; null with no file to change. */
+export function planRun(plan: PlanFacts, origin: 'library' | 'todo', only?: 'rename' | null): Action | null {
+  const { scope, total } = plan;
+  if (!total) return null;
+  const method = only ? 'rename' : scope.kind === 'tracks' ? 'convert' : 'make_aiff';
+  return action(method, runLabel(plan.kinds, total, scope.kind === 'cdj' || origin === 'todo'),
+    typed(only ? 'aiff rename' : 'aiff convert', ...scopeWords(scope)),
+    { primary: true, blocked_text: planBlock(plan)?.text ?? null });
+}
 
 /** The head button of a To-do group (`actions.group_action`): Resume while its batch is stopped, else Upgrade all or
  *  Convert all from two songs that can run now; null for every other group. */

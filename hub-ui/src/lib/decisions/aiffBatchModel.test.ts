@@ -18,6 +18,7 @@ const CDJ: AiffScope = { kind: 'cdj' };
 function plan(o: Partial<AiffPlan> = {}, scope: AiffScope = SEL, label = 'Selection'): AiffPlan {
   const items = o.items ?? [item(1), item(2)];
   return { scope: { ...scope, label } as AiffPlan['scope'], items, skipped: [], waiting: [], left_text: null,
+    title_text: '', sub_text: '', empty_text: null, run: null, blocked_tone: null,
     kinds: [{ kind: 'flac', label: 'FLAC → AIFF', n: items.length }], lossy: 0, total: items.length,
     space: [{ drive: '/Volumes/Example Drive/Music', needed: 100_000_000, free: 400_000_000_000, enough: true }],
     superseded_bytes: 60_000_000, rekordbox: { state: 'ready', running: false, needs_closed: true }, ...o };

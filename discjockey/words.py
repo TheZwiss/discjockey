@@ -17,11 +17,11 @@ import re
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from . import convert, missing, ops, playlist_words, rbstep, rename, report
+from . import convert, missing, ops, playlist_words, rbstep, rename, report, scanner
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
@@ -2542,6 +2542,59 @@ AIFF_LOSSY = "An AIFF made from this sounds the same and takes 5–10 times the 
 def aiff_space_text(size: int) -> str:
     """The Space row of a Convert: the room the new file takes, and where the old one goes."""
     return f"+{convert.size_text(size)}; your original goes to Superseded/"
+
+
+# the head and the button of an AIFF plan (`AiffPlan.title_text`, `sub_text`, `empty_text`, `run`)
+NOTHING_TO_CHANGE = "Nothing to change: these are clean AIFFs already."
+EMPTY_VIEW = "Every lossless file here is a clean AIFF already."
+NOTHING_SHORT = "Nothing to change"
+
+
+def aiff_plan_title(scope: Mapping, waiting: int, total: int, origin: str) -> str:
+    """What an AIFF plan is about: a view's "Make all lossless files AIFF", the CDJ group's files (those that wait
+    included: `waiting` of them, `total` can change), else the songs asked, which To-do calls files for CDJs
+    (`origin`)."""
+    if scope["kind"] == "lossless":
+        return MAKE_AIFF_TIP
+    if scope["kind"] == "cdj":
+        return f"{files_count(total + waiting)} for CDJs"
+    asked = len(scope["tracks"])
+    return f"{files_count(asked)} for CDJs" if origin == "todo" else f"{tracks_count(asked)} selected"
+
+
+def aiff_plan_sub(scope: Mapping, total: int) -> str:
+    """The line under the title: where a view's plan looks, else how many of the `total` can change."""
+    if scope["kind"] == "lossless":
+        return f"in {scope['label']}"
+    if not total:
+        return NOTHING_SHORT
+    return convert_all_label(total) if scope["kind"] == "cdj" else f"{count(total)} can become clean AIFF"
+
+
+def aiff_empty_text(kind: str) -> str:
+    """A plan of the scope `kind` with no file to change and none left out."""
+    return EMPTY_VIEW if kind == "lossless" else NOTHING_TO_CHANGE
+
+
+def aiff_run_label(kinds: Sequence[Mapping], total: int, cdj: bool) -> str:
+    """The button that runs a plan of `total` files of these `kinds` (`AiffPlan.kinds`): the CDJ group and To-do
+    (`cdj`) convert; a plan of clean names only says what it does, since a clean AIFF can't be made AIFF."""
+    if cdj:
+        return f"Convert {count(total)} to AIFF"
+    if all(k["kind"] == "name" for k in kinds):
+        return "Give 1 file its clean name" if total == 1 else f"Give {count(total)} files their clean names"
+    return f"Make {files_count(total)} AIFF"
+
+
+def drive_name(folder: str) -> str:
+    """The drive a folder is on by name: an external drive's own, else "this Mac"."""
+    return scanner.volume_of(Path(folder)) or "this Mac"
+
+
+def short_drive_text(space: Mapping) -> str:
+    """Why a plan can't run: its drive `space` (an `AiffPlanSpace`) has not the room."""
+    return (f"Not enough space on {drive_name(space['drive'])}: {convert.size_text(space['needed'])} needed, "
+            f"{convert.size_text(space['free'])} free")
 
 
 def aiff_blocked_text(why_not: str | None, action: str | None, rb_state: str, running: bool) -> str | None:

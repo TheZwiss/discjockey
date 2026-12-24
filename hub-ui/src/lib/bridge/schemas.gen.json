@@ -627,8 +627,35 @@
     },
     "AiffPlan": {
       "additionalProperties": false,
-      "description": "The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's Convert all (`aiff_plan.AiffPlan.to_dict`, with the text of `views.aiff_plan_words`).",
+      "description": "The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's Convert all (`aiff_plan.AiffPlan.to_dict`, with the text and the button of `views.aiff_plan_words`).",
       "properties": {
+        "blocked_tone": {
+          "anyOf": [
+            {
+              "enum": [
+                "problem",
+                "muted"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The colour of `run.blocked_text`: `problem` for a drive that is too full, which takes more than a click, `muted` for rekordbox being open; null when it can run.",
+          "x-shown": false
+        },
+        "empty_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The plan has no file to change and none left out: \"Every lossless file here is a clean AIFF already.\"; null otherwise.",
+          "x-shown": false
+        },
         "items": {
           "description": "The files the run would change, in order.",
           "items": {
@@ -667,6 +694,18 @@
           "description": "rekordbox as the plan found it.",
           "x-shown": true
         },
+        "run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The button that runs the plan (Convert, Rename, Make AIFF) with the command that does the same; null with no file to change. Blocked for a drive that is too full or for rekordbox being open while it holds a file of the plan.",
+          "x-shown": true
+        },
         "scope": {
           "$ref": "#/$defs/AiffPlanScope",
           "description": "The scope as asked plus `label`.",
@@ -688,10 +727,20 @@
           "type": "array",
           "x-shown": true
         },
+        "sub_text": {
+          "description": "The line under it, how many can change or where: \"2 can become clean AIFF\", \"Convert all · 2\", \"in Hard Bounce\", \"Nothing to change\".",
+          "type": "string",
+          "x-shown": false
+        },
         "superseded_bytes": {
           "description": "What `Superseded/` takes.",
           "type": "integer",
           "x-shown": true
+        },
+        "title_text": {
+          "description": "What the plan is about: \"3 tracks selected\", \"2 files for CDJs\", \"Make all lossless files AIFF\".",
+          "type": "string",
+          "x-shown": false
         },
         "total": {
           "description": "How many items.",
@@ -708,6 +757,11 @@
         }
       },
       "required": [
+        "title_text",
+        "sub_text",
+        "empty_text",
+        "run",
+        "blocked_tone",
         "scope",
         "items",
         "skipped",
