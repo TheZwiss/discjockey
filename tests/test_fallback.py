@@ -196,8 +196,7 @@ RAW = {"id": 5, "title": "Backbone", "permalink_url": "https://soundcloud.com/es
 
 def test_free_download_reads_gates_and_the_download_button():
     assert free_download(RAW) == {"url": "https://droploud.com/gate/96e6", "host": "droploud.com", "direct": False,
-                                  "page": "https://soundcloud.com/eskha/eskha-backbone", "title": "Backbone",
-                                  "uploader": "ESKHA"}
+                                  "title": "Backbone", "uploader": "ESKHA"}
     # a known gate host counts whatever the button says; a shop link does not
     assert free_download({**RAW, "purchase_url": "https://www.hypeddit.com/x/y", "purchase_title": "Buy"})["host"] \
         == "hypeddit.com"
@@ -207,6 +206,21 @@ def test_free_download_reads_gates_and_the_download_button():
     assert free_download({**RAW, "purchase_url": None}) is None
     direct = free_download({**RAW, "downloadable": True, "has_downloads_left": True})
     assert direct["direct"] and direct["url"] == RAW["permalink_url"]
+
+
+@pytest.mark.parametrize("private", [{"permalink_url": "https://soundcloud.com/eskha/eskha-backbone/s-MadeUp1"},
+                                     {"sharing": "private"}])
+def test_a_private_upload_s_free_download_holds_no_secret_link(private):
+    raw = {**RAW, **private}
+    direct = free_download({**raw, "downloadable": True, "has_downloads_left": True})
+    assert direct["direct"] and direct["url"] is None  # `acquire` still fetches the original, by the track's id
+    gate = free_download(raw)
+    assert gate["url"] == "https://droploud.com/gate/96e6"  # a gate page is no secret: it stays
+    assert "s-MadeUp1" not in str(direct) and "s-MadeUp1" not in str(gate)
+
+
+def test_a_buy_link_that_holds_a_secret_is_no_offer():
+    assert free_download({**RAW, "purchase_url": "https://soundcloud.com/eskha/other/s-MadeUp1"}) is None
 
 
 def test_free_downloads_asks_only_for_soundcloud_and_survives_a_failed_lookup():

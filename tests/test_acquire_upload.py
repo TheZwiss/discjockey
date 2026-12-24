@@ -9,13 +9,14 @@ from test_acquire_accounts import AccountFallback, RecordingPacer, setup
 
 from discjockey.acquire import GIVE_UP_AFTER, MISSES_PER_TRACK, make_ready, upload_candidate
 from discjockey.events import CancelToken, SourceChosen, Tracker
+from discjockey.fallback import free_download
 from discjockey.models import Candidate, SourceTrack
 
 SC_ID, YT_ID = "900000101", "EXAMPLEid01"
 SC_KEY, YT_KEY = f"soundcloud:{SC_ID}", f"youtube_music:{YT_ID}"
 GATE = {"url": "https://hypeddit.com/example", "host": "hypeddit.com", "direct": False,
-        "page": "https://soundcloud.com/example-label/example", "title": "Gimme Gimme", "uploader": "example-label"}
-DIRECT = {**GATE, "url": GATE["page"], "host": "soundcloud.com", "direct": True}
+        "title": "Gimme Gimme", "uploader": "example-label"}
+DIRECT = {**GATE, "url": "https://soundcloud.com/example-label/example", "host": "soundcloud.com", "direct": True}
 
 
 def sc_upload(account_only=False, dur=156000):
@@ -614,6 +615,21 @@ def test_a_public_upload_sends_no_token(tmp_path):
     a, _ = acquirer(None, fb)
     get(a, tmp_path, sc_upload())
     assert fb.secrets == [("download", None)]
+
+
+def test_a_private_upload_s_original_is_still_fetched_and_its_offer_holds_no_token(tmp_path):
+    class PrivateDownload(SecretFallback):
+        def free_downloads(self, cands):  # the real reading of SoundCloud's answer for the upload
+            raw = {"permalink_url": f"https://soundcloud.com/example-label/example/{SECRET}", "sharing": "private",
+                   "downloadable": True, "has_downloads_left": True, "title": "Gimme Gimme"}
+            return [{**free_download(raw), "key": c.key} for c in cands]
+
+    fb = PrivateDownload()
+    a, _ = acquirer(None, fb)
+    r = get(a, tmp_path, private_upload())
+    assert r.kind == "ready" and fb.downloads == [f"direct:{SC_ID}"] and fb.secrets == [("download", SECRET)]
+    assert [(o["direct"], o["url"]) for o in r.free_downloads] == [(True, None)]
+    assert SECRET not in str(r.free_downloads)
 
 
 def test_the_token_never_reaches_the_report_the_events_or_the_log(tmp_path):

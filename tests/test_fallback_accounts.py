@@ -4,7 +4,7 @@ import yt_dlp
 
 from discjockey import fallback as fb
 from discjockey.fallback import FallbackSource
-from discjockey.models import Candidate, SourceTrack
+from discjockey.models import Candidate, SourceTrack, has_secret, page_secret
 
 T = SourceTrack("t1", "Gimme Gimme", ("Vatoz Locoz",), "Album", None, 156000, "DECE72605755")
 
@@ -319,3 +319,19 @@ def test_a_secret_token_is_scrubbed_from_errors_and_yt_dlp_s_messages():
     err = RuntimeError("[soundcloud] 1: failed\nhttps://x/?secret_token=s-Tok")
     assert "s-Tok" not in fb.short_error(RuntimeError("see https://x/?secret_token=s-Tok"))
     assert fb.short_error(err) == "[soundcloud] 1: failed"
+    assert fb.short_error(RuntimeError("HTTP Error 404: https://soundcloud.com/artist/song/s-Tok: gone")) == \
+        "HTTP Error 404: https://soundcloud.com/artist/song/…: gone"
+
+
+@pytest.mark.parametrize("url,token", [
+    ("https://soundcloud.com/artist/song/s-MadeUp1", "s-MadeUp1"),
+    ("https://soundcloud.com/artist/song/s-MadeUp1?utm_source=x", "s-MadeUp1"),
+    ("https://soundcloud.com/artist/sets/a-set/s-MadeUp1", "s-MadeUp1"),
+    ("https://soundcloud.com/artist/song", None),
+    ("https://soundcloud.com/artist/s-o-s", None),  # a public song whose address starts with "s-"
+    ("https://soundcloud.com/artist/sets/s-o-s", None),  # and a public set
+    ("https://hypeddit.com/artist/song/s-o-s", None),  # nobody else's address holds one
+])
+def test_a_page_link_s_secret_token(url, token):
+    assert page_secret(url) == token
+    assert has_secret(url) is (token is not None)

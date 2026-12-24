@@ -773,6 +773,12 @@ def test_public_sets_and_tracks_carry_no_token(world, paths):
     assert source.parse_track(fixture("tracks_batch1.json")[1], "s-SetTok123").secret() is None  # not private
 
 
+def test_a_public_song_whose_address_starts_with_s_has_no_token():
+    track = source.parse_track({"id": 1, "title": "Artist - SOS", "sharing": "public",
+                                "permalink_url": "https://soundcloud.com/someartist/s-o-s"}, "s-MadeUp1")
+    assert track.secret() is None and track.public_link() == "https://soundcloud.com/someartist/s-o-s"
+
+
 def test_the_token_is_no_field_of_the_track(world, paths):
     import dataclasses
     world.set_resolve = fixture("private_set_resolve.json")

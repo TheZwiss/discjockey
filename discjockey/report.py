@@ -12,7 +12,7 @@ from urllib.parse import quote_plus
 from .events import Result
 from .library import Paths
 from . import models
-from .models import SERVICE_NAMES, SOURCE_NAMES, Action
+from .models import SERVICE_NAMES, SOURCE_NAMES, Action, shown_offers
 from .names import expected_stem
 
 SECTIONS = [
@@ -399,7 +399,7 @@ def render_not_lossless(state: dict) -> str:
             hidden = " (hidden)" if e.get("hidden") else ""
             out.append(f"- **{e['artist']} - {e['title']}**{hidden} ({detail}) · {service_link(track_id)}"
                        f"{buy_links(e['artist'], e['title'])}")
-            for f in e.get("free_downloads") or []:
+            for f in shown_offers(e.get("free_downloads")):
                 what = "on SoundCloud" if f.get("direct") else f"on {f.get('host')}"
                 out.append(f"  - Free download from the artist {what}: [{f.get('title') or 'link'}]({f['url']})"
                            + (f" (uploaded by {f['uploader']})" if f.get("uploader") else ""))

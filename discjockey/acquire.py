@@ -9,9 +9,9 @@ from typing import Any, Callable
 from . import audio, quality
 from .accounts import ACCOUNT_KBPS, ACCOUNT_OF, PREMIUM_MIN_KBPS, signal_of, stream_rank, tier
 from .events import AccountUsage, Checked, Emit, Message, SourceChosen, Tracker, no_emit, null_tracker
-from .fallback import drm_protected, scrub, short_error, stream_url
+from .fallback import drm_protected, short_error, stream_url
 from .matching import duration_ok, fallback_match, isrc_match, qobuz_match, rank
-from .models import Candidate, SourceTrack
+from .models import Candidate, SourceTrack, scrub
 
 QOBUZ_TRIES_PER_STEP = 2
 MAX_FALLBACK_DOWNLOADS = 3

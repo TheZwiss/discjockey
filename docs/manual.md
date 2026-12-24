@@ -334,7 +334,8 @@ Mixes = https://music.youtube.com/playlist?list=...
   Go+ login when you set one up). Only after that it searches YouTube Music, SoundCloud and YouTube. An upload that
   only Go+ plays in full (everyone else gets a 30 s preview) is downloaded only through your Go+ login. If Go+ gives it
   at about 128 kbps only, that stream counts like any other source of that quality: a better one, or an equal one
-  that costs no Go+ download, goes first.
+  that costs no Go+ download, goes first. A private upload's free download is fetched the same way, but you get no link
+  to it: its address holds a secret key to the upload, which Discjockey never shows or writes into a report.
 - **In the Terminal:** `playlist add <link> [--folder <name>] [--at <place>] [--off]`, `playlist remove <playlist>`,
   `playlist rename <playlist> <new folder>`, `playlist move <playlist> --to <place>`, `playlist enable <playlist>`,
   `playlist disable <playlist>` and `playlist edit --file <file>` (the whole list from a file) change `playlists.txt` as

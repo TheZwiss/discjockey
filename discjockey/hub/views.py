@@ -23,7 +23,8 @@ from ..accounts import (ZONE_TONES, assessment as service_assessment, zone_index
 from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
-                      PlaylistRecord, Question, WatchedFolder, file_missing, in_playlists, is_own, rev as record_rev, split_token, track_link as key_link)
+                      PlaylistRecord, Question, WatchedFolder, file_missing, in_playlists, is_own, rev as record_rev,
+                      shown_offers, split_token, track_link as key_link)
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
@@ -1282,7 +1283,7 @@ def free_downloads(e: dict) -> list[dict]:
         return []
     keys = ("url", "host", "direct", "title", "uploader")
     return [{**{k: f.get(k) for k in keys}, "hint_text": words.free_hint(bool(f.get("direct")))}
-            for f in e.get("free_downloads") or [] if f.get("url")]
+            for f in shown_offers(e.get("free_downloads"))]
 
 
 def link_finder(fetched: list) -> Callable[[str, dict], dict | None]:
@@ -1293,8 +1294,8 @@ def link_finder(fetched: list) -> Callable[[str, dict], dict | None]:
     for fp in fetched:
         for t in fp.tracks:
             n += 1
-            if t.link and t.key not in first:
-                first[t.key] = (n, t.link, t.service)
+            if t.key not in first and (link := t.public_link()):
+                first[t.key] = (n, link, t.service)
 
     def find(track_id: str, e: dict) -> dict | None:
         ids = {track_id, *(e.get("aliases") or [])}

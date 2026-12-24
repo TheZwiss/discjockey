@@ -186,6 +186,13 @@ def test_not_lossless_md_lists_bitrate_and_free_downloads():
            "(uploaded by DJ X)" in text
 
 
+def test_not_lossless_md_writes_no_line_for_an_offer_whose_link_is_a_secret():
+    offer = {"host": "soundcloud.com", "direct": True, "title": "Song", "uploader": "DJ X"}
+    offers = [{**offer, "url": "https://soundcloud.com/artist/song/s-s3cr3t"}, {**offer, "url": None}]
+    text = render_not_lossless({"tracks": {"t1": entry("not_lossless", free_downloads=offers)}})
+    assert "Free download" not in text and "s3cr3t" not in text
+
+
 def test_links_follow_the_tracks_service():
     log = RunLog(STARTED)
     log.add(Result("new_lossless", "A", "Artist", "Song", "qobuz:900000001", "Qobuz FLAC"))

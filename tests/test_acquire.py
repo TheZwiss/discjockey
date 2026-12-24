@@ -197,7 +197,7 @@ def test_lossless_only_discards_fake_and_skips_fallback(tmp_path):
     assert fb.searched == [("soundcloud",)]  # only for the artists' free downloads
 
 
-GATE = {"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False, "page": "https://sc/s1",
+GATE = {"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False,
         "title": "Gimme Gimme", "uploader": "Vatoz Locoz"}
 DIRECT = {**GATE, "url": "https://sc/s1", "host": "soundcloud.com", "direct": True}
 

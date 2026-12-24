@@ -15,7 +15,7 @@ from yt_dlp.utils import download_range_func
 
 from .accounts import ACCOUNT_OF, LOGIN_COOKIES, PREMIUM_MIN_KBPS, signal_of, ytdlp_login
 from .events import Emit, Message, no_emit
-from .models import SOURCE_NAMES, Candidate, Protected, SourceTrack
+from .models import SOURCE_NAMES, Candidate, Protected, SourceTrack, has_secret, scrub
 
 YTM_SEARCH = "https://music.youtube.com/search?q="
 # Download gates: the artist's free download after a follow, like or e-mail. SoundCloud shows them as the track's
@@ -27,15 +27,6 @@ CHECK_SONG = "Daft Punk One More Time"
 CHECK_QUERY = {"youtube": f"{YTM_SEARCH}{quote_plus(CHECK_SONG)}#songs", "soundcloud": f"scsearch3:{CHECK_SONG}"}
 CHECK_SOURCE = {"youtube": "youtube_music", "soundcloud": "soundcloud"}
 SECTION_FORMAT = "bestaudio[protocol!=http_dash_segments]/bestaudio/best"  # for the "Wrong song?" preview clips
-
-
-_SECRET = re.compile(r"(secret_token=)[^&\s'\"]+")
-
-
-def scrub(text: str) -> str:
-    """`text` without any SoundCloud secret link token (a private upload's `?secret_token=…`): yt-dlp names the address
-    it asks for in its messages and errors, and a token is a secret link that no log, report or event may hold."""
-    return _SECRET.sub(r"\1…", text)
 
 
 def short_error(e: Exception) -> str:
@@ -94,13 +85,16 @@ def _host(url: str) -> str:
 
 def free_download(raw: dict) -> dict | None:
     """The artist's free download of one SoundCloud track (SoundCloud's API answer), or None. `direct`: SoundCloud's
-    own download button, which yt-dlp can fetch; otherwise a gate page only the user can go through."""
+    own download button, which yt-dlp can fetch; otherwise a gate page only the user can go through. `url` is where a
+    person goes: a private upload's page is a secret link (and opens nothing without its token), so its direct offer
+    has none and only says that the original can be fetched."""
     page = raw.get("permalink_url")
-    common = {"page": page, "title": raw.get("title") or "", "uploader": (raw.get("user") or {}).get("username") or ""}
+    common = {"title": raw.get("title") or "", "uploader": (raw.get("user") or {}).get("username") or ""}
     if page and raw.get("downloadable") and raw.get("has_downloads_left"):
-        return {"url": page, "host": "soundcloud.com", "direct": True, **common}
+        private = str(raw.get("sharing") or "").lower() == "private" or has_secret(page)
+        return {"url": None if private else page, "host": "soundcloud.com", "direct": True, **common}
     url = raw.get("purchase_url")
-    if not url or not url.startswith(("http://", "https://")):
+    if not url or not url.startswith(("http://", "https://")) or has_secret(url):
         return None
     host = _host(url)
     gate = any(host == h or host.endswith("." + h) for h in GATE_HOSTS)

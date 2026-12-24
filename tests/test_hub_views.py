@@ -624,6 +624,25 @@ def test_track_detail_shows_bitrate_and_the_artists_free_downloads():
     assert views.track_detail("t1", e("missing"), [], TODAY)["free_downloads"] == []  # never looked
 
 
+@pytest.mark.parametrize("stored", [  # a record from before holds a private upload's page; a newer one has no link
+    "https://soundcloud.com/artist/song/s-s3cr3t", None])
+def test_a_free_download_without_a_link_a_person_may_see_is_not_offered(stored):
+    offer = {**GATE, "url": stored, "host": "soundcloud.com", "direct": True, "page": stored}
+    entry = e("not_lossless", free_downloads=[offer])
+    d = views.track_detail("t1", entry, [], TODAY)
+    assert d["free_downloads"] == [] and "s3cr3t" not in str(d)
+    todo = views.todo(state(t1=entry), None, False, {}, TODAY)
+    assert [i["free"] for g in todo["groups"] for i in g["items"]] == [False]
+
+
+def test_a_track_link_from_a_read_never_holds_a_private_soundcloud_page():
+    track = SourceTrack("900", "Song", ("Artist",), "Al", None, 200000, None, service="soundcloud",
+                        link="https://soundcloud.com/artist/song/s-s3cr3t", secret_token="s-s3cr3t")
+    fetched = [FetchedPlaylist(PlaylistLine("A", "x", 0, "soundcloud"), [track], [])]
+    assert views.track_link("soundcloud:900", e("lossless"), fetched)["url"] == \
+        "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/900"
+
+
 def test_source_format_line():
     # the old format_line: what the download was made from
     assert views.source_format_line(e("lossless", source="qobuz", source_format="flac")) == "FLAC"

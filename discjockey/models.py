@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import InitVar, dataclass, field
 from datetime import datetime
@@ -31,6 +32,37 @@ TRACK_LINKS = {
     "soundcloud": "https://w.soundcloud.com/player/?url=https%3A//api.soundcloud.com/tracks/{id}",
     "youtube_music": "https://music.youtube.com/watch?v={id}",
 }
+
+
+# A SoundCloud secret link token. A private upload's or set's page ends in it, as a part of its own after the upload's
+# (`user/track/s-…`, `user/sets/name/s-…`), so a public song whose address is `user/s-o-s` has none; an API address
+# carries it as `secret_token=`.
+_PART = r"""[^/?#\s'"]+"""
+_PAGE_SECRET = re.compile(rf"(soundcloud\.com/{_PART}/(?:sets/{_PART}|(?!sets/){_PART})/)(s-[\w-]+)")
+_QUERY_SECRET = re.compile(r"""(secret_token=)[^&\s'"]+""")
+
+
+def page_secret(url: str) -> str | None:
+    """The secret token a SoundCloud page link ends in, or None."""
+    found = _PAGE_SECRET.search(url)
+    return found.group(2) if found else None
+
+
+def scrub(text: str) -> str:
+    """`text` without any SoundCloud secret link token: a token is a secret that no log, report, record or answer may
+    hold, and yt-dlp names the address it asks for in its messages and errors."""
+    return _QUERY_SECRET.sub(r"\1…", _PAGE_SECRET.sub(r"\1…", text))
+
+
+def has_secret(url: str) -> bool:
+    """True when the link holds a secret token, so nothing may store, send or print it."""
+    return scrub(url) != url
+
+
+def shown_offers(offers: list[dict] | None) -> list[dict]:
+    """The artists' free-download offers a person can be given the link of. Left out: a private upload's direct offer
+    (it has no link, `fallback.free_download`) and one a record from before still holds with its secret token."""
+    return [o for o in offers or [] if o.get("url") and not has_secret(o["url"])]
 
 
 def token(service: str, id: str) -> str:
@@ -148,8 +180,7 @@ class SourceTrack:
     def public_link(self) -> str | None:
         """The track's page with no secret in it. A private SoundCloud track's page link ends in its secret token
         (`.../s-<token>`), so its player page (`TRACK_LINKS`, which a stored read gives too) stands in."""
-        secret = self.secret()
-        if secret and self.link and secret in self.link:
+        if self.link and has_secret(self.link):
             return TRACK_LINKS[self.service].format(id=self.id)
         return self.link
 

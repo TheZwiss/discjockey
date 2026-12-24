@@ -21,7 +21,7 @@ import urllib.request
 from ..accounts import BROWSERS, signal_of, ytdlp_login
 from ..events import CancelToken
 from ..library import SupportPaths
-from ..models import FetchedPlaylist, PlaylistInfo, PlaylistLine, SourceTrack
+from ..models import FetchedPlaylist, PlaylistInfo, PlaylistLine, SourceTrack, page_secret
 from ..titles import split_title
 from .base import LoginState, SourceError
 
@@ -231,14 +231,14 @@ _TOKEN = re.compile(r"s-[\w-]+")
 
 def _secret_of(obj: dict, set_secret: str | None) -> str | None:
     """The secret link token a download of this track needs, or None for a public one (nothing is sent then). The
-    track's own wins: its `secret_token`, else the token in its private page link (`.../s-<token>`). A private track
-    of a private set that gives none takes the set's token (as yt-dlp does for the set's tracks)."""
+    track's own wins: its `secret_token`, else the token in its private page link (`models.page_secret`). A
+    private track of a private set that gives none takes the set's token (as yt-dlp does for the set's tracks)."""
     own = obj.get("secret_token")
     if isinstance(own, str) and _TOKEN.fullmatch(own.strip()):
         return own.strip()
-    last = str(obj.get("permalink_url") or "").split("?")[0].rstrip("/").rsplit("/", 1)[-1]
-    if _TOKEN.fullmatch(last):
-        return last
+    in_page = page_secret(str(obj.get("permalink_url") or ""))
+    if in_page:
+        return in_page
     if set_secret and str(obj.get("sharing") or "").lower() == "private":
         return set_secret
     return None
