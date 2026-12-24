@@ -168,20 +168,40 @@ class CdjWords(TypedDict):
     words: Annotated[str, F("The sentence for the panels.")]
 
 
+@shape
+class AiffRow(TypedDict):
+    """One row of the AIFF card: a label with its words, or, in the Name row, with the file's names."""
+    label: Annotated[str, F("\"Now\", \"Becomes\", \"Name\" or \"Space\".")]
+    text: Annotated[str | None, F("The row's words; null in the Name row, which has the file's names instead.")]
+    file_name: Annotated[str | None, F("The file's name now; only in the Name row.")]
+    new_name: Annotated[str | None, F("The name the file gets; null when it keeps its name, when no name is free, and "
+                                      "in every other row.")]
+
+
 # `from` is a Python keyword, so the shape is written in the functional form
 TrackAiff = TypedDict("TrackAiff", {
     "action": Annotated[Literal["convert", "rename"] | None, F("What can run, or null when nothing can.")],
     "why_not": Annotated[str | None, F("An `EligibleReason` key when the action is blocked, else null.")],
     "kind": Annotated[str | None, F("The kind of item (an `AiffKind`: flac, wav, alac, aiff_hires, tags, name, ...); "
                                     "null when `action` is.")],
-    "from": Annotated[str | None, F("The file's format line (\"FLAC · 24-bit · 96 kHz\").")],
-    "to": Annotated[str | None, F("What a Convert makes (\"AIFF · 16-bit · 44.1 kHz\"); null for a rename.")],
-    "name_now": Annotated[str, F("The file's name now.")],
+    "from": Annotated[str | None, F("The file's format line (\"FLAC · 24-bit · 96 kHz\").", shown=False)],
+    "to": Annotated[str | None, F("What a Convert makes (\"AIFF · 16-bit · 44.1 kHz\"); null for a rename.",
+                                  shown=False)],
+    "name_now": Annotated[str, F("The file's name now.", shown=False)],
     "new_name": Annotated[str | None, F("The file's name when done (equal to `name_now` for a Convert whose AIFF ends "
-                                        "where the old file was).")],
-    "bytes": Annotated[int, F("The room the render needs.")],
-    "lossy": Annotated[bool, F("Whether the file is lossy.")],
+                                        "where the old file was).", shown=False)],
+    "bytes": Annotated[int, F("The room the render needs.", shown=False)],
+    "lossy": Annotated[bool, F("Whether the file is lossy.", shown=False)],
     "cdj": Annotated[CdjWords | None, F("What the CDJs refuse in the file, or null.")],
+    "rows": Annotated[list[AiffRow], F("What the file is and what the step makes of it, in the order drawn: Now, "
+                                       "Becomes, Name, Space for a Convert (a blocked one too), Name alone for a "
+                                       "rename, Now alone where nothing can run. A format that is not known has no Now "
+                                       "row.")],
+    "outcomes": Annotated[list[Outcome], F("What a Convert that can run promises, only with a rekordbox library "
+                                           "Discjockey can open: the track keeps its cues, it becomes an AIFF file "
+                                           "and, while rekordbox runs, the step to quit it. Else empty.")],
+    "lossy_text": Annotated[str | None, F("What an AIFF of a lossy file costs; null for a lossless file, a rename and "
+                                          "a step that is blocked.")],
 })
 TrackAiff.__doc__ = (
     "What Convert and \"Give it its clean name\" can do for a file (issue 33 stage D); null on the song: no file, a "
@@ -190,7 +210,7 @@ TrackAiff.__doc__ = (
     "still the step's own (judged as if rekordbox were not in the way; no free name is a rename with `new_name` null), "
     "so the card shows Becomes, Name and Space and says why it waits. For any other reason (an `EligibleReason` key "
     "such as `named_already`, `away`) `action` is null, `kind` / `to` / `new_name` null, `bytes` 0. `from`, `lossy` and "
-    "`cdj` always say what the file is.")
+    "`cdj` always say what the file is. `rows`, `outcomes` and `lossy_text` say the same in the words of the card.")
 shape(TrackAiff)
 
 
@@ -950,6 +970,9 @@ class BatchEnd(TypedDict):
     note_text: Annotated[str | None, F("Why it ended early: the job's own message. Null for a batch that went through.")]
     note_tone: Annotated[Literal["info", "warn"] | None, F("`info` when the person pressed Stop, `warn` for the rest; "
                                                            "null without a note.")]
+    song_text: Annotated[str | None, F("Why the one song of a batch of one did not go, as its own card says it: its "
+                                       "row's message, else `note_text`. Null when it went, and for a batch of "
+                                       "several (or none).", shown=False)]
     lists: Annotated[list[BatchEndList], F("The songs skipped or failed, then the songs not reached; a list with no "
                                            "song is left out. A done song is only counted (`results` has each).")]
     resume: Annotated[Action | None, F("Goes on with this batch: exactly its songs not reached yet (`batch_resume`). "

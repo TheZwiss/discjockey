@@ -4,11 +4,13 @@
 // library so a scenario only sets data: a track's `audio` (the facts the import stored), `cloud`, `inRekordbox`,
 // `away`, `upgrade`, the state's `rekordbox_state` / `rekordbox_running` and `freeBytes`. Pure: nothing here keeps state;
 // the bridge runs the jobs and keeps the batch records.
-import type { AiffLeft, AiffPlan, AiffPlanItem, AiffScope, CdjWhy, TrackAiff } from '../types';
+import { sizeWords } from '../../format';
+import type { AiffLeft, AiffPlan, AiffPlanItem, AiffRow, AiffScope, CdjWhy, Outcome, TrackAiff } from '../types';
 import { itemText } from './checks';
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
 import { libraryOf } from './library';
 import { fold } from './names';
+import { BECOMES_AIFF, KEEPS_EVERYTHING } from './upgradeWays';
 
 export const AIFF_LINE = 'AIFF · 16-bit · 44.1 kHz';
 export const NOTHING_TO_CHANGE = 'Nothing to change: these are clean AIFFs already.';
@@ -270,10 +272,12 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
  *  Cloud Library Sync track, no free name. */
 const BLOCKED = ['rekordbox_unreadable', 'cloud', 'rename_blocked'];
 const NOTHING_WOULD = { action: null, kind: null, to: null, new_name: null, bytes: 0 };
+/** aiff_plan.file_answer's dict: `TrackAiff` without what `aiffCard` says of it */
+export type FileAnswer = Omit<TrackAiff, 'rows' | 'outcomes' | 'lossy_text'>;
 
 /** aiff_plan._would_do: the plan again as a what-if with rekordbox taken out (`none`), so a blocked file's action, kind,
  *  new name and room are those of a step that could run; no free name is a Rename with no name to take. */
-function wouldDo(s: FakeState, t: FakeTrack, reason: string): Pick<TrackAiff, 'action' | 'kind' | 'to' | 'new_name' | 'bytes'> {
+function wouldDo(s: FakeState, t: FakeTrack, reason: string): Pick<FileAnswer, 'action' | 'kind' | 'to' | 'new_name' | 'bytes'> {
   const rename = { action: 'rename' as const, kind: 'name', to: null, new_name: null, bytes: 0 };
   if (reason === 'rename_blocked') return rename;
   const again = planOf({ ...s, rekordbox_state: 'none' }, { kind: 'tracks', tracks: [t.track_id] });
@@ -286,7 +290,7 @@ function wouldDo(s: FakeState, t: FakeTrack, reason: string): Pick<TrackAiff, 'a
 /** aiff_plan.file_answer: what Convert and Rename can do for one track's details; null when there is nothing to say (no
  *  file, a download, a better version waiting). `why_not` set means the action is blocked: for `BLOCKED` the action,
  *  `kind`, `to`, `new_name` and `bytes` are still the step's own; any other reason has no action. */
-export function fileAnswer(s: FakeState, t: FakeTrack): TrackAiff | null {
+export function fileAnswer(s: FakeState, t: FakeTrack): FileAnswer | null {
   // a download says nothing, also while its drive is away (the plan names a missing drive before a download)
   if (!isOwn(t)) return null;
   const r = planOf(s, { kind: 'tracks', tracks: [t.track_id] });
@@ -303,6 +307,31 @@ export function fileAnswer(s: FakeState, t: FakeTrack): TrackAiff | null {
   const ext = extOfTrack(t, a);
   return { ...(BLOCKED.includes(reason) ? wouldDo(s, t, reason) : NOTHING_WOULD), why_not: reason, from: formatLine(a, ext),
     name_now: base(path), lossy: !isLosslessCodec(a.codec), cdj: cdjWords(cdjProblem(a, ext)) };
+}
+
+/** `words.QUIT_FIRST` */
+const QUIT_FIRST: Outcome = { tone: 'step', text: 'Quit rekordbox before you start' };
+/** `words.AIFF_LOSSY` */
+const AIFF_LOSSY = 'An AIFF made from this sounds the same and takes 5–10 times the space.';
+
+/** views._aiff_rows: the step's own rows for a blocked one too, the format alone without a step */
+function aiffRows(a: FileAnswer): AiffRow[] {
+  const row = (label: string, text: string | null, file_name: string | null = null, new_name: string | null = null): AiffRow =>
+    ({ label, text, file_name, new_name });
+  const now = a.from ? [row('Now', a.from)] : [];
+  if (a.action === null) return now;
+  const name = row('Name', null, a.name_now, a.new_name === a.name_now ? null : a.new_name);
+  if (a.action === 'rename') return [name];
+  return [...now, row('Becomes', a.to), name, row('Space', `+${sizeWords(a.bytes)}; your original goes to Superseded/`)];
+}
+
+/** views.aiff_card (`track().aiff`): `fileAnswer`'s dict with its rows, what a Convert that can run promises and what one
+ *  of a lossy file costs */
+export function aiffCard(a: FileAnswer | null, rbState: 'none' | 'ready' | 'unreadable', running: boolean): TrackAiff | null {
+  if (!a) return null;
+  const runs = a.action === 'convert' && !a.why_not;
+  const outcomes = runs && rbState === 'ready' ? [KEEPS_EVERYTHING, BECOMES_AIFF, ...(running ? [QUIT_FIRST] : [])] : [];
+  return { ...a, rows: aiffRows(a), outcomes, lossy_text: runs && a.lossy ? AIFF_LOSSY : null };
 }
 
 /** To-do's `aiff` of each CDJ item: the reason Convert can't run now (an eligibility key), null when it can. */

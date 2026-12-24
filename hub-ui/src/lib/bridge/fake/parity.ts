@@ -31,7 +31,7 @@ import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
 import { batchCard, batchProgress, checkButtons, checkCard, checkReplaced, dayText, itemText, keptText, notUndoneText, onDay, rekordboxNote }
   from './checks';
-import { undoneWords } from './convert';
+import { aiffCard, undoneWords } from './convert';
 import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
@@ -81,6 +81,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   batch_progress: batchProgress,
   // how a batch ended, in a page's words (V6.5/V6.6, E5b3a)
   batch_end: batchEnd,
+  aiff_card: aiffCard,
   batch_line: batchLine,
   // the two lists of an end (V6.5/V6.6, E5b4)
   batch_end_lists: batchEndLists,

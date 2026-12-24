@@ -1,6 +1,6 @@
 // Fake mode only: a batch job's result and how it ended, as discjockey/words.py (batch_done_words, batch_note,
-// batch_line and the lists' titles), views.batch_end, views.batch_end_lists and actions.batch_next say it: the window's
-// own endWords, endNote, madeWords, endRows, endGroups, resumeLabel and canTryAgain, moved here with the engine's rules.
+// batch_line, one_song_text and the lists' titles), views.batch_end, views.batch_end_lists and actions.batch_next say
+// it: the window's own endWords, endNote, madeWords, endRows, endGroups, resumeLabel and canTryAgain, moved here with the engine's rules.
 import { count } from '../../format';
 import type { Action, AiffBatchResult, BatchEnd, BatchEndList, BatchEndRow, ItemResult } from '../types';
 import { resumeButton } from './actions';
@@ -86,15 +86,23 @@ export function batchNext(result: { batch: number | null; done: number; results:
   return { resume, again: repeats ? null : again };
 }
 
-/** `views.batch_end`, the number and the note (the buttons are `batchNext`'s, the lists `batchEndLists`'): `problem` is
- *  null for a batch that went through */
-export function batchEnd(result: { done: number; results: Pick<ItemResult, 'action' | 'state'>[] },
+/** `words.one_song_text`: why the one song of a batch of one did not go; null when it went */
+function oneSongText(row: Pick<ItemResult, 'state' | 'message'>, note: string | null): string | null {
+  return row.state === 'done' || row.state === 'undone' ? null : row.message || note;
+}
+
+/** `views.batch_end`, the number, the note and a single song's reason (the buttons are `batchNext`'s, the lists
+ *  `batchEndLists`'): `problem` is null for a batch that went through */
+export function batchEnd(
+  result: { total: number; done: number; results: Pick<ItemResult, 'action' | 'state' | 'message'>[] },
   problem: Ended | null): Omit<BatchEnd, 'resume' | 'again' | 'lists'> {
   const counted = result.results.length > 0
     && (!problem || (result.done > 0 && problem.kind !== 'stopped' && problem.kind !== 'rekordbox_open'));
   const words = counted ? batchDoneWords(result.results) : null;
-  return { done_text: words?.text ?? null, unit_text: words?.unit ?? null, note_text: problem?.message ?? null,
-    note_tone: problem ? (problem.kind === 'stopped' ? 'info' : 'warn') : null };
+  const note = problem?.message ?? null;
+  return { done_text: words?.text ?? null, unit_text: words?.unit ?? null, note_text: note,
+    note_tone: problem ? (problem.kind === 'stopped' ? 'info' : 'warn') : null,
+    song_text: result.total === 1 ? oneSongText(result.results[0], note) : null };
 }
 
 /** A batch job's result (`AiffBatchResult`): `songOf` is what the records say of a song now, `again` the job's request

@@ -62,16 +62,19 @@ def _current(track: Mapping, verbose: bool) -> Section | None:
 
 
 def _aiff(track: Mapping) -> Section | None:
-    """What Convert or the clean name makes of the file (only beside that button: a decision that stands comes first)
-    and what the CDJs refuse in it."""
+    """The AIFF card of the file: its rows, what a Convert promises and what a lossy one costs (only beside that button:
+    a decision that stands comes first), and what the CDJs refuse in it."""
     aiff = track.get("aiff")
     if not aiff:
         return None
     rows = []
     if any(a["id"] in ("convert", "rename") for a in track.get("actions") or []):
-        rows += _rows(aiff, (("to", "Becomes"),))
-        if aiff.get("new_name") and aiff["new_name"] != aiff.get("name_now"):
-            rows.append(Row("New name", aiff["new_name"]))
+        rows += [Row(r["label"], r["text"] or " → ".join(filter(None, (r["file_name"], r["new_name"]))))
+                 for r in aiff["rows"]]
+        # "Becomes an AIFF file" (tone `file`) is the Becomes row above
+        rows += [Row("First" if o["tone"] == "step" else "Will", o["text"])
+                 for o in aiff["outcomes"] if o["tone"] != "file"]
+        rows += _rows(aiff, (("lossy_text", "Note"),))
     rows += _rows(aiff.get("cdj") or {}, (("words", "CDJs"),))
     return Section("AIFF", rows) if rows else None
 

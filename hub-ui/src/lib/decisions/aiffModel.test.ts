@@ -12,15 +12,17 @@ import { formatWords } from '$lib/format';
 import { QUIT_FIRST } from './aiffBatchModel';
 
 const CDJ = { short: 'FLAC: CDJs refuse it', words: 'Most CDJs and XDJs refuse FLAC.' };
+// the card's own fields: the functions under test work them out themselves
+const CARD = { rows: [], outcomes: [], lossy_text: null };
 const convert = (extra: Partial<TrackAiff> = {}): TrackAiff => ({ action: 'convert', why_not: null, kind: 'flac',
   from: 'FLAC · 24-bit · 96 kHz', to: AIFF_LINE, name_now: 'Neon Riot - Neonfieber.flac', new_name: 'Neon Riot - Neonfieber.aiff',
-  bytes: 61_400_000, lossy: false, cdj: null, ...extra });
+  bytes: 61_400_000, lossy: false, cdj: null, ...CARD, ...extra });
 const rename = (extra: Partial<TrackAiff> = {}): TrackAiff => ({ action: 'rename', why_not: null, kind: 'name', from: AIFF_LINE,
   to: null, name_now: 'neon_riot_-_neonfieber_(Original_Mix).aiff', new_name: 'Neon Riot - Neonfieber.aiff', bytes: 0, lossy: false,
-  cdj: null, ...extra });
+  cdj: null, ...CARD, ...extra });
 // a file with no step at all (named already, away, ...): the engine answers `action` null
 const none = (why_not: string, extra: Partial<TrackAiff> = {}): TrackAiff => ({ action: null, why_not, kind: null,
-  from: 'FLAC · 24-bit · 96 kHz', to: null, name_now: 'Neon Riot - Neonfieber.flac', new_name: null, bytes: 0, lossy: false, cdj: null, ...extra });
+  from: 'FLAC · 24-bit · 96 kHz', to: null, name_now: 'Neon Riot - Neonfieber.flac', new_name: null, bytes: 0, lossy: false, cdj: null, ...CARD, ...extra });
 // a blocked step (A-1): the step's own values, `why_not` says why it waits
 const blocked = (why_not: string, extra: Partial<TrackAiff> = {}): TrackAiff => ({ ...convert(), why_not, ...extra });
 // no free name: a rename with no new name and no room needed
@@ -145,7 +147,7 @@ describe('a job that did not take the track', () => {
   const done = (results: Partial<ItemResult>[]): JobOutcome<AiffBatchResult> => ({ ok: true, job_id: 'job:00000001', result: { batch: 1, state: 'done',
     stop_reason: null, total: results.length, done: 0, skipped: results.length, failed: 0, backup: null, recovered: [],
     results: results.map((r) => ({ track: 'own:1', action: 'convert', state: 'skipped', reason: null, message: null, path: null,
-      rekordbox: null, ...r })), end: { done_text: null, unit_text: null, note_text: null, note_tone: null, resume: null, again: null, lists: [] } } });
+      rekordbox: null, ...r })), end: { done_text: null, unit_text: null, note_text: null, note_tone: null, song_text: null, resume: null, again: null, lists: [] } } });
   it('a refusal says its own words; rekordbox open has design §8\'s as a fallback', () => {
     expect(aiffProblem({ ...failed('refused', 'Nothing here can be changed.'), job_id: 'job:00000003' })).toBe('Nothing here can be changed.');
     expect(aiffProblem({ ...failed('rekordbox_open', ''), job_id: 'job:00000003' })).toBe(REKORDBOX_OPEN_WORDS);

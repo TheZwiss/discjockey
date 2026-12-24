@@ -11,7 +11,7 @@ import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoIt
   ProblemKind, ItemResult } from '../types';
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
-import { aiffBlocked } from '../../decisions/aiffModel';
+import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { aiffEndNote, madeWords } from '../../decisions/aiffBatchModel';
 import {
   batchCheckCard, batchEnd, canTryAgain, checkCard, endGroups, endNote, endNoteSaysCount, endRows, endWords, checkRow,
@@ -169,7 +169,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window lists a resumed batch's undone song as left; its AIFF panel titles the lists without their number
   'lists_none', 'lists_files',
   // the window offers Try again after a song changed meanwhile: the request carries the old rev, so it never goes through
-  'next_changed']);
+  'next_changed',
+  // the window draws a Now row with a dash for a format nobody knows; the engine draws none
+  'card_unknown_format']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -225,6 +227,12 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     return { done_text: shown ? words.label : null, unit_text: shown ? words.unit : null,
       note_text: note?.text ?? null, note_tone: note?.tone ?? null };
   },
+  // one file's card, as AiffCard still works it out (V6.5/V6.6, E5c1): its rows (the window glues "24-bit" together),
+  // outcome rows and lossy note
+  aiff_card: (aiff: TrackAiff, state: 'none' | 'ready' | 'unreadable', running: boolean) => ({ ...aiff,
+    rows: aiffRows(aiff).map((r) => ({ label: r.k, text: r.v?.replaceAll('\u2011', '-') ?? null, file_name: r.from ?? null,
+      new_name: r.to ?? null })),
+    outcomes: aiffOutcomes(aiff, { state, running }), lossy_text: aiffNotes(aiff).below[0]?.text ?? null }),
   // the two lists of an end, as the Upgrade panel still works them out (V6.5/V6.6, E5b4): `endRows` over the rows the
   // panel started with, their folder its second line, the mark by the row's state
   batch_end_lists: (results: ItemResult[], songs: Record<string, EndSong>) => {

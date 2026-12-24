@@ -517,3 +517,18 @@ def test_a_batch_of_several_things_is_one_of_files_only_without_a_same_track():
 ])
 def test_the_line_of_a_finished_batch(results, line):
     assert words.batch_line({"results": results}) == line
+
+
+@pytest.mark.parametrize("size, text", [(35_000_000, "+35 MB"), (1_240_000_000, "+1.2 GB"), (1, "+1 MB")])
+def test_the_space_a_convert_takes(size, text):
+    assert words.aiff_space_text(size) == f"{text}; your original goes to Superseded/"
+
+
+@pytest.mark.parametrize("row, note, said", [
+    ({"state": "skipped", "message": "Analyse it again."}, "rekordbox is open.", "Analyse it again."),
+    ({"state": "failed", "message": "Disk full."}, None, "Disk full."),
+    ({"state": "planned"}, "rekordbox is open.", "rekordbox is open."),
+    ({"state": "done", "message": None}, "Stopped.", None),
+])
+def test_why_the_one_song_of_a_batch_did_not_go(row, note, said):
+    assert words.one_song_text({"results": [row]}, note) == said

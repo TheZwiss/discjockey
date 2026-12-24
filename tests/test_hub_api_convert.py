@@ -13,11 +13,11 @@ import pytest
 
 from batch_helpers import make_lib, make_own_lib, needs_ffmpeg
 from convert_helpers import EXACT
-from discjockey import aiff_plan, audio, batches, db
+from discjockey import aiff_plan, audio, batches, db, words
 from discjockey.events import BatchProgress
 from discjockey.hub.api import CliApi
 from discjockey.rekordbox.lock import writer_lock
-from hub_helpers import make_api, wait_job
+from hub_helpers import ended, listed, make_api, wait_job
 
 pytestmark = needs_ffmpeg
 
@@ -25,19 +25,6 @@ pytestmark = needs_ffmpeg
 # 4 named (a clean AIFF at its clean name), 5 chain (an AIFF 24/96 at its clean name, in rekordbox)
 KINDS = ["mp3", "mp3_free", "clean", "clean_free", "named", "chain"]
 NOTHING = "Nothing to change: these are clean AIFFs already."
-
-
-def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=(), resume=None, again=None):
-    """`AiffBatchResult.end`; `lists`: `(title, [(song key, tone, text)])`, compared as `listed` gives them."""
-    return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone,
-            "resume": resume, "again": again, "lists": list(lists)}
-
-
-def listed(end):
-    """An end with each list cut to what these tests look at (the rest of a row is `views.batch_end_lists`' own)."""
-    return {**end, "resume": end["resume"] and end["resume"]["command"],
-            "again": end["again"] and end["again"]["command"], "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
-                             for x in end["lists"]]}
 
 
 class Box:
@@ -109,7 +96,12 @@ def set_kbps(lib, i, kbps):
 def test_a_track_says_what_convert_or_rename_would_do(hub):
     lib, box, api, rec = hub()
     mp3 = api.track(lib.tracks[0])["track"]["aiff"]
-    assert set(mp3) == {"action", "why_not", "kind", "from", "to", "name_now", "new_name", "bytes", "lossy", "cdj"}
+    assert set(mp3) == {"action", "why_not", "kind", "from", "to", "name_now", "new_name", "bytes", "lossy", "cdj",
+                        "rows", "outcomes", "lossy_text"}
+    assert [(r["label"], r["text"] or (r["file_name"], r["new_name"])) for r in mp3["rows"][:3]] == \
+        [("Now", mp3["from"]), ("Becomes", mp3["to"]), ("Name", ("Old 0.mp3", "Artist - Song 0.aiff"))]
+    assert mp3["rows"][3]["text"] == words.aiff_space_text(mp3["bytes"]) and mp3["lossy_text"] == words.AIFF_LOSSY
+    assert [o["tone"] for o in mp3["outcomes"]] == ["kept", "file"]  # rekordbox is there and closed
     assert (mp3["action"], mp3["why_not"], mp3["kind"], mp3["lossy"]) == ("convert", None, "mp3", True)
     assert mp3["to"] == "AIFF · 16-bit · 44.1 kHz" and mp3["from"].startswith("MP3") and mp3["bytes"] > 0
     assert (mp3["name_now"], mp3["new_name"]) == ("Old 0.mp3", "Artist - Song 0.aiff")
@@ -242,7 +234,7 @@ def test_a_selection_with_nothing_to_change_is_refused_with_the_engines_words(hu
     assert (f.ok, f.problem, f.kind) == (False, "refused", "aiff_batch")
     assert f.message == "A clean AIFF with its clean name already."
     assert f.result["batch"] is None and [i["reason"] for i in f.result["results"]] == ["named_already"]
-    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="warn",
+    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="warn", song_text=f.message,
                                             lists=[("1 left as it is", [(lib.tracks[4], "warn", f.message)])])
     f = wait_job(api, rec, api.rename([lib.tracks[4], lib.tracks[0]]))     # two songs, none to do
     assert f.message == batches.NOTHING_FILE_ELIGIBLE and f.message != "None of these can be upgraded right now."

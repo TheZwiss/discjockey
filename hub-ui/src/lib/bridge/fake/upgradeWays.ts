@@ -8,7 +8,8 @@ export type FakeUpgradeBlock = Omit<Upgrade, 'ways' | 'discard' | 'edit_text' | 
 
 const NO_REKORDBOX = 'No rekordbox on this Mac: the new file is a new track';
 const QUIT_REKORDBOX = 'Quit rekordbox before you replace';
-const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
+export const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
+export const KEEPS_EVERYTHING: Outcome = { tone: 'kept', text: 'Your track keeps its cues, playlists and history' };
 
 const fits = (r: string): boolean => r === 'exact' || r === 'shifted';
 
@@ -49,7 +50,7 @@ export function upgradeWays(up: FakeUpgradeBlock, key: string): UpgradeWays {
   const shifted: Outcome[] = result === 'shifted' && moved
     ? [{ tone: 'kept', text: `Moved ${moved.toLocaleString('en-US')} ms to sit on your cues` }] : [];
   const same: Outcome[] = newAiff
-    ? [{ tone: 'kept', text: 'Your track keeps its cues, playlists and history' }, ...shifted, BECOMES_AIFF,
+    ? [KEEPS_EVERYTHING, ...shifted, BECOMES_AIFF,
       { tone: 'step', text: QUIT_REKORDBOX }]
     : [{ tone: 'kept', text: 'Your track keeps its cues' }, ...shifted];
   const cues: Outcome = fits(result)

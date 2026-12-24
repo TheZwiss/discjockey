@@ -717,6 +717,17 @@ export type CdjWords = {
   /** The sentence for the panels. */
   words: string;
 };
+/** One row of the AIFF card: a label with its words, or, in the Name row, with the file's names. */
+export type AiffRow = {
+  /** "Now", "Becomes", "Name" or "Space". */
+  label: string;
+  /** The row's words; null in the Name row, which has the file's names instead. */
+  text: string | null;
+  /** The file's name now; only in the Name row. */
+  file_name: string | null;
+  /** The name the file gets; null when it keeps its name, when no name is free, and in every other row. */
+  new_name: string | null;
+};
 /**
  * What Convert and "Give it its clean name" can do for a file (issue 33 stage D); null on the song: no file, a
  * download or a parked upgrade (the upgrade decision stands). `why_not` set means the action is blocked: for
@@ -724,7 +735,8 @@ export type CdjWords = {
  * `bytes` are still the step's own (judged as if rekordbox were not in the way; no free name is a rename with
  * `new_name` null), so the card shows Becomes, Name and Space and says why it waits. For any other reason (an
  * `EligibleReason` key such as `named_already`, `away`) `action` is null, `kind` / `to` / `new_name` null,
- * `bytes` 0. `from`, `lossy` and `cdj` always say what the file is.
+ * `bytes` 0. `from`, `lossy` and `cdj` always say what the file is. `rows`, `outcomes` and `lossy_text` say
+ * the same in the words of the card.
  */
 export type TrackAiff = {
   /** What can run, or null when nothing can. */
@@ -747,6 +759,19 @@ export type TrackAiff = {
   lossy: boolean;
   /** What the CDJs refuse in the file, or null. */
   cdj: CdjWords | null;
+  /**
+   * What the file is and what the step makes of it, in the order drawn: Now, Becomes, Name, Space for a
+   * Convert (a blocked one too), Name alone for a rename, Now alone where nothing can run. A format that is
+   * not known has no Now row.
+   */
+  rows: AiffRow[];
+  /**
+   * What a Convert that can run promises, only with a rekordbox library Discjockey can open: the track keeps
+   * its cues, it becomes an AIFF file and, while rekordbox runs, the step to quit it. Else empty.
+   */
+  outcomes: Outcome[];
+  /** What an AIFF of a lossy file costs; null for a lossless file, a rename and a step that is blocked. */
+  lossy_text: string | null;
 };
 /**
  * The second button of a song whose main action is Download again (`missing.view`'s `also`): Don't want it,
@@ -1751,6 +1776,11 @@ export type BatchEnd = {
   note_text: string | null;
   /** `info` when the person pressed Stop, `warn` for the rest; null without a note. */
   note_tone: 'info' | 'warn' | null;
+  /**
+   * Why the one song of a batch of one did not go, as its own card says it: its row's message, else
+   * `note_text`. Null when it went, and for a batch of several (or none).
+   */
+  song_text: string | null;
   /**
    * The songs skipped or failed, then the songs not reached; a list with no song is left out. A done song is
    * only counted (`results` has each).

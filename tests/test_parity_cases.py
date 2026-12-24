@@ -263,6 +263,8 @@ REGISTRY = {
     "batch_end_lists": views.batch_end_lists,
     # Resume or Try again (V6.5/V6.6, E5b5)
     "batch_next": actions.batch_next,
+    # one file's AIFF card (V6.5/V6.6, E5c1)
+    "aiff_card": views.aiff_card,
 }
 
 

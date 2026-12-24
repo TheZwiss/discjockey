@@ -2515,6 +2515,19 @@ def aiff_label(action: str | None) -> str:
     return RENAME_LABEL if action == "rename" else CONVERT_LABEL
 
 
+# the rows of a file's AIFF card (`TrackAiff.rows`), and what an AIFF of a lossy file costs
+AIFF_NOW = "Now"
+AIFF_BECOMES = "Becomes"
+AIFF_NAME = "Name"
+AIFF_SPACE = "Space"
+AIFF_LOSSY = "An AIFF made from this sounds the same and takes 5–10 times the space."
+
+
+def aiff_space_text(size: int) -> str:
+    """The Space row of a Convert: the room the new file takes, and where the old one goes."""
+    return f"+{convert.size_text(size)}; your original goes to Superseded/"
+
+
 def aiff_blocked_text(why_not: str | None, action: str | None, rb_state: str, running: bool) -> str | None:
     """Why the AIFF button is off (None: it can run). `why_not` / `action`: `TrackAiff`'s; `rb_state` / `running`:
     rekordbox's cached state. A Rename also waits while rekordbox is open or can't be read, since it points
@@ -2676,6 +2689,7 @@ BECOMES_AIFF = "Becomes an AIFF file"
 NO_REKORDBOX = "No rekordbox on this Mac: the new file is a new track"
 NO_REKORDBOX_MANY = "No rekordbox on this Mac: the new files are new tracks"
 QUIT_REKORDBOX = "Quit rekordbox before you replace"  # where a rekordbox write follows (design §8's console tip)
+QUIT_FIRST = "Quit rekordbox before you start"  # the same step before a Convert: nothing is replaced
 NEW_REKORDBOX_TRACK = "rekordbox lists it as a new track"
 CUES_LAND = "Cues set at the same times land on the same beats"
 CUES_FIT = "Relocate your old track: cues fit"
@@ -3369,6 +3383,15 @@ def batch_line(result: Mapping) -> str | None:
         said.append(f"{count(len(done))} {unit}{colon} {text}")
     said += [t for t in (not_done_title(results), left_title(results)) if t]
     return " ".join(f"{part}." for part in said) or None
+
+
+def one_song_text(result: Mapping, note: str | None) -> str | None:
+    """Why the one song of the batch `result` (one row) did not go (`BatchEnd.song_text`): its row's own message, else
+    `note`, why the job ended early; None when it went."""
+    row = result["results"][0]
+    if row["state"] in ("done", "undone"):
+        return None
+    return row.get("message") or note
 
 
 def batch_note(problem: Mapping | None) -> tuple[str, str] | None:

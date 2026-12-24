@@ -1542,6 +1542,37 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
     return block
 
 
+def aiff_card(aiff: Mapping | None, rb_state: str, running: bool) -> dict | None:
+    """`track().aiff` (`TrackAiff`): `aiff_plan.file_answer`'s dict with what the card says of it, `rows`, `outcomes`
+    and `lossy_text`; None without an answer. `rb_state` / `running`: rekordbox's cached state. Only a Convert that can
+    run promises something or warns of its cost; none of it decides what runs (`actions.track_actions` does)."""
+    if aiff is None:
+        return None
+    runs = aiff["action"] == "convert" and not aiff["why_not"]
+    outcomes = []
+    if runs and rb_state == "ready":  # without a rekordbox library to open there is no track to promise anything of
+        outcomes = [("kept", words.KEEPS_EVERYTHING), ("file", words.BECOMES_AIFF),
+                    *([("step", words.QUIT_FIRST)] if running else [])]
+    return {**aiff, "rows": _aiff_rows(aiff), "outcomes": [{"tone": tone, "text": text} for tone, text in outcomes],
+            "lossy_text": words.AIFF_LOSSY if runs and aiff["lossy"] else None}
+
+
+def _aiff_rows(aiff: Mapping) -> list[dict]:
+    """The rows of `aiff_card` (`AiffRow`): the step's own for a blocked one too, the format alone without a step."""
+    def row(label: str, text: str | None = None, file_name: str | None = None, new_name: str | None = None) -> dict:
+        return {"label": label, "text": text, "file_name": file_name, "new_name": new_name}
+
+    now = [row(words.AIFF_NOW, aiff["from"])] if aiff["from"] else []
+    if aiff["action"] is None:
+        return now
+    new_name = None if aiff["new_name"] == aiff["name_now"] else aiff["new_name"]
+    name = row(words.AIFF_NAME, file_name=aiff["name_now"], new_name=new_name)
+    if aiff["action"] == "rename":
+        return [name]
+    return [*now, row(words.AIFF_BECOMES, aiff["to"]), name,
+            row(words.AIFF_SPACE, words.aiff_space_text(aiff["bytes"]))]
+
+
 def upgrade_ways(up: Mapping, key: str) -> dict:
     """The "In rekordbox" card (`UpgradeWays`) of the upgrade block `up` of the song `key`, and each way's button. Same
     track runs when the files measure as the same edit and it is possible: an AIFF takes the audio in place (`swap_how`
@@ -3025,15 +3056,16 @@ def batch_card(tracks: Sequence[Mapping]) -> dict | None:
 
 
 def batch_end(result: Mapping, problem: Mapping | None) -> dict:
-    """The number and the note of how a batch ended (`AiffBatchResult.end`, shape `BatchEnd`, whose `lists` are
-    `batch_end_lists`'): `result` as built, `problem` the failed job's `{kind, message}`, None for a batch that went
-    through. The number of songs done has no words where it would say nothing: the batch holds no song, nothing was done
-    in a run that ended early, or the note counts already."""
+    """The number, the note and a single song's reason of how a batch ended (`AiffBatchResult.end`, shape `BatchEnd`,
+    whose `lists` are `batch_end_lists`'): `result` as built, `problem` the failed job's `{kind, message}`, None for a
+    batch that went through. The number of songs done has no words where it would say nothing: the batch holds no song,
+    nothing was done in a run that ended early, or the note counts already."""
     done = result["done"]
     counted = result["results"] and (problem is None or (done and problem["kind"] not in ("stopped", "rekordbox_open")))
     unit, text = words.batch_done_words(result["results"]) if counted else (None, None)
     tone, note = words.batch_note(problem) or (None, None)
-    return {"done_text": text, "unit_text": unit, "note_text": note, "note_tone": tone}
+    song = words.one_song_text(result, note) if result["total"] == 1 else None
+    return {"done_text": text, "unit_text": unit, "note_text": note, "note_tone": tone, "song_text": song}
 
 
 _END_NOT_DONE = ("skipped", "failed")  # a batch row's states listed under `words.not_done_title`

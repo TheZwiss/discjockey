@@ -789,16 +789,34 @@ def test_the_track_page_says_where_a_bought_file_goes_only_beside_its_button():
     assert "Library/A/Artist – Song" in layout.render(track.page({"track": song}, verbose=True))  # every fact
 
 
-def test_the_track_page_shows_what_convert_makes_only_beside_its_button_and_what_the_cdjs_refuse_always():
-    aiff = {"action": "convert", "why_not": None, "kind": "flac", "from": "FLAC", "to": "AIFF · 16-bit",
-            "name_now": "a.flac", "new_name": "b.aiff", "bytes": 1, "lossy": False,
-            "cdj": {"short": "FLAC", "words": "The CDJ-2000NXS2 can't play FLAC."}}
+def test_the_track_page_shows_the_aiff_card_only_beside_its_button_and_what_the_cdjs_refuse_always():
+    from discjockey.hub import views
+    answer = {"action": "convert", "why_not": None, "kind": "mp3", "from": "MP3 · 320 kbps", "to": "AIFF · 16-bit",
+              "name_now": "a.mp3", "new_name": "b.aiff", "bytes": 35_000_000, "lossy": True,
+              "cdj": {"short": "MP3", "words": "The CDJ-2000NXS2 can't play it."}}
+    aiff = views.aiff_card(answer, "ready", True)
     button = {"id": "convert", "label": "Convert to AIFF", "tip_text": None, "primary": True, "blocked": False,
               "blocked_text": None, "command": "aiff convert t1"}
     page = _track_page({**SONG, "aiff": aiff, "actions": [button]})
-    assert [line.split("  ")[0] for line in page["AIFF"]] == ["Becomes", "New name", "CDJs"]
+    assert [line.split(None, 1) for line in page["AIFF"]] == [
+        ["Now", "MP3 · 320 kbps"], ["Becomes", "AIFF · 16-bit"], ["Name", "a.mp3 → b.aiff"],
+        ["Space", "+35 MB; your original goes to Superseded/"],
+        ["Will", "Your track keeps its cues, playlists and history"], ["First", "Quit rekordbox before you start"],
+        ["Note", "An AIFF made from this sounds the same and takes 5–10 times the space."],
+        ["CDJs", "The CDJ-2000NXS2 can't play it."]]
     assert [line.split("  ")[0] for line in _track_page({**SONG, "aiff": aiff})["AIFF"]] == ["CDJs"]
-    assert "AIFF" not in _track_page({**SONG, "aiff": {**aiff, "cdj": None}})
+    assert "AIFF" not in _track_page({**SONG, "aiff": views.aiff_card({**answer, "cdj": None}, "ready", False)})
+
+
+def test_the_track_page_names_a_file_that_keeps_its_name_once():
+    from discjockey.hub import views
+    aiff = views.aiff_card({"action": "rename", "why_not": "rename_blocked", "kind": "name", "from": "AIFF",
+                            "to": None, "name_now": "a.aiff", "new_name": None, "bytes": 0, "lossy": False,
+                            "cdj": None}, "ready", False)
+    button = {"id": "rename", "label": "Give it its clean name", "tip_text": None, "primary": True, "blocked": True,
+              "blocked_text": "Every name is taken.", "command": "aiff rename t1"}
+    assert [line.split(None, 1) for line in _track_page({**SONG, "aiff": aiff, "actions": [button]})["AIFF"]] == [
+        ["Name", "a.aiff"]]
 
 
 def test_the_track_page_heads_a_song_that_waits_as_the_window_does():

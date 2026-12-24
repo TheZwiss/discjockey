@@ -405,3 +405,19 @@ def window(answer: dict) -> dict:
     `message` and `service` (pinned by tests/fixtures/parity/problems.json). Tests of a problem's facts compare through
     this."""
     return {k: v for k, v in answer.items() if k not in (*COMMAND_LINE_KEYS, "said")}
+
+
+def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=(), resume=None, again=None,
+          song_text=None):
+    """`AiffBatchResult.end`; `lists`: `(title, [(song key, tone, text)])`, compared as `listed` gives them."""
+    return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone,
+            "song_text": song_text, "resume": resume, "again": again, "lists": list(lists)}
+
+
+def listed(end):
+    """An end with its buttons as their commands and each list cut to what the tests look at (the rest is
+    `actions.batch_next`'s and `views.batch_end_lists`' own)."""
+    return {**end, "resume": end["resume"] and end["resume"]["command"],
+            "again": end["again"] and end["again"]["command"],
+            "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
+                      for x in end["lists"]]}

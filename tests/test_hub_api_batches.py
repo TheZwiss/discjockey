@@ -17,7 +17,7 @@ from discjockey.events import BatchProgress
 from discjockey.hub import actions, jobs
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox.lock import writer_lock
-from hub_helpers import window, make_api, wait_job
+from hub_helpers import ended, listed, make_api, wait_job, window
 
 pytestmark = needs_ffmpeg
 
@@ -45,20 +45,6 @@ def hub(tmp_path, monkeypatch):
 
 def group(api, key, show_hidden=False):
     return next((g for g in api.todo("all", show_hidden)["groups"] if g["key"] == key), None)
-
-
-def ended(done_text=None, unit_text=None, note_text=None, note_tone=None, lists=(), resume=None, again=None):
-    """`AiffBatchResult.end`; `lists`: `(title, [(song key, tone, text)])`, compared as `listed` gives them."""
-    return {"done_text": done_text, "unit_text": unit_text, "note_text": note_text, "note_tone": note_tone,
-            "resume": resume, "again": again, "lists": list(lists)}
-
-
-def listed(end):
-    """An end with its buttons as their commands and each list cut to what these tests look at (the rest is
-    `actions.batch_next`' and `views.batch_end_lists`' own)."""
-    return {**end, "resume": end["resume"] and end["resume"]["command"],
-            "again": end["again"] and end["again"]["command"], "lists": [(x["title_text"], [(r["track_id"], r["tone"], r["text"]) for r in x["rows"]])
-                             for x in end["lists"]]}
 
 
 def progress(rec):
@@ -97,7 +83,7 @@ def test_one_track_is_a_list_of_one_and_a_refusal_keeps_its_words(hub):
     assert (f.ok, f.problem, f.kind) == (False, "refused", "upgrade_batch")
     assert f.result["skipped"] == 1 and f.result["results"][0]["reason"] == "needs_choice"
     why = f.result["results"][0]["message"]
-    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="warn",
+    assert listed(f.result["end"]) == ended(note_text=f.message, note_tone="warn", song_text=why,
                                             lists=[("1 not upgraded", [(lib.tracks[0], "warn", why)])])
     row, entry = f.result["end"]["lists"][0]["rows"][0], lib.entry(0)  # named from the records
     assert (row["name"], row["folder"]) == (f"{entry['artist']} – {entry['title']}", entry["folder"])
@@ -349,6 +335,7 @@ def test_a_crashed_job_of_every_kind_still_says_how_it_ended(hub, monkeypatch, w
         assert (f.result["state"], f.result["stop_reason"], f.result["done"]) == ("stopped", "crash", 0)
         assert listed(f.result["end"]) == ended(
             note_text=jobs.UNEXPECTED, note_tone="warn", resume=f"batch resume aiff:{f.result['batch']}",
+            song_text=jobs.UNEXPECTED if len(planned) == 1 else None,
             lists=[(f"{len(planned)} left", [(k, None, None) for k in planned])])
 
 
@@ -450,8 +437,8 @@ def test_an_end_reads_the_records_once_and_only_when_a_song_did_not_go(hub, monk
 
     def end(*states):
         keys = [*lib.tracks, "gone"]
-        return api._end({"batch": None, "done": 0, "results": [{"track": keys[n], "action": "same_track", "state": s, "message": "why"}
-                                                for n, s in enumerate(states)]}, None)
+        rows = [{"track": keys[n], "action": "same_track", "state": s, "message": "why"} for n, s in enumerate(states)]
+        return api._end({"batch": None, "total": len(rows), "done": 0, "results": rows}, None)
 
     assert end("done", "undone")["lists"] == [] and reads == []
     rows = [r for x in end("failed", "skipped", "planned")["lists"] for r in x["rows"]]

@@ -56,7 +56,7 @@ import {
   counted, saveCount, saveHeadline, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
-import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
+import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, aiffCard, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
   planOf, undoneWords } from './convert';
 import { SERVICES, NAMES, RECOMMENDED, serviceOf, limits as limitsOf, whatIf as whatIfOf, gate, syncSplit, cards } from './limits';
 import {
@@ -1027,7 +1027,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         bought_name_text: boughtNameText({ path: pathOf(t), folder: t.folder, artist: t.artist, title: t.title }),
         audio_url: q === 'missing' || !fileThere(t) ? null : media(t, 'current'),
         upgrade: t.upgrade ? withWays({ ...t.upgrade, audio_url: media(t, 'upgrade'), ...rbOf(t), ...autoMarks(t) }, t.track_id) : null,
-        aiff: fileAnswer(s, t), cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
+        aiff: aiffCard(fileAnswer(s, t), s.rekordbox_state ?? 'ready', !!s.rekordbox_running),
+        cutoff, cutoff_text: cutoffText(cutoff), missing: missingDetail(s, t),
       };
       const decision = trackDecision(todoView('all', true).groups.flatMap((g) => g.items), detail, dateOnly(s.now));
       const full = { ...detail, decision, in_todo: inTodo(t.track_id, t, asked, s.never), ...trackWords(detail) };
