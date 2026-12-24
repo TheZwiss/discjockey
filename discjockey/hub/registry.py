@@ -381,14 +381,15 @@ class EventReader:
 
 
 class ProgressReducer:
-    """The events of a job reduced to `state.json`'s `progress`: the step now running, how many of how many are done, the
-    item in work, the last message and `line`, the one line the window's foot shows (`words.job_line`). Only what
-    changed is handed to `JobFiles.update`, which rate-limits the write. The worker's job and the window's jobs both
-    use it."""
+    """The events of a job reduced to `state.json`'s `progress`: the step now running (`step`, and `step_text`: what the
+    song in work is doing, null when no song is), how many of how many are done, the item in work, the last message and
+    `line`, the one line the window's foot shows (`words.job_line`). Only what changed is handed to `JobFiles.update`,
+    which rate-limits the write. The worker's job and the window's jobs both use it."""
 
     def __init__(self, files: "JobFiles"):
         self.files = files
-        self.fields: dict = {"step": None, "done": None, "total": None, "item": None, "message": None, "line": None}
+        self.fields: dict = {"step": None, "step_text": None, "done": None, "total": None, "item": None,
+                             "message": None, "line": None}
         self._lock = threading.Lock()
 
     def __call__(self, event: object) -> None:
@@ -406,17 +407,20 @@ class ProgressReducer:
         if isinstance(event, ev.RunStarted):
             f.update(done=0, total=event.total)
         elif isinstance(event, ev.ActionStarted):
-            f.update(done=event.index - 1, total=event.total, item=event.name)
+            f.update(step=None, step_text=event.text, done=event.index - 1, total=event.total, item=event.name)
+        elif isinstance(event, ev.RunFinished):
+            f.update(step=None, step_text=None)
         elif isinstance(event, ev.ActionFinished):
             f["done"] = (f["done"] or 0) + 1
         elif isinstance(event, ev.StepChanged):
-            f["step"] = event.step
+            f.update(step=event.step, step_text=event.text)
         elif isinstance(event, ev.ReadingPlaylist):
-            f.update(step="reading playlists", done=event.index - 1, total=event.total, item=event.folder)
+            f.update(step="reading playlists", step_text=None, done=event.index - 1, total=event.total,
+                     item=event.folder)
         elif isinstance(event, ev.MovesProgress):  # the job's numbers: a save runs several batches
             f.update(done=event.job_done, total=event.job_total)
-        elif isinstance(event, ev.BatchProgress):
-            f.update(done=event.done, total=event.total, item=event.name)
+        elif isinstance(event, ev.BatchProgress):  # a batch has no steps: the last song's (Auto-upgrade) are over
+            f.update(step=None, step_text=None, done=event.done, total=event.total, item=event.name)
         elif isinstance(event, ev.ImportProgress):
             f.update(step=event.phase, done=event.done, total=event.total)
         elif isinstance(event, ev.Message):

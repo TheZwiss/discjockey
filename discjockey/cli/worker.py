@@ -18,8 +18,8 @@ What it does, in this order:
    The job's `stop` file cancels the same token.
 6. The end, in this order: the events file is closed, `result.json`, `status: done`, then the `alive` lock is let go.
 
-`state.json`'s `progress` is the events reduced to `{step, done, total, item, message, line}` (`registry.ProgressReducer`,
-the window's jobs use it too): written at every status change and at most once a second otherwise (`JobFiles.update`)."""
+`state.json`'s `progress` is the events reduced to `{step, step_text, done, total, item, message, line}`
+(`registry.ProgressReducer`, the window's jobs use it too): written at every status change and at most once a second otherwise (`JobFiles.update`)."""
 from __future__ import annotations
 
 import json

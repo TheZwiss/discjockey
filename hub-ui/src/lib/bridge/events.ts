@@ -20,7 +20,9 @@ export type HubEvent =
    *  `after_text` how many come after it */
   | { type: 'ActionStarted'; index: number; total: number; action: Action; name?: string; steps?: string[];
       text?: string; after_text?: string }
-  | { type: 'StepChanged'; track_id: string; step: Step }
+  /** `text`: what the step does, without the "…"; `number`: its place among the song's `steps`, from 1 (a log written
+   *  before them lacks both) */
+  | { type: 'StepChanged'; track_id: string; step: Step; text?: string; number?: number }
   | { type: 'Progress'; track_id: string; step: Step; done: number; total: number | null; unit: 'bytes' | 'seconds' }
   | { type: 'Waiting'; kind: 'search' | 'between' | 'break' | 'fallback'; label: string; remaining: number;
       total: number; service: string }
@@ -74,7 +76,7 @@ export const EVENT_TYPES = ['RunStarted', 'ActionStarted', 'StepChanged', 'Progr
 export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>)[] } = {
   RunStarted: ['type', 'total', 'actions'],
   ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text'],
-  StepChanged: ['type', 'track_id', 'step'],
+  StepChanged: ['type', 'track_id', 'step', 'text', 'number'],
   Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit'],
   Waiting: ['type', 'kind', 'label', 'remaining', 'total', 'service'],
   SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s'],

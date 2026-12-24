@@ -34,6 +34,12 @@ def _song_start(kind: str, artists: list[str], title: str, index: int, total: in
     return {"name": said.name, "steps": said.steps, "text": said.text, "after_text": said.after_text}
 
 
+def _step_words(step: str) -> dict:
+    """What `StepChanged` says of a step, filled by the event itself."""
+    said = events.StepChanged("t", step)
+    return {"text": said.text, "number": said.number}
+
+
 REGISTRY = {
     "zone_index": accounts.zone_index,
     "assessment": accounts.assessment,
@@ -293,6 +299,7 @@ REGISTRY = {
     "never_title": words.never_title,
     # the song a run has in work (V6.7/V6.8, E7c1a)
     "song_start": _song_start,
+    "step_words": _step_words,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
     "waiting_answers_text": words.waiting_answers_text,
     "deferred_checks_text": words.deferred_checks_text,

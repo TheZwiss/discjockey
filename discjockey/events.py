@@ -165,8 +165,17 @@ class ActionStarted:
 
 @dataclass(frozen=True)
 class StepChanged:
+    """The song in work has come to a step. `text`: what the step does, without the "…" ("Searching"); `number`: its
+    place among the song's steps (`ActionStarted.steps`), from 1."""
     track_id: str
     step: str  # one of STEPS
+    text: str = _own("")
+    number: int = _own(0)
+
+    def __post_init__(self) -> None:
+        words = _words()
+        object.__setattr__(self, "text", words.step_doing(self.step))
+        object.__setattr__(self, "number", words.step_number(self.step))
 
 
 @dataclass(frozen=True)

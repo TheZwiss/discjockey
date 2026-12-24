@@ -245,11 +245,13 @@ def test_revive_makes_the_engines_events_from_their_lines():
     assert follow.revive({"type": "JobStarted"}) is None and follow.revive({"type": "Truncated"}) is None
 
 
-def test_a_line_written_before_the_events_had_words_is_revived_with_them():
-    line = json.loads(registry.event_line(EVENTS[0]))
-    for word in ("name", "steps", "text", "after_text"):
+@pytest.mark.parametrize("event, words_of_it", [(EVENTS[0], ("name", "steps", "text", "after_text")),
+                                               (EVENTS[1], ("text", "number"))])
+def test_a_line_written_before_the_events_had_words_is_revived_with_them(event, words_of_it):
+    line = json.loads(registry.event_line(event))
+    for word in words_of_it:
         del line[word]
-    assert follow.revive(line) == EVENTS[0]
+    assert follow.revive(line) == event
 
 
 def test_job_follow_text_is_the_consoles_progress_lines(env, jobs, capsys):
@@ -417,6 +419,19 @@ def test_job_show_has_the_state_the_last_events_the_result_and_with_log_the_log(
     assert "log" not in data
     _, printed, _ = run_json(["job", "show", files.id, "--log"], capsys)
     assert printed["data"]["log"] == "a warning of the worker\n"
+
+
+@pytest.mark.parametrize("progress, said", [
+    ({"step": "download", "step_text": "Downloading"}, "Downloading"),
+    ({"step": None, "step_text": "Searching"}, "Searching"),
+    ({"step": "reading playlists", "step_text": None}, "reading playlists"),
+    ({"step": "download"}, "download"),  # a `state.json` of a version before the words
+])
+def test_job_show_says_the_step_once_and_in_words(env, jobs, capsys, progress, said):
+    files = jobs.make("done", progress=progress)
+    assert cli.main(["job", "show", files.id]) == 0
+    rows = [line.split(None, 1) for line in capsys.readouterr().out.splitlines()]
+    assert [r[1] for r in rows if r and r[0] == "Step"] == [said]
 
 
 # --- job stop ---

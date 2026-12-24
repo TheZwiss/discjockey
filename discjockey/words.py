@@ -704,7 +704,7 @@ class StepWords(NamedTuple):
     doing: str  # what the card says while it runs, without the "…"
 
 
-# the one table of step words; its keys and their order are `events.STEPS`
+# the one table of step words (the card, To-do, the Terminal); its keys and their order are `events.STEPS`
 STEP_WORDS: dict[str, StepWords] = {
     "search": StepWords("Search", "Searching"),
     "download": StepWords("Download", "Downloading"),
@@ -721,6 +721,18 @@ def step_names(kind: str) -> tuple[str, ...]:
     if kind == "adopt_bought":
         return ()
     return tuple(w.name for step, w in STEP_WORDS.items() if step != "compare" or kind == "upgrade")
+
+
+def step_doing(step: str) -> str:
+    """What `step` does while it runs, without the "…"; a step the table lacks says its own key."""
+    return STEP_WORDS[step].doing if step in STEP_WORDS else step
+
+
+def step_number(step: str) -> int:
+    """The place of `step` among the steps of the song in work (`step_names`), from 1; 0 for one the table lacks. It
+    needs no kind: Compare, the one step only some songs have, is the last, so every song's steps are the first ones of
+    the table."""
+    return list(STEP_WORDS).index(step) + 1 if step in STEP_WORDS else 0
 
 
 def song_start_text(kind: str) -> str:

@@ -5,10 +5,9 @@ import sys
 
 from .events import ActionFinished, ActionStarted, BatchProgress, Message, Progress, StepChanged, Waiting
 from .report import folder_label
+from .words import step_doing
 
 VERBS = {"adopt_bought": "Adding bought file", "acquire": "Downloading", "upgrade": "Looking for a better version"}
-STEP_TEXT = {"search": "searching", "download": "downloading", "check": "checking length",
-             "convert": "converting", "analyse": "analysing", "compare": "comparing with your file"}
 SHORT = {"new_lossless": "lossless", "new_not_lossless": "not lossless", "fake": "fake lossless",
          "upgrade_ready": "better version found, waiting for you", "checked": "no better version yet",
          "bought": "bought file added",
@@ -85,14 +84,14 @@ class ConsolePrinter:
 
     def _show_progress(self, event: object) -> None:
         if isinstance(event, StepChanged):
-            self._status(f"    {STEP_TEXT.get(event.step, event.step)}...")
+            self._status(f"    {event.text}...")
         elif isinstance(event, Progress):
             if event.unit == "bytes":
                 total = f" of {_size(event.total)}" if event.total else ""
-                self._status(f"    {STEP_TEXT.get(event.step, event.step)} {_size(event.done)}{total}")
+                self._status(f"    {step_doing(event.step)} {_size(event.done)}{total}")
             else:
                 total = f" of {event.total:.0f} s" if event.total else ""
-                self._status(f"    {STEP_TEXT.get(event.step, event.step)} {event.done:.0f} s{total}")
+                self._status(f"    {step_doing(event.step)} {event.done:.0f} s{total}")
         elif isinstance(event, Waiting):
             self._status(f"    {event.label}: {event.remaining:.0f} s")
         elif isinstance(event, ActionFinished):

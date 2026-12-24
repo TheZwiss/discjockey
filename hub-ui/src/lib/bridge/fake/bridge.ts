@@ -46,6 +46,7 @@ import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyPar
 import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords, shortPath }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
+import { withWords } from './runWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -703,7 +704,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   function syntheticDownload(t: FakeTrack, source: string, title: string, done: () => void) {
     const total = 9_400_000;
     const evs: HubEvent[] = [
-      { type: 'StepChanged', track_id: t.track_id, step: 'search' },
       { type: 'SourceChosen', track_id: t.track_id, source, query_kind: 'chosen', title, duration_s: t.duration_s },
       { type: 'StepChanged', track_id: t.track_id, step: 'download' },
       ...[1, 2, 3, 4].map((k) => ({ type: 'Progress', track_id: t.track_id, step: 'download', done: (total * k) / 4,
@@ -720,7 +720,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const tick = () => {
       if (i >= evs.length) return done();
       const e = evs[i++];
-      emit(e);
+      emit(withWords(e));
       setTimeout(tick, (e.type === 'Progress' ? 700 : 200) / speed);
     };
     tick();

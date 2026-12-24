@@ -43,7 +43,7 @@ def test_progress_and_pauses_overwrite_one_line():
     p(Waiting("between", "Protection pause", 34, 40))
     p(Waiting("between", "Protection pause", 0, 40))
     text = out.getvalue()
-    assert "\r    downloading 19.8 MB of 31.0 MB" in text
+    assert "\r    Downloading..." in text and "\r    Downloading 19.8 MB of 31.0 MB" in text
     assert "\r    Protection pause: 34 s" in text
     assert "\n" not in text  # nothing scrolls while waiting
 

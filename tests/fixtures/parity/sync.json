@@ -172,6 +172,12 @@
     {"id": "song_bought", "fn": "song_start", "args": ["adopt_bought", ["Vatoz Locoz"], "Gimme Gimme", 1, 1500], "expect": {"name": "Vatoz Locoz – Gimme Gimme", "steps": [], "text": "Adding the bought file", "after_text": "after that 1,499 more"}},
     {"id": "song_two_artists", "fn": "song_start", "args": ["acquire", ["Vatoz Locoz", "DJ TALLBOY"], "THE WEEKEND", 1, 2], "expect": {"name": "Vatoz Locoz, DJ TALLBOY – THE WEEKEND", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "after that 1 more"}},
     {"id": "song_last", "fn": "song_start", "args": ["acquire", ["Pegassi"], "AEIOU", 4, 4], "expect": {"name": "Pegassi – AEIOU", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "last one"}},
-    {"id": "song_no_artist", "fn": "song_start", "args": ["acquire", [], "Solo", 1, 1], "expect": {"name": "Solo", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "last one"}}
+    {"id": "song_no_artist", "fn": "song_start", "args": ["acquire", [], "Solo", 1, 1], "expect": {"name": "Solo", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "last one"}},
+    {"id": "step_search", "fn": "step_words", "args": ["search"], "expect": {"text": "Searching", "number": 1}},
+    {"id": "step_download", "fn": "step_words", "args": ["download"], "expect": {"text": "Downloading", "number": 2}},
+    {"id": "step_check", "fn": "step_words", "args": ["check"], "expect": {"text": "Checking", "number": 3}},
+    {"id": "step_convert", "fn": "step_words", "args": ["convert"], "expect": {"text": "Converting", "number": 4}},
+    {"id": "step_analyse", "fn": "step_words", "args": ["analyse"], "expect": {"text": "Analysing", "number": 5}},
+    {"id": "step_compare", "fn": "step_words", "args": ["compare"], "expect": {"text": "Comparing", "number": 6}}
   ]
 }

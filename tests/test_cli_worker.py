@@ -299,6 +299,28 @@ def test_progress_names_the_song_in_work_as_its_event_does(tmp_path):
     assert progress["line"] == "1 of 4 · Vatoz Locoz, Other – Gimme Gimme"
 
 
+def test_progress_says_what_the_song_in_work_is_doing_until_the_songs_are_over(tmp_path):
+    files = Registry(tmp_path / "support").create("sync", "sync run", {}, "terminal",
+                                                  {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
+    reducer = ProgressReducer(files)
+    track = SourceTrack("t1", "T", ("Artist",), "", None, 0, None)
+    action = Action("acquire", "t1", "A", track, (0, 0))
+
+    def now(event):
+        reducer(event)
+        return reducer.fields["step"], reducer.fields["step_text"]
+
+    assert now(ev.RunStarted(total=2)) == (None, None)
+    assert now(ev.ActionStarted(1, 2, action)) == (None, "Searching")
+    assert now(ev.StepChanged("t1", "download")) == ("download", "Downloading")
+    assert now(ev.StepChanged("t1", "analyse")) == ("analyse", "Analysing")
+    # the next song has its own start: the last step of the one before is not its step
+    assert now(ev.ActionStarted(2, 2, Action("adopt_bought", "t2", "A", track, (0, 1)))) == (None, "Adding the bought file")
+    assert now(ev.BatchProgress(3, 0, 1, "t1", "Artist – T")) == (None, None)  # Auto-upgrade's batch has no steps
+    now(ev.StepChanged("t1", "convert"))
+    assert now(ev.RunFinished(0, "/r.md")) == (None, None)
+
+
 def test_progress_fields_are_reduced_from_the_events(tmp_path):
     files = Registry(tmp_path / "support").create("scan", "library scan", {}, "terminal",
                                                   {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
@@ -309,7 +331,7 @@ def test_progress_fields_are_reduced_from_the_events(tmp_path):
                               ev.Result("new_lossless", "A", "Artist", "T", "t1")))
     reducer(ev.Message("info", "Half way."))
     reducer(ev.MovesProgress(1, 1, 2, 3, 4, "moved"))  # the job's numbers, not the batch's
-    assert files.state()["progress"] == {"step": "download", "done": 3, "total": 4, "item": None, "message": "Half way.",
+    assert files.state()["progress"] == {"step": "download", "step_text": "Downloading", "done": 3, "total": 4, "item": None, "message": "Half way.",
                                         "line": "3 of 4"}
     files.update(status="running")  # a status change writes at once, with the progress
     assert json.loads((files.dir / "state.json").read_text())["progress"]["done"] == 3

@@ -72,10 +72,18 @@ def test_a_song_s_events_carry_their_words():
     assert json.loads(jobs.event_json(started))["steps"] == list(started.steps)
 
 
+def test_a_step_carries_its_words():
+    step = events.StepChanged("t1", "convert")
+    assert (step.text, step.number) == ("Converting", 4)
+    assert json.loads(jobs.event_json(step)) == {"type": "StepChanged", "track_id": "t1", "step": "convert",
+                                                 "text": "Converting", "number": 4}
+
+
 def test_a_log_written_before_a_song_s_words_still_reads():
     defs = json.loads((FIXTURES / "hub_events.schema.json").read_text(encoding="utf-8"))["$defs"]
     assert defs["ActionStarted"]["required"] == ["type", "index", "total", "action"]
     assert defs["ActionFinished"]["required"] == ["type", "action", "result"]
+    assert defs["StepChanged"]["required"] == ["type", "track_id", "step"]
 
 
 def test_json_is_safe_inside_javascript():

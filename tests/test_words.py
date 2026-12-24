@@ -31,6 +31,19 @@ def test_every_step_of_a_run_has_its_words():
     assert tuple(words.STEP_WORDS) == events.STEPS
 
 
+@pytest.mark.parametrize("kind", ["acquire", "upgrade"])
+def test_a_step_s_number_is_its_place_among_the_song_s_steps(kind):
+    """`step_number` needs no kind only while every song's steps are the first ones of the table."""
+    names = words.step_names(kind)
+    said = tuple(words.STEP_WORDS[step].name for step in events.STEPS if words.step_number(step) <= len(names))
+    assert names == said
+    assert [words.step_number(step) for step in events.STEPS[:len(names)]] == list(range(1, len(names) + 1))
+
+
+def test_a_step_the_table_lacks_says_its_own_key_and_has_no_place():
+    assert (words.step_doing("polish"), words.step_number("polish")) == ("polish", 0)
+
+
 @pytest.mark.parametrize("fields, said", [
     ({"done": 3, "total": 12, "item": "Armin Hermann – Get Naughty", "message": "x"}, "3 of 12 · Armin Hermann – Get Naughty"),
     ({"done": 0, "total": 5, "item": None, "message": "Half way."}, "0 of 5"),  # a known total wins over the message

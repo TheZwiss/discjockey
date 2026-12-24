@@ -4,7 +4,7 @@
 // function. When the window drops a function, its adapter goes and its cases are listed there; the engine's cases stay.
 // The finished clusters (Download limits, Playlists, the accounts and the ladder, Settings' rows and panels, Setup) left no adapter.
 import { describe, expect, it } from 'vitest';
-import { sourceHowWords } from '../../copy';
+import { STEP_LABEL, sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
@@ -12,7 +12,7 @@ import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap } from '../types';
 import { stepsFor } from '../../../pages/sync/cardState';
-import type { Action } from '../events';
+import type { Action, Step } from '../events';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
@@ -246,6 +246,9 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // itself (its `NAME` is the step's id with a capital); what it is doing and how many follow are words of its markup
   song_start: (kind: string, artists: string[], title: string) => ({ name: artistTitle(artists.join(', '), title),
     steps: stepsFor({ kind } as Action).map((step) => step[0].toUpperCase() + step.slice(1)) }),
+  // a step of it (E7c1b): the line's word, and its place in the longest bar (an upgrade's: Compare is last)
+  step_words: (step: Step) => ({ text: STEP_LABEL[step],
+    number: stepsFor({ kind: 'upgrade' } as Action).indexOf(step) + 1 }),
   // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
   // holds the library and why Start is off, which `startNote` also says, are other fields of the engine
   start_notes: (on: boolean, ready: number, placeNotes: { closed: string; open: string } | null) => {
