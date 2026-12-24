@@ -19,7 +19,6 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.common import Action, Outcome
-from ...hub.shapes.library import SyncPreview
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, TrackLink
 from .layout import Page, Row, Section, Table
@@ -81,7 +80,7 @@ AWAY_REPEATS = frozenset({"away"})
 # order the window draws the rows in, which their folders and `left_out` already say
 PREVIEW_ROW_KEYS = frozenset({"why", "kind", "reason", "to_dir"})
 PREVIEW_ROW_REPEATS = frozenset({"why"})
-PREVIEW_KEYS = frozenset(SyncPreview.__annotations__)
+PREVIEW_KEYS = frozenset({"presets", "default_how_many", "sections"})  # the preview itself, by its own keys
 # an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the dry run's message
 # says how many files and why none, the originals' line says their size, and the tone is the window's colour of the
 # button's reason. Its empty lines (no format for clean names, no room needed) are not printed

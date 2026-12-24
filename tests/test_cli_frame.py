@@ -858,6 +858,21 @@ def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     assert [k for k, _ in generic._columns(payload["rows"], False)] == ["track_id", "title"]
 
 
+def test_the_sync_plan_page_says_a_rows_section_only_where_it_is_not_its_folder():
+    from discjockey.cli.render import generic, layout
+    row = {"kind": "acquire", "reason": "retry", "why": "retry", "artist": "A", "title": "One", "folder": "Home",
+           "to_dir": "Library/Home", "run": 0, "section": "Home", "left_out": False}
+    payload = {"groups": [{"key": "acquire:retry", "label": "Not found last time", "actions": [row]}],
+               "sections": [{"name": "Home", "marked": True}], "presets": [], "default_how_many": None}
+    plain = layout.render(generic.page(payload))
+    # `why` is the kind and reason again, `sections` the window's drawing order, the section the folder again
+    assert "Left out" in plain and not any(w in plain for w in ("Why", "Sections", "Marked", "Section"))
+    verbose = layout.render(generic.page(payload, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(payload))
+    moved = {**payload, "groups": [{**payload["groups"][0], "actions": [{**row, "section": "Other list"}]}]}
+    assert "Section" in layout.render(generic.page(moved)) and "Other list" in layout.render(generic.page(moved))
+
+
 def test_the_windows_words_of_a_problem_print_only_with_verbose():
     from discjockey.cli.render import generic, layout
     from discjockey.hub import jobs
