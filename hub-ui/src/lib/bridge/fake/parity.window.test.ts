@@ -35,6 +35,9 @@ const ENGINE_ONLY_FNS = new Set([
   'tools_back', 'reports_text', 'tools_fix_text',
   // a parked better version's ways and Edit line (V6.3): the cards read `Upgrade.ways` and `edit_text` / `edit_tone`
   'upgrade_ways', 'edit_words',
+  // which file of a duplicate group is picked and the line when none is, and why a missing song whose drive or folder
+  // is away is held (FX3-E1b): the card reads `pair`, the panels read `why_not` and `words`
+  'recommend', 'no_winner_hint_text', 'missing_away',
   // the Favourites' list operations (V6.1, E1c3): the window sends `edit_favourites`, the engine edits the stored list
   'favourites_edit',
   // the tidy-up and save windows (V6.11/V6.12, window W11c): the groups, the places, the count lines, the save's results, the

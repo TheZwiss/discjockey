@@ -8,7 +8,9 @@ lock.
 - `action_for(key, e, state)`: the song's main action follows what can run (issue 51 D2): a song in a playlist that is
   not on Never download gets Download again, any other song (an own song, a song on Never download) gets Don't want it.
   `also_for`: the second button a Download again song gets, Don't want it.
-- `why_not(key, e, state, action)`: the first reason the action can't run for the song now, else None. A song found in
+- `why_not(key, e, state, action, away)`: the first reason the action can't run for the song now, else None. `away`
+  (import folder -> why it is not there right now) is asked live by the caller, so a drive unplugged since the last scan
+  counts. A song found in
   several places (`found_twice`) gets neither action; a placement the sync refused and still holds (`place_refused`)
   keeps the song in To-do with the refusal's own words.
 - `will_words(action, upgrade_waiting)`: what the action does for this song (D9: a song with a parked upgrade gets
@@ -47,6 +49,7 @@ NO_SONG = "Discjockey has no record of this song."  # also Move to Trash's `no_s
 REASONS = {
     "not_missing": "Its file is back.",
     "away": "Its drive isn't connected; plug it in to decide.",
+    "folder_missing": "Its folder isn't found; put it back to decide.",
     "wrong_action": "This song gets {other} instead.",
     "found_twice": HINT_TWICE,
     "check_open": "Its rekordbox check is still open: finish it first.",
@@ -55,8 +58,11 @@ REASONS = {
     "not_asked": "It was only just found to be missing, so it was left. Ask again to forget it.",
 }
 
+# where `views.file_state` puts a file that nothing can be decided about yet, as the reason
+AWAY_REASONS = {"offline": "away", "folder_missing": "folder_missing"}
+
 # the `why_not` reasons whose words the To-do note's `hint` says already: `view`'s `foot_note` leaves them out
-SAID_BY_HINT = ("found_twice", "away")
+SAID_BY_HINT = ("found_twice", "away", "folder_missing")
 
 WILL = {
     "download": "Downloads again at your next sync",
@@ -128,20 +134,23 @@ def in_group(e: Mapping) -> bool:
     return not e.get("file_gone") or place_refused(e) is not None
 
 
-def why_not(key: str, e: Mapping, state: Mapping, action: str) -> str | None:
+def why_not(key: str, e: Mapping, state: Mapping, action: str,
+            away: Mapping[str, str] | None = None) -> str | None:
     """Why `action` can't run for song `key` now (a `REASONS` key), else None. The first that applies:
-    `not_missing` (its file is back, or it has no file row), `away` (its drive isn't connected: offline wins, the drive
-    isn't there to tell; both actions), `wrong_action` (Download again only: the song's main action is Don't want it,
-    which every missing song can have, so Don't want it has no such reason), `found_twice` (in several places; both
-    actions, amended at FB: both copies are there, and after Don't want it they would be unlinked rows the import turns
-    into new songs), `check_open` (an open rekordbox check; Don't want it only: its undo store would be left behind),
-    `place_refused` (`file_gone` set and the sync's phase recorded a held refusal for the placement; Download again
-    only), `asked` (`file_gone` already set; Download again only). Don't want it also runs for a song whose Download
-    again was asked: the user changed their mind."""
+    `not_missing` (its file is back, or it has no file row), `away` / `folder_missing` (`views.file_state`: its drive
+    isn't connected, or its watched folder isn't found; `away` is import folder -> why, looked up live, and the row's
+    `online` says what the last scan saw; both actions: there is nothing to tell about the file), `wrong_action`
+    (Download again only: the song's main action is Don't want it, which every missing song can have, so Don't want it
+    has no such reason), `found_twice` (in several places; both actions, amended at FB: both copies are there, and after
+    Don't want it they would be unlinked rows the import turns into new songs), `check_open` (an open rekordbox check;
+    Don't want it only: its undo store would be left behind), `place_refused` (`file_gone` set and the sync's phase
+    recorded a held refusal for the placement; Download again only), `asked` (`file_gone` already set; Download again
+    only). Don't want it also runs for a song whose Download again was asked: the user changed their mind."""
     if not file_missing(e):
         return "not_missing"
-    if not e.get("online", True):
-        return "away"
+    from .hub import views  # the one rule of where a file is; views imports this module
+    if reason := AWAY_REASONS.get(views.file_state(dict(e), away)):
+        return reason
     if action == DOWNLOAD_AGAIN and action_for(key, e, state) != DOWNLOAD_AGAIN:
         return "wrong_action"
     if key in (state.get("ambiguous") or {}):
@@ -208,11 +217,12 @@ def action_label(action: str) -> str:
     return ACTION_WORDS[action] + ("…" if action == DONT_WANT else "")
 
 
-def _button(key: str, e: Mapping, state: Mapping, action: str) -> dict:
+def _button(key: str, e: Mapping, state: Mapping, action: str, away: Mapping[str, str] | None) -> dict:
     """One button of a song: `action`, `label`, `tone` ("Download again" filled, "Don't want it…" danger), `why_not` and
     its `words`, `foot_note` (the words under a disabled button: `words`, unless the note above says them already, which
-    `hint` does for `found_twice` and `away`; amended at FC) and `will` (what the action does for this song)."""
-    reason = why_not(key, e, state, action)
+    `hint` does for `found_twice`, `away` and `folder_missing`; amended at FC) and `will` (what the action does for this
+    song)."""
+    reason = why_not(key, e, state, action, away)
     words = reason_words(reason, action, e) if reason else None
     return {"action": action, "label": action_label(action), "tone": "danger" if action == DONT_WANT else "filled",
             "why_not": reason, "words": words, "foot_note": None if reason in SAID_BY_HINT else words,
@@ -225,19 +235,21 @@ def dimmed(v: Mapping) -> bool:
     return all(b["why_not"] for b in (v, v.get("also")) if b)
 
 
-def view(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | None, today: date) -> dict | None:
+def view(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | None, today: date,
+         away: Mapping[str, str] | None = None) -> dict | None:
     """The `missing` object of an item (plan §5.2), None when the song's file isn't missing: `since` (the ISO day of the
     first scan that missed it), `place` (where it was, the Folder column's words), the main button (`action`, `label`,
     `tone`, `why_not`, `words`, `foot_note`, `will`: `_button`), `also` (a song whose main action is Download again gets
     Don't want it as a second button: the same fields, `tone` danger; None for any other song), `upgrade_waiting` (a
     parked better version: Download again puts it in instead of a download, Don't want it deletes it),
     `in_missing_files` (To-do lists the song: `in_group`) and `dim` (`dimmed`). `today` is unused here (`since` is the ISO day, the line words
-    it); it keeps plan §4.1's signature, the one `item_detail` and `detail_view` share."""
+    it); it keeps plan §4.1's signature, the one `item_detail` and `detail_view` share. `away`: see `why_not`."""
     if not file_missing(e):
         return None
     second = also_for(key, e, state)
-    v = {"since": e["missing_since"][:10], "place": _was_in(e, place), **_button(key, e, state, action_for(key, e, state)),
-         "also": _button(key, e, state, second) if second else None, "upgrade_waiting": bool(e.get("upgrade")),
+    v = {"since": e["missing_since"][:10], "place": _was_in(e, place),
+         **_button(key, e, state, action_for(key, e, state), away),
+         "also": _button(key, e, state, second, away) if second else None, "upgrade_waiting": bool(e.get("upgrade")),
          "in_missing_files": in_group(e)}
     return {**v, "dim": dimmed(v)}
 
@@ -264,8 +276,8 @@ def _hint(key: str, e: Mapping, state: Mapping, action: str, reason: str | None,
             return HINT_TWICE
     elif reason == "found_twice":
         return HINT_TWICE
-    elif reason == "away":
-        return REASONS["away"]
+    elif reason in ("away", "folder_missing"):
+        return REASONS[reason]
     elif reason in ("check_open", "place_refused"):
         return COMES_BACK
     elif reason == "asked":
@@ -280,11 +292,12 @@ def _hint(key: str, e: Mapping, state: Mapping, action: str, reason: str | None,
     return (HINT_DONT_WANT_LIBRARY if library else HINT_DONT_WANT) + (HINT_DONT_WANT_PARKED if waiting else "")
 
 
-def detail_view(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | None, today: date) -> dict | None:
+def detail_view(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | None, today: date,
+                away: Mapping[str, str] | None = None) -> dict | None:
     """`track()`'s `missing` (plan §5.3): `view`'s fields plus `line` ("Missing since 12 Nov. It was in Techno 2019.";
     in several places: "Found in 2 places: Techno 2019 and Old crates.") `hint` (what can be done, by action) and `hint_library` (the same for the Library, whose foot has no such buttons: it
     opens To-do; the ambiguous hint is the same)."""
-    v = view(key, e, state, place, today)
+    v = view(key, e, state, place, today, away)
     if v is None:
         return None
     return {**v, "line": _line(key, e, state, place, today), "hint": _hint(key, e, state, v["action"], v["why_not"]),
@@ -380,10 +393,10 @@ def _counts(action: str, rows: Sequence[Mapping]) -> dict[str, int]:
     return {"plain": len(will) - placed, "placed": placed, "skipped": skipped}
 
 
-def _checked(key: str, state: Mapping, action: str) -> tuple[Mapping, str | None]:
+def _checked(key: str, state: Mapping, action: str, away: Mapping[str, str] | None) -> tuple[Mapping, str | None]:
     """(the song's entry, why `action` can't run for it now). A key no song has is `not_missing`."""
     e = (state.get("tracks") or {}).get(key) or {}
-    return e, why_not(key, e, state, action)
+    return e, why_not(key, e, state, action, away)
 
 
 def none_line(songs: Sequence[Mapping]) -> str | None:
@@ -396,18 +409,18 @@ def none_line(songs: Sequence[Mapping]) -> str | None:
     return missing_none_text(bool(mains) and all(m == DONT_WANT for m in mains), len(songs))
 
 
-def none_text(state: Mapping, keys: Sequence[str]) -> str | None:
+def none_text(state: Mapping, keys: Sequence[str], away: Mapping[str, str] | None = None) -> str | None:
     """`none_line` for the songs `keys`: the same whichever action was asked."""
     songs = []
     for key in keys:
         e = (state.get("tracks") or {}).get(key) or {}
         songs.append({"main": action_for(key, e, state) if file_missing(e) else None,
-                      "runs": any(why_not(key, e, state, a) is None for a in ACTIONS)})
+                      "runs": any(why_not(key, e, state, a, away) is None for a in ACTIONS)})
     return none_line(songs)
 
 
 def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[str], str] | None,
-            today: date) -> dict:
+            today: date, away: Mapping[str, str] | None = None) -> dict:
     """What `action` would do for `keys`, answered before it runs (plan §4.4): `{action, items, n, ids, skipped, words,
     button, none_text, why_text, confirm}`. One item per song, `{track_id, artist, title, place, since, will, reason,
     words, upgrade_waiting, never}`:
@@ -418,13 +431,13 @@ def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[s
     `ids` names them in the order asked, `skipped` the rest, `words` is the one line, `button` the selection panel's button over the
     `n` (None when none runs), `none_text` the panel's line when neither action runs for any song (`none_line`),
     `why_text` the one reason all the songs share when this action runs for none (else None) and `confirm` Don't want
-    it's question for them (None for Download again and for none). Reads only. An unknown `action` is ValueError (the hub
-    checks it first)."""
+    it's question for them (None for Download again and for none). Reads only. `away`: see `why_not`. An unknown `action`
+    is ValueError (the hub checks it first)."""
     if action not in ACTIONS:
         raise ValueError(f"action must be one of {', '.join(ACTIONS)}")
     items = []
     for key in keys:
-        e, reason = _checked(key, state, action)
+        e, reason = _checked(key, state, action, away)
         waiting = bool(e.get("upgrade"))
         never = reason is None and action == DONT_WANT and forget.goes_on_never(key, e)
         items.append({"track_id": key, "artist": e.get("artist") or "", "title": e.get("title") or "",
@@ -436,7 +449,7 @@ def preview(state: Mapping, keys: Sequence[str], action: str, place: Callable[[s
     from .words import skipped_why  # at call time: words imports this module
     return {"action": action, "items": items, "n": len(going), "ids": [i["track_id"] for i in going],
             "skipped": len(items) - len(going), "words": summary(action, **_counts(action, items)),
-            "button": button_label(action, len(going)), "none_text": none_text(state, keys),
+            "button": button_label(action, len(going)), "none_text": none_text(state, keys, away),
             "why_text": None if going else skipped_why(i["words"] for i in items),
             "confirm": confirm_for(action, going)}
 
@@ -488,18 +501,19 @@ def skipped_results(p: Mapping) -> list[ItemResult]:
 
 
 def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], datetime],
-                   state: dict | None = None) -> list[ItemResult]:
+                   state: dict | None = None, away: Mapping[str, str] | None = None) -> list[ItemResult]:
     """Download again (plan §4.2) for `keys`, under the caller's library lock: the records are opened fresh (or the
     caller's `state`, opened under the same lock), `why_not` asked again per song (a song that changed since the click is
     `skipped` with its reason, never switched to the other action), and `file_gone` set to today for the rest, saved in
     one save and logged per song. Nothing else changes: the row, the parked upgrade and every answer stay until the
-    sync places a file (D7): a download, or for a song with a parked upgrade the parked version (D9)."""
+    sync places a file (D7): a download, or for a song with a parked upgrade the parked version (D9). `away`: see
+    `why_not`."""
     state = library.open_state(paths) if state is None else state
     when, keys = now(), list(dict.fromkeys(keys))
     results: list[ItemResult] = []
     asked: list[tuple[dict, ItemResult]] = []
     for key in keys:
-        e, reason = _checked(key, state, DOWNLOAD_AGAIN)
+        e, reason = _checked(key, state, DOWNLOAD_AGAIN, away)
         if reason:
             results.append(_skip(key, DOWNLOAD_AGAIN, reason, e))
             continue
@@ -515,7 +529,8 @@ def download_again(paths: library.Paths, keys: Sequence[str], *, now: Callable[[
 
 
 def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], datetime],
-              state: dict | None = None, asked: Collection[str] | None = None) -> list[ItemResult]:
+              state: dict | None = None, asked: Collection[str] | None = None,
+              away: Mapping[str, str] | None = None) -> list[ItemResult]:
     """Don't want it (issue 51 D1) for `keys`, under the caller's library lock; final, no undo of its own (a playlist
     song comes back with Download under Never download on the Sync page). Fresh records (or the caller's `state`,
     opened under the same lock), `why_not` per song again (a changed song is `skipped` with its reason), then
@@ -525,13 +540,13 @@ def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], da
     user's is touched: the song's own file is not there. The caller scans the folders first (a file put back since the
     last scan links again, and its song is skipped as `not_missing`). `asked` (the `ids` of the dry run of the records
     as they stood before that scan): a song outside it is skipped as `not_asked`, so the scan can take a song out of
-    what the question named and never put one in."""
+    what the question named and never put one in. `away`: see `why_not`, looked up after that scan."""
     state = library.open_state(paths) if state is None else state
     when, keys = now(), list(dict.fromkeys(keys))
     results: list[ItemResult] = []
     going: list[str] = []
     for key in keys:
-        e, reason = _checked(key, state, DONT_WANT)
+        e, reason = _checked(key, state, DONT_WANT, away)
         if reason is None and asked is not None and key not in asked:
             reason = "not_asked"
         if reason:

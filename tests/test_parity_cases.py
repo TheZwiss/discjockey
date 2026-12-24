@@ -6,6 +6,7 @@ twin (`hub-ui/src/lib/bridge/fake/parity.test.ts`) and, where the window still h
 A case names a function of `REGISTRY` below; a name that is not there fails, and so does a function no case uses. A
 later area adds its file and its functions here and in `fake/parity.ts`."""
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from discjockey import accounts, missing, names, words
 from discjockey import playlists_file as pf
 from discjockey.hub import actions, views
 from discjockey.hub.api import HubApi, rows_from, save_count as api_save_count
+from discjockey.models import DupFile
 
 PARITY = Path(__file__).parent / "fixtures" / "parity"
 
@@ -24,6 +26,26 @@ def _folder_rows(answer: dict) -> dict:
     keys = ("state_text", "tone", "files_text", "label_text", "path_text", "crate_switches")
     return {"rows": [{k: r[k] for k in keys} for r in answer["folders"]], "watching": answer["watching"],
             "unreadable_text": answer["unreadable_text"], "row": answer["row"]}
+
+
+def _recommend(files: list) -> dict:
+    """`views.recommend` over files as the answer shows them (`FileSide`: the quality and its label, the cutoff in it)."""
+    status = {"lossless": "lossless", "fake": "fake_lossless"}
+    sides = []
+    for f in files:
+        khz = re.search(r"([\d.]+) kHz", f["quality_label"])
+        sides.append(DupFile(f["file_id"], None, f["path"], status.get(f["quality"], "not_lossless"),
+                             round(float(khz[1]) * 1000) if khz else None, None, True, False))
+    keep, why = views.recommend(sides)
+    return {"recommended": keep, "recommended_why": why}
+
+
+def _missing_away(where: str, action: str) -> list | None:
+    """A missing playlist song whose drive (`offline`) or watched folder (`folder_missing`) is away now."""
+    song = {"path": "/Volumes/Example/Music/x.aiff", "missing_since": "2026-11-12T09:30:00", "in_playlists": True}
+    away = {"/Volumes/Example/Music": "unmounted" if where == "offline" else "missing"}
+    reason = missing.why_not("t1", song, {}, action, away)
+    return reason and [reason, missing.reason_words(reason, action, song)]
 
 
 REGISTRY = {
@@ -236,6 +258,11 @@ REGISTRY = {
     "keep_all": lambda n: {"keep_all_text": words.keep_all_text(n), "keep_all_hint_text": words.keep_all_hint_text(n)},
     # what a version of "Wrong song?" offers and says (V6.3/V6.4, E3c4)
     "candidate_words": views.candidate_words,
+    # which file of a duplicate group the panel picks, the line when it picks none, and a missing song whose drive or
+    # folder is away now (V6.3/V6.4, FX3-E1b)
+    "recommend": _recommend,
+    "no_winner_hint_text": words.no_winner_hint_text,
+    "missing_away": _missing_away,
 }
 
 

@@ -222,7 +222,7 @@ function question(song_key: string, own: number, extra: Partial<QuestionPair> = 
 function dupe(ids: number[]): DuplicateItem {
   const group_id = `dup:${ids.join('-')}`;
   const files = ids.map((id) => ({ ...side(id), recommended: false, keep_text: 'Keep this file' }));
-  const pair: DuplicatePair = { group_id, why: 'same_audio', files, recommended: null, recommended_why: null,
+  const pair: DuplicatePair = { group_id, why: 'same_audio', files, recommended: null, recommended_why: null, hint_text: 'Sent hint',
     keep_all_text: 'Keep both', keep_all_hint_text: 'Both stay; this to-do goes away' };
   return { ...item(group_id, 'duplicate', { pair }), group: 'duplicate', pair };
 }
@@ -442,7 +442,7 @@ describe('the item just acted on (the hold)', () => {
 
   it('an import item is never taken for the same track', () => {
     const dup = item('dup1', 'duplicate', { path: '/Volumes/M/kept.aiff',
-      pair: { group_id: '1-2', why: 'same_audio', files: [], recommended: null, recommended_why: null, keep_all_text: 'Keep both',
+      pair: { group_id: '1-2', why: 'same_audio', files: [], recommended: null, recommended_why: null, hint_text: null, keep_all_text: 'Keep both',
         keep_all_hint_text: 'Both stay; this to-do goes away' } });
     expect(findHeld([dup], hold({ key: 'duplicate/9-9', id: 'other', keep: ['/Volumes/M/kept.aiff'] }))).toBeNull();
   });

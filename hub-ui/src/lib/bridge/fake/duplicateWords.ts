@@ -40,6 +40,13 @@ export function keepFileText(file: Side, files: Side[]): string {
   return 'Keep this file';
 }
 
+/** `words.no_winner_hint_text`: "Same quality and format." only when that is true of every file. The engine also says
+ *  no when a file's sound isn't checked yet; every fake file is checked. */
+export function noWinnerHintText(files: Pick<FileSide, 'format_text' | 'quality_label'>[]): string {
+  const same = new Set(files.map((f) => JSON.stringify([f.format_text, f.quality_label]))).size === 1;
+  return `${same ? 'Same quality and format.' : 'No file is clearly the better one.'} Keep the one in the folder rekordbox uses.`;
+}
+
 /** `words.keep_all_text`, `.keep_all_hint_text` */
 export const keepAllWords = (n: number): { keep_all_text: string; keep_all_hint_text: string } =>
   ({ keep_all_text: n > 2 ? 'Keep all' : 'Keep both', keep_all_hint_text: `${n > 2 ? 'All' : 'Both'} stay; this to-do goes away` });

@@ -6496,6 +6496,18 @@
           "type": "string",
           "x-shown": false
         },
+        "hint_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which file to keep when there is no clear winner: \"Same quality and format. Keep the one in the folder rekordbox uses.\" when that is so, else \"No file is clearly the better one. ...\"; null with a recommendation.",
+          "x-shown": true
+        },
         "keep_all_hint_text": {
           "description": "What that row does: the files stay and the to-do goes away.",
           "type": "string",
@@ -6542,6 +6554,7 @@
         "files",
         "recommended",
         "recommended_why",
+        "hint_text",
         "keep_all_text",
         "keep_all_hint_text"
       ],
@@ -11156,6 +11169,7 @@
       "enum": [
         "not_missing",
         "away",
+        "folder_missing",
         "wrong_action",
         "found_twice",
         "check_open",

@@ -11,7 +11,7 @@ import pytest
 from hub_helpers import entry, fake_spotify, make_api, make_root, refreshed, wait_job, write, write_state
 
 from discjockey import db, forget, missing
-from discjockey.hub import shapes
+from discjockey.hub import select, shapes
 from discjockey.library import load_state
 
 SINCE = "2026-11-12T09:30:00"
@@ -417,6 +417,55 @@ def test_a_song_on_a_drive_that_is_not_connected_is_skipped_by_both_actions_and_
         assert (skipped["state"], skipped["reason"], skipped["words"]) == ("skipped", "away", away)
         assert f.result["skipped"] == [key] and f.result["done"] == [other]
     assert "t5" in entries(paths) and not entries(paths)["t1"].get("file_gone")      # nothing of the offline songs changed
+
+
+def in_import_folder(paths, folder, *keys):
+    """The missing rows of `keys` now belong to the watched import folder `folder` (their files are gone either way)."""
+    rels = [entries(paths)[k]["path"] for k in keys]
+    with db.connect(paths.db_file) as conn:
+        added = db.add_watched_folder(conn, folder, NOW)
+        for rel in rels:
+            conn.execute("UPDATE files SET folder = ?, path = ? WHERE path = ?",
+                         (added.id, Path(rel).name, rel.removeprefix("Library/")))
+        conn.commit()
+
+
+@pytest.mark.parametrize("folder,reason", [("here", "folder_missing"), ("drive", "away")])
+def test_a_folder_or_drive_that_is_away_now_holds_the_preview_the_run_the_head_counts_and_the_track_alike(
+        lib, tmp_path, folder, reason):
+    """K3 refined: asked live. The rows still say `online`, as the last scan saw them."""
+    api, rec, paths = lib
+    if folder == "drive":
+        root = Path("/Volumes/Example Stick/Music")
+        api._svc.mounted = lambda p: False
+    else:
+        root = tmp_path.parent / f"{tmp_path.name}-gone"  # outside the music folder (tmp_path), which it can't nest in
+        root.mkdir(exist_ok=True)
+    in_import_folder(paths, root, "t1", "t5")
+    if folder == "here":
+        root.rmdir()
+    words = missing.REASONS[reason]
+    for action, key, other in (("download_again", "t1", "t2"), ("dont_want", "t5", "t4")):
+        out = api.missing_files_preview([key, other], action)
+        by = {i["track_id"]: i for i in out["items"]}
+        assert (by[key]["will"], by[key]["reason"], by[key]["words"]) == (False, reason, words)
+        assert out["ids"] == [other]
+    group = next(g for g in api.todo()["groups"] if g["key"] == "missing_file")
+    items = {i["track_id"]: i for i in group["items"]}
+    for key in ("t1", "t5"):
+        assert (items[key]["file_state"], items[key]["missing"]["why_not"]) == (
+            {"away": "offline", "folder_missing": "folder_missing"}[reason], reason)
+        track = api.track(key)["track"]
+        assert (track["missing"]["why_not"], track["missing"]["hint"]) == (reason, words)
+    for action, listing in (("download_again", "todo --all download_again"), ("dont_want", "todo --all dont_want")):
+        assert not {"t1", "t5"} & set((select.download_again_ids if action == "download_again"
+                                       else select.dont_want_ids)(api.todo()))
+        assert group["all"][action] == sum(1 for r in items.values() for b in (r["missing"], r["missing"]["also"])
+                                           if b and b["action"] == action and b["why_not"] is None)
+    f = wait_job(api, rec, api.missing_files(["t1", "t2"], "download_again"))
+    assert f.result["skipped"] == ["t1"] and f.result["done"] == ["t2"]
+    assert f.result["results"][0]["reason"] == reason
+    assert not entries(paths)["t1"].get("file_gone")
 
 
 def test_the_preview_sends_the_button_and_the_confirm_for_the_songs_that_run_only(lib):

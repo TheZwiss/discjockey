@@ -3492,6 +3492,9 @@ def _df(file_id, status="lossless", cutoff=None, path=None, in_playlists=False):
     ([_df(1, "not_lossless", 20000), _df(2)], (2, views.RECOMMEND_QUALITY)),
     ([_df(1, "not_lossless", 16000), _df(2, "not_lossless", 20000), _df(3, "not_lossless", 17000)],
      (2, views.RECOMMEND_QUALITY)),
+    # no cutoff is the full band, the best sound there is: above every number, lossy and lossless alike
+    ([_df(1, "not_lossless", None), _df(2, "not_lossless", 16000)], (1, views.RECOMMEND_QUALITY)),
+    ([_df(1, "lossless", 20900), _df(2, "lossless", None)], (2, views.RECOMMEND_QUALITY)),
     # same sound: AIFF before another format (it keeps tags)
     ([_df(1, path="/Volumes/Example/Music/x.wav"), _df(2, path="Library/A/x.aiff")], (2, views.RECOMMEND_AIFF)),
     ([_df(1, path="/Volumes/Example/Music/x.aif"), _df(2, path="/Volumes/Example/Music/x.flac")],
@@ -3503,6 +3506,34 @@ def _df(file_id, status="lossless", cutoff=None, path=None, in_playlists=False):
 ])
 def test_recommend_picks_the_file_to_keep_or_none(files, pick):
     assert views.recommend(files) == pick
+
+
+def test_a_group_with_a_file_whose_sound_is_not_checked_yet_recommends_none():
+    assert views.recommend([_df(1), replace(_df(2, "not_lossless", 16000), checked=False)]) == (None, None)
+    assert views.recommend([replace(_df(1), checked=False), _df(2, "not_lossless", 16000)]) == (None, None)
+
+
+SAME = "Same quality and format. Keep the one in the folder rekordbox uses."
+UNSURE = "No file is clearly the better one. Keep the one in the folder rekordbox uses."
+
+
+def _hint(*files):
+    st = state(**{f"local:{f.file_id}": own(file_id=f.file_id) for f in files})
+    ids = tuple(f.file_id for f in files)
+    g = DuplicateGroup("dup:" + "-".join(map(str, ids)), "same_audio", ids)
+    out = views.todo(st, None, False, {}, TODAY, None, [], [g], {g.id: list(files)})
+    pair = out["groups"][0]["items"][0]["pair"]
+    return pair["recommended"], pair["hint_text"]
+
+
+def test_a_group_without_a_winner_says_why_only_what_is_true():
+    """F4-2: "Same quality and format." only for files that share both, and whose sound is checked."""
+    aiff = dict(path="/Volumes/Example/Music/x1.aiff"), dict(path="/Volumes/Example/Music/x2.aiff")
+    assert _hint(_df(1, **aiff[0]), _df(2, **aiff[1])) == (None, SAME)
+    assert _hint(_df(1, path="/a/x.wav"), _df(2, path="/b/x.flac")) == (None, UNSURE)
+    assert _hint(_df(1), _df(2), _df(3, "not_lossless", 16000, path="/a/x.mp3")) == (None, UNSURE)
+    assert _hint(_df(1), replace(_df(2), checked=False)) == (None, UNSURE)
+    assert _hint(_df(1), _df(2, "not_lossless", 16000)) == (1, None)
 
 
 def test_a_duplicate_item_carries_the_recommendation():

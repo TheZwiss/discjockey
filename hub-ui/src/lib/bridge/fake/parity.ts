@@ -12,13 +12,13 @@ import { folderTexts, importView, musicCheck, musicStatus, phaseLine, phaseShare
 import { setupDone, setupSetUp, setupSpotifyCard, setupSpotifyParts, setupSteps } from './setupWords';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
-import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
+import type { MissingAction, RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
-import { cutoffOf, cutoffText, freeHint, todoFilters, todoSub, type FakeTrack } from './data';
+import { cutoffOf, cutoffText, freeHint, todoFilters, todoSub, type FakeState, type FakeTrack } from './data';
 import {
   alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
@@ -26,13 +26,13 @@ import {
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
 import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
-import { missingDim, noneLine } from './missingFiles';
-import { fileFormat, keepAllWords, keepFileText } from './duplicateWords';
+import { missingDim, noneLine, reasonWords, whyNot } from './missingFiles';
+import { fileFormat, keepAllWords, keepFileText, noWinnerHintText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
 import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
-import { compareLines } from './folders';
+import { compareLines, recommend } from './folders';
 import { awayMark, batchTipText, groupAllIds, todoRow, todoRowState, type RowSource } from './todoRows';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
@@ -260,4 +260,13 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   file_format: fileFormat,
   keep_file_text: keepFileText,
   keep_all: keepAllWords,
+  // which file of a duplicate group the panel picks, and the line when it picks none (V6.3/V6.4, FX3-E1b)
+  recommend,
+  no_winner_hint_text: noWinnerHintText,
+  // a missing song whose drive or folder is away now (FX3-E1b): the engine's `why_not` with the folder looked up
+  missing_away: (away: 'offline' | 'folder_missing', action: MissingAction) => {
+    const song = { track_id: 't1', in_playlists: true, away, missing: { since: '2026-11-12' } } as unknown as FakeTrack;
+    const reason = whyNot({ never: [] } as unknown as FakeState, song, action);
+    return reason && [reason, reasonWords(reason, action, song)];
+  },
 };

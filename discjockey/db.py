@@ -1985,12 +1985,13 @@ def group_files(conn: sqlite3.Connection, gid: str) -> list[DupFile]:
     folders = _Folders(conn)
     rows = conn.execute(
         "SELECT f.id, s.key, f.folder, f.path, f.status, f.cutoff_hz, f.source_format, f.online, s.in_playlists, "
-        "f.held = 0 AND f.missing_since IS NULL AND f.ambiguous IS NULL "
+        "f.held = 0 AND f.missing_since IS NULL AND f.ambiguous IS NULL, "
+        "f.import_state IS NULL OR f.import_state = 'done' "  # NULL: a song's own download, judged by the sync
         f"FROM files f LEFT JOIN songs s ON s.id = f.song WHERE f.id IN ({', '.join('?' * len(ids))}) ORDER BY f.id",
         ids)
     return [DupFile(i, key, folders.path(folder, rel), status, cutoff, fmt, bool(online), bool(in_playlists),
-                    bool(usable))
-            for i, key, folder, rel, status, cutoff, fmt, online, in_playlists, usable in rows]
+                    bool(usable), bool(checked))
+            for i, key, folder, rel, status, cutoff, fmt, online, in_playlists, usable, checked in rows]
 
 
 # --- the AIFF batches (plan rekordbox stage B §1.7): Same track / Convert runs over a list of tracks ---

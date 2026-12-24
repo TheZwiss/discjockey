@@ -3,6 +3,14 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 58. A file whose sound check failed is shown as sound checked (found by issue 39 phase 6, fix part FX3-E1b, 2026-12-24)
+
+`views.sound_checked` leaves out only `import_state: "identified"`. A file whose sound check raised (`unreadable`, its own
+song already made by the tags pass) has the same codec-only status and no cutoff, so the Library shows it as LOSSLESS or
+LOSSY, counts it by quality and lets the CDJ and upgrade rules act on it. The duplicate recommendation already treats it
+as unchecked (`db.group_files`, `DupFile.checked`). Fix direction: one rule for both, deciding what such a row says
+(it is listed under "Couldn't read" already).
+
 ## 57. Two small faults the pictures show (found by issue 39 phase 6, fix part W5e, 2026-12-23)
 
 - **The Sync page's result card keeps a song's first spectrum** (`hub-ui/src/pages/sync/SyncCard.svelte`, V6.7/V6.8's

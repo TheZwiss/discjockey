@@ -84,9 +84,9 @@ describe('the fake speaks the engine\'s words (missing.py)', () => {
   });
   it('the hints follow why_not (M3) and the asked song says it happens at the next sync (W3)', () => {
     expect(py).toContain('return f"{COMES_BACK} {REASONS[\'asked\']}"');
-    expect(py).toContain('return REASONS["away"]');
+    expect(py).toContain('elif reason in ("away", "folder_missing"):\n        return REASONS[reason]');
     expect(py).toContain('elif reason in ("check_open", "place_refused"):\n        return COMES_BACK');
-    expect(py).toContain('SAID_BY_HINT = ("found_twice", "away")');
+    expect(py).toContain('SAID_BY_HINT = ("found_twice", "away", "folder_missing")');
     expect(py).toContain('"tone": "danger" if action == DONT_WANT else "filled"');
     expect(py).toContain('return ACTION_WORDS[action] + ("…" if action == DONT_WANT else "")');
   });
@@ -210,6 +210,13 @@ describe('the scenario missing_files', () => {
     // offline wins: neither action runs for it, and the words say why (not "Forgotten from your library")
     expect((await item(set.ownOffline))!.missing).toMatchObject({ action: 'dont_want', why_not: 'away', words: REASON_WORDS.away });
     expect(REASON_WORDS.away).toBe("Its drive isn't connected; plug it in to decide.");
+  });
+
+  it('a song whose watched folder is not found says so, not that its drive is away', async () => {
+    const { s, item, detail, set } = await setup();
+    s.tracks.find((x: { track_id: string }) => x.track_id === set.ownOffline).away = 'folder_missing';
+    expect((await item(set.ownOffline))!.missing).toMatchObject({ why_not: 'folder_missing', words: REASON_WORDS.folder_missing, foot_note: null, dim: true });
+    expect((await detail(set.ownOffline)).missing).toMatchObject({ hint: REASON_WORDS.folder_missing });
   });
 
   it('a hidden song is listed only with Show hidden and is left out of the group\'s all', async () => {

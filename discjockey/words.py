@@ -471,6 +471,14 @@ def keep_file_text(file: Mapping, files: Sequence[Mapping]) -> str:
     return "Keep this file"
 
 
+def no_winner_hint_text(files: Sequence[Mapping], checked: bool = True) -> str:
+    """The line of a duplicate group with no recommendation: which file to keep, and "Same quality and format." only
+    when that is true (every file's sound is `checked` and all say the same format and quality)."""
+    same = checked and len({(f["format_text"], f["quality_label"]) for f in files}) == 1
+    lead = "Same quality and format." if same else "No file is clearly the better one."
+    return f"{lead} Keep the one in the folder rekordbox uses."
+
+
 def keep_all_text(n: int) -> str:
     """The row that keeps every file of a group of `n`."""
     return "Keep all" if n > 2 else "Keep both"

@@ -29,7 +29,8 @@ MissingAction = alias(
         "again song gets Don't want it as a second button (`MissingView.also`).")
 MissingReason = alias(
     "MissingReason",
-    Literal["not_missing", "away", "wrong_action", "found_twice", "check_open", "place_refused", "asked", "not_asked"],
+    Literal["not_missing", "away", "folder_missing", "wrong_action", "found_twice", "check_open", "place_refused",
+            "asked", "not_asked"],
     doc="Why the Missing files action can't run for a song now (`missing.why_not`), the first that applies. `not_asked` "
         "is a run's alone: Don't want it's own scan of the folders found the song missing only then.")
 
@@ -441,6 +442,9 @@ class DuplicatePair(TypedDict):
     recommended: Annotated[int | None, F("The `file_id` the panel picks to keep (the better sound, then AIFF), null "
                                          "when there is no clear winner.", shown=False)]
     recommended_why: Annotated[str | None, F("The recommendation's one line (\"Recommended: best quality\").")]
+    hint_text: Annotated[str | None, F("Which file to keep when there is no clear winner: \"Same quality and format. "
+                                       "Keep the one in the folder rekordbox uses.\" when that is so, else \"No file is "
+                                       "clearly the better one. ...\"; null with a recommendation.")]
     keep_all_text: Annotated[str, F("The row that keeps every file: \"Keep both\" or \"Keep all\".")]
     keep_all_hint_text: Annotated[str, F("What that row does: the files stay and the to-do goes away.")]
 

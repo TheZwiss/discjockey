@@ -101,8 +101,9 @@ def test_found_twice_stops_both_actions_and_check_open_only_dont_want_it():
 
 
 def test_every_reason_has_words_and_wrong_action_names_the_other_action():
-    assert list(missing.REASONS) == ["not_missing", "away", "wrong_action", "found_twice", "check_open",
-                                     "place_refused", "asked", "not_asked"]
+    assert list(missing.REASONS) == ["not_missing", "away", "folder_missing", "wrong_action", "found_twice",
+                                     "check_open", "place_refused", "asked", "not_asked"]
+    assert missing.reason_words("folder_missing", "dont_want") == "Its folder isn't found; put it back to decide."
     assert missing.reason_words("not_missing", "dont_want") == "Its file is back."
     assert missing.reason_words("away", "dont_want") == "Its drive isn't connected; plug it in to decide."
     assert missing.reason_words("wrong_action", "dont_want") == "This song gets Download again instead."
@@ -113,6 +114,22 @@ def test_every_reason_has_words_and_wrong_action_names_the_other_action():
     assert missing.reason_words("asked", "download_again") == "You asked for it already: it happens at your next sync."
     assert missing.reason_words("not_asked", "dont_want") == (
         "It was only just found to be missing, so it was left. Ask again to forget it.")
+
+
+@pytest.mark.parametrize("why,reason", [("unmounted", "away"), ("missing", "folder_missing")])
+def test_a_folder_that_is_away_right_now_holds_both_actions_back_though_the_last_scan_saw_it(why, reason):
+    """K3 refined, B-9: where the file's drive and folder are is asked live, by `views.file_state`; the row's
+    `online` is still true. A drive and a folder that is not found each say their own words."""
+    away = {"/Volumes/Example/Music": why}
+    for action in missing.ACTIONS:
+        assert missing.why_not("local:1", own(), state(), action, away) == reason
+    assert missing.why_not("local:1", own(), state(), "dont_want", {"/Volumes/Other": why}) is None
+    v = missing.view("local:1", own(), state(), place, TODAY, away)
+    assert (v["why_not"], v["words"], v["foot_note"], v["dim"]) == (reason, missing.REASONS[reason], None, True)
+    d = missing.detail_view("local:1", own(), state(), place, TODAY, away)
+    assert d["why_not"] == reason and d["hint"] == missing.REASONS[reason]
+    p = missing.preview(state(**{"local:1": own()}), ["local:1"], "dont_want", place, TODAY, away)
+    assert (p["n"], p["items"][0]["reason"], p["why_text"]) == (0, reason, missing.REASONS[reason])
 
 
 REFUSED = {"reason": "space", "message": "Not enough free space on that drive.", "at": "2026-11-18T09:00:00"}

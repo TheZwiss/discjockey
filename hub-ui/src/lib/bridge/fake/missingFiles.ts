@@ -23,6 +23,7 @@ export const ACTION_WORDS: Record<MissingAction, string> = { download_again: 'Do
 export const REASON_WORDS: Record<MissingReason, string> = {
   not_missing: 'Its file is back.',
   away: "Its drive isn't connected; plug it in to decide.",
+  folder_missing: "Its folder isn't found; put it back to decide.",
   wrong_action: 'This song gets {other} instead.',
   found_twice: "Delete or move away the copies you don't want; the one left links again.",
   check_open: 'Its rekordbox check is still open: finish it first.',
@@ -77,7 +78,8 @@ export const placeRefused = (t: FakeTrack): string | null => t.upgrade?.auto_ref
 /** missing.why_not: the first reason `action` can't run for the song now, else null */
 export function whyNot(s: FakeState, t: FakeTrack, action: MissingAction): MissingReason | null {
   if (!t.missing) return 'not_missing';
-  if (t.away === 'offline') return 'away';   // its drive isn't there to tell: offline wins, for both actions
+  if (t.away === 'offline') return 'away';   // its drive isn't there to tell: this wins, for both actions
+  if (t.away === 'folder_missing') return 'folder_missing';
   if (action === DOWNLOAD_AGAIN && missingAction(s, t) !== DOWNLOAD_AGAIN) return 'wrong_action';
   if (t.missing.found?.length) return 'found_twice';   // both actions: both copies are there
   if (action === DOWNLOAD_AGAIN) {
@@ -111,7 +113,7 @@ export function itemDetail(s: FakeState, t: FakeTrack): string {
 /** missing.action_label: the single song's button ("Don't want it…": it asks first) */
 const actionLabel = (action: MissingAction): string => ACTION_WORDS[action] + (action === DONT_WANT ? '…' : '');
 /** missing.SAID_BY_HINT: the reasons whose words To-do's note `hint` says already, so `foot_note` leaves them out */
-const SAID_BY_HINT: MissingReason[] = ['found_twice', 'away'];
+const SAID_BY_HINT: MissingReason[] = ['found_twice', 'away', 'folder_missing'];
 
 /** missing._button: one button of a song, the fields the main button and `also` share */
 function button(s: FakeState, t: FakeTrack, action: MissingAction) {
@@ -153,7 +155,7 @@ function hint(t: FakeTrack, action: MissingAction, reason: MissingReason | null,
     if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
     if (t.missing!.found?.length) return HINT_TWICE;
   } else if (reason === 'found_twice') return HINT_TWICE;
-  else if (reason === 'away') return REASON_WORDS.away;
+  else if (reason === 'away' || reason === 'folder_missing') return REASON_WORDS[reason];
   else if (reason === 'check_open' || reason === 'place_refused') return COMES_BACK;
   else if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
   const waiting = !!t.upgrade;

@@ -675,3 +675,4 @@ class DupFile:
     online: bool
     in_playlists: bool
     usable: bool = True  # not held, not ambiguous: a file a move may take (duplicate_groups leaves the others out)
+    checked: bool = True  # False while its status is only the codec's guess (the import has not judged its sound)

@@ -123,7 +123,8 @@ for _key in ITEM_REASONS:
 # The reasons of a missing file's action (issue 43, `missing.why_not`): `refused` for that song. The command line's
 # result rows say them with the action filled in (`missing.reason_words`); here `wrong_action` names no action.
 for _key, _text in missing.REASONS.items():
-    if _key != "away":  # `away` is the rekordbox rows' key too (its words stay: this module's row is the same outcome)
+    # `away` is the rekordbox rows' key and `folder_missing` Move to Trash's too: their rows stay, the outcome is the same
+    if _key not in ("away", "folder_missing"):
         REASONS[_key] = Reason("refused", _text.format(other="the other action"))
 
 # The reasons a song can't go to the Trash (issue 51, `trash.REASONS`): `refused` for that song. `finder_refused` is the one

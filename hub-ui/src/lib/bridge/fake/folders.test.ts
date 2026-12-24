@@ -280,6 +280,7 @@ describe('fake To-do of the import', () => {
       ['same_audio', 3, 'The same audio in 3 files'], ['same_song', 2, '2 files of the same song']]);
     expect(ds[1].pair.files.find((x) => x.in_playlist)!.audio_url).toMatch(/^data:|^blob:/);
     expect(ds.flatMap((d) => d.pair.files).every((x) => x.id === `file:${x.file_id}`)).toBe(true);   // what `duplicate keep` takes
+    expect(ds.every((d) => (d.pair.hint_text === null) === (d.pair.recommended !== null))).toBe(true);
     const wrong = must(await f.keep_duplicates(ds[0].pair.group_id, ['/x/else.aiff']));
     expect(await finished(evs, wrong.job_id)).toMatchObject({ ok: false, problem: 'changed' });
     const start = must(await f.keep_duplicates(ds[0].pair.group_id, ds[0].pair.files.map((x) => x.path)));

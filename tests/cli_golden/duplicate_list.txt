@@ -33,6 +33,7 @@ Group id         dup:3-4
 Why              same_audio
 Recommended      none
 Recommended why  none
+Hint text        Same quality and format. Keep the one in the folder rekordbox uses.
 
 Groups › duplicate · Duplicates › Items › dup:3-4 · Example Artist › Pair › Files
 File id  Id      Song key  Path                                            Artist          Title   Duration s  Quality   Quality label  Online  Audio url  In playlist

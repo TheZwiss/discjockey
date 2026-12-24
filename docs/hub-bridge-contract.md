@@ -844,11 +844,15 @@ might be a playlist song") and `duplicate` ("Duplicates", "the same song more th
   why in words: "Same title, different artist" · "Same title, no artist in your file" · "Same artist and title, {s} s
   longer" / "{s} s shorter" · "Same artist and title, the length couldn't be read".
 - `duplicate`: `track_id` is the `group_id`. `pair = {group_id, why: same_audio\|same_song, files: DuplicateFile[],
-  recommended, recommended_why, keep_all_text, keep_all_hint_text}`, files by file id; a group can hold more than two files, and "Keep both"
+  recommended, recommended_why, hint_text, keep_all_text, keep_all_hint_text}`, files by file id; a group can hold more than two files, and "Keep both"
   (`keep_duplicates`) applies to all of them. `recommended`: the file id the panel picks to keep (`views.recommend`:
-  the better sound, lossless before lossy then the higher cutoff, then AIFF before any other format; being in a
-  playlist or in `Library/` breaks no tie), null when there is no clear winner; `recommended_why` its line
-  ("Recommended: best quality" / "Recommended: AIFF keeps tags"), null with it. A `DuplicateFile` is a `FileSide` plus
+  the better sound, lossless before lossy then the higher cutoff, a file with no cutoff reaching the full band and so
+  ranking above every number; then AIFF before any other format; being in a playlist or in `Library/` breaks no tie),
+  null when there is no clear winner or a file's sound is not checked yet (the import has not judged it);
+  `recommended_why` its line ("Recommended: best quality" / "Recommended: AIFF keeps tags"), null with it.
+  `hint_text` (`words.no_winner_hint_text`) is the line under "no clear winner", null with a recommendation: "Same
+  quality and format. Keep the one in the folder rekordbox uses." only when every file's sound is checked and all say
+  the same format and quality, else "No file is clearly the better one. Keep the one in the folder rekordbox uses.". A `DuplicateFile` is a `FileSide` plus
   `recommended` (true for exactly the file `pair.recommended` names) and `keep_text`, the button that keeps it, which
   names the first thing that tells the file from every other one: its format ("Keep the AIFF"), its quality ("Keep the
   lossless file"), a folder of at most 16 characters ("Keep the one in Old"), else "Keep this file".
@@ -1162,7 +1166,7 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   Missing files, `why_not` is `place_refused` with the record's own message as `words`, and `next_qobuz_check` is null
   (amended at FB). A song with no file row and
   `file_gone` (after `folder remove`) is no Not found either; its Library row says `wait: "waiting"`.
-- **A missing item** is a `TodoItem` (`group: "missing_file"`, `free` false, `file_state` `file_missing`, or `offline` / `folder_missing` when its drive or folder is away) whose `detail` is "Missing since 12 Nov · was in Techno 2019" (in several places: "In 2 places now · keep one and it links again") and whose `missing` is a `MissingView`. The song decides its main action, never a choice (issue 51 D2): `download_again` for a song in a playlist (an own key linked to one included) that is not on Never download, `dont_want` for any other (an own song, a song on Never download: it is never downloaded, so Download again could only be a disabled button). The single song's button is "Download again" (tone `filled`) or "Don't want it…" (tone `danger`: the dots because it asks first). A song whose main action is Download again also has `also`, a second button with the same fields (`action` `dont_want`, `label`, `tone` `danger`, `why_not`, `words`, `foot_note`, `will`: a `MissingAlso`); null for any other song. `why_not` is the first reason that applies (below). `foot_note` is `words`, null when `why_not` is null or the note above says them already, which is the case for `found_twice` and `away`: `hint` is those very words. `will` is what the action does for this song: "Downloads again at your next sync", "Gets the better version already waiting for it at your next sync; nothing is downloaded" (Download again with a parked upgrade: the parked version goes in), "Forgotten, and never downloaded again" (Don't want it for a playlist song) or "Forgotten from your library" (any other). `in_missing_files` is true unless Download again was asked and no held refusal keeps the song in the group (one rule, `missing.in_group`, for the group, this field and the Library's). `dim` is true when neither button can run for the song (`why_not` set, and `also` null or held back too): the selection panel dims such a row, since either press skips it; a song whose main action is held back but that Don't want it takes (a refused placement) is not dimmed. The window shows these words and decides nothing.
+- **A missing item** is a `TodoItem` (`group: "missing_file"`, `free` false, `file_state` `file_missing`, or `offline` / `folder_missing` when its drive or folder is away) whose `detail` is "Missing since 12 Nov · was in Techno 2019" (in several places: "In 2 places now · keep one and it links again") and whose `missing` is a `MissingView`. The song decides its main action, never a choice (issue 51 D2): `download_again` for a song in a playlist (an own key linked to one included) that is not on Never download, `dont_want` for any other (an own song, a song on Never download: it is never downloaded, so Download again could only be a disabled button). The single song's button is "Download again" (tone `filled`) or "Don't want it…" (tone `danger`: the dots because it asks first). A song whose main action is Download again also has `also`, a second button with the same fields (`action` `dont_want`, `label`, `tone` `danger`, `why_not`, `words`, `foot_note`, `will`: a `MissingAlso`); null for any other song. `why_not` is the first reason that applies (below). `foot_note` is `words`, null when `why_not` is null or the note above says them already, which is the case for `found_twice`, `away` and `folder_missing`: `hint` is those very words. `will` is what the action does for this song: "Downloads again at your next sync", "Gets the better version already waiting for it at your next sync; nothing is downloaded" (Download again with a parked upgrade: the parked version goes in), "Forgotten, and never downloaded again" (Don't want it for a playlist song) or "Forgotten from your library" (any other). `in_missing_files` is true unless Download again was asked and no held refusal keeps the song in the group (one rule, `missing.in_group`, for the group, this field and the Library's). `dim` is true when neither button can run for the song (`why_not` set, and `also` null or held back too): the selection panel dims such a row, since either press skips it; a song whose main action is held back but that Don't want it takes (a refused placement) is not dimmed. The window shows these words and decides nothing.
   Shape: `MissingView` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 - **The group carries `all: {download_again: n, dont_want: m, label}`**: `n` and `m` count the items not hidden whose
   main button (or, for `m`, `also` button) of that action has `why_not` null: what the commands' `--all` act on (a
@@ -1176,8 +1180,8 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   places "Found in 2 places: Techno 2019 and Old crates."). `hint` is what can be done, by
   action; with `upgrade_waiting` the placement's or Don't want it's variant; amended at FC: by `why_not` first, so it never
   advises what the disabled button under it refuses: `check_open` and `place_refused` say the first sentence
-  only ("Put the file back in any watched folder and it links again with everything it had."), `away` says its reason's
-  words ("Its drive isn't connected; plug it in to decide."), `asked` the first sentence and "You asked for it already:
+  only ("Put the file back in any watched folder and it links again with everything it had."), `away` and `folder_missing` say their reason's
+  words ("Its drive isn't connected; plug it in to decide." / "Its folder isn't found; put it back to decide."), `asked` the first sentence and "You asked for it already:
   it happens at your next sync."; in several places "Delete or move away the copies
   you don't want; the one left links again.") and `hint_library` (the same first sentence, for the Library, whose foot
   has no such buttons and only opens To-do: "... Or open it in To-do to download it again, or right-click it and choose
@@ -1211,11 +1215,14 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   `next_try_text` and `no_file_text` (the note of its details). The header's second line is `header_subtitle`, the filter
   strip `filters` (`chips` with their words and dots; Fake only while it counts a row, after the search, or is the
   filter asked for), and a folder view says `has_subfolders` and, past `CRATE_LIMIT` folders, `too_many_text`.
-- **Reasons**: the seven `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
-  them; `away` keeps the row the rekordbox flows have). Offline wins: a missing song whose drive isn't connected is
-  skipped by both actions (its drive isn't there to tell), checked right after `not_missing`.
+- **Reasons**: the eight `why_not` keys are `refused` reasons in `hub/outcomes.py` (the command line's result rows use
+  them; `away` keeps the row the rekordbox flows have, `folder_missing` Move to Trash's). Where the file's drive and
+  folder are is asked live (`views.file_state`, so a drive unplugged since the last scan counts) in the preview, the
+  run, the item, the head's counts, `--all` and `track()` alike, and it wins: a missing song whose drive isn't connected
+  (`away`) or whose watched folder isn't found (`folder_missing`) is skipped by both actions, checked right after
+  `not_missing`.
   Words (`wrong_action` names the action the song gets instead): `not_missing` "Its file is back."; `away` "Its drive
-  isn't connected; plug it in to decide."; `wrong_action` (Download again only: the song's main action is Don't want it)
+  isn't connected; plug it in to decide."; `folder_missing` "Its folder isn't found; put it back to decide."; `wrong_action` (Download again only: the song's main action is Don't want it)
   "This song gets {Download again | Don't want it} instead."; `found_twice` "Delete or move away the copies you don't
   want; the one left links again." (the same sentence as the details' hint; refused for both actions, amended at FB: a song
   whose file is in several places isn't forgotten, both copies are there); `check_open` (Don't want it only) "Its rekordbox check is still open:

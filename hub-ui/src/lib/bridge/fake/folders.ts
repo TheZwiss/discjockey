@@ -10,7 +10,7 @@ import { FAKE_HOME, FAKE_MUSIC, pathOf, recordRev, type FakeDuplicate, type Fake
 import { ownSongs } from './own';
 import type { FakeContext, Finish } from './bridge';
 import { toneUrl } from './audio';
-import { fileNames, keepAllWords, keepFileText } from './duplicateWords';
+import { fileNames, keepAllWords, keepFileText, noWinnerHintText } from './duplicateWords';
 import { CHANGED, failed as fail } from './problemWords';
 import { cratesIn, listedCounts, placeWords } from './library';
 import { withRow } from './todoRows';
@@ -159,17 +159,22 @@ export function duplicateItems(s: FakeState): DuplicateItem[] {
 function duplicatePair(g: FakeDuplicate): DuplicateItem['pair'] {
   const pick = recommend(g.files);
   return { group_id: g.group_id, why: g.why, ...pick, ...keepAllWords(g.files.length),
+    hint_text: pick.recommended === null ? noWinnerHintText(g.files) : null,
     files: g.files.map((f) => ({ ...f, recommended: f.file_id === pick.recommended, keep_text: keepFileText(f, g.files) })) };
 }
 
-/** As views.recommend: the better sound (lossless, then the higher cutoff in the label), then AIFF; else no pick. */
-function recommend(files: FileSide[]): { recommended: number | null; recommended_why: string | null } {
-  const sound = (f: FileSide) => (f.quality === 'lossless' ? 1000 : 0) + (parseFloat(f.quality_label) || 0);
+/** As views.recommend: the better sound (lossless, then the higher cutoff), then AIFF; else no pick. The cutoff is read
+ *  from the label, and a label without a number is the full band, above every number. (Every fake file is sound
+ *  checked.) */
+export function recommend(files: FileSide[]): { recommended: number | null; recommended_why: string | null } {
+  const khz = (f: FileSide) => Number(/([\d.]+) kHz/.exec(f.quality_label)?.[1] ?? Infinity);
+  const higher = (a: number, b: number) => (a === b ? 0 : a > b ? 1 : -1);  // not a - b: Infinity - Infinity is NaN
+  const sound = (a: FileSide, b: FileSide) => higher(Number(a.quality === 'lossless'), Number(b.quality === 'lossless')) || higher(khz(a), khz(b));
   const aiff = (f: FileSide) => /\.aiff?$/i.test(f.path);
-  const ranked = [...files].sort((a, b) => sound(b) - sound(a) || Number(aiff(b)) - Number(aiff(a)));
+  const ranked = [...files].sort((a, b) => sound(b, a) || Number(aiff(b)) - Number(aiff(a)));
   const [best, second] = ranked;
   if (!best || !second) return { recommended: null, recommended_why: null };
-  if (sound(best) !== sound(second)) return { recommended: best.file_id, recommended_why: 'Recommended: best quality' };
+  if (sound(best, second)) return { recommended: best.file_id, recommended_why: 'Recommended: best quality' };
   if (aiff(best) && !aiff(second)) return { recommended: best.file_id, recommended_why: 'Recommended: AIFF keeps tags' };
   return { recommended: null, recommended_why: null };
 }

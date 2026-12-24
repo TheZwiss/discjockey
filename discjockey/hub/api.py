@@ -1658,7 +1658,7 @@ class HubApi:
             return (db.playlist_records(conn), db.watched_folders(conn)) if conn is not None else ({}, [])
 
     def _away_roots(self) -> dict[str, str]:
-        """`_away_by_root` for the watched folders as they are now; looked up once per request."""
+        """`_away_by_root` for the watched folders as they are now. Not cached: every call looks again."""
         with self._move_log() as conn:
             rows = db.watched_folders(conn) if conn is not None else []
         return self._away_by_root(rows)
@@ -3753,9 +3753,9 @@ class HubApi:
         return self._missing_dry_run(self._track_list(track_ids), self._missing_action(action))
 
     def _missing_dry_run(self, ids: list[str], action: str) -> dict:
-        """`missing.preview` of the records as they stand (no scan)."""
+        """`missing.preview` of the records as they stand (no scan), with the folders that are away now."""
         state = self._state()
-        return missing.preview(state, ids, action, self._place(state), self._today())
+        return missing.preview(state, ids, action, self._place(state), self._today(), self._away_roots())
 
     @bridge
     def missing_files(self, track_ids: list[str], action: str) -> dict:
@@ -3782,7 +3782,7 @@ class HubApi:
                 library.scan_library(self._paths, ctx.emit)
                 run_action = functools.partial(missing.dont_want, asked=asked)
             state, recovered = self._begin()
-            results = run_action(self._paths, ids, now=self._svc.now, state=state)
+            results = run_action(self._paths, ids, now=self._svc.now, state=state, away=self._away_roots())
             done = [r.track_id for r in results if r.state == "done"]
             body = {"action": action, "results": [r.to_dict() for r in results], "done": done,
                     "skipped": [r.track_id for r in results if r.state == "skipped"],

@@ -477,7 +477,17 @@ def test_group_files_show_each_file_of_a_group(lib):
         assert [f.file_id for f in db.group_files(conn, f"dup:{a}-999")] == [a]
     assert files == [
         db.DupFile(sp1, "sp1", IN_LIBRARY, "lossless", 22000, "flac 16/44.1", True, True),
-        db.DupFile(a, key, f"{DRIVE}/A.aiff", "not_lossless", None, "mp3", True, False)]
+        db.DupFile(a, key, f"{DRIVE}/A.aiff", "not_lossless", None, "mp3", True, False, checked=False)]  # not judged yet
+
+
+@pytest.mark.parametrize("import_state,checked", [
+    (None, True), ("done", True),                                 # a download (no import) and a judged import
+    ("new", False), ("identified", False), ("unreadable", False)])  # only the codec's guess: no cutoff to rank by
+def test_a_duplicate_file_says_whether_its_sound_is_judged(lib, import_state, checked):
+    sp1 = lib.snap()["tracks"]["sp1"]["file_id"]
+    with lib.conn() as conn:
+        conn.execute("UPDATE files SET import_state = ? WHERE id = ?", (import_state, sp1))
+        assert [f.checked for f in db.group_files(conn, f"dup:{sp1}-999")] == [checked]
 
 
 # --- 1.7 scan and save ---

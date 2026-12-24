@@ -1794,7 +1794,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
            "bought_name": bought_name(e), "bought_name_text": bought_name_text(e),
            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
            "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
-           "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today)}
+           "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today, away)}
     return {**out, "in_todo": in_todo(track_id, e, held, never), **track_words(out)}
 
 
@@ -2964,10 +2964,11 @@ def _duplicate_item(g: DuplicateGroup, files: Sequence[DupFile], state: dict, co
     n = len(sides)
     keep, why = recommend(files)
     pair_files = [{**s, "recommended": s["file_id"] == keep, "keep_text": words.keep_file_text(s, sides)} for s in sides]
+    hint = None if keep is not None else words.no_winner_hint_text(sides, all(f.checked for f in files))
     item = {**row, "group": "duplicate", "file_state": "here",
             "detail": (DUPLICATE_AUDIO if g.why == "same_audio" else DUPLICATE_SONG).format(n=n), "free": False,
             "pair": {"group_id": g.id, "why": g.why, "files": pair_files, "recommended": keep,
-                     "recommended_why": why, "keep_all_text": words.keep_all_text(n),
+                     "recommended_why": why, "hint_text": hint, "keep_all_text": words.keep_all_text(n),
                      "keep_all_hint_text": words.keep_all_hint_text(n)}}
     return _with_row(item)
 
@@ -2977,8 +2978,9 @@ RECOMMEND_AIFF = "Recommended: AIFF keeps tags"
 
 
 def _sound_rank(f: DupFile) -> tuple:
-    """How good a duplicate's audio is, higher better: lossless before lossy, then the higher cutoff."""
-    return (f.status == "lossless", f.cutoff_hz or 0)
+    """How good a duplicate's audio is, higher better: lossless before lossy, then the higher cutoff. No cutoff means
+    the sound reaches the full band (`quality.cutoff_hz`), so it ranks above every number."""
+    return (f.status == "lossless", math.inf if f.cutoff_hz is None else f.cutoff_hz)
 
 
 def _is_aiff(f: DupFile) -> bool:
@@ -2989,8 +2991,9 @@ def recommend(files: Sequence[DupFile]) -> tuple[int | None, str | None]:
     """Which file of a duplicate group the panel picks for the user to keep, and why in one line; (None, None) when
     there is no clear winner. Only the files themselves decide: the better sound (lossless before lossy, then the
     higher cutoff), then AIFF before any other format (it keeps rekordbox's tags). Being in a playlist or inside
-    Library/ breaks no tie: which copy rekordbox uses is the user's knowledge, not the app's."""
-    if len(files) < 2:
+    Library/ breaks no tie: which copy rekordbox uses is the user's knowledge, not the app's. A file whose sound is not
+    checked yet has no rank, so a group with one gets no pick."""
+    if len(files) < 2 or not all(f.checked for f in files):
         return None, None
     ranked = sorted(files, key=lambda f: (_sound_rank(f), _is_aiff(f)), reverse=True)
     best, second = ranked[0], ranked[1]
@@ -3459,7 +3462,7 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
                 "free": group in FREE_GROUPS and bool(free_downloads(e)), "file_state": state_of}
         if group == "missing_file":
             item["detail"] = missing_rule.item_detail(k, e, state, place, today)
-            item["missing"] = missing_rule.view(k, e, state, place, today)
+            item["missing"] = missing_rule.view(k, e, state, place, today, away)
         if group == "upgrade_ready":
             item["same_track"] = same
         items[group].append(_with_row(item))

@@ -544,6 +544,7 @@ export type MissingAction = 'download_again' | 'dont_want';
 export type MissingReason =
   | 'not_missing'
   | 'away'
+  | 'folder_missing'
   | 'wrong_action'
   | 'found_twice'
   | 'check_open'
@@ -1095,6 +1096,12 @@ export type DuplicatePair = {
   recommended: number | null;
   /** The recommendation's one line ("Recommended: best quality"). */
   recommended_why: string | null;
+  /**
+   * Which file to keep when there is no clear winner: "Same quality and format. Keep the one in the folder
+   * rekordbox uses." when that is so, else "No file is clearly the better one. ..."; null with a
+   * recommendation.
+   */
+  hint_text: string | null;
   /** The row that keeps every file: "Keep both" or "Keep all". */
   keep_all_text: string;
   /** What that row does: the files stay and the to-do goes away. */

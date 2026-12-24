@@ -15,7 +15,7 @@ const file = (file_id: number, over: Partial<DuplicateFile> = {}): DuplicateFile
   in_playlist: false, recommended: false, keep_text: `Sent keep ${file_id}`, ...over });
 
 function item(over: Partial<DuplicatePair> = {}): DuplicateItem {
-  const pair: DuplicatePair = { group_id: 'dup:1-2', why: 'same_audio', recommended: 2, recommended_why: 'Sent reason',
+  const pair: DuplicatePair = { group_id: 'dup:1-2', why: 'same_audio', recommended: 2, recommended_why: 'Sent reason', hint_text: null,
     files: [file(1, { in_playlist: true }), file(2, { recommended: true, folder_text: '' })],
     keep_all_text: 'Sent keep all', keep_all_hint_text: 'Sent keep all hint', ...over };
   return { pair } as DuplicateItem;
