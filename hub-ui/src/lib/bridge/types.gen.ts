@@ -2941,6 +2941,31 @@ export type PlanKind = {
   /** Its songs can be set to "never download" (they have no file yet). */
   can_never: boolean;
 };
+/** What the ticked actions of a Sync plan mean before Start. */
+export type SyncOutlook = {
+  /** The tracks that run today: the ticked ones in the Sync scope, without the downloads that wait. */
+  run_tracks: number;
+  /**
+   * About how long that takes, the number alone for a card: "~75", "~2.5", "0" with nothing to run, "1–2" with
+   * bought files alone.
+   */
+  time_value_text: string;
+  /** The unit of that time ("min", "h"). */
+  time_unit_text: string;
+  /** The downloads that run today. */
+  today: number;
+  /**
+   * The downloads in the Sync scope that are left after this run, ticked or not; null without a daily limit.
+   */
+  later: number | null;
+  /** The days those take at the daily limit; null when no limit gives a number (none is set, or it is 0). */
+  later_days: number | null;
+  /**
+   * The ids of the ticked downloads over today's allowance, in the order the sync works: they wait for the
+   * next sync.
+   */
+  next_sync: string[];
+};
 /** One of the "how many" choices of a plan. */
 export type SyncPreset = {
   /** The choice. */

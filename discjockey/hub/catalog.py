@@ -458,6 +458,9 @@ ENTRIES: tuple[Entry, ...] = (
         "run_id": _positional("report_file"), "print_only": Arg("--print", type="bool")}, built=True, answers=("refused",), never=("config_invalid",)),
     _e("sync_preview", "sync plan", "R", "sync plan --search pegassi", params={"search": Arg("--search")}, built=True,
        locks={"rekordbox_r"}),  # the plan's Auto-upgrade count reads rekordbox's library, shared
+    # the window's look at its ticks, with no command of its own (`call sync_outlook`). A command keeps no plan, so
+    # this one plans again, as `sync plan` does
+    _e("sync_outlook", "", "R", params={"selected": _positional(None, many=True)}, built=True, locks={"rekordbox_r"}),
     # --- sync and jobs
     _e("refresh", "sync read", "J", "sync read --detach", fixed={"auto": False}, built=True, locks={"scan"},
        answers=("library_lock", "sync_running", *SOURCE_ENDS)),  # a read that runs already, a sync that runs

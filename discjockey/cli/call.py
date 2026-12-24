@@ -482,9 +482,10 @@ def _plan_checked(entry: Entry, command: str, args: Mapping, api) -> dict | None
     the plan is this command's. It comes before the selection is judged and before any job, so an empty selection
     (`upgrade apply --all`, `aiff rename` with no song) never hides a plan of another command and a refused plan leaves
     no job. The command a dry run saves its plan under is the command line, a switch's flag included
-    (`_dry_run`'s `line`)."""
+    (`_dry_run`'s `line`). A read's `plan_id` is what it is asked about, not a plan to run (`sync_outlook`), so it is the
+    method's to judge."""
     plan_id = args.get("plan_id")
-    if plan_id is None:
+    if plan_id is None or entry.kind == "R":
         return None
     flag = catalog.switch_of(entry)
     answer = api.plan_checked(plan_id, f"{command} {flag}" if flag else command)

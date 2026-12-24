@@ -19390,6 +19390,74 @@
         "weekly"
       ]
     },
+    "SyncOutlook": {
+      "additionalProperties": false,
+      "description": "What the ticked actions of a Sync plan mean before Start.",
+      "properties": {
+        "later": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The downloads in the Sync scope that are left after this run, ticked or not; null without a daily limit.",
+          "x-shown": true
+        },
+        "later_days": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The days those take at the daily limit; null when no limit gives a number (none is set, or it is 0).",
+          "x-shown": true
+        },
+        "next_sync": {
+          "description": "The ids of the ticked downloads over today's allowance, in the order the sync works: they wait for the next sync.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "run_tracks": {
+          "description": "The tracks that run today: the ticked ones in the Sync scope, without the downloads that wait.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "time_unit_text": {
+          "description": "The unit of that time (\"min\", \"h\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "time_value_text": {
+          "description": "About how long that takes, the number alone for a card: \"~75\", \"~2.5\", \"0\" with nothing to run, \"1–2\" with bought files alone.",
+          "type": "string",
+          "x-shown": true
+        },
+        "today": {
+          "description": "The downloads that run today.",
+          "type": "integer",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "run_tracks",
+        "time_value_text",
+        "time_unit_text",
+        "today",
+        "later",
+        "later_days",
+        "next_sync"
+      ],
+      "type": "object"
+    },
     "SyncPreset": {
       "additionalProperties": false,
       "description": "One of the \"how many\" choices of a plan.",
@@ -25875,6 +25943,7 @@
     "stop": "Stopped",
     "stop_refresh": "Stopped",
     "stop_sign_in": "Stopped",
+    "sync_outlook": "SyncOutlook",
     "sync_preview": "SyncPreview",
     "sync_scope": "SyncScope",
     "tidy_preview": "TidyPreview",

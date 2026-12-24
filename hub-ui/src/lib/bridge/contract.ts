@@ -14,7 +14,8 @@
 // move_to_trash_preview and move_to_trash (issue 51): +2; import_status (issue 39 V6.11, the import card as data): +1;
 // the whole-list Favourites save gone (issue 39 V6.1, edit_favourites took its place): -1;
 // upgrade_preview for the selection panel (issue 39 V6.3, before it was the command line's alone): +1;
-// undo_upgrade_preview for Undo's question (issue 39 V6.3, likewise the command line's alone before): +1.)
+// undo_upgrade_preview for Undo's question (issue 39 V6.3, likewise the command line's alone before): +1;
+// sync_outlook, what the Sync page's ticks mean (issue 39 V6.7): +1.)
 export const CONTRACT_METHODS = [
   // read, any time
   'dashboard', 'sidebar', 'sync_preview', 'refresh', 'stop_refresh', 'job_status', 'job_events', 'library', 'track', 'todo',
@@ -31,6 +32,8 @@ export const CONTRACT_METHODS = [
   'upgrade_preview',
   // what Undo would do, and the question it asks (issue 39 V6.3)
   'undo_upgrade_preview',
+  // what the ticked songs of a Sync plan mean before Start (issue 39 V6.7)
+  'sync_outlook',
   // brief saves (no job): Favourites and the crate switches
   'edit_favourites', 'set_crate_shown', 'set_crates_shown',
   // read with network
@@ -76,7 +79,7 @@ export const LIBRARY_METHODS = [
   'watched_folders', 'import_status', 'edit_favourites', 'set_crate_shown', 'set_crates_shown', 'check_import_folder', 'removal_preview',
   'add_watched_folder', 'remove_watched_folder', 'start_import', 'answer_same_song', 'keep_duplicates', 'keep_file',
   'add_liked_music', 'missing_files_preview', 'missing_files', 'move_to_trash_preview', 'move_to_trash', 'upgrade_preview',
-  'undo_upgrade_preview',
+  'undo_upgrade_preview', 'sync_outlook',
 ] as const satisfies readonly ContractMethod[];
 
 /**

@@ -2,7 +2,7 @@
 import type {
   AddedPlaylist, Empty, Opened, Stopped, Runs, RunAnswer, SpectrumAnswer, AppUpdate, Candidate, Candidates, ChangePreview, Dashboard, Fail, JobEvents, JobStart, JobStatus, Library,
   Limits, LibraryFilter, MoveBatches, PlaylistOp, SaveFiles, TidyPreview, UndoPreview, LibrarySort, PlaylistLine, Playlists, ProblemKind, ProblemWords, Res,
-  SetupStatus, SetupTools, Sidebar, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
+  SetupStatus, SetupTools, Sidebar, SyncOutlook, SyncPreview, Todo, TodoFilter, TrackAnswer, WhatIf, Which,
   Browser, DownloadsView, FindLogins, OpResult, Service, FolderCheck, MusicStatus, ImportFolderCheck,
   RemovalPreview, MissingAction, MissingPreview, TrashPreview, WatchedFolders, ImportStatus, LibraryView, FavouritesEdited, CrateSaved, CratesSaved, RekordboxStatus, RekordboxStatusAnswer, SyncScope, AiffPlan, AiffScope, UpgradePreviewAnswer, UndoUpgradePreviewAnswer,
   AiffPlanAnswer, PreviewAnswer, DownloadsViewAnswer, MusicFolderSet, MusicFolderAnswer,
@@ -17,6 +17,8 @@ export interface Bridge {
   dashboard(): Promise<Res<Dashboard>>;           sidebar(): Promise<Res<Sidebar>>;
   /** `search`: the command line's `--search` narrows the actions to the songs it finds; the window sends none */
   sync_preview(search?: string): Promise<Res<SyncPreview>>;      refresh(auto?: boolean): Promise<JobStart>;
+  /** what the ticked actions `selected` of the plan `plan_id` mean before Start; refused when that plan is not the current one */
+  sync_outlook(plan_id: string, selected: string[]): Promise<Res<SyncOutlook>>;
   stop_refresh(): Promise<Res<Stopped>>;   job_status(): Promise<Res<JobStatus>>;
   /** any job of this support folder, the Terminal's too: its events from position `after` on (at most 500), as `job follow --jsonl` reads them */
   job_events(job_id: string, after?: number): Promise<Res<JobEvents>>;

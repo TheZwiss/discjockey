@@ -22,7 +22,8 @@ import { fold } from './names';
 import { batchBody } from './batchEnd';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { autoReadDue, deferredChecksText, waitingAnswersText } from './syncPlan';
+import { autoReadDue, deferredChecksText, syncOutlook, waitingAnswersText, type OutlookRow } from './syncPlan';
+import type { Money } from './limitsWords';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
 import { batchCard, batchProgress, checkButtons, itemText, notUndoneText, onDay, undoFacts } from './checks';
@@ -59,7 +60,7 @@ import {
 } from './tidy';
 import { AIFF_NONE_NOW, NONE_CHANGEABLE, aiffCard, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
   planOf, undoneWords } from './convert';
-import { SERVICES, NAMES, RECOMMENDED, serviceOf, limits as limitsOf, whatIf as whatIfOf, gate, syncSplit, cards } from './limits';
+import { SERVICES, NAMES, RECOMMENDED, serviceOf, limits as limitsOf, whatIf as whatIfOf, gate, moneys, syncSplit, cards } from './limits';
 import {
   IMPORTING_BUSY, NO_FOLDER, answerSameSong, checkImportFolder, duplicateItems, folderOf, keepDuplicates, questionItems,
   removalPreview, removeFolder, runImport, seedImport, keepFile, watchedFolders, type ImportRun,
@@ -103,8 +104,9 @@ export type FakeContext = {
   networkBlock(): Fail | null;
   fail(kind: ProblemKind, message: string, service?: PlaylistService): Fail;
   later<T>(ms: number, value: () => T): Promise<T>;
-  /** the plan a scenario's own `sync_preview` shows: the only one `start_sync` then knows (as the engine's stored plan) */
-  knowPlan(id: string, actionIds: string[]): void;
+  /** the plan a scenario's own `sync_preview` shows: the only one `start_sync` and `sync_outlook` then know (as the
+   *  engine's stored plan and the rows it keeps) */
+  knowPlan(id: string, rows: OutlookRow[]): void;
   /** the Terminal's sync as a job the window can follow, in the registry from the moment its ConsoleBusy goes out (the engine
    *  has the job before the watch sees it): `last_sync` names it, `job_events` serves it. A scenario's own console already has it. */
   startTerminal(mode?: TerminalMode): void;
@@ -188,8 +190,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const newJobId = (): string => `job:${(nextJob++).toString(16).padStart(8, '0')}`; // the same form the engine's ids have
   let job: JobRecord | null = null;
   let lastImport: JobRecord | null = null;   // the newest import job: its end stays after other jobs run (the engine's Jobs.last_ended)
-  /** The plan the last `sync_preview` showed (its id and its action ids): the only one `start_sync` knows, as the engine's stored plan */
-  let shownPlan: { id: string; ids: Set<string> } | null = null;
+  /** The plan the last `sync_preview` showed (its id, its rows by id and the allowance then): the only one `start_sync`
+   *  and `sync_outlook` know, as the engine's stored plan and the rows it keeps */
+  let shownPlan: { id: string; rows: Map<string, OutlookRow>; money: Money } | null = null;
   /** What the last `start_sync` was given, as the registry's record of the job (`job_status().last_sync`); `ended` once seen over */
   let lastSync: { job: string; args: { plan_id: string; selected: string[] }; ended: string | null } | null = null;
   let refreshJob: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -328,7 +331,15 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     }, 0);
     return { ok: true, job_id: id };
   }
-  const knowPlan = (id: string, ids: string[]) => { shownPlan = { id, ids: new Set(ids) }; };
+  const knowPlan = (id: string, rows: OutlookRow[]) => {
+    shownPlan = { id, money: moneys(s),
+      rows: new Map(rows.map((a) => [a.id, { id: a.id, kind: a.kind, run: a.run, left_out: a.left_out }])) };
+  };
+  /** `HubApi._checked_ids`: the refusal of a ticked id the shown plan does not hold. */
+  const unknownId = (plan_id: string, selected: string[]): Fail | null => {
+    const wrong = selected.find((id) => !shownPlan!.rows.has(id));
+    return wrong === undefined ? null : fail('refused', `${JSON.stringify(wrong)} is not an action of the plan ${plan_id}.`);
+  };
   const ctx: FakeContext = { s, speed, emit, startJob, networkBlock, fail, later, accountResult, knowPlan,
     startTerminal(mode) { terminalJob(mode); } };
 
@@ -925,7 +936,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.in = m.of(a);
       // the ids, the plan's id, the "how many" presets, the sections and each row's section, as the engine gives them
       const plan = numberPlan({ ...p, collections: m.names }, s.scope);
-      knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions).map((a) => a.id));
+      knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions));
       const empty = p.actions ? null : 'up_to_date' as const;
       return ok({ read_status: status, auto_read_due: autoReadDue(status, empty, syncRunning()), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
         collections: m.names, ...plan,
@@ -934,6 +945,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         deferred_checks: s.imp.deferred, deferred_checks_text: deferredChecksText(s.imp.deferred),
         auto_upgrade: autoPreview(s, autoReady(), placeTracks(s)),
         empty, read_id: readId(), search: null });
+    },
+    async sync_outlook(plan_id, selected) {
+      // the engine plans again for another id; the fake's window has always read the plan it asks about
+      if (!shownPlan || plan_id !== shownPlan.id) return fail('refused', 'That plan is out of date, so nothing was done.');
+      return unknownId(plan_id, selected) ?? ok(syncOutlook([...shownPlan.rows.values()], selected, shownPlan.money));
     },
     async refresh(auto = false) {
       if (auto && s.read_status.auto_read) return fail('refused', AUTO_READ_DONE);
@@ -1254,8 +1270,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (plan_id === null) return badArgs('Action ids belong to a plan: say --plan with the plan_id of the sync plan that showed them.');
       if (plan_id !== shownPlan?.id) return badArgs(`There is no plan ${plan_id}. A dry run makes one: its answer says its id.`);
       if (!Array.isArray(selected)) return fail('refused', 'Pick at least one thing to do.');
-      const wrong = selected.find((id) => !shownPlan!.ids.has(id));
-      if (wrong !== undefined) return fail('refused', `${JSON.stringify(wrong)} is not an action of the plan ${plan_id}.`);
+      const refused = unknownId(plan_id, selected);
+      if (refused) return refused;
       const started = startedSync(selected);
       if (started.ok) lastSync = { job: started.job_id, args: { plan_id, selected: [...selected] }, ended: null };
       return started;

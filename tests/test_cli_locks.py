@@ -156,6 +156,14 @@ def _plan(api, rec):
     assert api.sync_preview("pegassi")["groups"]
 
 
+def _outlook(api, rec):
+    """`call sync_outlook`: a command keeps no plan, so it plans again, as `sync plan` does."""
+    _plan(api, rec)
+    plan_id = api.sync_preview()["plan_id"]
+    api.lock_recorder.words.clear()
+    assert api.sync_outlook(plan_id, [])["ok"]
+
+
 def _read_playlists(api, rec):
     """`sync read` on the hub fixture's two playlists, the services read by stubs (no network): the read stores its result
     and scans the library only when the lock is free."""
@@ -602,6 +610,7 @@ DRIVERS = {
     "library": lambda api, rec: api.library("all", None, "naughty"),
     "sidebar": lambda api, rec: api.sidebar(),
     "sync_preview": _plan,
+    "sync_outlook": _outlook,
     "watched_folders": lambda api, rec: api.watched_folders(),
     "import_status": lambda api, rec: api.import_status(),
     "check_import_folder": lambda api, rec: api.check_import_folder(str(api._paths.root / "Crate")),

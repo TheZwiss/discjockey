@@ -196,6 +196,19 @@ of `sync_preview`, `start_sync` and `never_download` (`config_invalid`, its word
 `read_status` then says `problem: config_invalid` with the words. `job_status` derives no plan: its `read_status` is the
 stored read's head (and names a refused settings.json), and `lines_changed` also holds when every line was switched
 off or removed.
+`sync_outlook(plan_id, selected)` — what the ticked actions mean before Start: `plan_id` a preview's, `selected` action
+ids of it, as `start_sync` takes them. It changes nothing. `run_tracks` run today (the ticked actions in the Sync scope,
+without the downloads that wait), `today` of them are downloads, `time_value_text` and `time_unit_text` say about how long
+that takes, `next_sync` are the ids of the ticked downloads over today's allowance, in run order, and `later` (with
+`later_days`) the downloads in scope this run leaves, ticked or not (both null without a daily limit; `later_days` null
+at a limit of 0). A ticked action that is left out counts nowhere. The rows and the allowance are the ones the last
+preview showed, kept in the window's process, so the window asks on every tick: no file is read, no lock taken, no job
+waited for. Any other `plan_id` plans again as `sync_preview` does; one that is then still another (the plan changed, or
+nothing was read) is `refused` `plan_expired`, and the window's next preview has the new id. An id the plan does not
+hold, or a `selected` that is no list, is `refused` as `start_sync` refuses it. The command line has no command of its
+own: `call sync_outlook` asks it, and plans afresh, for a command keeps no plan.
+Shape: `SyncOutlook`.
+
 Group `key`s/labels in order: `acquire:new` Download (new), `acquire:retry` Try again, `acquire:redownload` Download
 again (its file is missing; planned only for a song whose Download again the user asked for, issue 43: a missing file alone plans nothing), `adopt_bought` Add a bought file, `upgrade` Look for a better version (weekly check). There are no `move` or
 `adopt` groups, no `counts.moves` / `counts.adopts` (in `sync_preview` and in the dashboard's `ready.counts`) and no
@@ -817,7 +830,8 @@ a test compares them): `dashboard`, `sidebar`, `sync_preview`, `refresh`, `libra
 `undo_upgrade`, `batch_resume`, `batch_undo`, `rescan_library`, `show_in_finder`, `reveal`, `open_report`, `tidy_preview`, `move_batches`, `undo_preview`, `tidy_up`,
 `undo_moves`, `watched_folders`, `edit_favourites`, `set_crate_shown`, `check_import_folder`, `removal_preview`, `add_watched_folder`,
 `remove_watched_folder`, `start_import`, `answer_same_song`, `keep_duplicates`, `keep_file`, `add_liked_music`,
-`missing_files_preview`, `missing_files`, `move_to_trash_preview`, `move_to_trash`, `upgrade_preview`, `undo_upgrade_preview`. Everything else works without a music folder, `open_licenses` included (Setup and Settings before one
+`missing_files_preview`, `missing_files`, `move_to_trash_preview`, `move_to_trash`, `upgrade_preview`, `undo_upgrade_preview`,
+`sync_outlook`. Everything else works without a music folder, `open_licenses` included (Setup and Settings before one
 is chosen); `downloads_view()` then counts zero tracks.
 
 **Bound but missing.** A folder that vanishes while the hub runs (an unplugged drive) behaves as an unbound one: every

@@ -939,6 +939,20 @@ def test_start_sync_how_many_ticks_the_first_downloads_of_the_plan_in_run_order(
     assert wait_job(api, rec, api.start_sync(plan_id, ids[1:])).ok and started[-1][1] == ids[1:]
 
 
+def test_the_outlook_of_a_preset_counts_what_sync_run_how_many_takes_with_the_same_key(root, started):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    assert wait_job(api, rec, api.save_limits("qobuz", 1)).ok  # one download fits today, so one of two waits
+    preview = api.sync_preview()
+    assert [p["key"] for p in preview["presets"]] == ["fits", "all"]
+    for preset in preview["presets"]:
+        assert wait_job(api, rec, api.start_sync(preview["plan_id"], None, preset["key"])).ok
+        assert started[-1][1] == preset["selected"]
+        outlook = api.sync_outlook(preview["plan_id"], preset["selected"])
+        assert (outlook["run_tracks"], outlook["next_sync"]) == (1, preset["selected"][1:])
+        assert outlook["run_tracks"] + len(outlook["next_sync"]) == len(started[-1][1])
+
+
 def test_start_sync_how_many_only_ticks_the_actions_of_the_plan_it_is_given(root, started):
     api, rec = make_api(root)
     refreshed(api, rec)

@@ -29,6 +29,7 @@ PLAN_OUTDATED = "Things changed since the plan was made."
 # where the window has read a new plan already and in the Terminal, whose `next` names the dry run
 PLAN_EXPIRED = "That plan is {why}, so nothing was done."
 PLAN_TOO_OLD = "more than a day old"
+PLAN_SUPERSEDED = "out of date"  # a window's plan id that a fresh plan no longer has (`sync_outlook`)
 
 
 @dataclass(frozen=True)

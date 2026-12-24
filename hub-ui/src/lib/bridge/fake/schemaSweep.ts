@@ -67,8 +67,13 @@ async function lastTrack(b: Bridge): Promise<string> {
 async function startSyncArgs(b: Bridge): Promise<unknown[]> {
   return [((await b.sync_preview()) as { plan_id: string | null }).plan_id, []];
 }
+/** `sync_outlook(plan_id, selected)`: the plan the fake shows, every row ticked. */
+async function outlookArgs(b: Bridge): Promise<unknown[]> {
+  const p = (await b.sync_preview()) as { plan_id: string | null; groups?: { actions: { id: string }[] }[] };
+  return [p.plan_id, (p.groups ?? []).flatMap((g) => g.actions.map((a) => a.id))];
+}
 export const SAMPLE_ARGS: Record<string, Args> = {
-  dashboard: [], sidebar: [], library: ['all', null, '', 'all', null], sync_preview: [], job_status: [], job_events: ['job:00000c0d', 0], playlists: [],
+  dashboard: [], sidebar: [], library: ['all', null, '', 'all', null], sync_preview: [], sync_outlook: outlookArgs, job_status: [], job_events: ['job:00000c0d', 0], playlists: [],
   limits: ['qobuz'], limits_what_if: ['qobuz', 60, 0], runs: [], run: ['last'], spectrum: ['t1', 'current'],
   edit_favourites: ['add', ['playlist:0DiscjockeyExampleList'], 1],
   set_crate_shown: ['/Users/you/Music/Rekordbox Library/Hardtechno', true],

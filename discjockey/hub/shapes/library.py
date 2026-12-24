@@ -516,6 +516,23 @@ class PlanKind(TypedDict):
 
 
 @shape
+class SyncOutlook(TypedDict):
+    """What the ticked actions of a Sync plan mean before Start."""
+    run_tracks: Annotated[int, F("The tracks that run today: the ticked ones in the Sync scope, without the downloads "
+                                 "that wait.")]
+    time_value_text: Annotated[str, F("About how long that takes, the number alone for a card: \"~75\", \"~2.5\", \"0\" "
+                                      "with nothing to run, \"1–2\" with bought files alone.")]
+    time_unit_text: Annotated[str, F("The unit of that time (\"min\", \"h\").")]
+    today: Annotated[int, F("The downloads that run today.")]
+    later: Annotated[int | None, F("The downloads in the Sync scope that are left after this run, ticked or not; null "
+                                   "without a daily limit.")]
+    later_days: Annotated[int | None, F("The days those take at the daily limit; null when no limit gives a number (none "
+                                        "is set, or it is 0).")]
+    next_sync: Annotated[list[str], F("The ids of the ticked downloads over today's allowance, in the order the sync "
+                                      "works: they wait for the next sync.", shown=False)]
+
+
+@shape
 class SyncPreset(TypedDict):
     """One of the "how many" choices of a plan."""
     key: Annotated[Literal["5", "10", "25", "50", "fits", "all"], F("The choice.", shown=False)]
@@ -1488,7 +1505,7 @@ class SyncScope(TypedDict):
 ANSWERS: dict[str, str] = {
     "move_to_trash_preview": "TrashPreview", "move_to_trash": "TrashResult",
     "sync_scope": "SyncScope", "set_sync_scope": "SyncScope",
-    "dashboard": "Dashboard", "sidebar": "Sidebar", "library": "Library", "sync_preview": "SyncPreview",
+    "dashboard": "Dashboard", "sidebar": "Sidebar", "library": "Library", "sync_preview": "SyncPreview", "sync_outlook": "SyncOutlook",
     "job_status": "JobStatus", "job_events": "JobEvents", "playlists": "Playlists", "limits": "Limits", "limits_what_if": "WhatIf",
     "runs": "Runs", "run": "RunAnswer", "spectrum": "SpectrumAnswer", "stop_refresh": "Stopped", "stop": "Stopped",
     "stop_sign_in": "Stopped", "set_crate_shown": "CrateSaved",

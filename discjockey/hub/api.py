@@ -11,6 +11,7 @@ import contextvars
 import functools
 import hashlib
 import inspect
+import itertools
 import json
 import logging
 import os
@@ -139,7 +140,7 @@ LIBRARY_METHODS = frozenset((
     "watched_folders", "import_status", "edit_favourites", "set_crate_shown", "set_crates_shown", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "add_liked_music",
     "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "upgrade_preview",
-    "undo_upgrade_preview",
+    "undo_upgrade_preview", "sync_outlook",
 ))
 # the command line's own methods (`cli_first`; the window's HubApi has none of them) that need a music folder too
 CLI_LIBRARY_METHODS = frozenset(("auto_upgrade_preview", "auto_upgrade_run", "history", "rekordbox_match",
@@ -364,6 +365,17 @@ def _answering(fn):
 
     call.__signature__ = signature  # pywebview reads the parameter names from it
     return call
+
+
+@dataclass(frozen=True)
+class _ShownPlan:
+    """What `sync_outlook` needs of the last Sync preview, so that a tick costs no new plan: `number`, the preview's place
+    in the order they were asked; its `plan_id` (None: nothing was read, so there is no plan); its actions by id
+    (`rows`, as `views.sync_outlook` takes them) and `money` (`views.moneys`)."""
+    number: int
+    plan_id: str | None
+    rows: Mapping[str, Mapping]
+    money: dict[str, dict]
 
 
 def bridge(fn):
@@ -597,6 +609,9 @@ class HubApi:
         self._plan_cache: tuple[tuple, run.Prepared] | None = None
         # the Sync plan this window last stored in `<support>/plans/` and when (`_store_sync_plan`), under `_lock`
         self._saved_plan: tuple[str, dict, datetime] | None = None
+        # the plan the window's last Sync preview showed, for `sync_outlook`, under `_lock`; a Terminal process keeps none
+        self._shown_plan: _ShownPlan | None = None
+        self._preview_numbers = itertools.count()
         self._rb_cache: tuple[tuple, rekordbox.Status] | None = None  # (_rekordbox_status's key, its answer)
         self._rb_at: str | None = None  # when `_rb_cache`'s answer was read (ISO time): the `as_of` of a `writing` answer
         # the CDJ group's plan (To-do's `all {n,k}` and its rows' waits): (state generation, rekordbox's key, drives
@@ -1353,11 +1368,14 @@ class HubApi:
         the actions of `groups` to the songs the Library's search finds by that artist and title (`views.matches_search`),
         a group left with none is left out, and `search` says the words. Everything else, the counts, the estimate, the
         presets, `never`, `ambiguous`, `dropped` and `plan_id`, stays the whole plan's: a search only picks what to look at."""
-        return self._sync_preview_view(search)
+        return self._sync_preview_view(search)[0]
 
-    def _sync_preview_view(self, search: str = "") -> dict:
-        """`sync_preview`'s answer, for the bridge method and for `start_sync` (which plans on it): it stores the plan
-        it shows (`_store_sync_plan`), `plan_id` None while nothing was read."""
+    def _sync_preview_view(self, search: str = "") -> tuple[dict, _ShownPlan]:
+        """`sync_preview`'s answer, for the bridge method, `start_sync` (which plans on it) and `sync_outlook`: it stores
+        the plan it shows (`_store_sync_plan`), `plan_id` None while nothing was read, and in the window keeps what an
+        outlook of it needs (`_shown_plan`), which it also answers."""
+        number = next(self._preview_numbers)
+        settings, today = self._settings(), self._today()  # one of each for the whole answer and its outlooks
         state = self._state()
         with self._move_log() as conn:
             folders, overrides = (db.watched_folders(conn), db.crate_overrides(conn)) if conn is not None else ([], {})
@@ -1367,18 +1385,43 @@ class HubApi:
         running = bool(self._svc.rekordbox_running())  # once for the whole answer: it is a `ps` of ~40 ms
         # asked only while the automatic read is still open: the registry is read for it, on every later tick too
         sync_running = not read.auto_read and self._jobs.sync_running()
-        answer = views.sync_preview(read, state, self._settings(), self._today(), self._svc.now(),
+        answer = views.sync_preview(read, state, settings, today, self._svc.now(),
                                     self._reading(), self._cover(self._images(read.prep)), self._logins(lines), where,
                                     views.song_places(state, lines, folders, overrides),
                                     self._auto_upgrade_ready(state, read.prep, running), lines, sync_running)
         if read.prep is not None:
             answer["plan_id"] = self._store_sync_plan(answer, state.get("generation"))
+        shown = _ShownPlan(number, answer["plan_id"],
+                           {a["id"]: {k: a[k] for k in ("id", "kind", "run", "left_out")}
+                            for g in answer["groups"] for a in g["actions"]},
+                           views.moneys(state, settings, today))
+        if self._via == "window":
+            with self._lock:  # a preview asked earlier can end later (two threads): the newest asked stays
+                if self._shown_plan is None or number > self._shown_plan.number:
+                    self._shown_plan = shown
         if words := views.search_query(search):
             groups = [{**g, "actions": [a for a in g["actions"] if views.matches_search(words, a["artist"], a["title"])]}
                       for g in answer["groups"]]
             answer["groups"] = [g for g in groups if g["actions"]]
             answer["search"] = search.strip()
-        return answer
+        return answer, shown
+
+    @bridge
+    def sync_outlook(self, plan_id: str, selected: list[str]) -> dict:
+        """What the ticked actions `selected` of the plan `plan_id` mean before a start (`views.sync_outlook`), with the
+        rows and the allowance the preview of that plan showed. The window asks it on every tick: an outlook of the plan
+        it kept reads no file and saves nothing. Any other plan id plans again (`_sync_preview_view`); an id that is then
+        still another, or nothing read, is `refused` `plan_expired`. An id the plan does not hold is refused as
+        `start_sync` does. It takes no lock of the library and waits for no job: while one writes, it says what
+        `sync_preview` says then."""
+        self._check_id_list(selected)
+        with self._lock:
+            shown = self._shown_plan
+        if shown is None or shown.plan_id != plan_id:
+            shown = self._sync_preview_view()[1]
+        if shown.plan_id is None or shown.plan_id != plan_id:
+            raise plan_store.PlanExpired(outcomes.PLAN_SUPERSEDED, "sync run")
+        return views.sync_outlook(shown.rows.values(), self._checked_ids(selected, shown.rows, plan_id), shown.money)
 
     def _store_sync_plan(self, preview: dict, generation: int | None) -> str:
         """Stores the plan a Sync preview answers (design §7.1, §9.2) where every process finds it, and returns its id:
@@ -2998,8 +3041,8 @@ class HubApi:
         """Everything `start_sync` refuses before a job exists, and what it runs: the plan's id, its actions by id
         (`_planned_actions`) and the ids chosen. The Terminal asks it first (`CliApi.prejob_start_sync`), so a refusal
         starts no worker and leaves no job record. Raises what `start_sync` answers as a problem."""
-        if selected is not None and not isinstance(selected, (list, tuple)):
-            raise ValueError("`selected` is a list of action ids of the plan.")
+        if selected is not None:
+            self._check_id_list(selected)
         if selected is not None and plan_id is None:
             raise BadId("usage", engine_words.SYNC_IDS_NEED_PLAN)
         if selected is not None and how_many is not None:
@@ -3007,21 +3050,33 @@ class HubApi:
         n = self._how_many_n(how_many)
         preview = None
         if plan_id is None:  # `selected` is None too: the stored read's plan, as a fresh preview shows it
-            preview = self._sync_preview_view()
+            preview = self._sync_preview_view()[0]
             if (plan_id := preview["plan_id"]) is None:
                 raise OpProblem(engine_words.SYNC_NEEDS_READ, "refused", reason="not_set_up",
                                 next=[{"run": "sync read", "why": "reads your playlists, so there is a plan"}])
         # the plan it was given is checked before anything is planned: a refused start stores no plan
         planned = self._planned_actions(self._load_plan(plan_id, "sync run"))
         if selected is None:
-            preview = preview or self._sync_preview_view()
+            preview = preview or self._sync_preview_view()[0]
             chosen = self._ticked_by_how_many(preview, planned, how_many, n)
         else:
-            chosen = list(selected)
-            for act in chosen:
-                if not isinstance(act, str) or act not in planned:
-                    raise ValueError(f"{act!r} is not an action of the plan {plan_id}.")
+            chosen = self._checked_ids(selected, planned, plan_id)
         return plan_id, planned, chosen
+
+    @staticmethod
+    def _check_id_list(selected: object) -> None:
+        """`selected` is refused unless it is a list: a string would be taken letter by letter."""
+        if not isinstance(selected, (list, tuple)):
+            raise ValueError("`selected` is a list of action ids of the plan.")
+
+    @staticmethod
+    def _checked_ids(selected: Sequence, planned: Collection[str], plan_id: str) -> list[str]:
+        """The ticked ids `selected` of the plan `plan_id`, each refused unless the plan holds it (`planned`: its action
+        ids)."""
+        for act in selected:
+            if not isinstance(act, str) or act not in planned:
+                raise ValueError(f"{act!r} is not an action of the plan {plan_id}.")
+        return list(selected)
 
     @staticmethod
     def _how_many_n(how_many: str | None) -> int | str | None:

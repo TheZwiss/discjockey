@@ -10,12 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 from hub_helpers import (ID1, LOSSLESS, LOSSY, PLAYLISTS, QOBUZ_LINK, TRACKS, entry, fake_qobuz, fake_spotify, make_api,
-                         make_root, refreshed, wait_job, write, window, write_state)
+                         make_root, refreshed, sync_plan, wait_job, write, window, write_state)
 
 from discjockey import db, playlist_words, words
-from discjockey.cli import parser
-from discjockey.hub import actions, api as api_module, jobs, registry, views
-from discjockey.hub.api import HubApi
+from discjockey.cli import call, parser
+from discjockey.hub import actions, api as api_module, jobs, plan_store, registry, views
+from discjockey.hub.api import CliApi, HubApi
 from discjockey.library import load_state, save_state
 from discjockey.models import DuplicateGroup, FileAudio, Question, SourceTrack
 from discjockey.settings import Settings, save_settings
@@ -40,7 +40,7 @@ CONTRACT = {
     "watched_folders", "import_status", "check_import_folder", "removal_preview", "add_watched_folder", "remove_watched_folder",
     "start_import", "answer_same_song", "keep_duplicates", "keep_file", "setup_skip_import",
     "edit_favourites", "set_crate_shown", "set_crates_shown", "set_read_liked_music", "add_liked_music",
-    "set_auto_upgrade", "rekordbox_status", "job_events", "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "upgrade_preview", "undo_upgrade_preview", "sync_scope", "set_sync_scope",
+    "set_auto_upgrade", "rekordbox_status", "job_events", "missing_files_preview", "missing_files", "move_to_trash_preview", "move_to_trash", "upgrade_preview", "undo_upgrade_preview", "sync_scope", "set_sync_scope", "sync_outlook",
 }
 READ_ONLY = ["dashboard", "sidebar", "sync_preview", "job_status", "library", "todo", "limits",
              "runs", "setup_status", "playlists", "downloads_view", "tidy_preview", "move_batches", "watched_folders"]
@@ -159,6 +159,102 @@ def test_sync_preview_search_narrows_the_actions_like_the_librarys_search_and_no
 
 def plan_file(root, plan_id):
     return root.support / "plans" / f"{plan_id.removeprefix('plan:')}.json"
+
+
+def counted(outlook):
+    return outlook["run_tracks"], outlook["today"], outlook["later"], outlook["later_days"], outlook["next_sync"]
+
+
+def test_an_outlook_of_the_plan_the_window_read_reads_no_file_starts_no_process_and_saves_no_plan(root, monkeypatch):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    plan_id, ids = sync_plan(api)
+
+    def never(*args, **kwargs):
+        raise AssertionError("an outlook of the kept plan did this")
+    for name in ("_state", "_settings", "_today", "_move_log", "_read_view", "_sync_preview_view"):
+        monkeypatch.setattr(api, name, never)
+    monkeypatch.setattr(api._svc, "rekordbox_running", never)
+    monkeypatch.setattr(plan_store, "save", never)
+    assert api.sync_outlook(plan_id, ids) == {"ok": True, "run_tracks": 2, "time_value_text": "~5", "time_unit_text": "min",
+                                              "today": 2, "later": 0, "later_days": 0, "next_sync": []}
+    assert counted(api.sync_outlook(plan_id, ids[:1])) == (1, 1, 1, 1, [])
+
+
+def test_an_outlook_refuses_a_ticked_id_as_start_sync_does(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    plan_id, ids = sync_plan(api)
+    for bad in ([ids[0], "act:acquire:t1:9"], [["acquire", "t1", "Library/A"]], 5, ids[0], {ids[0]: True}):
+        outlook, start = api.sync_outlook(plan_id, bad), api.start_sync(plan_id, bad)
+        assert (outlook["kind"], outlook["message"]) == (start["kind"], start["message"]) and outlook["kind"] == "refused", bad
+
+
+def test_an_outlook_of_another_plan_id_plans_again_and_refuses_what_is_still_another(root, monkeypatch):
+    api, rec = make_api(root)
+    assert api.sync_outlook("plan:000000000000", [])["reason"] == "plan_expired"  # nothing read: there is no plan
+    refreshed(api, rec)
+    plan_id, ids = sync_plan(api)
+    plans = []
+    real = api._sync_preview_view
+    monkeypatch.setattr(api, "_sync_preview_view", lambda *a: plans.append(1) or real(*a))
+    gone = api.sync_outlook("plan:000000000000", ids)
+    assert (gone["ok"], gone["kind"], gone["reason"], gone["message"]) == (
+        False, "refused", "plan_expired", "That plan is out of date, so nothing was done.")
+    assert plans == [1]
+    fresh, _ = make_api(root)  # a process that showed no preview yet: the plan is made once, then kept
+    again = []
+    real_fresh = fresh._sync_preview_view
+    monkeypatch.setattr(fresh, "_sync_preview_view", lambda *a: again.append(1) or real_fresh(*a))
+    assert fresh.sync_outlook(plan_id, ids)["run_tracks"] == 2 and fresh.sync_outlook(plan_id, ids)["run_tracks"] == 2
+    assert again == [1]
+    assert wait_job(api, rec, api.never_download(["t4"], True)).ok  # the plan changed: its old id is another one now
+    new_id, new_ids = sync_plan(api)
+    assert new_id != plan_id and api.sync_outlook(plan_id, ids)["reason"] == "plan_expired"
+    assert api.sync_outlook(new_id, new_ids)["run_tracks"] == 1
+
+
+def test_every_preview_replaces_the_kept_plan_and_a_switched_off_playlist_counts_nowhere(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    plan_id, ids = sync_plan(api)
+    assert api.sync_outlook(plan_id, ids)["run_tracks"] == 2
+    assert wait_job(api, rec, api.set_sync_scope([], [f"playlist:{ID1}"])).ok
+    assert sync_plan(api)[0] == plan_id  # the same actions, so the same id; what they say has changed
+    assert counted(api.sync_outlook(plan_id, ids)) == (1, 1, 0, 0, [])
+    assert api.sync_preview("pegassi") and counted(api.sync_outlook(plan_id, ids)) == (1, 1, 0, 0, [])  # a search keeps the whole plan
+    assert wait_job(api, rec, api.never_download(["t4", "t5"], True)).ok
+    empty, none = sync_plan(api)  # a plan with no action: it replaces the one kept
+    assert none == [] and counted(api.sync_outlook(empty, [])) == (0, 0, 0, 0, [])
+
+
+def test_a_preview_asked_earlier_that_ends_later_does_not_replace_the_kept_plan(root, monkeypatch):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    plan_id, ids = sync_plan(api)
+    store = api._store_sync_plan
+
+    def switched_meanwhile(*args):
+        monkeypatch.setattr(api, "_store_sync_plan", store)
+        assert wait_job(api, rec, api.set_sync_scope([], [f"playlist:{ID1}"])).ok
+        api.sync_preview()  # asked after the one in progress, and done before it
+        return store(*args)
+    monkeypatch.setattr(api, "_store_sync_plan", switched_meanwhile)
+    api.sync_preview()
+    assert api.sync_outlook(plan_id, ids)["run_tracks"] == 1
+
+
+def test_a_terminal_process_keeps_no_plan_and_answers_an_outlook_all_the_same(root):
+    window_api, rec = make_api(root)
+    refreshed(window_api, rec)
+    plan_id, ids = sync_plan(window_api)
+    api, _ = make_api(root, api_class=CliApi)
+    assert api.sync_preview()["plan_id"] == plan_id and api._shown_plan is None
+    assert api.sync_outlook(plan_id, ids)["run_tracks"] == 2 and api._shown_plan is None
+    asked = call.run_method("sync_outlook", {"plan_id": plan_id, "selected": ids[:1]}, call.Flags(json=True), api=api)
+    assert (asked["outcome"], asked["data"]["run_tracks"]) == ("ok", 1)  # the plan id is what it is asked about
+    other = call.run_method("sync_outlook", {"plan_id": "plan:000000000000", "selected": []}, call.Flags(), api=api)
+    assert (other["outcome"], other["reason"]) == ("refused", "plan_expired")
 
 
 def test_sync_preview_gives_every_action_an_id_and_stores_its_plan(root):

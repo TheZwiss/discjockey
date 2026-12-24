@@ -273,7 +273,7 @@ async function syncPreview(ctx: FakeContext, base: Bridge['sync_preview']): Prom
 function numbered(ctx: FakeContext, r: Preview): Preview {
   if (!r.ok) return r;
   const plan = numberPlan(r, ctx.s.scope);
-  ctx.knowPlan(plan.plan_id!, r.groups.flatMap((g) => g.actions).map((a) => a.id));
+  ctx.knowPlan(plan.plan_id!, r.groups.flatMap((g) => g.actions));
   return { ...r, ...plan };
 }
 /** Rows a scenario added go by their folder's collection (the fake bridge fills its own rows' `in`, issue 37). */

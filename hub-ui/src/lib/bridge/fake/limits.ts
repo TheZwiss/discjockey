@@ -36,9 +36,12 @@ export function assessment(service: Service, limit: number): Assessment {
   const a = zoneAssessment(service, limit);
   return { ...a, tone: ZONE_TONES[a.level - 1], title_text: verdictTitle(a.level), sub_text: verdictSub(a.level) };
 }
+/** `views.moneys`: today's budget of each service this state has set up. */
+export const moneys = (s: FakeState): Partial<Record<Service, Budget>> =>
+  Object.fromEntries(setUp(s).map((k) => [k, budgetOf(serviceOf(s, k)!)]));
 /** What every download counts against (`gate`), of the services this state has set up. */
 export function gate(s: FakeState): { remaining: number; limit: number } | null {
-  return gateOf(Object.fromEntries(setUp(s).map((k) => [k, budgetOf(serviceOf(s, k)!)])));
+  return gateOf(moneys(s));
 }
 export function split(s: FakeState, needed: number): EstimateAccount[] {
   const up = setUp(s);
