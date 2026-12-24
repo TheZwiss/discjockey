@@ -20,6 +20,10 @@ says it on those payloads too (or leaves their `quality_label` out) and the badg
 - **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
   (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
   the drop zone says it when `upgrade` is set.
+- **`history`'s `track never` undo can still be refused for a song without a file and without a plan row:** a
+  forgotten song its playlist has since dropped (after `track download`, no record and no plan knows the key), or a song
+  waiting as missing with a better version parked (the sync plans no download for it). Both have nothing to leave out
+  today; `never_download` refuses them as it did before.
 
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 
