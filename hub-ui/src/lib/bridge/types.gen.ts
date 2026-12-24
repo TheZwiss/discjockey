@@ -2293,6 +2293,16 @@ export type ReadStatusService = {
   /** Whether its login files exist. */
   connected: boolean;
 };
+/**
+ * The playlist service that has to be connected, or connected again, before a read, and the banner's words and
+ * link for it.
+ */
+export type LoginBlock = ProblemWords & {
+  /** Why: it was never connected, or its login has run out. */
+  kind: 'not_set_up' | 'login_expired';
+  /** The service. */
+  service: PlaylistService;
+};
 /** "Playlists read 2 min ago": how the last playlists read went (the wire field is `read_status`). */
 export type ReadStatus = {
   /** When the playlists were last read, an ISO time; null when none was. */
@@ -2313,11 +2323,8 @@ export type ReadStatus = {
   problem_service: PlaylistService | null;
   /** The services the switched-on lines of playlists.txt use, in line order. */
   services: ReadStatusService[];
-  /**
-   * A playlist service that has to be connected (or connected again) before a read: the banner's words and
-   * link; null when none.
-   */
-  login_block: ProblemWords | null;
+  /** A playlist service that has to be connected (or connected again) before a read; null when none. */
+  login_block: LoginBlock | null;
   /** Which playlists wait for that login, in one sentence; null without a `login_block`. */
   login_block_text: string | null;
   /** Whether Read playlists can't run. */

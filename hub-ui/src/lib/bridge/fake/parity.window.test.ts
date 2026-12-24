@@ -320,12 +320,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const k = kindShares(ordered, scope, names);
     return [k.total, stripLine(k.total, k.playlists, k.folders, everyOff(ordered, scope))];
   },
-  // which login blocks a read, as Sync's card and the add row still work it out: the words of the window's block are
-  // the engine's `login_block`
-  read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, _message: string,
+  // which login blocks a read, as Sync's card and the add row still work it out: the window's block has the kind and
+  // the service of the engine's `login_block`, whose words the fake's twin of `problem_words` says
+  read_words: (problem: ReadStatus['problem'], problem_service: PlaylistService | null, message: string,
     services: ReadStatus['services']) => {
     const block = readBlockIn({ problem, problem_service, services } as ReadStatus);
-    return { login_block: block ? problemWords(block.kind, null, block.service) : null };
+    return { login_block: block ? { ...problemWords(block.kind, block.kind === 'login_expired' ? message : null,
+      block.service), kind: block.kind, service: block.service } : null };
   },
   // one check's card, as the panel still works it out (V6.5, E5a1): a check without steps is the window's note
   check_card: (v: RekordboxCheckView) => {

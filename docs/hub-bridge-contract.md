@@ -255,8 +255,10 @@ refused (`refused`), so a stopped or failed automatic read is never redone by it
 last preview stays with `read_status.problem` set.
 
 `read_status` says what that means for a page (`views.read_words`): `said` is the last read's problem in words (as
-above; null when `problem` is). `login_block` (`ProblemWords` or null) is a playlist service that has to be connected,
-or connected again, before a read: the banner's headline and link. It is, in this order, an expired login the read found
+above; null when `problem` is). `login_block` (`LoginBlock` or null) is a playlist service that has to be connected,
+or connected again, before a read: `kind` (`not_set_up` or `login_expired`), `service`, and the words as `ProblemWords`
+(the banner reads their headline and link; an expired login also has the read's message as `detail_text`, as `said`
+does). It is, in this order, an expired login the read found
 (Spotify when the read names no service), the first service in `services` that isn't connected, or a login the read
 found missing for a service `services` doesn't list. `blocked_text` says why Read playlists can't run: "Connect Qobuz
 first." for the `login_block`'s service, else "Finish setup first." while a read's `not_set_up` without a service stands

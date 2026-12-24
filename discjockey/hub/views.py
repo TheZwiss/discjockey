@@ -315,7 +315,8 @@ class ReadView:
 def read_words(problem: str | None, problem_service: str | None, message: str, services: Sequence[Mapping],
                no_active_playlist: bool, lines: Sequence[Sequence[str]] = ()) -> dict:
     """What the read status says: `said`, the last read's problem in words; `login_block`, the playlist service that
-    has to be connected (or connected again) before a read, and `login_block_text`, which playlists wait for that login;
+    has to be connected (or connected again) before a read (an expired login is the read's own finding, so its message
+    stands under the headline as in `said`), and `login_block_text`, which playlists wait for that login;
     `blocked` and `blocked_text`, that Read playlists can't run and why. A running sync is no part of it: no answer
     comes when one starts. `services`: the answer's rows (`service`, `connected`); `lines`: the switched-on lines of
     playlists.txt as (folder, service), in the file's order.
@@ -334,11 +335,14 @@ def read_words(problem: str | None, problem_service: str | None, message: str, s
         block = ("not_set_up", problem_service)
     needs_setup = problem == "not_set_up" and not problem_service and no_active_playlist
     blocked_text = read_blocked_text(block[1] if block else None, needs_setup)
-    held = None
+    login_block = held = None
     if block:
-        held = words.login_block_line(block[0], block[1], [folder for folder, service in lines if service == block[1]])
+        kind, service = block
+        login_block = {**problem_words(kind, message if kind == "login_expired" else None, service),
+                       "kind": kind, "service": service}
+        held = words.login_block_line(kind, service, [folder for folder, named in lines if named == service])
     return {"said": problem_words(problem, message, problem_service) if problem else None,
-            "login_block": problem_words(block[0], None, block[1]) if block else None,
+            "login_block": login_block,
             "login_block_text": held,
             "blocked": blocked_text is not None, "blocked_text": blocked_text}
 

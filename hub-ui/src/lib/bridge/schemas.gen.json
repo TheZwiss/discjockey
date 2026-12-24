@@ -10892,6 +10892,62 @@
       ],
       "type": "object"
     },
+    "LoginBlock": {
+      "additionalProperties": false,
+      "description": "The playlist service that has to be connected, or connected again, before a read, and the banner's words and link for it.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The way on, or null when there is none.",
+          "x-shown": true
+        },
+        "detail_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The message without a repeat of the headline; null when the headline (or the button) says it all.",
+          "x-shown": true
+        },
+        "kind": {
+          "description": "Why: it was never connected, or its login has run out.",
+          "enum": [
+            "not_set_up",
+            "login_expired"
+          ],
+          "x-shown": true
+        },
+        "service": {
+          "$ref": "#/$defs/PlaylistService",
+          "description": "The service.",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The headline.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "title_text",
+        "detail_text",
+        "action",
+        "kind",
+        "service"
+      ],
+      "type": "object"
+    },
     "LoginBrowser": {
       "additionalProperties": false,
       "description": "An installed browser.",
@@ -14352,13 +14408,13 @@
         "login_block": {
           "anyOf": [
             {
-              "$ref": "#/$defs/ProblemWords"
+              "$ref": "#/$defs/LoginBlock"
             },
             {
               "type": "null"
             }
           ],
-          "description": "A playlist service that has to be connected (or connected again) before a read: the banner's words and link; null when none.",
+          "description": "A playlist service that has to be connected (or connected again) before a read; null when none.",
           "x-shown": true
         },
         "login_block_text": {

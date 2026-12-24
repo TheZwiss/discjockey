@@ -159,7 +159,8 @@ export function readWords(problem: ProblemKind | null, service: PlaylistService 
   const needsSetup = problem === 'not_set_up' && !service && noActivePlaylist;
   const blocked_text = block ? notConnected(block[1]) : needsSetup ? 'Finish setup first.' : null;
   return { said: problem ? problemWords(problem, message, service) : null,
-    login_block: block ? problemWords(block[0], null, block[1]) : null,
+    login_block: block ? { ...problemWords(block[0], block[0] === 'login_expired' ? message : null, block[1]),
+      kind: block[0], service: block[1] } : null,
     login_block_text: block ? loginBlockLine(block[0], block[1],
       lines.filter(([, x]) => x === block[1]).map(([folder]) => folder)) : null,
     blocked: blocked_text !== null, blocked_text };

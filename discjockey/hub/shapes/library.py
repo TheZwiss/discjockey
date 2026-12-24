@@ -51,6 +51,14 @@ class ReadStatusService(TypedDict):
 
 
 @shape
+class LoginBlock(ProblemWords):
+    """The playlist service that has to be connected, or connected again, before a read, and the banner's words and link
+    for it."""
+    kind: Annotated[Literal["not_set_up", "login_expired"], F("Why: it was never connected, or its login has run out.")]
+    service: Annotated[PlaylistService, F("The service.")]
+
+
+@shape
 class ReadStatus(TypedDict):
     """"Playlists read 2 min ago": how the last playlists read went (the wire field is `read_status`)."""
     read_at: Annotated[str | None, F("When the playlists were last read, an ISO time; null when none was.")]
@@ -66,8 +74,8 @@ class ReadStatus(TypedDict):
                                                          "a restart.")]
     services: Annotated[list[ReadStatusService], F("The services the switched-on lines of playlists.txt use, in line "
                                                    "order.")]
-    login_block: Annotated[ProblemWords | None, F("A playlist service that has to be connected (or connected again) "
-                                                  "before a read: the banner's words and link; null when none.")]
+    login_block: Annotated[LoginBlock | None, F("A playlist service that has to be connected (or connected again) "
+                                                "before a read; null when none.")]
     login_block_text: Annotated[str | None, F("Which playlists wait for that login, in one sentence; null without a "
                                               "`login_block`.")]
     blocked: Annotated[bool, F("Whether Read playlists can't run.")]
