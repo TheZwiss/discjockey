@@ -74,7 +74,7 @@ export const EMPTY: Record<EmptyKind, { title: string; body?: string; action?: C
 
 export const WRITE_BLOCKED = {
   busy: 'Wait until the current change is finished.',
-  console: 'A sync is running in the terminal.',
+  console: 'A Discjockey command is running in the Terminal.',
 } as const;
 
 /** The banner while another process holds the library says the engine's words for the holder as a sentence

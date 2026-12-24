@@ -6,7 +6,8 @@ of the other answers here.
 The module also holds the window's banner words for another process's job (`JOB_TITLES`, `job_title`, `holder_text`,
 `holder_where`, `UNNAMED_HOLDER`, `HOLDER_PLACES`, `HOLDER_WHERE`): `Jobs._holder_of` makes them, and they reach the
 window as `ConsoleBusy.text` / `ConsoleBusy.where`, `JobStatus.console` and `Busy.data.holder`. Why a button is off
-while a job runs (`holder_wait_text`, `own_job_wait_text`, `SIGN_IN_WAITS`) reaches it as `JobStatus.blocks`.
+while a job runs (`holder_wait_text`, `own_job_wait_text`, `SIGN_IN_WAITS`) reaches it as `JobStatus.blocks`;
+`holder_wait_text` is also the message of the call refused for another process's job (`jobs.console_text`).
 
 `person_steps` turns one open rekordbox check into the steps of `HubApi.todo`'s `check.person_steps`, one for each
 numbered step of its card (`check_steps`), and `batch_person_steps` does the same for a batch's card (`batch_steps`):
@@ -1145,9 +1146,9 @@ SIGN_IN_WAITS = "Another sign-in is waiting for the browser."  # an account's bu
 
 
 def holder_wait_text(kind: str | None, via: str | None) -> str:
-    """Why a change can't start while another process's job holds the library: the job and where it runs
-    (`holder_text`, without its progress line, which would change these words at every song), then that it has to
-    finish first."""
+    """Why a change can't start while another process's job holds the library (a button that is off, and a refused
+    call): the job and where it runs (`holder_text`, without its progress line, which would change these words at every
+    song), then that it has to finish first."""
     return f"{sentence(holder_text(kind, via, None))} {WAIT_FOR_IT}"
 
 
@@ -2820,7 +2821,7 @@ STILL_BUSY = "Discjockey is still busy with the last change."  # opens `jobs.BUS
 # The headline of every problem kind; an unknown kind says the `crashed` words
 PROBLEM_TITLES = {
     "busy": "Wait until the current change is finished.",
-    "console": "A sync is running in the terminal.",
+    "console": f"{UNNAMED_HOLDER}.",  # a named holder's message heads itself (`problem_title`)
     "sync_running": "Not while a sync runs. Try again when it's finished.",
     "not_set_up": "Discjockey isn't set up yet.",
     "login_expired": "Your Spotify login has expired.",
@@ -2881,11 +2882,14 @@ def _after(opening: str, text: str) -> str | None:
 
 
 def problem_title(kind: str, message: str | None, service: str | None) -> str:
-    """The headline of a problem: the message's own (`OWN_HEADLINES`), else its kind's. `service`, the playlist service
-    that caused it, names it where the service's login or server is what failed."""
+    """The headline of a problem: the message's own (`OWN_HEADLINES`; for `console` the holder's sentence, as
+    `holder_wait_text` puts it before what to do), else its kind's. `service`, the playlist service that caused it,
+    names it where the service's login or server is what failed."""
     own = next((h for h in OWN_HEADLINES.get(kind, ()) if _after(h, (message or "").strip()) is not None), None)
     if own:
         return own
+    if kind == "console" and (message or "").endswith(f" {WAIT_FOR_IT}"):
+        return message.removesuffix(f" {WAIT_FOR_IT}")
     if service and kind == "not_set_up":
         return f"{PLAYLIST_NAMES[service]} isn't connected."
     if service and kind == "login_expired":

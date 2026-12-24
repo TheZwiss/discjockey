@@ -170,7 +170,8 @@ def test_only_one_change_at_a_time_and_none_during_a_console_run(root):
     api.todo()
     with run_lock(root.lock):
         answer = api.hide(["t2"], True)
-    assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}
+    assert window(answer) == {"ok": False, "kind": "console", "message": engine_words.holder_wait_text(None, None)}
+    assert answer["said"]["title_text"] == "A Discjockey command is running in the Terminal."
     release = threading.Event()
     api._jobs.start("sync", lambda ctx: release.wait(5) and None)
     assert api.hide(["t2"], True)["kind"] == "busy"
@@ -237,7 +238,11 @@ def test_a_write_refused_for_a_terminal_job_names_it_in_the_answers_data(root):
     files.update(method="sync_run", library_lock=True, status="running", progress={"line": "4 of 60"})
     files.flush()
     answer = api.hide(["t2"], True)
-    assert window(answer) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}  # the words stay
+    said = "Sync running in the Terminal. Wait until it has finished."
+    assert window(answer) == {"ok": False, "kind": "console", "message": said}
+    assert answer["said"] == {"title_text": "Sync running in the Terminal.", "detail_text": "Wait until it has finished.",
+                              "action": None}
+    assert api.job_status()["blocks"]["writes_text"] == said  # the button that is off and the refused call agree
     assert answer["data"] == {"holder": {"job": files.id, "via": "terminal", "kind": "sync", "line": "4 of 60",
                                          "text": "Sync running in the Terminal · 4 of 60", "where": "In the Terminal", "sentence_text": "Sync running in the Terminal · 4 of 60."}}
     assert answer["outcome"] == "busy" and answer["reason"] == "console"
@@ -268,7 +273,8 @@ def test_a_reloaded_window_learns_who_holds_the_library_from_job_status_at_once(
 def test_rescan_library_answers_busy_and_console_at_once(root):
     api, rec = make_api(root)
     with run_lock(root.lock):
-        assert window(api.rescan_library()) == {"ok": False, "kind": "console", "message": jobs.CONSOLE_TEXT}
+        assert window(api.rescan_library()) == {"ok": False, "kind": "console",
+                                                "message": engine_words.holder_wait_text(None, None)}
     release = threading.Event()
     api._jobs.start("sync", lambda ctx: release.wait(5) and None)
     assert window(api.rescan_library()) == {"ok": False, "kind": "busy", "message": jobs.BUSY_TEXT}

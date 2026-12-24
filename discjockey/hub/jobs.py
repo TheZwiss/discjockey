@@ -228,7 +228,6 @@ class HubEvents:
 
 # --- jobs: one file-changing job at a time, each holding the engine lock for its duration only (spec 6.2) ---
 
-CONSOLE_TEXT = "A sync is running in the terminal. Wait until it has finished."
 BUSY_TEXT = f"{words.STILL_BUSY} {words.WAIT_FOR_IT}"
 SCANNING_TEXT = "Discjockey is checking your Library. Try again in a moment."
 # W7 (plan library stage 4 I12): every other write answers busy with these words while the import runs
@@ -297,6 +296,13 @@ def hub_message(kind: str, message: str, service: str | None) -> str:
     return message
 
 
+def console_text(holder: Mapping | None) -> str:
+    """Why a change is refused while another process holds the library: the words of the buttons that are off for it
+    (`blocks_of`). `holder`: `Jobs._holder_of`'s answer, None for a holder nobody can name."""
+    holder = holder or {}
+    return words.holder_wait_text(holder.get("kind"), holder.get("via"))
+
+
 def problem_of(e: BaseException) -> tuple[str, str]:
     """(problem kind, plain message) for anything a job or bridge method raised. Never a traceback. A sync's own crash
     arrives as RunCrashed (sync_work files it first), so only a sync says "The sync stopped unexpectedly"."""
@@ -319,8 +325,8 @@ def problem_of(e: BaseException) -> tuple[str, str]:
         return "refused", str(e)
     if isinstance(e, library.NoLibrary):
         return "no_library", str(e)
-    if isinstance(e, LockHeld):
-        return "console", CONSOLE_TEXT
+    if isinstance(e, LockHeld):  # who holds it is the caller's to look up (`Jobs._work`)
+        return "console", console_text(None)
     if isinstance(e, (run.SetupProblem, sources.SourceError)):
         return e.kind, hub_message(e.kind, str(e), e.service)
     if isinstance(e, OpProblem):
@@ -411,7 +417,7 @@ def blocks_of(own: str | None, holder: Mapping | None, sync: bool, sign_in: bool
     if own is not None and own != "scan":
         writes = words.own_job_wait_text(own)
     elif holder is not None:
-        writes = words.holder_wait_text(holder["kind"], holder["via"])
+        writes = console_text(holder)
     switches = None
     if own == "sync" or (holder is not None and holder["kind"] in ("sync", None)):  # None: nobody can name it
         switches = "sync"
@@ -585,9 +591,14 @@ class Jobs:
     def _console_busy(self) -> Busy | None:
         """The `console` Busy for a foreign holder (`data.holder` names it, when the registry knows it), else None."""
         holder = self._foreign_holder()
-        if holder is not None:
-            return Busy(CONSOLE_TEXT, "console", data={"holder": holder})
-        return Busy(CONSOLE_TEXT, "console") if self._console_probe() else None
+        if holder is None and not self._console_probe():
+            return None
+        return self._held_by(holder)
+
+    @staticmethod
+    def _held_by(holder: Mapping | None) -> Busy:
+        """The `console` Busy for `holder` (`console_text`), which `data.holder` names when it is known."""
+        return Busy(console_text(holder), "console", data={"holder": holder} if holder else None)
 
     @contextmanager
     def lock_briefly(self):
@@ -608,8 +619,7 @@ class Jobs:
                 if self.lock is not None:
                     stack.enter_context(library.run_lock(self.lock))
             except LockHeld:
-                holder = self._foreign_holder()
-                raise Busy(CONSOLE_TEXT, "console", data={"holder": holder} if holder else None) from None
+                raise self._held_by(self._foreign_holder()) from None
             yield
 
     @contextmanager
@@ -924,6 +934,8 @@ class Jobs:
             ok = False
             job.error = e
             problem, message = problem_of(e)
+            if isinstance(e, LockHeld):  # taken since the start's look: named as a refused start names it
+                message = console_text(self._foreign_holder())
             service = service_of(e)
             result = ctx.failed_result
             if problem == "crashed":

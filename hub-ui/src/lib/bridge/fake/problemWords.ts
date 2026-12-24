@@ -16,6 +16,9 @@ export const TRACK_GONE = 'This track is not in your library any more.';
 /** `ops.CHANGED`: what a write on a song that is gone or not as it was answers */
 export const CHANGED = `${TRACK_CHANGED} Nothing was done. The page shows it as it is now.`;
 export const STILL_BUSY = 'Discjockey is still busy with the last change.';
+export const WAIT_FOR_IT = 'Wait until it has finished.';
+/** `words.UNNAMED_HOLDER`: what is said of a holder the registry knows nothing of */
+export const UNNAMED_HOLDER = 'A Discjockey command is running in the Terminal';
 const PLAYLISTS_CHANGED_ELSEWHERE = 'playlists.txt was changed elsewhere.';
 export const CHANGED_ELSEWHERE = `${PLAYLISTS_CHANGED_ELSEWHERE} It was edited by hand or in another window or Terminal, so nothing was saved. Reload it, then make your change again.`;
 export const LIKED_LISTED = 'Liked music is in your playlists already.';
@@ -33,7 +36,7 @@ export const UNEXPECTED = `${CRASHED_OPENING}. Try again, and if it keeps happen
 
 const TITLES: Record<ProblemKind, string> = {
   busy: 'Wait until the current change is finished.',
-  console: 'A sync is running in the terminal.',
+  console: `${UNNAMED_HOLDER}.`,
   sync_running: "Not while a sync runs. Try again when it's finished.",
   not_set_up: "Discjockey isn't set up yet.",
   login_expired: 'Your Spotify login has expired.',
@@ -92,6 +95,7 @@ function after(opening: string, text: string): string | null {
 export function problemTitle(kind: string, message: string | null, service: PlaylistService | null): string {
   const own = (OWN_HEADLINES[kind as ProblemKind] ?? []).find((h) => after(h, (message ?? '').trim()) !== null);
   if (own) return own;
+  if (kind === 'console' && message?.endsWith(` ${WAIT_FOR_IT}`)) return message.slice(0, -WAIT_FOR_IT.length - 1);
   if (service && kind === 'not_set_up') return `${PLAYLIST_SERVICE_NAMES[service]} isn't connected.`;
   if (service && kind === 'login_expired') return `Your ${PLAYLIST_SERVICE_NAMES[service]} login has expired.`;
   if (service && kind === 'login_failed') return `The ${PLAYLIST_SERVICE_NAMES[service]} login didn't work.`;

@@ -46,7 +46,7 @@ import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyPar
 import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords, shortPath }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
-import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, type TerminalMode } from './console';
+import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
@@ -125,7 +125,6 @@ export type PageFake = {
 
 const MSG = {
   busy: 'Discjockey is busy with another change. Try again when it has finished.',
-  console: 'A Discjockey run in the terminal holds the library. Changes wait until it has finished.',
   sync_running: "Not while a sync runs. Try again when it's finished.",
   offline: "Spotify did not answer. Check your internet connection.",
   quit_busy: `${STILL_BUSY} Wait until it has finished, then quit.`,
@@ -267,6 +266,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const ok = <T extends object>(v: T) => ({ ok: true as const, ...v });
   // as `Jobs.sync_running`: the window's sync, or a Terminal holder that is one or that nobody can name
   const syncRunning = () => (job?.running && job.kind === 'sync') || (s.console_running && (s.console_kind ?? 'sync') === 'sync');
+  /** `Jobs._console_busy`: a change is refused while another process holds the library, in the words of `blocks_of` */
+  const consoleRefusal = (): Fail => fail('console', holderWaitText(consoleHolder(s)));
   const networkBlock = (): Fail | null => syncRunning() ? fail('sync_running', MSG.sync_running)
     : s.offline ? fail('offline', MSG.offline) : null;
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
@@ -325,7 +326,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   /** `again`: a batch job's own request (`againButton`), for the end of one that fails before its batch began */
   function startJob(kind: string, track_id: string | null, body: (finish: Finish) => void, batch_kind: JobSnap['batch_kind'] = null,
     again: Action | null = null): JobStart {
-    if (s.console_running) return fail('console', MSG.console);
+    if (s.console_running) return consoleRefusal();
     if (job?.running) return fail('busy', job.kind === 'import' ? IMPORTING_BUSY : MSG.busy);
     const id = newJobId();
     job = new JobRecord(id, kind, track_id, isoLocal(new Date()), batch_kind);
@@ -732,7 +733,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   }
   function startReplay(from: number, opts2: { events?: HubEvent[]; crashAfter?: number | null; freeze?: number | null;
     preRun?: number; phase?: PhasePlan | null; phaseFrom?: number | null } = {}): JobStart {
-    if (s.console_running) return fail('console', MSG.console);
+    if (s.console_running) return consoleRefusal();
     if (job?.running) return fail('busy', MSG.busy);
     const id = newJobId();
     const events = opts2.events ?? STREAMS.sync;
@@ -1481,7 +1482,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       return keepFile(ctx, group_id, file_id, paths);
     },
     async setup_skip_import() {
-      if (s.console_running) return fail('console', MSG.console);
+      if (s.console_running) return consoleRefusal();
       if (job?.running) return fail('busy', job.kind === 'import' ? IMPORTING_BUSY : MSG.busy);
       s.imp.skipped = true;
       return ok({});
@@ -1838,7 +1839,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const music = s.setup.music;
       if (music.state === 'ok' && music.path === c.path) return ok({ music: musicStatus(music, FAKE_HOME), restart: false });
       // no library yet: no lock to share with a terminal run, as in the engine
-      if (music.state === 'ok' && s.console_running) return fail('console', MSG.console);
+      if (music.state === 'ok' && s.console_running) return consoleRefusal();
       if (job?.running) return fail('busy', MSG.busy);
       // the choice is saved, the open window keeps its library: `music` is the folder just saved
       if (music.state === 'ok') return ok({ music: musicStatus({ state: 'ok', path: c.path, suggested: music.suggested }, FAKE_HOME), restart: true });

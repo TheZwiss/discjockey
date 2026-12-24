@@ -201,7 +201,7 @@ const ENGINE_ONLY_IDS = new Set([
   'sections_marked_left_out_waits_not',
   // the window counts the quiet check of the music folder as a change
   'blocks_own_scan',
-  // the window says "A sync is running in the terminal." for every holder, and not that it has to finish
+  // the window says one sentence for every holder (`WRITE_BLOCKED.console`), and not that it has to finish
   'blocks_terminal_sync', 'blocks_terminal_tidy', 'blocks_other_window_sync', 'blocks_unnamed']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);

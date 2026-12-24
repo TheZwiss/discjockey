@@ -9,12 +9,11 @@
 import type { FakeState } from './data';
 import type { HubEvent } from '../events';
 import type { Blocks, ConsoleHolder } from '../types';
-import { problemTitle, sentence } from './problemWords';
+import { problemTitle, sentence, UNNAMED_HOLDER, WAIT_FOR_IT } from './problemWords';
 
 const TITLES: Record<string, string> = { sync: 'Sync', tidy: 'Tidy-up' };
 /** The progress line each kind runs at in the fake (the engine's `words.job_line`) */
 const LINES: Record<string, string> = { sync: '4 of 60', tidy: '12 of 80 · Techno' };
-const UNNAMED = 'A Discjockey command is running in the Terminal';
 export const JOB = 'job:00000c0d';
 /** How a followable Terminal sync of the fake runs (`terminalJob.ts`), by scenario */
 export type TerminalMode = 'live' | 'reading' | 'running' | 'ended';
@@ -26,12 +25,17 @@ export const TERMINAL_SCENARIOS: Record<string, TerminalMode> = {
 const holderText = (kind: string, line: string | null, via: string | null = 'terminal') =>
   `${TITLES[kind] ?? kind.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())} running in ${via === 'window' ? 'another window' : 'the Terminal'}${line ? ` · ${line}` : ''}`;
 
+/** `words.holder_wait_text`: why a change can't start while `holder` holds the library, and the words of the refused call
+ *  (null: nobody can name it) */
+export const holderWaitText = (holder: { kind: string | null; via: string | null } | null): string =>
+  `${sentence(holder?.kind ? holderText(holder.kind, null, holder.via) : UNNAMED_HOLDER)} ${WAIT_FOR_IT}`;
+
 /** Who holds the library besides the window, as `{job, via, kind, line, text, sentence_text, where}`; null while none does. A state with only
  *  `console_running` set is a Terminal sync at "4 of 60". */
 export function consoleHolder(s: FakeState): ConsoleHolder | null {
   if (!s.console_running) return null;
   const words = (text: string) => ({ text, sentence_text: sentence(text) });
-  if (s.console_unnamed) return { job: null, via: null, kind: null, line: null, ...words(UNNAMED), where: null };
+  if (s.console_unnamed) return { job: null, via: null, kind: null, line: null, ...words(UNNAMED_HOLDER), where: null };
   const kind = s.console_kind ?? 'sync';
   const line = s.console_line === '' ? null : s.console_line ?? LINES[kind] ?? null;
   return { job: JOB, via: 'terminal', kind, line, ...words(holderText(kind, line)), where: 'In the Terminal' };
@@ -60,7 +64,7 @@ export function blocksOf(own: string | null, holder: { kind: string | null; via:
   if (own !== null && own !== 'scan') {
     writes = own === 'sync' ? 'Wait until the sync has finished.' : 'Wait until the current change is finished.';
   } else if (holder) {
-    writes = `${sentence(holder.kind ? holderText(holder.kind, null, holder.via) : UNNAMED)} Wait until it has finished.`;
+    writes = holderWaitText(holder);
   }
   const switches = own === 'sync' || (holder && (holder.kind ?? 'sync') === 'sync') ? 'sync' : holder ? 'change' : null;
   const accounts = writes ?? (signIn ? 'Another sign-in is waiting for the browser.' : null);

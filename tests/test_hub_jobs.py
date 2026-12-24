@@ -96,7 +96,8 @@ def test_a_console_run_makes_jobs_wait(env):
         assert js.console_running()
         with pytest.raises(Busy) as excinfo:
             js.start("hide", lambda ctx: pytest.fail("must not run"))
-        assert excinfo.value.kind == "console" and "terminal" in str(excinfo.value)
+        assert excinfo.value.kind == "console"
+        assert str(excinfo.value) == words.holder_wait_text(None, None)  # a holder nobody can name
     assert not js.console_running()
 
 
@@ -107,7 +108,9 @@ def test_a_console_run_that_starts_in_the_same_moment(env, monkeypatch):
         job = js.start("hide", lambda ctx: pytest.fail("must not run"))
         assert job.done.wait(5)
     finished = rec.of(jobs.JobFinished)[-1]
-    assert (finished.ok, finished.problem) == (False, "console")
+    assert (finished.ok, finished.problem, finished.message) == (False, "console", words.holder_wait_text(None, None))
+    assert finished.said == {"title_text": "A Discjockey command is running in the Terminal.",
+                             "detail_text": "Wait until it has finished.", "action": None}
 
 
 def test_own_job_is_not_mistaken_for_the_console(env):
@@ -1006,6 +1009,18 @@ def test_another_windows_job_is_named_as_in_another_window(watched):
         js.close()
 
 
+def test_a_job_that_meets_the_lock_of_a_foreign_job_says_who(watched, monkeypatch):
+    paths, js, rec, reg = watched
+    other = Foreign(paths, reg, kind="tidy", method="tidy_up", via="window")
+    monkeypatch.setattr(js, "_console_busy", lambda: None)  # the check came just before the other took the lock
+    with run_lock(paths.lock):
+        assert js.start("hide", lambda ctx: pytest.fail("must not run")).done.wait(5)
+    other.end()
+    finished = rec.of(jobs.JobFinished)[-1]
+    assert (finished.problem, finished.message) == ("console", words.holder_wait_text("tidy", "window"))
+    assert finished.said["title_text"] == "Tidy-up running in another window."
+
+
 def test_a_write_refused_while_a_foreign_job_holds_the_library_says_who(watched):
     paths, js, rec, reg = watched
     other = Foreign(paths, reg)
@@ -1014,7 +1029,8 @@ def test_a_write_refused_while_a_foreign_job_holds_the_library_says_who(watched)
               "sentence_text": "Sync running in the Terminal · 3 of 10."}
     with pytest.raises(Busy) as excinfo:  # before the watch has looked
         js.start("hide", lambda ctx: pytest.fail("must not run"))
-    assert (excinfo.value.kind, str(excinfo.value), excinfo.value.data) == ("console", jobs.CONSOLE_TEXT, {"holder": holder})
+    said = "Sync running in the Terminal. Wait until it has finished."
+    assert (excinfo.value.kind, str(excinfo.value), excinfo.value.data) == ("console", said, {"holder": holder})
     js._look()
     with pytest.raises(Busy) as excinfo:
         js.start("hide", lambda ctx: pytest.fail("must not run"))
