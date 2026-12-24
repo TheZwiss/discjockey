@@ -197,6 +197,15 @@ SWITCH_COUNT = {"hide": ("1 song is hidden from the to-do list.", "{n} songs are
                 "never": (f"1 song is left out of every sync: {missing.NEVER_BACK.format(one='it')}",
                           "{n} songs are left out of every sync: " + missing.NEVER_BACK.format(one="one")),
                 "download": ("1 song can download again.", "{n} songs can download again.")}
+ALLOW_DOWNLOADS = "Allow downloads"  # the song's button that takes it off Never download (`actions.track_actions`)
+# `track never` of a song whose file is there: no download is left out today and the Sync page lists nothing of it, the
+# mark only speaks once that file is rejected or lost (the upgrade checks of a lossy file go on)
+NEVER_KEPT_DONE = "Not downloaded again if this file is rejected or lost."
+NEVER_KEPT_COUNT = (
+    "1 song with a file is not downloaded again if that file is rejected or lost: to take this back, choose "
+    f"{ALLOW_DOWNLOADS} in its details.",
+    "{n} songs with a file are not downloaded again if their files are rejected or lost: to take this back, choose "
+    f"{ALLOW_DOWNLOADS} in a song's details.")
 SWITCH_SKIPPED = ("1 song is skipped.", "{n} songs are skipped.")
 SWITCH_GONE = "This song is not in your library any more."
 NONE_IN_LIBRARY = "None of these songs is in your library any more."
@@ -216,13 +225,12 @@ ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 nev
 BOUGHT_ADDED = "Your file is this song's now: {path}. The file you gave stays where it was."
 REJECT_DRY = "The current file would move to {to}, and the next sync searches for another version."
 REJECTED = "The current file is in {path} now. The next sync searches for another version."
-ALLOW_DOWNLOADS = "Allow downloads"  # the song's button that takes it off Never download (`actions.track_actions`)
 # "None of these" of a song no sync would search for (`views.search_gap` says which case, `ops.reject_problem`), and
 # the question it asks (`views.reject_confirm`)
 REJECT_NO_PLAYLIST = ("This song is in no playlist, so no sync would search for another version: choose one yourself "
                       "instead.")
-REJECT_NEVER = (f"This song is on Never download, so no sync would search for another version: choose "
-                f"{ALLOW_DOWNLOADS} first, or choose a version yourself instead.")
+REJECT_NEVER = (f"This song is on Never download, so no sync would download another version after you turn this one "
+                f"down: choose {ALLOW_DOWNLOADS} first, or choose a version yourself instead.")
 REJECT_SWITCHED_OFF = ("Every playlist that holds this song is switched off, so no sync would search for another "
                        "version: switch one on first, or choose a version yourself instead.")
 REJECT_SYNC_OFF = ("Every playlist that holds this song is switched off on the Sync page, so no sync would search for "

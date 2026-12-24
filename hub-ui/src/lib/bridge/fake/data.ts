@@ -322,6 +322,11 @@ export function pathOf(t: FakeTrack): string | null {
   const sub = t.status === 'lossless' ? '' : '/not_lossless';
   return `Library/${t.at ?? t.folder}${sub}/${t.artist} - ${t.title}.aiff`;
 }
+
+
+/** `views.has_file_in_place`: the song has a file that isn't waiting as missing (one on a drive or folder that is away
+ *  counts; `fileThere` asks whether it can be played). */
+export const hasFileInPlace = (t: FakeTrack | null | undefined): boolean => !!t && t.status !== 'missing' && !t.missing;
 /** A to-do item's `file_state` (the contract's): the file's drive or folder state, `no_file` for a song without one. */
 export function todoFileState(t: FakeTrack): 'here' | 'offline' | 'folder_missing' | 'file_missing' | 'no_file' {
   // views.file_state: an away drive or folder first (it can't tell), then the stored mark of a file that waits as missing

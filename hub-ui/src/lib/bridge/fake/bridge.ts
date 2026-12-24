@@ -7,7 +7,7 @@ import type {
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
-  cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
+  cutoffOf, cutoffText, hasFileInPlace, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack, recordRev, cueText, type FakeMatch,
 } from './data';
@@ -48,7 +48,7 @@ import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, DOWNLOAD_AGAIN, MISSING_ACTIONS, itemDetail, missingAction, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
   runMissing } from './missingFiles';
 import { previewTrash, runTrash, trashScenarios } from './trash';
-import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import { NONE_IN_LIBRARY, NEVER_KEPT_DONE, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
 import type { SwitchRow } from './switches';
 import {
   NO_BATCH, NOTHING_CHOSEN, undoneAlready, undoneBy, hasFile, planRename, planTidy, planUndo, renameOffers, retargets, runBatch, seedTidy,
@@ -1535,18 +1535,22 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const p = preview();
       const planned = [...p.groups.flatMap((g) => g.actions), ...p.never];
       const named = (id: string) => planned.find((a) => a.track_id === id);
-      const lacking = (id: string) => never && !named(id);
+      // api._never_checked: a song with a plan row, or a playlist song that has its file; one already on the mark is fine
+      const lacking = (id: string) => never && !named(id) && !s.never.includes(id)
+        && !(hasFileInPlace(track(id)) && track(id)!.in_playlists);
       if (ids.every(lacking)) return fail('changed', ids.length === 1 ? NOT_IN_PLAN : NONE_IN_PLAN);
       const sw = never ? 'never' : 'download';
       return startJob('never_download', ids.length === 1 ? ids[0] : null, (finish) => setTimeout(() => {
+        const there = new Set(never ? ids.filter((id) => hasFileInPlace(track(id))) : []);
         finish(true, switchResult(sw, ids.map((id): SwitchRow => {
-          const a = named(id);
-          if (lacking(id)) return { track_id: id, artist: null, title: null, state: 'skipped', words: NOT_IN_PLAN };
+          const named_by = track(id) ?? named(id);
+          const who = { artist: named_by?.artist ?? null, title: named_by?.title ?? null };
+          if (lacking(id)) return { track_id: id, ...who, state: 'skipped', words: NOT_IN_PLAN };
           const already = s.never.includes(id) === never;
           s.never = never ? [...new Set([...s.never, id])] : s.never.filter((x) => x !== id);
-          return { track_id: id, artist: a?.artist ?? null, title: a?.title ?? null, state: 'done',
-            words: (already ? SWITCH_ALREADY : SWITCH_DONE)[sw] };
-        })));
+          return { track_id: id, ...who, state: 'done',
+            words: already ? SWITCH_ALREADY[sw] : there.has(id) ? NEVER_KEPT_DONE : SWITCH_DONE[sw] };
+        }), there));
       }, 300 / speed));
     },
     async rescan_library() {

@@ -533,6 +533,18 @@ describe('the songs without a file of a playlist (views._playlist_songs, wait_of
     expect(await tracks(after)).toEqual(await tracks(before));
   });
 
+  it('keeps a Never download song that has its file, and leaves it out once the file waits as missing', async () => {
+    const before = at();
+    const has = (await view(before)).rows.find((r) => r.file_state === 'here')!.track_id;
+    const kept = await view(at((s) => { s.never = [has]; }));
+    expect(kept.rows.map((r) => r.track_id)).toEqual((await view(before)).rows.map((r) => r.track_id));
+    const gone = await view(at((s) => {
+      s.never = [has];
+      s.tracks.find((t) => t.track_id === has)!.missing = { since: '2026-12-01T09:00:00' } as never;
+    }));
+    expect(gone.rows.map((r) => r.track_id)).not.toContain(has);
+  });
+
   it('offers Never download only for a song the plan holds: a switched-on playlist, no open question', async () => {
     expect((await waits(at())).some((r) => r.removal?.action === 'never')).toBe(true);
     const off = await waits(at(offLine));

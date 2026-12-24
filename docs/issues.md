@@ -20,13 +20,6 @@ says it on those payloads too (or leaves their `quality_label` out) and the badg
 - **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
   (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
   the drop zone says it when `upgrade` is set.
-- **Never download and a song that has a file don't fit.** `history` offers `track never <song>` as the undo of
-  `track download <song>`, and for a lossless song with a file it is refused ("not in the sync plan any more"). Where it
-  is accepted (a lossy song with a weekly check in the plan) its words say the song is left out of every sync and waits
-  under Never download on the Sync page, but the checks go on and it isn't listed there (`planner.py` leaves out
-  downloads only). Needs a decision on what the mark means for such a song. Recommended: `never_download` takes any
-  playlist song that has a file (the mark then keeps it from being downloaded if its file is turned down or lost), with
-  its own words.
 
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 

@@ -1,11 +1,12 @@
 Switch     never
-Done       t4
-Skipped    t1
-Words      1 song is left out of every sync: to get it back, choose Download again for it under Never download on the Sync page. 1 song is skipped.
+Done       t4, t1
+Skipped    t3
+Words      1 song is left out of every sync: to get it back, choose Download again for it under Never download on the Sync page. 1 song with a file is not downloaded again if that file is rejected or lost: to take this back, choose Allow downloads in its details. 1 song is skipped.
 Recovered  none
 
 Results
-Track id  Artist   Title  State    Reason   Words
-t4        Pegassi  AEIOU  done     none     Left out of every sync: it is never downloaded.
-t1        none     none   skipped  changed  This track is not in the sync plan any more.
-2 of 2 shown
+Track id  Artist       Title        State    Reason   Words
+t4        Pegassi      AEIOU        done     none     Left out of every sync: it is never downloaded.
+t1        Vatoz Locoz  Gimme Gimme  done     none     Not downloaded again if this file is rejected or lost.
+t3        Some Artist  Gone Track   skipped  changed  This track is not in the sync plan any more.
+3 of 3 shown

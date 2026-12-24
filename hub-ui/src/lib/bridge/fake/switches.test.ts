@@ -7,7 +7,8 @@ import { createFakeBridge } from './bridge';
 import type { HubEvent } from '../events';
 import type { Fail, SwitchResult } from '../types';
 import { CHANGED } from './problemWords';
-import { NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE, switchResult } from './switches';
+import { NEVER_KEPT_DONE, NONE_IN_LIBRARY, NONE_IN_PLAN, NOT_IN_PLAN, SWITCH_ALREADY, SWITCH_DONE, SWITCH_GONE,
+  switchResult } from './switches';
 
 const words = readFileSync(fileURLToPath(new URL('../../../../../discjockey/words.py', import.meta.url)), 'utf8');
 const missing = readFileSync(fileURLToPath(new URL('../../../../../discjockey/missing.py', import.meta.url)), 'utf8');
@@ -40,6 +41,7 @@ describe('the switches\' words are the engine\'s', () => {
     expect(NONE_IN_LIBRARY).toBe(one(words, 'NONE_IN_LIBRARY'));
     expect(NOT_IN_PLAN).toBe(one(words, 'NOT_IN_PLAN'));
     expect(NONE_IN_PLAN).toBe(one(words, 'NONE_IN_PLAN'));
+    expect(NEVER_KEPT_DONE).toBe(one(words, 'NEVER_KEPT_DONE'));
     expect(CHANGED).toBe(one(ops, 'CHANGED').replace('{TRACK_CHANGED}', one(ops, 'TRACK_CHANGED')));
   });
   it('the one line counts the done songs, then the skipped ones', () => {
@@ -50,6 +52,11 @@ describe('the switches\' words are the engine\'s', () => {
       .toBe(`1 song is left out of every sync: ${back('it')} 1 song is skipped.`);
     expect(switchResult('never', [row('a', 'done'), row('b', 'done')]).words)
       .toBe(`2 songs are left out of every sync: ${back('one')}`);
+    const there = new Set(['a', 'b']);
+    const kept = (ids: string[]) => switchResult('never', ids.map((id) => row(id, 'done')), there).words;
+    expect(kept(['a']) + kept(['a', 'b']).replace(/^2 /, '{n} '))
+      .toBe(one(words, 'NEVER_KEPT_COUNT').replaceAll('{ALLOW_DOWNLOADS}', one(words, 'ALLOW_DOWNLOADS')));
+    expect(kept(['a', 'c'])).toBe(`1 song is left out of every sync: ${back('it')} ${kept(['a'])}`);
     expect(switchResult('download', [row('a', 'skipped')]).words).toBe('1 song is skipped.');
     expect(switchResult('unhide', [row('a', 'skipped')]).results[0].reason).toBe('changed');
   });
@@ -93,5 +100,28 @@ describe('the fake switches', () => {
     const back = await finish(() => f.never_download([planned, 'zz'], false), evs);
     expect((back.result as SwitchResult).switch).toBe('download');
     expect((back.result as SwitchResult).results.map((x) => x.state)).toEqual(['done', 'done']);
+  });
+  it('never_download takes a playlist song that has its file, row or no row, and words each song by its own case', async () => {
+    const evs: HubEvent[] = [];
+    let own = '', away = '';
+    const f = createFakeBridge('normal', { speed: 100, emit: (e) => evs.push(e), prepare: (s) => {
+      const lossless = s.tracks.filter((t) => t.status === 'lossless' && t.in_playlists && !t.missing && !t.upgrade);
+      own = lossless[0].track_id;
+      away = lossless[1].track_id;
+      lossless[0].in_playlists = false;                                    // a file of the user's own: no playlist
+      lossless[1].missing = { since: '2026-12-01T09:00:00' } as never;     // waits as missing, with no download planned
+    } });
+    const p = await f.sync_preview();
+    if (!p.ok) throw new Error();
+    const rows = new Set([...p.groups.flatMap((g) => g.actions), ...p.never].map((a) => a.track_id));
+    const has = f._ctx.s.tracks.find((t) => t.status === 'lossless' && t.in_playlists && !t.missing && !rows.has(t.track_id))!;
+    for (const id of [own, away]) expect(await f.never_download([id], true)).toMatchObject({ ok: false, message: NOT_IN_PLAN });
+    const planned = p.groups.flatMap((g) => g.actions).find((a) => a.kind === 'acquire')!.track_id;
+    const e = await finish(() => f.never_download([planned, has.track_id, own], true), evs);
+    const r = e.result as SwitchResult;
+    expect(r.results.map((x) => x.words)).toEqual([SWITCH_DONE.never, NEVER_KEPT_DONE, NOT_IN_PLAN]);
+    expect(r.results[2].artist).toBeTruthy();                              // a skipped song the library knows is named
+    expect(r.words).toBe([switchResult('never', [r.results[0]]).words,
+      switchResult('never', [r.results[1]], new Set([has.track_id])).words, '1 song is skipped.'].join(' '));
   });
 });

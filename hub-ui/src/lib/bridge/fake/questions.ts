@@ -20,7 +20,7 @@ export const undoFacts = (check: { reason: string; rekordbox?: { entries: number
 /** `words.SEARCH_GAP`: why "None of these" is refused for a song no sync would search for (`actions.searchGap`) */
 export const SEARCH_GAP: Record<SearchGap, string> = {
   no_playlist: 'This song is in no playlist, so no sync would search for another version: choose one yourself instead.',
-  never: 'This song is on Never download, so no sync would search for another version: choose Allow downloads first, '
+  never: 'This song is on Never download, so no sync would download another version after you turn this one down: choose Allow downloads first, '
     + 'or choose a version yourself instead.',
   switched_off: 'Every playlist that holds this song is switched off, so no sync would search for another version: '
     + 'switch one on first, or choose a version yourself instead.',

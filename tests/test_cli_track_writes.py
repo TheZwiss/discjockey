@@ -151,14 +151,34 @@ def test_never_download_takes_a_song_of_the_plan_and_download_is_offered_as_the_
 
 
 def test_a_song_the_plan_lacks_is_skipped_and_all_skipped_is_refused_before_a_job(lib, capsys):
-    code, env = run_json(["track", "never", "t4", "t1"], capsys)
+    code, env = run_json(["track", "never", "t4", "t3"], capsys)
     assert (code, env["outcome"]) == (PARTIAL, "partial")
     assert {r["track_id"]: (r["state"], r["reason"]) for r in env["data"]["results"]} == {
-        "t4": ("done", None), "t1": ("skipped", "changed")}
+        "t4": ("done", None), "t3": ("skipped", "changed")}
     before = jobs_of(lib)
-    code, env = run_json(["track", "never", "t1"], capsys)
+    code, env = run_json(["track", "never", "t3"], capsys)
     assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", engine_words.NOT_IN_PLAN)
     assert jobs_of(lib) == before
+
+
+def test_a_song_with_its_file_goes_on_never_download_and_history_undoes_both_ways(lib, capsys):
+    code, env = run_json(["track", "never", "t1"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok")
+    assert env["message"] == engine_words.plural(1, *engine_words.NEVER_KEPT_COUNT)
+    assert engine_words.ALLOW_DOWNLOADS in env["message"]
+    assert env["next"][0]["run"].endswith("track download t1")
+    _, plan = run_json(["sync", "plan"], capsys)
+    assert plan["data"]["never"] == []
+    _, shown = run_json(["track", "show", "t1"], capsys)
+    actions = {a["id"]: a for a in shown["data"]["track"]["actions"]}
+    assert actions["never_download"]["command"] == "track download t1"
+    assert actions["reject_current"]["blocked_text"] == engine_words.REJECT_NEVER
+    for undo in ("track download t1", "track never t1", "track download t1"):
+        _, history = run_json(["history"], capsys)
+        assert history["data"]["entries"][0]["undo"] == undo
+        code, env = run_json(undo.split(), capsys)
+        assert (code, env["outcome"]) == (OK, "ok"), env
+    assert library.load_state(lib)["never"] == {}
 
 
 def test_a_key_that_is_neither_a_record_nor_in_the_plan_says_so(lib, capsys):
@@ -288,7 +308,7 @@ def test_every_example_runs_on_this_fixture(lib, capsys, command):
 def test_golden_the_pages_of_the_switches(lib, tmp_path, capsys):
     from test_cli_golden import WRITES, check_golden, golden_page
     assert {"track_hide", "track_never"} <= set(WRITES)
-    for name, line in (("track_hide", ["track", "hide", LOSSY, "t1"]), ("track_never", ["track", "never", "t4", "t1"])):
+    for name, line in (("track_hide", ["track", "hide", LOSSY, "t1"]), ("track_never", ["track", "never", "t4", "t1", "t3"])):
         code, page, _, _ = golden_page(line, tmp_path, capsys, also=SCRUB)
         assert code in (OK, PARTIAL)
         check_golden(name, page)

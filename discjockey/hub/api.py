@@ -3137,11 +3137,16 @@ class HubApi:
                 "state": state, "reason": "changed" if state == "skipped" else None, "words": words}
 
     @staticmethod
-    def _switch_body(ctx, switch: str, rows: list[dict], recovered: list, none_left: str) -> dict:
-        """The result of a switch job (`SwitchResult`). Every song skipped ends the job `changed` with it kept."""
+    def _switch_body(ctx, switch: str, rows: list[dict], recovered: list, none_left: str,
+                     there: Collection[str] = ()) -> dict:
+        """The result of a switch job (`SwitchResult`). `there`: the songs `never` was set on that have their file,
+        counted in a sentence of their own. Every song skipped ends the job `changed` with the result kept."""
         done = [r["track_id"] for r in rows if r["state"] == "done"]
         skipped = [r["track_id"] for r in rows if r["state"] == "skipped"]
-        words = [engine_words.plural(len(done), *engine_words.SWITCH_COUNT[switch])] if done else []
+        kept = sum(1 for key in done if key in there)
+        words = [engine_words.plural(len(done) - kept, *engine_words.SWITCH_COUNT[switch])] if len(done) > kept else []
+        if kept:
+            words.append(engine_words.plural(kept, *engine_words.NEVER_KEPT_COUNT))
         if skipped:
             words.append(engine_words.plural(len(skipped), *engine_words.SWITCH_SKIPPED))
         body = {"switch": switch, "results": rows, "done": done, "skipped": skipped, "words": " ".join(words),
@@ -3152,34 +3157,38 @@ class HubApi:
         return body
 
     def _never_checked(self, ids: list[str], never: bool) -> tuple[dict[str, dict | None], list[str]]:
-        """What `never_download` asks the sync plan before its job: per song the `{artist, title, folder}` of its action
-        or never row (None when the plan lacks it) and, with `never`, the songs the plan lacks (`left`: they cannot be
-        left out of a sync that does not plan them; a song already left out is no `left`: there is nothing to
-        change). Every song left is `changed`: this track / none of these songs is in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
+        """What `never_download` asks before its job: per song the `{artist, title, folder}` it goes on the mark with,
+        None for a song it can't take. It can take a song with an action or a never row in the sync plan, and a playlist
+        song that has its file (`views.has_file_in_place`), row or no row: the mark then only means that it isn't
+        downloaded again if that file is rejected or lost. With `never`, `left` are the songs it can't take (a song
+        already on the mark is no `left`: there is nothing to change); every song left is `changed`: this track / none
+        of these songs is in the plan any more. A plan that can't be derived is no "not in the plan" (`strict`)."""
         prep = self._plan(strict=True)
         rows = {a.track_id: a for a in [*(prep.plan.actions if prep else []), *(prep.plan.never if prep else [])]}
+        state = prep.state if prep else self._state()
         info: dict[str, dict | None] = {}
         for key in ids:
-            a = rows.get(key)
-            if a is None:
+            a, e = rows.get(key), state["tracks"].get(key)
+            if a is None and not (views.has_file_in_place(e) and in_playlists(e)):
                 info[key] = None
                 continue
-            e = prep.state["tracks"].get(key)
             artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
-            info[key] = {"artist": artist, "title": title, "folder": a.folder}
-        kept = set(prep.state.get("never", {})) if prep else set(self._state().get("never", {}))
-        left = [key for key in ids if never and info[key] is None and key not in kept]  # one already never needs no row
+            info[key] = {"artist": artist, "title": title, "folder": a.folder if a else e.get("folder")}
+        kept = set(state.get("never", {}))
+        left = [key for key in ids if never and info[key] is None and key not in kept]  # one already never needs none
         if left and len(left) == len(ids):
             raise OpProblem(engine_words.NOT_IN_PLAN if len(ids) == 1 else engine_words.NONE_IN_PLAN, "changed")
         return info, left
 
     @bridge
     def never_download(self, track_ids: list[str], never: bool) -> dict:
-        """"Never download" on the Sync page (or undo it) for one song or several: kept in state.json → never; the planner
-        leaves the track out of every sync until undone. Nothing is downloaded or deleted. The preview moves the track at
-        once. One job, one row per song (`SwitchResult`): with `never`, a song the sync plan lacks is `skipped`
-        (`changed`); one already as asked is `done` and logs nothing; every song skipped is `changed` before the job
-        when it is known then, else ends the job `changed` with the result kept."""
+        """"Never download" (or undo it) for one song or several: kept in state.json → never. The planner downloads no
+        such song until it is undone: a song without a file leaves every sync, one with its file keeps it (and, if
+        lossy, its upgrade checks) and is only not downloaded again once that file is rejected or lost. Nothing is
+        downloaded or deleted by the call. The preview moves the track at once. One job, one row per song
+        (`SwitchResult`), each worded by whether its file is there: with `never`, a song the call can't take
+        (`_never_checked`) is `skipped` (`changed`); one already as asked is `done` and logs nothing; every song skipped
+        is `changed` before the job when it is known then, else ends the job `changed` with the result kept."""
         ids = self._track_list(track_ids)
         info, left = self._never_checked(ids, bool(never))
         switch = "never" if never else "download"
@@ -3189,16 +3198,19 @@ class HubApi:
             rows: list[dict] = []
             logs: list[tuple[str, Mapping | None, str]] = []  # written after the records are: a failed save logs nothing
             moved = False
+            # the songs `never` leaves nothing out for, as they stand now
+            there = {key for key in ids if never and views.has_file_in_place(state["tracks"].get(key))}
             for key in ids:
                 said = info[key]
                 if never and key in left:
-                    rows.append(self._switch_row(key, None, "skipped", engine_words.NOT_IN_PLAN))
+                    rows.append(self._switch_row(key, state["tracks"].get(key), "skipped", engine_words.NOT_IN_PLAN))
                 elif never and key in state["never"]:
                     rows.append(self._switch_row(key, state["never"][key], "done", engine_words.SWITCH_ALREADY[switch]))
                 elif never:
                     state["never"][key] = {**said, "at": self._svc.now().date().isoformat()}
                     logs.append((key, said, "never download"))
-                    rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_DONE[switch]))
+                    rows.append(self._switch_row(key, said, "done", engine_words.NEVER_KEPT_DONE if key in there
+                                                 else engine_words.SWITCH_DONE[switch]))
                     moved = True
                 elif key in state["never"]:
                     went = state["never"].pop(key)
@@ -3207,13 +3219,14 @@ class HubApi:
                     rows.append(self._switch_row(key, named, "done", engine_words.SWITCH_DONE[switch]))
                     moved = True
                 else:
-                    rows.append(self._switch_row(key, said, "done", engine_words.SWITCH_ALREADY[switch]))
+                    rows.append(self._switch_row(key, said or state["tracks"].get(key), "done",
+                                                 engine_words.SWITCH_ALREADY[switch]))
             if moved:
                 library.save_state(self._paths, state)
                 rep.write_not_lossless(self._paths, state)  # a "not found" track leaves (or rejoins) that list
             for key, named, what in logs:
                 self._log_never(key, named, what)
-            return self._switch_body(ctx, switch, rows, recovered, engine_words.NONE_IN_PLAN)
+            return self._switch_body(ctx, switch, rows, recovered, engine_words.NONE_IN_PLAN, there)
 
         return {"job_id": self._jobs.start("never_download", work, track_id=ids[0] if len(ids) == 1 else None).id}
 
@@ -5923,7 +5936,7 @@ class CliApi(HubApi):
 
     @_answering
     def prejob_never_download(self, track_ids: list[str], never: bool) -> dict:
-        """`never_download`'s refusals (no song of these is in the sync plan) answered before the job."""
+        """`never_download`'s refusals (`_never_checked`: it can take none of these songs) answered before the job."""
         self._never_checked(self._track_list(track_ids), bool(never))
         return {}
 

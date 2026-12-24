@@ -2695,17 +2695,79 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
     assert f.ok and f.result["switch"] == "download" and f.result["words"] == "2 songs can download again."
     assert load_state(root)["never"] == {}
     assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
-    mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
+    mixed = wait_job(api, rec, api.never_download(["t4", "t3"], True))
     assert mixed.ok and mixed.result["words"] == (
         "1 song is left out of every sync: to get it back, choose Download again for it under Never download on the Sync page. "
         "1 song is skipped.")
     assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
-        ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
-    assert mixed.result["results"][0]["artist"] and mixed.result["results"][0]["title"]
+        ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t3", "skipped", "changed", engine_words.NOT_IN_PLAN)]
+    assert [(r["artist"], r["title"]) for r in mixed.result["results"]] == [  # a skipped song the library knows is named
+        ("Pegassi", "AEIOU"), ("Some Artist", "Gone Track")]
     lines = len(oplog(root))
     again = wait_job(api, rec, api.never_download(["t4"], True))  # already never: done, nothing logged
     assert again.ok and again.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["never"]
     assert len(oplog(root)) == lines
+
+
+@pytest.mark.parametrize("key", ("t1", "t2"))  # lossless, and lossy with its better version waiting: no row in the plan
+def test_never_download_takes_a_playlist_song_that_has_its_file(root, key):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    assert key not in {a["track_id"] for g in api.sync_preview()["groups"] for a in g["actions"]}
+    f = wait_job(api, rec, api.never_download([key], True))
+    assert f.ok, f
+    assert f.result["words"] == engine_words.plural(1, *engine_words.NEVER_KEPT_COUNT)
+    assert [(r["state"], r["words"]) for r in f.result["results"]] == [("done", engine_words.NEVER_KEPT_DONE)]
+    assert "every sync" not in f.result["words"] and "Sync page" not in f.result["words"]
+    entry = load_state(root)["never"][key]
+    assert (entry["artist"], entry["folder"]) == (load_state(root)["tracks"][key]["artist"], "Hard_Bounce")
+    assert api.sync_preview()["never"] == []
+    for never in (False, True):  # history offers each as the other's undo
+        assert wait_job(api, rec, api.never_download([key], never)).ok
+    again = wait_job(api, rec, api.never_download([key], True))
+    assert [r["words"] for r in again.result["results"]] == [engine_words.SWITCH_ALREADY["never"]]
+    assert again.result["words"] == f.result["words"]
+
+
+def test_never_download_words_each_of_several_songs_by_its_own_case(root):
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    f = wait_job(api, rec, api.never_download(["t4", "t1", "t2"], True))
+    assert f.ok, f
+    assert [r["words"] for r in f.result["results"]] == [
+        engine_words.SWITCH_DONE["never"], engine_words.NEVER_KEPT_DONE, engine_words.NEVER_KEPT_DONE]
+    assert f.result["words"] == " ".join((engine_words.plural(1, *engine_words.SWITCH_COUNT["never"]),
+                                          engine_words.plural(2, *engine_words.NEVER_KEPT_COUNT)))
+
+
+def test_a_lossy_song_on_never_download_keeps_its_upgrade_checks(root):
+    state = load_state(root)
+    state["tracks"]["t2"]["upgrade"] = None
+    save_state(root, state)
+    api, rec = make_api(root)
+    refreshed(api, rec)
+
+    def checks():
+        return [a["kind"] for g in api.sync_preview()["groups"] for a in g["actions"] if a["track_id"] == "t2"]
+    assert checks() == ["upgrade"]
+    f = wait_job(api, rec, api.never_download(["t2"], True))
+    assert f.ok and f.result["results"][0]["words"] == engine_words.NEVER_KEPT_DONE  # it has a row, and it is not left out
+    assert checks() == ["upgrade"] and api.sync_preview()["never"] == []
+
+
+def test_never_download_still_refuses_an_own_song_and_a_song_that_waits_as_missing(root):
+    state = load_state(root)
+    state["tracks"]["local:1"] = dict(state["tracks"]["t1"], path="Library/Own/a.aiff", in_playlists=False,
+                                      source="manual", folder="Own")
+    state["tracks"]["t1"]["missing_since"] = "2026-12-02T09:00:00"  # its file waits; the sync plans no download yet
+    (root.root / state["tracks"]["t1"]["path"]).unlink()
+    write(root, "Library/Own/a.aiff", b"own")
+    save_state(root, state)
+    api, rec = make_api(root)
+    refreshed(api, rec)
+    for key in ("local:1", "t1"):
+        refused = api.never_download([key], True)
+        assert (refused["ok"], refused["message"]) == (False, engine_words.NOT_IN_PLAN), key
 
 
 def test_a_failed_save_leaves_no_never_download_log_line(root, monkeypatch):
@@ -2745,10 +2807,10 @@ def test_never_download_refuses_before_a_job_when_no_song_is_in_the_plan(root):
     api, rec = make_api(root)
     refreshed(api, rec)
     planned = {a["track_id"] for g in api.sync_preview()["groups"] for a in g["actions"]}
-    assert not planned & {"t1", "t3"}
-    one = api.never_download(["t1"], True)
+    assert not planned & {"t3", "t9"}
+    one = api.never_download(["t3"], True)
     assert (one["ok"], one["kind"], one["message"]) == (False, "changed", engine_words.NOT_IN_PLAN)
-    two = api.never_download(["t1", "t3"], True)
+    two = api.never_download(["t3", "t9"], True)
     assert (two["kind"], two["message"]) == ("changed", engine_words.NONE_IN_PLAN)
     off = wait_job(api, rec, api.never_download(["t4"], False))  # not set: done already, no line
     assert off.ok and off.result["results"][0]["words"] == engine_words.SWITCH_ALREADY["download"]
@@ -2763,10 +2825,11 @@ def test_the_prejob_check_of_never_download_and_the_plan_track_resolver(cli_root
     refreshed(api, rec)
     before = the_support_files(root)
     assert api.prejob_never_download(["t4", "t5"], True) == {"ok": True}
-    assert api.prejob_never_download(["t1", "t4"], True) == {"ok": True}
-    assert api.prejob_never_download(["t1"], True)["message"] == engine_words.NOT_IN_PLAN
-    assert api.prejob_never_download(["t1", "t3"], True)["message"] == engine_words.NONE_IN_PLAN
-    assert api.prejob_never_download(["t1"], False) == {"ok": True}  # taking it back needs no plan row
+    assert api.prejob_never_download(["t1"], True) == {"ok": True}  # no row, but it has its file
+    assert api.prejob_never_download(["t3", "t4"], True) == {"ok": True}
+    assert api.prejob_never_download(["t3"], True)["message"] == engine_words.NOT_IN_PLAN
+    assert api.prejob_never_download(["t3", "t9"], True)["message"] == engine_words.NONE_IN_PLAN
+    assert api.prejob_never_download(["t3"], False) == {"ok": True}  # taking it back needs no plan row
     assert the_support_files(root) == before
     assert api.resolve("plan_track", ["t4"])["resolved"] == ["t4"]
     assert api.resolve("plan_track", [LOSSY])["resolved"] == ["t2"]  # a path goes through the records only

@@ -238,16 +238,20 @@ def test_a_forgotten_playlist_songs_other_tokens_leave_the_view_too():
     assert "a" not in files
 
 
-def test_a_never_song_that_still_has_a_file_shows_under_also():
-    """D5 leaves a Never download song out of the playlist's rows and count; its file, still in the playlist's own Library
-    folder, is shown as any file of that folder whose song the playlist doesn't hold (D3: no hidden row for a file)."""
+def test_a_song_that_has_its_file_stays_in_its_playlist_on_never_download():
+    """A view leaves out the Never download songs it has no file of. A song whose file is there is still the playlist's:
+    the mark then only means it isn't downloaded again if that file is rejected or lost. One that waits as missing is
+    left out again."""
     state = playlist_state()
-    state["never"] = {"a": {"artist": "Example Artist", "title": "One", "folder": "Techno", "at": "2026-12-01",
-                            "tokens": ["a"]}}
+    state["never"] = {"a": {"artist": "Example Artist", "title": "One", "folder": "Techno", "at": "2026-12-01"}}
     out = playlist_view(state)
-    assert [r["track_id"] for r in out["rows"]] == ["b", "c", "g", "unheard"]
-    assert sorted(r["track_id"] for r in out["also"]) == ["a", "d"]            # a: its file; d: not held by the playlist
-    assert out["songs"] == {"listed": 4, "with_file": 2}                        # the count leaves a out
+    assert [r["track_id"] for r in out["rows"]] == ["a", "b", "c", "g", "unheard"]
+    assert [r["track_id"] for r in out["also"]] == ["d"] and out["songs"] == {"listed": 5, "with_file": 3}
+    side = views.sidebar(state, [TECHNO, HOUSE], 0, records=techno_records())
+    assert [p["songs"] for p in side["playlists"]] == [5, 2]
+    assert "a" in views.library_files(state, "playlist", "Techno", lines=[TECHNO, HOUSE], records=techno_records()).keys
+    state["tracks"]["a"]["missing_since"] = "2026-12-02T09:00:00"
+    assert [r["track_id"] for r in playlist_view(state)["rows"]] == ["b", "c", "g", "unheard"]
 
 
 def test_a_song_not_on_never_download_stays_in_the_view():

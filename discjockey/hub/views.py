@@ -2200,16 +2200,23 @@ def row_playlists(names: Sequence[str]) -> dict:
     return {"playlists_text": names_text(names), "playlists_more": max(len(names) - 1, 0)}
 
 
+def never_unlisted(state: Mapping) -> set[str]:
+    """The keys of the Never download songs a Library view and the sidebar's count leave out (issue 51 D5): those with
+    no file to show (`has_file_in_place`), which a sync never gets one for. The way back is the Sync page's Never
+    download list. A song on the mark that has its file stays where it is: the mark only says what happens without
+    it."""
+    return {k for k in state.get("never") or {} if not has_file_in_place(state["tracks"].get(k))}
+
+
 def _playlist_songs(record: PlaylistRecord | None, resolve: Callable[[str], str],
-                    never: Collection[str] = ()) -> list[tuple[str, object]]:
+                    unlisted: Collection[str]) -> list[tuple[str, object]]:
     """A playlist's read songs in order, each once, as (the song's key or the token no song has, its read track), leaving
-    out every song on Never download (`never`: the keys; issue 51 D5): it is never downloaded, so a Library view and
-    the sidebar's count don't list it. The way back is the Sync page's Never download list."""
+    out the songs `unlisted` (`never_unlisted`)."""
     songs: list[tuple[str, object]] = []
     held: set[str] = set()
     for t in record.tracks if record else ():
         k = resolve(t.token)
-        if k not in held and k not in never:
+        if k not in held and k not in unlisted:
             held.add(k)
             songs.append((k, t))
     return songs
@@ -2234,7 +2241,7 @@ def _playlist_rows(line: pf.Row, record: PlaylistRecord | None, state: dict, wit
     label = f"{PLAYLIST_SERVICES[line.service]} playlist" if line.service else "playlist"
     subtitle = ((lambda n: [label, PLAYLIST_NOT_READ]) if record is None else
                 (lambda n: [label, n, *([SWITCHED_OFF_DIM] if not line.enabled else []), f"Library › {line.folder}"]))
-    songs_read = _playlist_songs(record, resolve, state.get("never") or {})
+    songs_read = _playlist_songs(record, resolve, never_unlisted(state))
     held = {k for k, _ in songs_read}
     for k, t in songs_read:
         e = state["tracks"].get(k)
@@ -2333,6 +2340,12 @@ def has_file(e: Mapping) -> bool:
     return e["status"] != "missing" and bool(e.get("path"))
 
 
+def has_file_in_place(e: Mapping | None) -> bool:
+    """Whether the song has its file: one on a drive or in a folder that is away counts, one that waits as missing does
+    not. `e` None: no record. A Never download mark changes nothing about such a song today."""
+    return e is not None and has_file(e) and not file_missing(e)
+
+
 def files_with_file(state: dict) -> dict[str, dict]:
     """The songs that have a file now, by key, in state order: every view's pool."""
     return {k: e for k, e in state["tracks"].items() if has_file(e)}
@@ -2362,7 +2375,7 @@ def library_files(state: dict, view: str, key: str | None, *, lines: Sequence[pf
         line = next((r for r in lines if fold(r.folder) == fold(key or "")), None)
         if line is None:
             return LibraryFiles(key or "", [])
-        songs = _playlist_songs((records or {}).get(line.ref), _resolver(state), state.get("never") or {})
+        songs = _playlist_songs((records or {}).get(line.ref), _resolver(state), never_unlisted(state))
         held = {k for k, _ in songs}
         return LibraryFiles(line.folder, [*(k for k, _ in songs if k in with_file),
                                           *_also_keys(line, held, with_file, found)])
@@ -2783,11 +2796,11 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
     for e in with_file:
         if (name := site.library_folder(e["path"])) is not None:
             counts[name] = counts.get(name, 0) + 1
-    resolve = _resolver(state)
+    resolve, unlisted = _resolver(state), never_unlisted(state)
 
     def songs(ref: str) -> int | None:
         record = records.get(ref)
-        return None if record is None else len(_playlist_songs(record, resolve, state.get("never") or {}))
+        return None if record is None else len(_playlist_songs(record, resolve, unlisted))
 
     used = {fold(r.folder) for r in lines}
     playlists = [{"name": r.folder, "ref": r.ref, "service": r.service, "enabled": r.enabled, "songs": songs(r.ref)}

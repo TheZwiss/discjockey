@@ -17,7 +17,7 @@ import { removalOfFile, removalOfWaiting } from './trash';
 import { dayMonth } from './limitsWords';
 import { tooManyText } from './importWords';
 import {
-  FILE_STATE_WORDS, fileStateText, SERVICE_NAME, byQuality, dateOnly, isoLocal, pathOf, playlistRef, serviceOfLink, stateGroup, qualityOf, inMissingGroup, trackRow, todoListed,
+  FILE_STATE_WORDS, fileStateText, SERVICE_NAME, byQuality, dateOnly, isoLocal, hasFileInPlace, pathOf, playlistRef, serviceOfLink, stateGroup, qualityOf, inMissingGroup, trackRow, todoListed,
   type FakeState, type FakeTrack,
 } from './data';
 
@@ -392,6 +392,10 @@ export const todoSignal = (todo: number): string | null => (todo > 0 ? `${count(
 export const limitsSignal = (warning: boolean): string | null =>
   (warning ? 'a warning sign to look at, or a service paused today' : null);
 
+/** views.never_unlisted: a Never download song with no file to show is left out of its playlists */
+const unlisted = (s: FakeState, h: { key: string; t: FakeTrack | null | undefined }) =>
+  s.never.includes(h.key) && !hasFileInPlace(h.t);
+
 export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): Sidebar {
   const files = filesOf(s);
   const used = new Set(s.playlists.map((p) => fold(p.folder)));
@@ -408,7 +412,7 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
     const read = readOf(s, p.folder);
     return { name: p.folder, ref: playlistRef(p.link) ?? '', service: serviceOfLink(p.link) as PlaylistService | null,
       enabled: p.enabled,
-      songs: read ? new Set(read.held.map((h) => h.key).filter((k) => !s.never.includes(k))).size : null };
+      songs: read ? new Set(read.held.filter((h) => !unlisted(s, h)).map((h) => h.key)).size : null };
   });
   const found = cratesIn(s);
   const listed = listedCounts(s);
@@ -834,7 +838,7 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
       let position = 0;
       for (const h of read?.held ?? []) {
         position++;
-        if (s.never.includes(h.key)) continue;   // left out, keeping its place (views._playlist_songs)
+        if (unlisted(s, h)) continue;   // left out, keeping its place (views._playlist_songs)
         heldKeys.add(h.key);
         if (h.t && files.includes(h.t)) {
           const own = fold(libraryFolder(pathOf(h.t)!) ?? '') === fold(line.folder);
