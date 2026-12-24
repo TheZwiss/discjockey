@@ -3202,7 +3202,7 @@
           "x-shown": true
         },
         "length_ok": {
-          "description": "Whether its length is close enough.",
+          "description": "Whether its length is close enough; false when either length isn't known.",
           "type": "boolean",
           "x-shown": true
         },
@@ -3358,7 +3358,7 @@
           "x-shown": true
         },
         "track_duration_s": {
-          "description": "The song's length in seconds.",
+          "description": "The song's length in seconds; 0 when no service or file gave it.",
           "type": "number",
           "x-shown": true
         },

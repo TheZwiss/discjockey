@@ -2,6 +2,7 @@
     {"id": "row_state_here", "fn": "row_state", "args": [{"file_state": "here", "in_playlists": true, "own": false, "playlists": []}, []], "expect": {"playable": true, "dim": false, "dim_text": null}},
     {"id": "row_state_left_playlists", "fn": "row_state", "args": [{"file_state": "here", "in_playlists": false, "own": false, "playlists": []}, []], "expect": {"playable": true, "dim": true, "dim_text": "Not in any playlist any more"}},
     {"id": "row_state_own_file", "fn": "row_state", "args": [{"file_state": "here", "in_playlists": false, "own": true, "playlists": []}, []], "expect": {"playable": true, "dim": false, "dim_text": null}},
+  {"id": "row_state_own_replaced", "fn": "row_state", "args": [{"track_id": "local:3", "file_state": "here", "in_playlists": false, "own": false, "playlists": []}, []], "expect": {"playable": true, "dim": false, "dim_text": null}},
     {"id": "row_state_offline", "fn": "row_state", "args": [{"file_state": "offline", "in_playlists": true, "own": false, "playlists": []}, []], "expect": {"playable": false, "dim": true, "dim_text": null}},
     {"id": "row_state_left_and_offline", "fn": "row_state", "args": [{"file_state": "offline", "in_playlists": false, "own": false, "playlists": []}, []], "expect": {"playable": false, "dim": true, "dim_text": null}},
     {"id": "row_state_no_file", "fn": "row_state", "args": [{"file_state": "no_file", "in_playlists": true, "own": false, "playlists": []}, []], "expect": {"playable": false, "dim": true, "dim_text": null}},

@@ -165,7 +165,8 @@ class SourceChosen:
 
 @dataclass(frozen=True)
 class Checked:
-    """The length check after a download: the file's length against the playlist track's (ok: within 3 s)."""
+    """The length check after a download: the file's length against the playlist track's (ok: within 3 s). Not sent
+    for a track whose length isn't known: there is nothing to check against."""
     track_id: str
     file_duration_s: float
     track_duration_s: float

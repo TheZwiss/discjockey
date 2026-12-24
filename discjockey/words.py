@@ -2530,6 +2530,7 @@ UNHIDE = "Unhide"
 AIFF_UNREADABLE = "Discjockey can't open rekordbox's library yet, so it can't point your track at the file."
 AIFF_CLOUD = rbstep.REFUSED["cloud"].removesuffix(" Nothing was changed.")
 AIFF_NO_FREE_NAME = rbstep.NO_FREE_NAME_WORDS.removesuffix(" Nothing was changed.")
+AIFF_NO_NAME = rbstep.CONVERT_REFUSED["no_name"].removesuffix(" Nothing was changed.")  # a CDJ row's tooltip
 AIFF_NEW_NAME_WAITS = "{why}, so Discjockey can't point your track at the new name."  # why: rename.BLOCKED_WHY
 
 

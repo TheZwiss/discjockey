@@ -2166,13 +2166,19 @@ def folder_crates(folder_kind: str | None, below: int, rows: Sequence[Mapping]) 
             "too_many_text": crates_too_many_note(below) if folder_kind == "watched" and below > CRATE_LIMIT else None}
 
 
+def _own_row(row: Mapping) -> bool:
+    """Whether a row is the user's own, never dimmed for being in no playlist: a song of theirs (`local:<n>`), also
+    after a download replaced its file, or a file of theirs that is the file of a playlist song (`own`)."""
+    return bool(row.get("own")) or is_own(row.get("track_id") or "")
+
+
 def row_state(row: Mapping, switched_off: Collection[str]) -> dict:
     """What a Library row's file and playlists mean for the table: whether it plays (its file is there), whether cover
-    and title are dimmed (no playlist that is switched on holds the song, never an own file; or the file isn't there)
+    and title are dimmed (no playlist that is switched on holds the song, never the user's own; or the file isn't there)
     and why, for a dimmed row whose file is here. `switched_off`: the names of the switched-off playlists; a song one
     of the others holds again, read since the last sync, is not dimmed."""
     here = row["file_state"] == "here"
-    off = not row["in_playlists"] and not row["own"] and all(p in switched_off for p in row["playlists"])
+    off = not row["in_playlists"] and not _own_row(row) and all(p in switched_off for p in row["playlists"])
     return {"playable": here, "dim": off or not here, "dim_text": row_dim_text(off, here, len(row["playlists"]))}
 
 
@@ -3023,8 +3029,7 @@ def question_lines(pair: Mapping) -> list[dict]:
     lines = (
         ("title", track["title"], file["title"] or file["name"], None),
         ("artist", track["artist"], file["artist"], None),
-        ("length", length(track["duration_s"]),
-         None if pair["why"] == "no_length" else length(file["duration_s"]), None),
+        ("length", length(track["duration_s"]), length(file["duration_s"]), None),
         ("where", track["folder"], place(str(PurePosixPath(file["path"]).parent)), file["path"]))
     return [{"key": key, "song_text": song or words.NO_VALUE, "file_text": mine or words.NO_VALUE,
              "differs": key == about, "tip_text": tip} for key, song, mine, tip in lines]
@@ -3275,7 +3280,7 @@ DIMMED_OFF_GROUPS = ("upgrade_ready", "not_found", "weak", "good_lossy", "fake",
 
 def todo_row_state(item: Mapping, rb_state: str, running: bool) -> dict:
     """What a To-do item's row shows of its file and playlists: `away` (`away_mark`), `dim` (cover and name dimmed: the
-    song left every playlist, never an own file; its file is away; or its Convert has to wait, `aiff`) and `dim_text`
+    song left every playlist, never the user's own; its file is away; or its Convert has to wait, `aiff`) and `dim_text`
     (why, where no tag says it). `rb_state` / `running`: rekordbox's cached state, as `words.aiff_blocked_text` takes
     them. A batch shows none of it: it stands for several files."""
     if item.get("batch"):
@@ -3284,11 +3289,14 @@ def todo_row_state(item: Mapping, rb_state: str, running: bool) -> dict:
     mark = away_mark(item["file_state"])
     if group == "missing_file" and item["file_state"] == "file_missing":  # the group's head says it
         mark = None
-    off = group in DIMMED_OFF_GROUPS and not item["in_playlists"] and not item.get("own")
+    off = group in DIMMED_OFF_GROUPS and not item["in_playlists"] and not _own_row(item)
     waits = group == "cdj" and item["aiff"] is not None
     dim_text = row_dim_text(off, mark is None, 0)  # no playlist holds it: none is "switched off"
     if waits:
         dim_text = words.aiff_blocked_text(item["aiff"], "convert", rb_state, running)
+        # a missing name has no AIFF card and no tag to say it, so the row does
+        if dim_text is None and mark is None and item["aiff"] == "no_name":
+            dim_text = words.AIFF_NO_NAME
     return {"away": mark, "dim": off or mark is not None or waits, "dim_text": dim_text}
 
 
@@ -3460,8 +3468,9 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
     (`multi`, `MULTI_GROUPS`); `upgrade_ready` and `cdj` also list in `all.ids` the songs their "all" button selects
     (`group_all_ids`). Groups in this order: Check in rekordbox, Missing files, Is this the same song?, Duplicates, Upgrade ready, Won't play well on
     CDJs, Not found, Weak, Good lossy, Fake lossless, Other. `others`: track id -> what blocks it (a move blocked by another file, several
-    files that could be it). Hidden tracks are left out unless show_hidden. "Check in rekordbox" lists every track
-    with a `rekordbox_check`, hidden or not, so a track can be in two groups; chips["all"] counts each track once.
+    files that could be it). Hidden tracks are left out unless show_hidden, and are in no count either way (a group's `n`
+    says how many rows it lists). "Check in rekordbox" lists and counts every track with a `rekordbox_check`, hidden or
+    not, so a track can be in two groups; chips["all"] counts each track once.
 
     The import's (plan library stage 4): `questions` are the plan's "Is this the same song?" (a playlist song a file
     of the user's own might be; the song waits for the answer, so it is not listed as Not found meanwhile).
@@ -3561,7 +3570,8 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
                 if not show_hidden:
                     continue
             items["cdj"].append(_cdj_item(k, e, members[k], cover, away, rb, present, cdj_waits))
-            listed.add(k)
+            if not e.get("hidden"):
+                listed.add(k)
             continue
         group = _listed_group(k, e, held, never, others)
         if group is None:
@@ -3582,10 +3592,12 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         if group == "upgrade_ready":
             item["same_track"] = same
         items[group].append(_with_row(item))
-        listed.add(k)
+        if not e.get("hidden"):
+            listed.add(k)
     for rows in items.values():
         rows.sort(key=_item_order)
-    chips = {"all": len(listed), **{g: len(v) for g, v in items.items()}}
+    listed_hidden = hidden_in if show_hidden else {}  # the hidden rows each group lists
+    chips = {"all": len(listed), **{g: len(v) - listed_hidden.get(g, 0) for g, v in items.items()}}
     shown = [r for r in items["missing_file"] if not r["hidden"]]  # what the head link selects (a song that can't act too)
     extra = {"missing_file": {"all": {**{a: sum(1 for r in shown for b in (r["missing"], r["missing"]["also"])
                                                 if b and b["action"] == a and b["why_not"] is None)
@@ -3605,10 +3617,8 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
                        "n": len(items[g]), **more,
                        "head_action": actions.group_action(g, more.get("all", {}).get("n", 0), more.get("stopped"))})
     empty = None
-    if not chips["all"]:
-        empty = "all_lossless" if not hidden else "all_hidden"
-    elif not groups:
-        empty = "nothing_here"
+    if not groups:  # a list of only hidden songs, shown, counts nothing and still has rows
+        empty = "nothing_here" if chips["all"] else "all_hidden" if hidden else "all_lossless"
     # the page header's count of checks is tracks (a batch is one item in `chips` but holds `size` tracks)
     check_tracks = sum(1 for e in state["tracks"].values() if e.get("rekordbox_check"))
     return {"chips": chips, "check_tracks": check_tracks, "sub": words.todo_sub(chips, check_tracks),

@@ -59,7 +59,7 @@ def score(track: SourceTrack, cand: Candidate) -> int:
     artist = 1.0 if _contains(normalize_artist(track.first_artist),
                               normalize_artist(cand.artist if qobuz else f"{cand.artist} {cand.title}")) else 0.0
     length = 0.0
-    if cand.duration_s is not None:
+    if cand.duration_s is not None and track.duration_ms:  # unknown on either side: no points, no version ahead
         length = max(0.0, 1 - abs(cand.duration_s * 1000 - track.duration_ms) / LENGTH_SCALE_MS)
     return round(100 * (0.5 * title + 0.25 * artist + 0.25 * length))
 

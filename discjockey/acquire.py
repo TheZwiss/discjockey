@@ -46,14 +46,16 @@ class AcquireResult:
 
 def make_ready(downloaded: Path, track: SourceTrack, cand: Candidate, workdir: Path,
                tracker: Tracker | None = None) -> Ready | None:
-    """Duration check, convert, analyse, tag. None if the file is not the track (e.g. a 30 s preview)."""
+    """Duration check, convert, analyse, tag. None if the file is not the track (e.g. a 30 s preview). A song of unknown
+    length has nothing to check the file against: it rejects nothing, and no check is reported."""
     tracker = tracker or null_tracker()
     tracker.step("check")
     info = quality.probe(downloaded)
-    ok = duration_ok(track, info.duration_s)
-    tracker.emit(Checked(tracker.track_id, info.duration_s, track.duration_ms / 1000, info.codec, ok))
-    if not ok:
-        return None
+    if track.duration_ms:
+        ok = duration_ok(track, info.duration_s)
+        tracker.emit(Checked(tracker.track_id, info.duration_s, track.duration_ms / 1000, info.codec, ok))
+        if not ok:
+            return None
     tracker.step("convert")
     out = workdir / f"{cand.source}_{cand.id}.aiff"
     audio.convert_to_aiff(downloaded, out, duration_s=info.duration_s,

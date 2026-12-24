@@ -10,10 +10,11 @@ from discjockey import library, models, ops
 from discjockey.acquire import Ready
 from discjockey.events import AccountUsage, Cancelled, CancelToken, Result, SourceChosen
 from hub_helpers import records
+from test_acquire import noise_flac
 from discjockey.library import Paths, empty_state, load_state, save_state
 from discjockey.models import Candidate
 from discjockey.ops import OpProblem
-from discjockey.pacing import Budget
+from discjockey.pacing import Budget, NoPacer
 from discjockey.planner import ENTRY_KEYS
 from discjockey.settings import Account, Settings
 
@@ -59,6 +60,30 @@ def shown(paths, tid="t1aaaaaaa"):
 def oplog(paths):
     f = paths.reports / "operations.jsonl"
     return [json.loads(line) for line in f.read_text().splitlines()] if f.exists() else []
+
+
+class NoiseFallback:
+    """A source whose download is 30 s of real audio."""
+
+    def download(self, cand, workdir, progress=None, section=None):
+        out = workdir / f"{cand.source}_{cand.id}.flac"
+        noise_flac(out, 30)
+        return out
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+def test_use_candidate_for_a_song_of_unknown_length(paths):
+    """A record without a length (an own file the import couldn't measure) checks none: the version is placed and
+    nothing is turned down for good."""
+    state = load_state(paths)
+    state["tracks"]["t1aaaaaaa"]["duration_ms"] = None
+    assert models.track_of("t1aaaaaaa", state["tracks"]["t1aaaaaaa"]).duration_ms == 0
+    cand = Candidate("youtube", "zzzzzzzzzzz", "Song", "Artist", 200.0, url="https://youtu.be/zzzzzzzzzzz")
+    ops.use_candidate(paths, state, "t1aaaaaaa", cand, qobuz=None, fallback=NoiseFallback(), budget=None,
+                      pacer=NoPacer(), now=lambda: NOW)
+    e = load_state(paths)["tracks"]["t1aaaaaaa"]
+    assert (e["source"], e["source_id"]) == ("youtube", "zzzzzzzzzzz")
+    assert e["rejected_sources"] == ["youtube_music:y1"]  # only the replaced version, not the one just used
 
 
 def test_snapshot_and_rev():

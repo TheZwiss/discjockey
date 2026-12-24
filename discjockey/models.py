@@ -122,9 +122,10 @@ def rev(entry: dict | None) -> str | None:
 
 def track_of(track_id: str, e: dict) -> SourceTrack:
     """The playlist side of an entry (its song key names the service), as far as the records know it (for actions run
-    outside a sync, and the upgrade checks of the user's own songs)."""
+    outside a sync, and the upgrade checks of the user's own songs). A record without a length (an own file the import
+    couldn't measure) gives 0, an unknown length, as a playlist read does."""
     service, bare_id = split_token(track_id)
-    return SourceTrack(bare_id, e["title"], (e["artist"],), "", None, e["duration_ms"], e.get("isrc"), service)
+    return SourceTrack(bare_id, e["title"], (e["artist"],), "", None, e["duration_ms"] or 0, e.get("isrc"), service)
 
 
 def track_link(tok: str) -> str | None:
@@ -153,7 +154,7 @@ class SourceTrack:
     artists: tuple[str, ...]
     album: str
     image_url: str | None
-    duration_ms: int
+    duration_ms: int  # 0: unknown (no service or file gave it)
     isrc: str | None
     service: str = "spotify"  # a key of SERVICE_NAMES
     link: str | None = None  # the track's page; filled from TRACK_LINKS when None

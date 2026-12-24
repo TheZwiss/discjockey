@@ -163,6 +163,20 @@ describe('fake backend', () => {
     const first = await createFakeBridge('first_run').todo('all', false);  // the window's own state: the engine has no words for it
     expect(first).toMatchObject({ ok: true, empty: 'empty_library', empty_text: null });
   });
+  it('"Show hidden" raises no count, and a hidden song\'s open check stays in All (views.todo)', async () => {
+    const evs: HubEvent[] = [];
+    const f = createFakeBridge('normal', { speed: 50, emit: (e) => evs.push(e) });
+    const before = await f.todo('all', false);
+    if (!before.ok) throw new Error();
+    const checked = before.groups.find((g) => g.key === 'rekordbox_check')!.items.find((i) => !i.batch)!.track_id;
+    const start = await f.hide([checked], true);
+    if (!start.ok) throw new Error();
+    await until(evs, (e) => e.type === 'JobFinished' && e.job_id === start.job_id);
+    const [off, on] = [await f.todo('all', false), await f.todo('all', true)];
+    if (!off.ok || !on.ok) throw new Error();
+    expect(on.chips).toEqual(off.chips);
+    expect([off.chips.all, off.chips.rekordbox_check]).toEqual([before.chips.all, before.chips.rekordbox_check]);
+  });
   it('the normal scenario has every state the pages need', async () => {
     const f = createFakeBridge('normal');
     const todo = await f.todo('all', false);

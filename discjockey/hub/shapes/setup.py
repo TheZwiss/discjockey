@@ -679,7 +679,7 @@ class Candidate(TypedDict):
     can_preview: Annotated[bool, F("Whether `preview` can play it (not a Qobuz version).")]
     score: Annotated[float | None, F("How well it matches, 0 to 100; null when not scored.")]
     matches: Annotated[bool, F("Whether it matches the song.")]
-    length_ok: Annotated[bool, F("Whether its length is close enough.")]
+    length_ok: Annotated[bool, F("Whether its length is close enough; false when either length isn't known.")]
     current: Annotated[bool, F("The version in the library now (listed first).")]
     rejected: Annotated[bool, F("The user marked it as wrong.")]
     length_tone: Annotated[Literal["good", "warn"] | None, F("The length's colour: `good` when `length_ok`; null when "
@@ -696,7 +696,7 @@ class Candidate(TypedDict):
 class Candidates(TypedDict):
     """`search_candidates(track_id)`: the versions the sources offer, the current one first."""
     track_id: Annotated[str, F("The song's id.", shown=False)]
-    track_duration_s: Annotated[float, F("The song's length in seconds.")]
+    track_duration_s: Annotated[float, F("The song's length in seconds; 0 when no service or file gave it.")]
     current_quality_label: Annotated[str, F("The words of the current file's quality.")]
     candidates: Annotated[list[Candidate], F("The versions.")]
     notes: Annotated[list[str], F("Lines about the search.")]

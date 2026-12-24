@@ -8,7 +8,7 @@ import type {
 } from '../types';
 import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
 import { count } from '../../format';
-import { awayMark, rowDimText } from './todoRows';
+import { awayMark, ownRow, rowDimText } from './todoRows';
 import { sourceHowWords } from '../../copy';
 import { isLikedLink, likedOn, needsSetting } from './liked';
 import { fold, searchFold } from './names';
@@ -487,10 +487,11 @@ export function editedFavourites(op: FavouritesEdited['op'], stored: readonly st
 
 // ---------- what a row says of its file, its playlists and To-do (views.row_state, row_place, row_playlists, in_todo) ----------
 /** `switchedOff`: the names of the switched-off playlists */
-export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own' | 'playlists'>, switchedOff: readonly string[])
+export function rowState(r: Pick<LibraryRow, 'file_state' | 'in_playlists' | 'own' | 'playlists'> & { track_id?: string },
+  switchedOff: readonly string[])
   : Pick<LibraryRow, 'playable' | 'dim' | 'dim_text'> {
   const playable = r.file_state === 'here';
-  const off = !r.in_playlists && !r.own && r.playlists.every((p) => switchedOff.includes(p));
+  const off = !r.in_playlists && !ownRow(r) && r.playlists.every((p) => switchedOff.includes(p));
   return { playable, dim: off || !playable, dim_text: rowDimText(off, playable, r.playlists.length) };
 }
 export const rowPlace = (place: string | null, playlist: boolean): Pick<LibraryRow, 'place_text'> =>

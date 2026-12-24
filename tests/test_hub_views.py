@@ -1161,6 +1161,36 @@ def test_todo_groups_in_order_with_details():
     assert shown["groups"][0]["items"][0]["hidden"] is True
 
 
+def test_todo_hidden_songs_are_in_no_count():
+    """"Show hidden" lists the hidden songs in their groups and changes no count, head line or filter."""
+    s = state(w=e("not_lossless", cutoff=16000, hidden=True), m=e("missing", artist="Z", title="Gone"),
+              c=cdj_own("opus", hidden=True, title="Tune"))
+    off, on = views.todo(s, None, False, {}, TODAY), views.todo(s, None, True, {}, TODAY)
+    assert on["chips"] == off["chips"]
+    assert (on["chips"]["all"], on["chips"]["weak"], on["chips"]["cdj"]) == (1, 0, 0)
+    assert (on["sub"], on["filters"]) == (off["sub"], off["filters"])
+    assert {g["key"]: (g["n"], [i["track_id"] for i in g["items"]]) for g in on["groups"]} == {
+        "weak": (1, ["w"]), "cdj": (1, ["c"]), "not_found": (1, ["m"])}
+
+
+def test_todo_a_list_of_only_hidden_songs_is_drawn():
+    """With "Show hidden" on, hidden songs are rows like any other: the list isn't empty."""
+    s = state(w=e("not_lossless", cutoff=16000, hidden=True))
+    out = views.todo(s, None, True, {}, TODAY)
+    assert (out["chips"]["all"], out["empty"], out["empty_text"]) == (0, None, None)
+    assert [g["key"] for g in out["groups"]] == ["weak"]
+    assert views.todo(s, ("fake",), True, {}, TODAY)["empty"] == "all_hidden"
+
+
+def test_todo_a_hidden_songs_open_check_counts():
+    """Check in rekordbox lists every open check, hidden or not, and counts it in All."""
+    s = state(w=e("not_lossless", cutoff=16000, hidden=True,
+                  rekordbox_check={"reason": "replaced", "since": "2026-10-01"}))
+    for shown in (False, True):
+        chips = views.todo(s, None, shown, {}, TODAY)["chips"]
+        assert (chips["all"], chips["rekordbox_check"], chips["weak"]) == (1, 1, 0)
+
+
 def test_group_multi_says_which_groups_allow_a_selection_of_several_items():
     """`groups[].multi`: ⇧ and ⌘ pick several items of these groups; every other group takes one pick at a time."""
     s = state(**{**LIB["tracks"], "m": e("missing", artist="Z", title="Gone", missing_since="2026-10-01T10:00:00"),
@@ -4011,7 +4041,7 @@ def test_a_row_that_is_away_is_dimmed_and_the_library_says_the_same_mark():
 
 
 def test_a_cdj_file_whose_convert_waits_is_dimmed_and_says_why_where_it_has_words():
-    for why, words_for in (("cloud", words.AIFF_CLOUD), ("no_name", None)):
+    for why, words_for in (("cloud", words.AIFF_CLOUD), ("no_name", words.AIFF_NO_NAME)):
         items = cdj_group(views.todo(cdj_state(), None, False, {}, TODAY, cdj_waits={"local:1": why}))["items"]
         rows = {i["track_id"]: (i["dim"], i["dim_text"]) for i in items}
         assert rows == {"local:1": (True, words_for), "local:2": (False, None)}

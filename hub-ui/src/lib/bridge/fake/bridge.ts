@@ -2044,7 +2044,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         } else {
           items.rekordbox_check.push(checkItem(t, group.length || 1));
           chips.rekordbox_check++;
-          if (!t.hidden) counted.add(t.track_id);
+          counted.add(t.track_id);
         }
       }
       const g = todoListed(t, asked, s.never) ? todoGroup(t) : null;
@@ -2085,7 +2085,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       upgrade_ready: 'No upgrades are ready.', cdj: 'No files that CDJs play badly.', not_found: 'No songs are without a version.',
       weak: 'No weak tracks.', good_lossy: 'No good lossy tracks.', fake: 'No fake lossless tracks.',
       other: 'Nothing else is in the way.' };  // words.TODO_GROUP_EMPTY: a listing of one group with nothing in it
-    const empty = groups.length ? null : !s.tracks.length ? 'empty_library' as const : !everything
+    const empty = groups.length ? null : !s.tracks.length ? 'empty_library' as const : chips.all
       ? 'nothing_here' as const : hidden_count ? 'all_hidden' as const : 'all_lossless' as const;
     const check_tracks = s.tracks.filter((t) => t.rekordbox_check).length;
     return { chips, filters: todoFilters(chips, wanted), check_tracks, sub: todoSub(chips, check_tracks), hidden_count, show_hidden, groups, empty,

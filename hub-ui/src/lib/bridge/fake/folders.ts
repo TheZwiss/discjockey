@@ -132,7 +132,7 @@ export function compareLines(p: Pick<QuestionPair, 'why' | 'track' | 'file'>): C
   const lines: [CompareLine['key'], string | null, string | null, string | null][] = [
     ['title', p.track.title, p.file.title || p.file.name, null],
     ['artist', p.track.artist, p.file.artist, null],
-    ['length', length(p.track.duration_s), p.why === 'no_length' ? null : length(p.file.duration_s), null],
+    ['length', length(p.track.duration_s), length(p.file.duration_s), null],
     ['where', p.track.folder, filePlace(p.file.path), p.file.path]];
   return lines.map(([key, song, file, tip_text]) => ({ key, song_text: song || NO_VALUE, file_text: file || NO_VALUE,
     differs: key === about, tip_text }));

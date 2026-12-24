@@ -329,6 +329,19 @@ def test_make_ready_reports_the_length_check(tmp_path):
     assert steps[:2] == ["check", "Checked"]
 
 
+@needs_ffmpeg
+def test_make_ready_checks_no_length_the_song_does_not_have(tmp_path):
+    """A song whose length no service or file gave (0) rejects nothing, and no "length matches" is said."""
+    src = tmp_path / "qobuz_1.flac"
+    noise_flac(src, 30)
+    track = SourceTrack("t1", "Song", ("Artist",), "Album", None, 0, None)
+    events = []
+    tracker = Tracker(events.append, CancelToken(), "t1", min_interval=0)
+    r = make_ready(src, track, Candidate("qobuz", "1", "Song", "Artist", 30.0), tmp_path, tracker)
+    assert r is not None and r.path.is_file()
+    assert not [e for e in events if isinstance(e, Checked)]
+
+
 class SpyPacer(NoPacer):
     def __init__(self):
         self.calls = []

@@ -5679,7 +5679,8 @@ def candidate_row(c: Candidate, track: SourceTrack, **scored) -> dict:
     the id the command line names the version by."""
     row = {**{f: getattr(c, f) for f in CANDIDATE_FIELDS}, "key": c.key, "cand_id": fmt_id("candidate", c.key),
            "source_name": SOURCE_NAMES[c.source],
-           "length_diff_s": round(c.duration_s - track.duration_ms / 1000, 1) if c.duration_s else None,
+           "length_diff_s": (round(c.duration_s - track.duration_ms / 1000, 1)
+                             if c.duration_s and track.duration_ms else None),
            "can_preview": c.source in candidates.FALLBACK, **scored}
     return {**row, **views.candidate_words(row)}
 

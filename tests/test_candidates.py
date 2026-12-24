@@ -28,6 +28,12 @@ def test_scores():
     assert score(T, fc("e", dur=None)) < score(T, fc("a"))
 
 
+def test_an_unknown_song_length_gives_no_length_points_to_any_version():
+    unknown = SourceTrack(T.id, T.title, T.artists, T.album, T.image_url, 0, T.isrc)
+    scores = {score(unknown, fc("a", dur=d)) for d in (None, 1.0, 268.0, 700.0)}
+    assert scores == {75}  # title and artist only; nothing for a long or short one, nothing against it
+
+
 class FakeQobuz:
     def __init__(self, results, fail=False):
         self.results, self.fail, self.queries = results, fail, []

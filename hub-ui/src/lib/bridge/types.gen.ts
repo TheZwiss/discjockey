@@ -4963,7 +4963,7 @@ export type Candidate = {
   score: number | null;
   /** Whether it matches the song. */
   matches: boolean;
-  /** Whether its length is close enough. */
+  /** Whether its length is close enough; false when either length isn't known. */
   length_ok: boolean;
   /** The version in the library now (listed first). */
   current: boolean;
@@ -4984,7 +4984,7 @@ export type Candidate = {
 export type Candidates = {
   /** The song's id. */
   track_id: string;
-  /** The song's length in seconds. */
+  /** The song's length in seconds; 0 when no service or file gave it. */
   track_duration_s: number;
   /** The words of the current file's quality. */
   current_quality_label: string;

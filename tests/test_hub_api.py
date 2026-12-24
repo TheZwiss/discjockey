@@ -667,3 +667,14 @@ def test_a_skipped_spotify_is_no_problem_until_playlists_txt_has_a_spotify_line(
     assert status["problem"] is None
     root.playlists_file.write_text(PLAYLISTS + f"Example_Playlist = {QOBUZ_LINK}\n")
     assert [s["service"] for s in api.job_status()["read_status"]["services"]] == ["spotify", "qobuz"]
+
+
+@pytest.mark.parametrize("song_ms, file_s, diff, tone", [(268000, 270.0, 2.0, "good"), (0, 192.0, None, None),
+                                                         (268000, None, None, None)])
+def test_a_versions_length_is_compared_only_when_both_lengths_are_known(song_ms, file_s, diff, tone):
+    """`candidate_row`: a song of unknown length (0) gives a version no difference and no colour."""
+    track = SourceTrack("t1", "Get Naughty", ("Armin Hermann",), "Album", None, song_ms, None)
+    version = api_module.Candidate("youtube", "x", "Get Naughty", "Armin Hermann", file_s, url="https://x/x")
+    row = api_module.candidate_row(version, track, score=75, matches=False, length_ok=bool(diff), current=False,
+                                   rejected=False)
+    assert (row["length_diff_s"], row["length_tone"], row["match_tone"]) == (diff, tone, "warn")
