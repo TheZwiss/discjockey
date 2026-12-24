@@ -35,6 +35,7 @@
 import type { Bridge } from '$lib/bridge/client';
 import type { FakeContext, PageFake } from '$lib/bridge/fake/bridge';
 import type { FakeState } from '$lib/bridge/fake/data';
+import { moneys } from '$lib/bridge/fake/limits';
 import { numberPlan } from '$lib/bridge/fake/plan';
 import { failed } from '$lib/bridge/fake/problemWords';
 import { FAKE_MUSIC, SPOTIFY_HINT, coverUri, previewAction, runId, samplePlaylists } from '$lib/bridge/fake/data';
@@ -272,7 +273,7 @@ async function syncPreview(ctx: FakeContext, base: Bridge['sync_preview']): Prom
  *  and that plan is the one a Start is checked against. */
 function numbered(ctx: FakeContext, r: Preview): Preview {
   if (!r.ok) return r;
-  const plan = numberPlan(r, ctx.s.scope);
+  const plan = numberPlan(r, ctx.s.scope, moneys(ctx.s));
   ctx.knowPlan(plan.plan_id!, r.groups.flatMap((g) => g.actions), plan.sections);
   return { ...r, ...plan };
 }

@@ -3109,8 +3109,7 @@ class HubApi:
             n = preview["estimate"]["left"] if preview["estimate"] is not None else None
         elif n == "all":
             n = None
-        settings = self._settings()
-        return views.ticks(rows, n, settings.scope_off, settings.weekly_off)
+        return views.ticks(rows, n)
 
     @bridge
     def stop(self, job_id: str | None = None) -> dict:

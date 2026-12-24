@@ -4193,8 +4193,17 @@ def n_downloads(n, start=0):
     return [srow("acquire", f"d{i}", i, reason="new") for i in range(start, start + n)]
 
 
+def outlook_rows(rows, off=(), weekly_off=()):
+    return [{**r, "section": "A", "left_out": not views.in_scope(r, off, weekly_off)} for r in rows]
+
+
+def choices_of(rows, left, off=(), weekly_off=()):
+    """`views.how_many` with Qobuz's `left` of today (None: no daily limit)."""
+    return views.how_many(outlook_rows(rows, off, weekly_off), {} if left is None else qobuz(left, 60), ["A"])
+
+
 def labels_of(rows, left, off=(), weekly_off=()):
-    return [p["label"] for p in views.how_many(rows, left, off, weekly_off)[0]]
+    return [p["label"] for p in choices_of(rows, left, off, weekly_off)[0]]
 
 
 def test_how_many_offers_the_round_numbers_below_the_total_what_fits_today_and_all():
@@ -4204,34 +4213,68 @@ def test_how_many_offers_the_round_numbers_below_the_total_what_fits_today_and_a
     assert labels_of(n_downloads(8), 60) == ["5", "All 8"]
     assert labels_of(n_downloads(3), 2) == ["2 · fits today", "All 3"]
     assert labels_of(n_downloads(3), 3) == ["All 3"]  # everything fits: no "fits" chip
+    assert labels_of(n_downloads(1200), 1100)[-2:] == ["1,100 · fits today", "All 1,200"]
+
+
+def test_a_chip_says_the_label_but_marks_what_fits_today():
+    chips = [p["chip_text"] for p in choices_of(n_downloads(1200), 1100)[0]]
+    assert chips == ["5", "10", "25", "50", "1,100 ✦", "All 1,200"]
 
 
 def test_how_many_keys_downloads_and_default():
-    presets, default = views.how_many(n_downloads(195), 10, [], [])
+    presets, default = choices_of(n_downloads(195), 10)
     assert [(p["key"], p["downloads"]) for p in presets] == [("5", 5), ("fits", 10), ("25", 25), ("50", 50), ("all", 195)]
     assert default == "fits"
-    presets, default = views.how_many(n_downloads(8), 60, [], [])
+    presets, default = choices_of(n_downloads(8), 60)
     assert [(p["key"], p["downloads"]) for p in presets] == [("5", 5), ("all", 8)] and default == "all"
-    assert views.how_many(n_downloads(8), 0, [], [])[1] == "all"
+    assert choices_of(n_downloads(8), 0)[1] == "all"
 
 
 def test_how_many_with_nothing_in_scope_offers_nothing_and_with_no_downloads_only_all():
-    assert views.how_many([], 10, [], []) == ([], None)
-    assert views.how_many([srow("upgrade", "u", held=[S_A])], 10, [S_A], []) == ([], None)  # left out by its playlist
+    assert choices_of([], 10) == ([], None)
+    assert choices_of([srow("upgrade", "u", held=[S_A])], 10, [S_A]) == ([], None)  # left out by its playlist
     only = [srow("adopt_bought", "m1", 0), srow("adopt_bought", "m2", 1)]
-    presets, default = views.how_many(only, 10, [], [])
-    assert presets == [{"key": "all", "label": "All", "downloads": 0, "selected": [only[0]["id"], only[1]["id"]]}]
-    assert default == "all"
+    (preset,), default = choices_of(only, 10)
+    assert (preset["key"], preset["label"], preset["downloads"]) == ("all", "All", 0)
+    assert preset["selected"] == [only[0]["id"], only[1]["id"]] and default == "all"
+
+
+@pytest.mark.parametrize("total,left", [(0, 0), (0, None), (1, 0), (3, None), (3, 3), (8, 60), (12, 0), (12, 5),
+                                        (12, 10), (60, 25), (60, 7), (195, 10), (195, 0)])
+def test_a_kept_choice_means_the_offered_one_or_else_the_one_with_as_many_downloads(total, left):
+    rows = n_downloads(total) or [srow("adopt_bought", "m", 0)]
+    presets, _ = choices_of(rows, left)
+    asked = {**{str(n): min(n, total) for n in views.HOW_MANY_STEPS},
+             "fits": total if left is None else min(left, total), "all": total}
+    for choice, downloads in asked.items():
+        offered = [p for p in presets if p["key"] == choice] or [p for p in presets if p["downloads"] == downloads]
+        assert [p["key"] for p in presets if choice in p["stands_for"]] == [p["key"] for p in offered[:1]], choice
+    assert all(p["stands_for"][0] == p["key"] for p in presets)
+    # "fits today" with nothing left today asks for nothing, so no choice stands for it (the page takes the default)
+    assert any("fits" in p["stands_for"] for p in presets) == (not (left == 0 and total))
+
+
+@pytest.mark.parametrize("money", [{}, "none_left", "some", "no_limit"])
+def test_the_outlook_of_a_preset_is_the_outlook_of_its_ticks(money):
+    money = {"none_left": qobuz(0, 60), "some": qobuz(7, 0), "no_limit": {}}.get(money, money) if money else money
+    rows = outlook_rows([srow("adopt_bought", "m", 0, [S_A]), *n_downloads(30, 1),
+                         srow("upgrade", "u", 40, [S_A]), srow("acquire", "x", 41, [S_B], "new")], [S_B])
+    for i, r in enumerate(rows):
+        r["section"] = "AB"[i % 2]
+    presets, _ = views.how_many(rows, money, ["A", "B"])
+    assert len(presets) > 1
+    for p in presets:
+        assert p["outlook"] == views.sync_outlook(rows, p["selected"], money, ["A", "B"]), p["key"]
 
 
 def test_a_preset_ticks_every_non_download_in_scope_and_the_first_downloads_in_run_order():
     rows = [srow("adopt_bought", "m", 0, [S_A]), srow("acquire", "a", 1, [S_A], "new"), srow("acquire", "b", 2, [S_B], "new"),
             srow("acquire", "c", 3, [S_A], "new"), srow("upgrade", "u", 4, [S_A])]
     by_key = lambda off, weekly=(): {p["key"]: [i.split(":")[2] for i in p["selected"]]  # noqa: E731
-                                     for p in views.how_many(list(reversed(rows)), None, off, weekly)[0]}
+                                     for p in choices_of(list(reversed(rows)), None, off, weekly)[0]}
     assert by_key([])["all"] == ["m", "a", "b", "c", "u"]  # whatever order the rows come in: the run order
     only_two = [srow("acquire", f"x{i}", i, reason="new") for i in range(7)]
-    assert [i.split(":")[2] for i in views.how_many(only_two, None, [], [])[0][0]["selected"]] == [f"x{i}" for i in range(5)]
+    assert [i.split(":")[2] for i in choices_of(only_two, None)[0][0]["selected"]] == [f"x{i}" for i in range(5)]
     assert by_key([S_B])["all"] == ["m", "a", "c", "u"]  # B's download is out of scope: not counted, not ticked
     assert by_key([], ["weekly"])["all"] == ["m", "a", "b", "c"]  # the weekly check is out
     assert labels_of(rows, None, [S_B], ["weekly"]) == ["All 2"]
@@ -4241,18 +4284,16 @@ def test_ticks_is_what_each_preset_ticks_and_any_other_number_and_none_is_every_
     rows = [srow("adopt_bought", "m", 0, [S_A]), srow("acquire", "a", 1, [S_A], "new"), srow("acquire", "b", 2, [S_B], "new"),
             srow("acquire", "c", 3, [S_A], "new"), srow("upgrade", "u", 4, [S_A])]
     for presets_rows, off in ((n_downloads(60), []), (rows, [S_B])):
-        for p in views.how_many(presets_rows, 10, off, [])[0]:
-            assert views.ticks(list(reversed(presets_rows)), p["downloads"], off, []) == p["selected"]
-    names = lambda ids: [i.split(":")[2] for i in ids]  # noqa: E731
-    assert names(views.ticks(rows, 2, [], [])) == ["m", "a", "b"]  # the run order; the upgrade check is a download too
-    assert names(views.ticks(rows, 0, [], [])) == ["m"]  # what is no download is ticked whatever n
-    assert names(views.ticks(rows, None, [], [])) == ["m", "a", "b", "c", "u"]
-    assert names(views.ticks(rows, None, [S_B], ["weekly"])) == ["m", "a", "c"]  # what is left out stays left out
-    assert views.ticks([], 5, [], []) == []
-
-
-def outlook_rows(rows, off=(), weekly_off=()):
-    return [{**r, "section": "A", "left_out": not views.in_scope(r, off, weekly_off)} for r in rows]
+        finished = outlook_rows(presets_rows, off)
+        for p in choices_of(presets_rows, 10, off)[0]:
+            assert views.ticks(list(reversed(finished)), p["downloads"]) == p["selected"]
+    names = lambda n, off=(), weekly_off=(): [  # noqa: E731
+        i.split(":")[2] for i in views.ticks(outlook_rows(rows, off, weekly_off), n)]
+    assert names(2) == ["m", "a", "b"]  # the run order; the upgrade check is a download too
+    assert names(0) == ["m"]  # what is no download is ticked whatever n
+    assert names(None) == ["m", "a", "b", "c", "u"]
+    assert names(None, [S_B], ["weekly"]) == ["m", "a", "c"]  # what is left out stays left out
+    assert views.ticks([], 5) == []
 
 
 def outlook_of(rows, selected, money):
@@ -4294,13 +4335,14 @@ def test_the_run_tracks_of_a_chips_ticks_are_what_sync_run_how_many_runs_today(l
             *[srow("acquire", f"d{i}", i + 2, [S_A], "new") for i in range(12)], srow("acquire", "x", 20, [S_B], "new")]
     off = [S_B]
     money = {} if left is None else qobuz(left, 5)
-    presets, _ = views.how_many(rows, left, off, [])
+    finished = outlook_rows(rows, off)
+    presets, _ = views.how_many(finished, money, ["A"])
     for p in presets:  # `sync run --how-many` sends `ticks`; the sync downloads what today's allowance holds of them
-        ids = views.ticks(rows, p["downloads"], off, [])
+        ids = views.ticks(finished, p["downloads"])
         ran = [SimpleNamespace(kind=r["kind"]) for r in rows if r["id"] in ids]
         downloads = views.downloads_in(ran)
         today = views.estimate(ran, views.gate(money))["qobuz_uses"]
-        o = outlook_of(outlook_rows(rows, off), p["selected"], money)
+        o = p["outlook"]
         assert (o["today"], o["run_tracks"]) == (today, len(ran) - downloads + today), p["key"]
 
 

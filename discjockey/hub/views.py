@@ -3840,6 +3840,11 @@ def plan_section(row: Mapping, names: Mapping[str, str], off: Collection[str]) -
     return names.get(pick) or row["folder"]
 
 
+def _taken(rows: Sequence[Mapping]) -> list[Mapping]:
+    """The rows of a plan the sync would take (not `left_out`), in the order it works through them (`run`)."""
+    return sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
+
+
 def plan_sections(rows: Sequence[Mapping], folders: Sequence[str], left: int | None) -> list[dict]:
     """The sections that hold a row the sync would take (not `left_out`), in the order the page draws them: `folders`
     (playlists.txt), then the others as the sync reaches them (`run`). `marked`: a row in it has something to say beside
@@ -3847,7 +3852,7 @@ def plan_sections(rows: Sequence[Mapping], folders: Sequence[str], left: int | N
     That is so when the sync would take more downloads than `left`, today's allowance, and some are left (`left` 0: all
     wait, None: no daily limit, so none does). `rows`: every row of the plan's groups, with `kind`, `run`, `why`,
     `section` and `left_out`."""
-    taken = sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
+    taken = _taken(rows)
     may_wait = left is not None and 0 < left < sum(r["kind"] in DOWNLOAD_KINDS for r in taken)
     marked: dict[str, bool] = {}
     for r in taken:
@@ -3878,7 +3883,7 @@ def plan_scope(rows: Sequence[Mapping], names: Mapping[str, str], off: Collectio
     of one name are one section, of the kind the first row the sync reaches says. No rows: nothing to say."""
     if not rows:
         return 0, ""
-    taken = sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
+    taken = _taken(rows)
     is_playlist: dict[str, bool] = {}
     for r in taken:
         if r["section"] not in is_playlist:
@@ -3888,13 +3893,11 @@ def plan_scope(rows: Sequence[Mapping], names: Mapping[str, str], off: Collectio
     return len(taken), words.plan_scope_text(len(taken), playlists, len(is_playlist) - playlists, all_off)
 
 
-def ticks(rows: Sequence[Mapping], n: int | None, off: Collection[str], weekly_off: Collection[str]) -> list[str]:
-    """The ids a "how many" choice ticks: every action of `rows` in scope that is no download, and the first `n`
-    downloads in run order (None: every download). `rows` as `how_many` takes them; the one rule of the window's presets
-    and of the command line's `sync run --how-many`."""
+def _first_ticks(taken: Sequence[Mapping], n: int | None) -> list[str]:
+    """`ticks` of rows that are `_taken` already."""
     done = 0
     out = []
-    for r in sorted((r for r in rows if in_scope(r, off, weekly_off)), key=lambda r: r["run"]):
+    for r in taken:
         if r["kind"] not in DOWNLOAD_KINDS:
             out.append(r["id"])
         elif n is None or done < n:
@@ -3903,25 +3906,57 @@ def ticks(rows: Sequence[Mapping], n: int | None, off: Collection[str], weekly_o
     return out
 
 
-def how_many(rows: Sequence[Mapping], left: int | None, off: Collection[str], weekly_off: Collection[str]
+def ticks(rows: Sequence[Mapping], n: int | None) -> list[str]:
+    """The ids a "how many" choice ticks: every action of `rows` the sync would take (not `left_out`) that is no
+    download, and the first `n` downloads in run order (None: every download). `rows`: with `id`, `kind`, `run` and
+    `left_out`; the one rule of the window's presets and of the command line's `sync run --how-many`."""
+    return _first_ticks(_taken(rows), n)
+
+
+def _stands_for(offered: Mapping[str, int], total: int, left: int | None) -> dict[str, list[str]]:
+    """`SyncPreset.stands_for` by preset key. `offered`: each preset's downloads, by its key, in the order of the
+    presets; `total`: the downloads in scope; `left`: today's allowance (None: no daily limit). A choice a person kept
+    that is not offered means the preset with as many downloads as it asks for now: a number no more than there are,
+    "fits" what is left today, and "all". "Fits" with nothing left today asks for none, so it means no preset while
+    there is something to download."""
+    asked = {str(n): min(n, total) for n in HOW_MANY_STEPS}
+    asked["fits"] = total if left is None else min(left, total)
+    asked["all"] = total
+    out = {key: [key] for key in offered}
+    for choice, n in asked.items():
+        if choice not in offered and (same := next((k for k, downloads in offered.items() if downloads == n), None)):
+            out[same].append(choice)
+    return out
+
+
+def how_many(rows: Sequence[Mapping], money: dict[str, dict], sections: Sequence[str]
              ) -> tuple[list[dict], str | None]:
-    """The "how many" choices of the plan's `rows` (every row with its `id`, `kind`, `in` and `run`): `([{key, label,
-    downloads, selected}], default key)`. Downloads are the acquisitions and upgrade checks in scope (`total`); `left` is
-    today's allowance (None: no daily limit). Offered: 5, 10, 25 and 50 below `total`; "fits today" when the allowance
-    is more than nothing and less than `total` (the number preset that equals it is dropped); and all of them. Nothing
-    in scope: none. A preset ticks every action in scope that is no download and the first n downloads in run order
-    (`ticks`); the default is "fits" when it is offered, else "all"."""
-    scoped = [r for r in rows if in_scope(r, off, weekly_off)]
-    if not scoped:
+    """The "how many" choices of a plan: `([SyncPreset], default key)`. `rows`, `money` and `sections` as
+    `sync_outlook` takes them; only the rows the sync would take (not `left_out`) are offered. Downloads are the
+    acquisitions and upgrade checks among them (`total`); what is left today is `gate`'s. Offered: 5, 10, 25 and 50
+    below `total`; "fits today" when what is left is more than nothing and less than `total` (the number preset that
+    equals it is dropped); and all of them. No row to take: none. A preset ticks what `ticks` does; `outlook` is
+    `sync_outlook` of those ticks; the default is "fits" when it is offered, else "all"."""
+    taken = _taken(rows)
+    if not taken:
         return [], None
-    total = sum(1 for r in scoped if r["kind"] in DOWNLOAD_KINDS)
+    total = sum(r["kind"] in DOWNLOAD_KINDS for r in taken)
+    money_gate = gate(money)
+    left = None if money_gate is None else money_gate["remaining"]
     fits = left is not None and 0 < left < total
     offered = [(str(n), str(n), n) for n in HOW_MANY_STEPS if n < total and not (fits and n == left)]
     if fits:
-        offered.append(("fits", f"{left} · fits today", left))
-    offered.append(("all", f"All {total}" if total else "All", total))
-    return ([{"key": key, "label": label, "downloads": n, "selected": ticks(scoped, n, off, weekly_off)}
-             for key, label, n in sorted(offered, key=lambda o: o[2])], "fits" if fits else "all")
+        offered.append(("fits", f"{left:,} · fits today", left))
+    offered.append(("all", f"All {total:,}" if total else "All", total))
+    offered.sort(key=lambda o: o[2])
+    meant = _stands_for({key: n for key, _, n in offered}, total, left)
+    outlook = _outlooks(taken, True, money, sections)
+    presets = []
+    for key, label, n in offered:
+        selected = _first_ticks(taken, n)
+        presets.append({"key": key, "label": label, "chip_text": words.how_many_chip(key, label, n), "downloads": n,
+                        "stands_for": meant[key], "selected": selected, "outlook": outlook(selected)})
+    return presets, "fits" if fits else "all"
 
 
 def _service_use(row: Mapping) -> dict:
@@ -3933,20 +3968,50 @@ def _service_use(row: Mapping) -> dict:
             "share": share}
 
 
-def _section_heads(rows: Sequence[Mapping], sections: Sequence[str], ticked: set[str], waits: set[str]) -> list[dict]:
-    """`SyncOutlook.sections`: the heads of `sections` over `rows`, those the sync would take, each with its `section`
-    among them. `waits`: the ids of the ticked downloads that wait for the next sync."""
-    tallies = {name: Counter() for name in sections}
-    for r in rows:
-        tally = tallies[r["section"]]
-        tally["total"] += 1
-        if r["id"] in ticked:
-            tally["ticked"] += 1
-            tally["waiting"] += r["id"] in waits
-            tally["downloads"] += r["kind"] in DOWNLOAD_KINDS
-    return [{"name": name, "total": t["total"], "ticked": t["ticked"],
-             "text": words.section_ticks(t["ticked"], t["total"], t["waiting"]),
-             "all_wait": 0 < t["waiting"] == t["downloads"]} for name, t in tallies.items()]
+def _section_heads(totals: Mapping[str, int], sections: Sequence[str], chosen: Sequence[Mapping], waits: set[str]
+                   ) -> list[dict]:
+    """`SyncOutlook.sections`: the heads of `sections`. `totals`: the rows the sync would take, by section; `chosen`:
+    the ticked ones among them; `waits`: the ids of the ticked downloads that wait for the next sync."""
+    ticked = Counter(r["section"] for r in chosen)
+    waiting = Counter(r["section"] for r in chosen if r["id"] in waits)
+    downloads = Counter(r["section"] for r in chosen if r["kind"] in DOWNLOAD_KINDS)
+    return [{"name": name, "total": totals[name], "ticked": ticked[name],
+             "text": words.section_ticks(ticked[name], totals[name], waiting[name]),
+             "all_wait": 0 < waiting[name] == downloads[name]} for name in sections]
+
+
+def _outlooks(taken: Sequence[Mapping], planned_any: bool, money: dict[str, dict], sections: Sequence[str]
+              ) -> Callable[[Collection[str]], dict]:
+    """What `sync_outlook` says of one plan, for whatever ticks: what doesn't depend on them is worked out once, so
+    that a preview's presets cost little. `taken`: the plan's rows as `_taken` gives them; `planned_any`: the plan has a
+    row at all."""
+    money_gate = gate(money)
+    there = sum(r["kind"] in DOWNLOAD_KINDS for r in taken)
+    totals = Counter(r["section"] for r in taken)
+    used_up = money_gate is not None and money_gate["remaining"] == 0
+
+    def outlook(selected: Collection[str]) -> dict:
+        ticked = set(selected)
+        chosen = [r for r in taken if r["id"] in ticked]
+        downloads = [r["id"] for r in chosen if r["kind"] in DOWNLOAD_KINDS]
+        today = len(downloads) if money_gate is None else min(len(downloads), money_gate["remaining"])
+        next_sync = downloads[today:]
+        run_tracks = len(chosen) - len(next_sync)
+        time_value, time_unit = words.run_time(run_minutes(today), run_tracks)
+        later = later_days = None
+        if money_gate is not None:
+            later = there - today
+            if money_gate["limit"] > 0:  # days_to_load divides by it
+                later_days = days_to_load(later, money_gate["remaining"] - today, money_gate["limit"])
+        services = [_service_use(a) for a in (split(len(downloads), money) if downloads else [])
+                    if not (used_up and a["left"] == 0)]
+        # a plan with no row at all has nothing switched off either: there is just nothing to tick
+        blocked_text = words.start_blocked_text(len(taken), len(chosen), run_tracks) if planned_any else words.NOTHING_TICKED
+        return {"run_tracks": run_tracks, "time_value_text": time_value, "time_unit_text": time_unit, "today": today,
+                "later": later, "later_days": later_days, "next_sync": next_sync, "services": services,
+                "sections": _section_heads(totals, sections, chosen, set(next_sync)),
+                "blocked": blocked_text is not None, "blocked_text": blocked_text}
+    return outlook
 
 
 def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict[str, dict],
@@ -3959,29 +4024,7 @@ def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict
     run today. `later` counts the downloads in scope this run leaves, ticked or not; null without a daily limit.
     `services` says what the ticked downloads use of each account (`split`); once nothing is left to download today, an
     account with nothing left is not said."""
-    ticked = set(selected)
-    scoped = sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
-    chosen = [r for r in scoped if r["id"] in ticked]
-    downloads = [r["id"] for r in chosen if r["kind"] in DOWNLOAD_KINDS]
-    money_gate = gate(money)
-    today = len(downloads) if money_gate is None else min(len(downloads), money_gate["remaining"])
-    next_sync = downloads[today:]
-    run_tracks = len(chosen) - len(next_sync)
-    time_value, time_unit = words.run_time(run_minutes(today), run_tracks)
-    later = later_days = None
-    if money_gate is not None:
-        later = sum(r["kind"] in DOWNLOAD_KINDS for r in scoped) - today
-        if money_gate["limit"] > 0:  # days_to_load divides by it
-            later_days = days_to_load(later, money_gate["remaining"] - today, money_gate["limit"])
-    used_up = money_gate is not None and money_gate["remaining"] == 0
-    services = [_service_use(a) for a in (split(len(downloads), money) if downloads else [])
-                if not (used_up and a["left"] == 0)]
-    # a plan with no row at all has nothing switched off either: there is just nothing to tick
-    blocked_text = words.start_blocked_text(len(scoped), len(chosen), run_tracks) if rows else words.NOTHING_TICKED
-    return {"run_tracks": run_tracks, "time_value_text": time_value, "time_unit_text": time_unit, "today": today,
-            "later": later, "later_days": later_days, "next_sync": next_sync, "services": services,
-            "sections": _section_heads(scoped, sections, ticked, set(next_sync)),
-            "blocked": blocked_text is not None, "blocked_text": blocked_text}
+    return _outlooks(_taken(rows), bool(rows), money, sections)(selected)
 
 
 def search_query(text: str | None) -> str:
@@ -4045,7 +4088,8 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     size = sync_estimate(todo, m)
     rows = [r for g in grouped for r in g["actions"]]
     folders = [line.folder for line in prep.lines]
-    presets, default = how_many(rows, size["left"], settings.scope_off, settings.weekly_off)
+    sections = plan_sections(rows, folders, size["left"])
+    presets, default = how_many(rows, m, [s["name"] for s in sections])
     kinds, weekly_kinds = plan_kinds(rows, settings.scope_off, settings.weekly_off)
     scope_tracks, scope_text = plan_scope(rows, names, settings.scope_off)
     empty = None if todo else "up_to_date"
@@ -4071,7 +4115,7 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
             "collections": names, "auto_upgrade": auto_upgrade, "read_id": read.read_id,
             # the id the plan is stored under is the api's to give (`HubApi.sync_preview` saves it): a view stores nothing
             "plan_id": None, "presets": presets, "default_how_many": default, "search": None,
-            "sections": plan_sections(rows, folders, size["left"])}
+            "sections": sections}
 
 
 # --- watched folders (Settings, Setup; plan library stage 4 I11) ---

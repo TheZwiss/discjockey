@@ -175,7 +175,11 @@ folder in playlists.txt, opaque to the page) is sent back ticked to `start_sync`
 change, or an hour after its last save, so every process finds it. `presets` are the "how many" choices (`key`, `label`,
 `downloads`, the ids it ticks `selected`) for the actions in the Sync scope (settings.json's `sync_scope`) and
 `default_how_many` the key to start from (`fits` when offered, else `all`); null `plan_id`, no presets before the first
-read. Each row says `why` it is planned; a row of `groups` also the `section` it stands under and whether the switches
+read. Each preset also carries `chip_text`, its words on a chip; `stands_for`, the choices a person may have kept that
+mean it now (a kept choice stands under one preset or under none, so it is matched without working out any number); and
+`outlook`, what `sync_outlook` answers for its `selected`, so that a chip costs no call. A plain `sync plan` page prints
+none of the three (`--verbose` does).
+Each row says `why` it is planned; a row of `groups` also the `section` it stands under and whether the switches
 leave it out (`left_out`), and `sections` lists, in drawing order, the sections the sync takes rows from. A fact of
 a kind is said once, not per row: `kinds` (and `weekly_kinds`, the two that switch) hold each kind's words, count,
 switch and whether ⊘ is offered; `scope_tracks` and `scope_text` say what the switches leave in. `search` (the

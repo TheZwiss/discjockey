@@ -468,6 +468,12 @@ def deferred_checks_text(n: int) -> str | None:
                   f"{{n:,}} first upgrade checks of your imported music wait for later runs, {allowance}")
 
 
+def how_many_chip(key: str, label: str, downloads: int) -> str:
+    """A "how many" choice's words on its chip: what fits today is its number of downloads marked ✦, every other choice
+    says its `label`."""
+    return f"{downloads:,} ✦" if key == "fits" else label
+
+
 # what the ticked songs of a plan mean before a start (`SyncOutlook`)
 NOTHING_TICKED = "Nothing ticked"
 

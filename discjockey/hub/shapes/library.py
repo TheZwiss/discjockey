@@ -567,9 +567,14 @@ class SyncPreset(TypedDict):
     """One of the "how many" choices of a plan."""
     key: Annotated[Literal["5", "10", "25", "50", "fits", "all"], F("The choice.", shown=False)]
     label: Annotated[str, F("Its words (\"10\", \"7 · fits today\", \"All 12\").")]
+    chip_text: Annotated[str, F("Its words on a chip: \"10\", \"7 ✦\" for what fits today, \"All 12\".", shown=False)]
     downloads: Annotated[int, F("How many downloads it ticks.")]
+    stands_for: Annotated[list[str], F("The choices a person may have kept that mean this one now, its own first (25 with "
+                                       "8 downloads is \"All 8\"). A choice stands under one choice or under none: \"fits\" "
+                                       "with nothing left today under none.", shown=False)]
     selected: Annotated[list[str], F("The ids of the actions it ticks: every action in the Sync scope that is no download "
                                      "and the first downloads in scope, in the order the sync works.", shown=False)]
+    outlook: Annotated[SyncOutlook, F("What its ticks mean before a start: `sync_outlook` of `selected`.")]
 
 
 @shape

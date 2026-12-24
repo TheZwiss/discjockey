@@ -58,6 +58,9 @@ const ENGINE_ONLY_FNS = new Set([
   // undo rows' words and a skipped move's tone are the engine's; MovesPanel, TidyList and ChangePanel read the fields
   // (`save_count` is asked with the answer the person's ticks and switches make)
   'tidy_rows', 'tidy_count', 'save_count', 'save_outcome', 'undo_rows', 'skip_tone',
+  // the "how many" choices (V6.7/V6.8, E7a6a): the window builds none from the rows, it reads `presets`; its own
+  // matching of a kept choice (`presetN`, `presetSelected`, `shownPreset`) is pinned in planModel.test.ts until W7a3
+  'how_many',
   // the move log's words (V6.11/V6.12, E2a): when a batch ran, what its Undo says, the undo preview's and a result's undo words;
   // the window's reads of them follow in W2a (`save_headline` keeps a window twin: the save question's heading follows the switches)
   'run_when', 'batch_undo', 'undo_texts', 'undo_blocked',

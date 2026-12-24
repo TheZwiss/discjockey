@@ -36,6 +36,8 @@ import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
 import { autoReadDue, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
   runTime, startBlockedText, syncOutlook, waitingAnswersText } from './syncPlan';
+import { howMany } from './plan';
+import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
 import { compareLines } from './folders';
@@ -70,6 +72,12 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   run_time: runTime,
   sync_outlook: syncOutlook,
   start_blocked_text: startBlockedText,
+  // the "how many" choices, what each does and which kept choice it means now (V6.7/V6.8, E7a6a); the engine answers
+  // the pair (choices, default)
+  how_many: (rows: Parameters<typeof howMany>[0], money: Money, sections: string[]) => {
+    const made = howMany(rows, money, sections);
+    return [made.presets, made.default_how_many];
+  },
   // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
   // second line are given
   todo_row: (item: RowSource, name?: string, sub?: string) =>

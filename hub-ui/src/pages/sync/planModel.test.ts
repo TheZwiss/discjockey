@@ -157,7 +157,7 @@ describe('scope and sections', () => {
 describe('how many', () => {
   // the engine's answers (views.how_many), as `sync_preview` carries them
   const engine = (rows: [SyncPreset['key'], string, number, string[]][]): SyncPreset[] =>
-    rows.map(([key, label, downloads, selected]) => ({ key, label, downloads, selected }));
+    rows.map(([key, label, downloads, selected]) => ({ key, label, downloads, selected })) as SyncPreset[];
   const few = engine([['5', '5', 5, ['m', 'a', 'b', 'c', 'd', 'e']], ['all', 'All 8', 8, ['m', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']]]);
   const tight = engine([['5', '5', 5, ['a']], ['fits', '10 · fits today', 10, ['b']], ['25', '25', 25, ['c']], ['all', 'All 195', 195, ['d']]]);
   it('maps the engine\'s choices to the page\'s chips: keys, counts and words', () => {
@@ -443,7 +443,7 @@ describe('run panel (9B)', () => {
   });
   it('marks the amount that fits today with ✦', () => {
     const list = enginePresets([['5', 5], ['10', 10], ['25', 25], ['50', 50], ['fits', 64], ['all', 195]].map(([key, n]) => ({
-      key: key as SyncPreset['key'], label: key === 'all' ? 'All 195' : String(key), downloads: n as number, selected: [] })));
+      key: key as SyncPreset['key'], label: key === 'all' ? 'All 195' : String(key), downloads: n as number, selected: [] as string[] })) as SyncPreset[]);
     expect(howManyOptions(list).map((o) => [o.key, o.label])).toEqual([
       ['5', '5'], ['10', '10'], ['25', '25'], ['50', '50'], ['fits', '64 ✦'], ['all', 'All 195']]);
   });

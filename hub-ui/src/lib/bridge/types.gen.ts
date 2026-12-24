@@ -3015,13 +3015,22 @@ export type SyncPreset = {
   key: '5' | '10' | '25' | '50' | 'fits' | 'all';
   /** Its words ("10", "7 · fits today", "All 12"). */
   label: string;
+  /** Its words on a chip: "10", "7 ✦" for what fits today, "All 12". */
+  chip_text: string;
   /** How many downloads it ticks. */
   downloads: number;
+  /**
+   * The choices a person may have kept that mean this one now, its own first (25 with 8 downloads is "All 8").
+   * A choice stands under one choice or under none: "fits" with nothing left today under none.
+   */
+  stands_for: string[];
   /**
    * The ids of the actions it ticks: every action in the Sync scope that is no download and the first
    * downloads in scope, in the order the sync works.
    */
   selected: string[];
+  /** What its ticks mean before a start: `sync_outlook` of `selected`. */
+  outlook: SyncOutlook;
 };
 /** One group of the preview's actions. */
 export type PreviewGroup = {

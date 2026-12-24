@@ -36,7 +36,9 @@ TEXT = "_text"
 # prints it under Actions. And a row's dimming (`dim`, `dim_text`): it says again what `enabled`,
 # `in_playlists` and `file_state` say. And the words of a duplicate group's buttons (`keep_text` of a file,
 # `keep_all_text` and its hint): the command line takes `duplicate keep`, and they restate the files' own facts. And the
-# filter strips of To-do and the Library (`filters`): their counts are under Chips, the rest is drawing
+# filter strips of To-do and the Library (`filters`): their counts are under Chips, the rest is drawing. A "how many"
+# choice's short words on its chip (`chip_text`, beside `label`), the kept choices it means now (`stands_for`) and what
+# it does (`outlook`): a block and a table of every section per choice would bury the plan
 VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
                           "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
                           "by_quality_text", "also_count_text", "dim", "dim_text", "head_action", "keep_text",
@@ -51,7 +53,8 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           # how a batch ended, as a page says it (`BatchEnd`): the message and the rows say it here
                           "end",
                           # the window's own cue to start its automatic read: no command reads by itself
-                          "auto_read_due"})
+                          "auto_read_due",
+                          "chip_text", "stands_for", "outlook"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere

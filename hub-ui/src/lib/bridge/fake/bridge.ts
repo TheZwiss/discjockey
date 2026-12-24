@@ -212,7 +212,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       onFreeze: opts.onFreeze });
     // the newest sync of the folder is now the Terminal's, as the registry has it (any `via`): the plan it ran, every row ticked
     const p = preview();
-    const plan = numberPlan(p, s.scope);
+    const plan = numberPlan(p, s.scope, moneys(s));
     lastSync = { job: TERMINAL_JOB, args: { plan_id: plan.plan_id!, selected: p.groups.flatMap((g) => g.actions).map((a) => a.id) }, ended: null };
     return terminal;
   };
@@ -935,7 +935,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const m = membersOf(s, sidebarOf(s, 0, false));
       for (const a of [...p.groups.flatMap((g) => g.actions), ...p.never]) a.in = m.of(a);
       // the ids, the plan's id, the "how many" presets, the sections and each row's section, as the engine gives them
-      const plan = numberPlan({ ...p, collections: m.names }, s.scope);
+      const plan = numberPlan({ ...p, collections: m.names }, s.scope, moneys(s));
       knowPlan(plan.plan_id!, p.groups.flatMap((g) => g.actions), plan.sections);
       const empty = p.actions ? null : 'up_to_date' as const;
       return ok({ read_status: status, auto_read_due: autoReadDue(status, empty, syncRunning()), counts: p.counts, groups: p.groups, estimate: p.estimate, never: p.never,
@@ -1000,7 +1000,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     async job_status() {
       if (!lastSync && s.lastSyncRows) {   // the scenario's started sync (the running job): its ticked rows by the plan's ids, as the registry has them
         const p = preview();
-        const plan = numberPlan(p, s.scope);
+        const plan = numberPlan(p, s.scope, moneys(s));
         const rows = p.groups.flatMap((g) => g.actions).filter((a) => s.lastSyncRows!.some((r) => r.kind === a.kind && r.track_id === a.track_id));
         lastSync = { job: job?.id ?? 'job:00000000', args: { plan_id: plan.plan_id!, selected: rows.map((a) => a.id) }, ended: null };
       }

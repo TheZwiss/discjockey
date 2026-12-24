@@ -19584,6 +19584,11 @@
       "additionalProperties": false,
       "description": "One of the \"how many\" choices of a plan.",
       "properties": {
+        "chip_text": {
+          "description": "Its words on a chip: \"10\", \"7 ✦\" for what fits today, \"All 12\".",
+          "type": "string",
+          "x-shown": false
+        },
         "downloads": {
           "description": "How many downloads it ticks.",
           "type": "integer",
@@ -19606,8 +19611,21 @@
           "type": "string",
           "x-shown": true
         },
+        "outlook": {
+          "$ref": "#/$defs/SyncOutlook",
+          "description": "What its ticks mean before a start: `sync_outlook` of `selected`.",
+          "x-shown": true
+        },
         "selected": {
           "description": "The ids of the actions it ticks: every action in the Sync scope that is no download and the first downloads in scope, in the order the sync works.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "x-shown": false
+        },
+        "stands_for": {
+          "description": "The choices a person may have kept that mean this one now, its own first (25 with 8 downloads is \"All 8\"). A choice stands under one choice or under none: \"fits\" with nothing left today under none.",
           "items": {
             "type": "string"
           },
@@ -19618,8 +19636,11 @@
       "required": [
         "key",
         "label",
+        "chip_text",
         "downloads",
-        "selected"
+        "stands_for",
+        "selected",
+        "outlook"
       ],
       "type": "object"
     },
