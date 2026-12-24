@@ -9492,7 +9492,7 @@
           "x-shown": false
         },
         "sound_checked": {
-          "description": "False for an imported file whose sound is not judged yet (its quality is the codec's guess for now: the page says \"sound not checked yet\").",
+          "description": "False for an imported file whose sound is not judged, not yet or because the check failed (its quality is the codec's guess: the page says \"sound not checked yet\").",
           "type": "boolean",
           "x-shown": true
         },
@@ -21655,7 +21655,7 @@
           "x-shown": false
         },
         "sound_checked": {
-          "description": "False: an imported file whose sound isn't judged yet; `quality_line` then ends \"sound not checked yet\".",
+          "description": "False: an imported file whose sound isn't judged (not yet, or the check failed); `quality_line` then ends \"sound not checked yet\".",
           "type": "boolean",
           "x-shown": true
         },

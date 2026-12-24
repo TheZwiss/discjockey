@@ -1222,7 +1222,10 @@ export type Cutoff = {
  * `file_state` but `here`.
  */
 export type TrackDetail = TrackRow & {
-  /** False: an imported file whose sound isn't judged yet; `quality_line` then ends "sound not checked yet". */
+  /**
+   * False: an imported file whose sound isn't judged (not yet, or the check failed); `quality_line` then ends
+   * "sound not checked yet".
+   */
   sound_checked: boolean;
   /**
    * Whether the file is there now, decided per watched folder and, for a song whose file waits as missing, by
@@ -3048,8 +3051,8 @@ export type LibraryFilterChip = {
  */
 export type LibraryRow = TrackRow & {
   /**
-   * False for an imported file whose sound is not judged yet (its quality is the codec's guess for now: the
-   * page says "sound not checked yet").
+   * False for an imported file whose sound is not judged, not yet or because the check failed (its quality is
+   * the codec's guess: the page says "sound not checked yet").
    */
   sound_checked: boolean;
   /**

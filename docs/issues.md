@@ -3,6 +3,14 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 62. An unchecked file still shows the codec's guess as its badge in places (found by issue 39 phase 6, fix part FX3-E4a, 2026-12-24)
+
+A file whose sound isn't judged (`models.sound_judged`) says "Not checked" in the Library table and in both details
+panels. The duplicates card (`views.file_side` → `DuplicateChoice.svelte`), the question's file
+(`QuestionDetails.svelte`) and the Playlists page's overlap and track rows (`views._spotify_row`, `ChangePanel.svelte`)
+still draw LOSSLESS or LOSSY from the codec, because their payloads carry no `sound_checked`. Fix direction: the engine
+says it on those payloads too (or leaves their `quality_label` out) and the badge reads it.
+
 ## 61. Never download and adding a bought file: what is still open (found by issue 39 phase 6, fix parts FX3-E3c and E3d, 2026-12-24)
 
 - **The window doesn't draw "Allow downloads" yet.** The song's details send the action (`never_download`, called with
@@ -30,14 +38,6 @@ committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when
   marked away, and `file_missing` for one it marked missing, even when the file is back (drive replugged, file put
   back). A song's card then blocks New track ("Connect your file's drive first") while the dry run of a selection, which
   looks at the disk (`batches.present`), runs it.
-
-## 58. A file whose sound check failed is shown as sound checked (found by issue 39 phase 6, fix part FX3-E1b, 2026-12-24)
-
-`views.sound_checked` leaves out only `import_state: "identified"`. A file whose sound check raised (`unreadable`, its own
-song already made by the tags pass) has the same codec-only status and no cutoff, so the Library shows it as LOSSLESS or
-LOSSY, counts it by quality and lets the CDJ and upgrade rules act on it. The duplicate recommendation already treats it
-as unchecked (`db.group_files`, `DupFile.checked`). Fix direction: one rule for both, deciding what such a row says
-(it is listed under "Couldn't read" already).
 
 ## 57. Two small faults the pictures show (found by issue 39 phase 6, fix part W5e, 2026-12-23)
 

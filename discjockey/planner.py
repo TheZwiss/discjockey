@@ -12,7 +12,7 @@ from .identify import SAME_LENGTH_MS, compare
 from .library import op_paths
 from .matching import normalize, normalize_artist
 from .models import (Action, DuplicateGroup, FetchedPlaylist, Outcome, Placed, Plan, Question, SourceTrack,
-                     file_missing, group_id, is_own, track_of)
+                     file_missing, group_id, is_own, sound_judged, track_of)
 from .names import expected_stem, fold
 
 LOSSY = ("not_lossless", "fake_lossless")
@@ -569,7 +569,7 @@ def plan(fetched: list[FetchedPlaylist], state: dict, files: list[str], today: d
     for n, (_, key) in enumerate(own_checks):
         actions.append(Action("upgrade", key, "", track_of(key, tracks[key]), (len(fetched), n)))
     # rule 5: an imported file waits for its sound check before any upgrade check (D1)
-    actions = [a for a in actions if a.kind != "upgrade" or tracks[a.track_id].get("import_state") in (None, "done")]
+    actions = [a for a in actions if a.kind != "upgrade" or sound_judged(tracks[a.track_id].get("import_state"))]
     actions.sort(key=lambda a: (KIND_RANK[a.kind], a.order))
     actions, deferred = _cap_first_checks(actions, tracks, first_checks)
     return Plan(new_state, actions, ambiguous, dropped, notes, never, questions, duplicates, deferred)

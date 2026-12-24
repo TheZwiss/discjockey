@@ -26,7 +26,7 @@ from .models import (FILE_AUDIO_KEYS, OWN_PREFIX, AddedFolder, AiffBatchRow, Aif
                      DuplicateGroup, FetchedPlaylist, FileAudio, ImportCounts, ImportRow, KnownFile, MoveRow,
                      NOT_OPENABLE, LoadedRead, OwnFacts, PlannedMove, PlaylistInfo, PlaylistLine, PlaylistRecord,
                      ReadHead, RecordedTrack, RemovalCounts, ScanResult, SourceTrack, StoredRead, WatchedFolder,
-                     group_id, is_own, split_token, token)
+                     group_id, is_own, sound_judged, split_token, token)
 from .names import expected_stem
 from .planner import ENTRY_KEYS
 
@@ -1986,12 +1986,12 @@ def group_files(conn: sqlite3.Connection, gid: str) -> list[DupFile]:
     rows = conn.execute(
         "SELECT f.id, s.key, f.folder, f.path, f.status, f.cutoff_hz, f.source_format, f.online, s.in_playlists, "
         "f.held = 0 AND f.missing_since IS NULL AND f.ambiguous IS NULL, "
-        "f.import_state IS NULL OR f.import_state = 'done' "  # NULL: a song's own download, judged by the sync
+        "f.import_state "
         f"FROM files f LEFT JOIN songs s ON s.id = f.song WHERE f.id IN ({', '.join('?' * len(ids))}) ORDER BY f.id",
         ids)
     return [DupFile(i, key, folders.path(folder, rel), status, cutoff, fmt, bool(online), bool(in_playlists),
-                    bool(usable), bool(checked))
-            for i, key, folder, rel, status, cutoff, fmt, online, in_playlists, usable, checked in rows]
+                    bool(usable), sound_judged(import_state))
+            for i, key, folder, rel, status, cutoff, fmt, online, in_playlists, usable, import_state in rows]
 
 
 # --- the AIFF batches (plan rekordbox stage B §1.7): Same track / Convert runs over a list of tracks ---

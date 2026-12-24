@@ -38,12 +38,14 @@ import { problemDetail, problemWords, readWords, sentence } from './problemWords
 
 /** What the cutoff card reads of a song's record, as the fake's track has it. */
 type CutoffRecord = { status: FakeTrack['status']; cutoff_hz: number | null; path?: string | null; import_state?: string };
-const cutoffTrack = (e: CutoffRecord) => ({ status: e.status, cutoff_hz: e.cutoff_hz, unchecked: e.import_state === 'identified', path: e.path });
+/** As models.sound_judged, the other way round: the fake's `unchecked` for a record's `import_state`. */
+const unchecked = (state?: string) => state !== undefined && state !== 'done';
+const cutoffTrack = (e: CutoffRecord) => ({ status: e.status, cutoff_hz: e.cutoff_hz, unchecked: unchecked(e.import_state), path: e.path });
 /** A song's record as the engine keeps it (the `in_todo` cases), as the fake's track. */
 type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_playlists: boolean; hidden?: boolean; upgrade?: object;
   import_state?: string; missing_since?: string; file_gone?: boolean };
 const fakeTrackOf = (id: string, e: SongRecord) => ({ track_id: id, status: e.status, cutoff_hz: e.cutoff_hz, in_playlists: e.in_playlists,
-  hidden: !!e.hidden, upgrade: e.upgrade ?? null, other: null, own: id.startsWith('local:'), unchecked: e.import_state === 'identified',
+  hidden: !!e.hidden, upgrade: e.upgrade ?? null, other: null, own: id.startsWith('local:'), unchecked: unchecked(e.import_state),
   missing: e.missing_since ? { since: e.missing_since } : undefined, fileGone: !!e.file_gone }) as unknown as FakeTrack;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */

@@ -91,6 +91,14 @@ def in_playlists(e: Mapping) -> bool:
     return bool(e.get("in_playlists", True))
 
 
+def sound_judged(import_state: str | None) -> bool:
+    """Whether a file's sound has been judged, from its row's `import_state`: None is a song's own download (judged by
+    the sync), "done" a file the import checked. Until then (read but not checked yet, or the check failed: the next
+    import tries it again) its quality is only the codec's guess, so no count, filter, recommendation or upgrade rule
+    takes it."""
+    return import_state in (None, "done")
+
+
 def snapshot(entry: dict | None) -> dict | None:
     """What a read shows of an entry's record; its `rev` is made from it: the status, which file stands (path, and the
     source it came from) and which better version waits (its file, source and when it was found)."""

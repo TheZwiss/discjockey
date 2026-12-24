@@ -24,7 +24,7 @@ from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
                       PlaylistRecord, Question, WatchedFolder, file_missing, in_playlists, is_own, rev as record_rev,
-                      shown_offers, split_token, track_link as key_link)
+                      shown_offers, sound_judged, split_token, track_link as key_link)
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
@@ -123,9 +123,9 @@ def quality_label(e: dict) -> str:
 
 
 def sound_checked(e: dict) -> bool:
-    """False while an imported file has only the codec's provisional quality (import_state "identified": tags read,
-    sound not judged yet, plan library stage 4 D1). Every count of qualities leaves such a file out."""
-    return e.get("import_state") != "identified"
+    """False while an imported file has only the codec's provisional quality (`models.sound_judged`, plan library stage
+    4 D1). Every count of qualities leaves such a file out."""
+    return sound_judged(e.get("import_state"))
 
 
 def quality_counts(entries: list[dict]) -> dict:
@@ -809,7 +809,7 @@ def downloads(state: dict, settings: Settings, qobuz_signed_in: bool, profile_na
                         "browser_name": BROWSERS[a.browser] if a else None, "profile": a.profile if a else None,
                         "profile_name": profile_names.get(service) if a else None, "last_check": check,
                         "tracks": sum(1 for e in lossy if e["source"] == ACCOUNT_SOURCE[service] and premium(e))}
-    out["library"] = {"lossless": sum(1 for e in live if e.get("status") == "lossless"),
+    out["library"] = {"lossless": sum(1 for e in live if e.get("status") == "lossless" and sound_checked(e)),
                       "account": sum(1 for e in lossy if premium(e)),
                       "free": sum(1 for e in lossy if not premium(e))}
     share = qobuz_share(out)
@@ -4058,11 +4058,11 @@ def playlist_track_marks(track: dict) -> dict:
 
 
 def _quality_of_tracks(tracks: list, state: dict) -> dict:
+    """A playlist's songs by quality (`quality_counts`), the ones without a record as missing."""
     by_id = _entries_by_id(state)
-    by = {q: 0 for q in QUALITIES}
-    for t in tracks:
-        e = by_id.get(t.key)
-        by[quality_class(e) if e else "missing"] += 1
+    held = [by_id.get(t.key) for t in tracks]
+    by = quality_counts([e for e in held if e])
+    by["missing"] += sum(1 for e in held if not e)
     return by
 
 

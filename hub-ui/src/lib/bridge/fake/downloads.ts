@@ -59,7 +59,7 @@ export function downloads(s: FakeState): DownloadsView {
   return withWords({
     qobuz: { state: qstate, last_check: q, tracks: live.filter((t) => t.source === 'qobuz').length },
     youtube: account('youtube'), soundcloud: account('soundcloud'),
-    library: { lossless: live.filter((t) => t.status === 'lossless').length,
+    library: { lossless: live.filter((t) => t.status === 'lossless' && !t.unchecked).length,
       account: lossy.filter(premium).length, free: lossy.filter((t) => !premium(t)).length },
   }, dateOnly(s.now));
 }

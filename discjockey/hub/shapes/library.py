@@ -728,8 +728,8 @@ class LibraryRow(TrackRow):
     """One row of the Library: a song's row with what the table needs. The user's own songs (the import) are in no
     folder: `folder` is empty and `in_playlists` false."""
     sound_checked: Annotated[bool, F(
-        "False for an imported file whose sound is not judged yet (its quality is the codec's guess for now: the page "
-        "says \"sound not checked yet\").")]
+        "False for an imported file whose sound is not judged, not yet or because the check failed (its quality is the "
+        "codec's guess: the page says \"sound not checked yet\").")]
     file_state: Annotated[LibraryFileState, F(
         "Whether the row's file is there now, decided per watched folder (`file_missing` is the stored mark of a file "
         "that waits as missing, issue 43); a row that is not `here` does not play. `no_file`: a playlist song that "

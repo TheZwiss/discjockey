@@ -291,7 +291,7 @@ read and holds nothing, both come with `empty: "no_match"` even without search t
 `view`, `folder_kind` and `read_at`.
 
 *Rows.* Shape: `Library` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
-A row with `sound_checked: false` (an imported file whose sound isn't judged yet, `import_state` `identified`) is left out of
+A row with `sound_checked: false` (an imported file whose sound isn't judged: `import_state` `identified`, not checked yet, or `unreadable`, the check failed and the next import tries it again) is left out of
 the quality chips (Lossless, Good lossy, Weak, Fake), of `summary.by_quality` and `summary.lossless_share` (a share of the
 checked files), and it sorts after every checked file by quality; it still counts under All and in `summary.tracks`.
 `file_state` is read now exactly as `track()`'s (below: the live away set of the import folders, a stored `online = 0`

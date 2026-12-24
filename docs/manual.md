@@ -400,7 +400,9 @@ there from the Trash) is added as a song of your own and stays where you put it.
   where it stopped." The import doesn't restart by itself during the session; **Continue import**, or opening the
   window again, carries on exactly where it stopped. After a crash or a power cut it picks up the same way.
   In the Terminal, `discjockey import run` does the same.
-- **Couldn't read:** files that can't be read are listed with the reason and tried again at the next import.
+- **Couldn't read:** files that can't be read are listed with the reason and tried again at the next import. A file
+  whose sound check failed stays "sound not checked yet" in Library until then: it counts under no quality, and gets no
+  upgrade check.
 - While it runs, actions that change your files (a sync, a tidy-up) say "Discjockey is importing your music…" and
   don't start. Stop the import in Settings → Watched folders, then go ahead; it carries on later.
 - A sync in the Terminal never imports; `import run` does.

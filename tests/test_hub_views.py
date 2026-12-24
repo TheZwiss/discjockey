@@ -24,6 +24,10 @@ NOW = datetime(2026, 10, 20, 21, 47)
 SETUP_OK = {"complete": True, "playlists": True}
 
 
+# read but not judged yet, and the check that failed (the next import tries it again): both only have the codec's guess
+UNJUDGED = pytest.mark.parametrize("unjudged", ["identified", "unreadable"])
+
+
 def e(status="lossless", folder="A", cutoff=None, in_playlists=True, **kw):
     entry = dict.fromkeys(ENTRY_KEYS)
     entry.update(aliases=[], artist="Artist", title="Song", duration_ms=180000, folder=folder, status=status,
@@ -1332,6 +1336,14 @@ def test_playlists_page():
     moved = {**PL_STATE, "tracks": {**PL_STATE["tracks"], "a": {**PL_STATE["tracks"]["a"], "folder": "Powertrance"},
                                     "b": {**PL_STATE["tracks"]["b"], "folder": "Powertrance", "placed_by": "user"}}}
     assert views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, moved)["tidy"]["waiting"] == 1  # yours: not counted
+
+
+@UNJUDGED
+def test_the_playlists_quality_tally_leaves_out_a_file_whose_sound_is_not_checked(unjudged):
+    held = {**PL_STATE, "tracks": {**PL_STATE["tracks"], "b": {**PL_STATE["tracks"]["b"], "import_state": unjudged}}}
+    tally = lambda st: views.playlists(Loaded(OLD, "v1", None), PL_TRACKS, {}, st)["rows"][1]["quality"]
+    before, after = tally(PL_STATE), tally(held)
+    assert sum(after.values()) == sum(before.values()) - 1 and after["missing"] == before["missing"]
 
 
 def test_playlists_page_fields():
@@ -2859,9 +2871,10 @@ def test_a_bought_file_the_sync_adopted_stays_bought_with_its_own_added_day():
     assert views.track_row("t1", without)["added"] is None  # first_seen stands in for an own file only
 
 
-def test_files_whose_sound_is_not_checked_yet_are_left_out_of_every_quality_count():
-    st = state(a=e(), b=e("not_lossless", cutoff=16000), **{"local:1": own(import_state="identified"),
-                                                           "local:2": own(import_state="identified", file_id=8, path="/x/b.mp3"),
+@UNJUDGED
+def test_files_whose_sound_is_not_checked_yet_are_left_out_of_every_quality_count(unjudged):
+    st = state(a=e(), b=e("not_lossless", cutoff=16000), **{"local:1": own(import_state=unjudged),
+                                                           "local:2": own(import_state=unjudged, file_id=8, path="/x/b.mp3"),
                                                            "local:3": own(file_id=9)})
     out = views.library(st, "all", None, "", "all", "artist", today=TODAY, lines=[])
     assert out["summary"]["tracks"] == 5 and out["chips"]["all"] == 5
@@ -2873,17 +2886,20 @@ def test_files_whose_sound_is_not_checked_yet_are_left_out_of_every_quality_coun
     assert [r["track_id"] for r in views.library(st, "all", None, "", "all", "quality", today=TODAY, lines=[])["rows"]][-2:] == ["local:1", "local:2"]
 
 
-def test_a_playlist_file_whose_sound_is_not_checked_yet_is_not_counted_nor_a_to_do():
-    st = state(a=e(), b=e(import_state="identified", source="manual", placed_by="import"))
+@UNJUDGED
+def test_a_playlist_file_whose_sound_is_not_checked_yet_is_not_counted_nor_a_to_do(unjudged):
+    st = state(a=e(), b=e(import_state=unjudged, source="manual", placed_by="import"))
+    assert views.downloads(st, Settings(), True, {}, TODAY)["library"]["lossless"] == 1
     assert views.lossless_share(st)["by_quality"]["lossless"] == 1 and views.lossless_share(st)["total"] == 1
     assert views.folder_bars(st, ["A"])[0]["tracks"] == 2
     assert views.folder_bars(st, ["A"])[0]["lossless_share"] == 1.0
-    lossy = e("not_lossless", import_state="identified")
+    lossy = e("not_lossless", import_state=unjudged)
     assert views._group(lossy) is None and views._group(e("not_lossless")) == "good_lossy"
 
 
-def test_the_detail_of_a_file_whose_sound_is_not_checked_yet_says_so():
-    d = views.track_detail("local:1", own(import_state="identified", source_format="pcm_s16le", placed_by="import"), [], TODAY)
+@UNJUDGED
+def test_the_detail_of_a_file_whose_sound_is_not_checked_yet_says_so(unjudged):
+    d = views.track_detail("local:1", own(import_state=unjudged, source_format="pcm_s16le", placed_by="import"), [], TODAY)
     assert d["sound_checked"] is False and d["quality_line"] == "Your own file (PCM) · sound not checked yet"
     d = views.track_detail("local:2", own(source_format="pcm_s16le", placed_by="import"), [], TODAY)
     assert d["sound_checked"] is True and d["quality_line"] == "Your own file (PCM) · verified lossless"

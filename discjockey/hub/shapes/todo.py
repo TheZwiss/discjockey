@@ -553,8 +553,8 @@ class Cutoff(TypedDict):
 class TrackDetail(TrackRow):
     """One song's details (`track`): the row plus everything the details panel shows. `audio_url` is null for every
     `file_state` but `here`."""
-    sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged yet; `quality_line` then ends "
-                                     "\"sound not checked yet\".")]
+    sound_checked: Annotated[bool, F("False: an imported file whose sound isn't judged (not yet, or the check failed); "
+                                     "`quality_line` then ends \"sound not checked yet\".")]
     file_state: Annotated[Literal["here", "offline", "folder_missing", "file_missing", "no_file"],
                           F("Whether the file is there now, decided per watched folder and, for a song whose file "
                             "waits as missing, by the stored mark (`offline` wins when its drive is away). "

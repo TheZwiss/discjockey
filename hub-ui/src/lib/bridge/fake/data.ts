@@ -85,7 +85,8 @@ export type FakeTrack = {
   /** a playlist song's file when it isn't its Library one: a duplicate's file of the user's own took the song over
    *  (the engine's heir, folders._heir), so the song plays from the import folder now */
   file?: string;
-  /** an own file the import has read but whose sound it hasn't judged yet: its quality is the codec's guess */
+  /** an own file the import has read but whose sound it hasn't judged (not yet, or the check failed): its quality is
+   *  the codec's guess */
   unchecked?: boolean;
   /** an own file that isn't there to play (the contract's file_state): its drive is away, its folder isn't found, or
    *  the file went since the last scan; it has a path, but the player and the spectrum can't reach it */
