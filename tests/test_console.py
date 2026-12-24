@@ -2,7 +2,8 @@ import io
 
 from discjockey.console import ConsolePrinter
 from discjockey.events import (
-    ActionFinished, ActionStarted, BatchProgress, Message, Progress, Result, StepChanged, Waiting,
+    AccountUsage, ActionFinished, ActionStarted, BatchProgress, Checked, Message, Progress, Result, SourceChosen,
+    StepChanged, Waiting,
 )
 from discjockey.models import Action, SourceTrack
 
@@ -104,3 +105,26 @@ def test_a_batch_prints_in_its_own_words():
     p(BatchProgress(3, 0, 2, "t1", "Artist - Title", "Making AIFF", "0 of 2 made AIFF"))
     p(BatchProgress(0, 1, 2, "t2", "Other - Song", "Adding as new tracks", "1 of 2 added as new"))
     assert out.getvalue() == "Making AIFF 1 of 2: Artist - Title\nAdding as new tracks 2 of 2: Other - Song\n"
+
+
+def test_a_song_keeps_its_source_its_length_check_and_the_count_as_lines():
+    p, out = printer()
+    p(AccountUsage("qobuz", 12, 60))  # a sync's start: before the first song, so at the margin
+    p(ActionStarted(1, 1, A))
+    p(SourceChosen("t1", "qobuz", "exact", "Song", 192.0))
+    p(StepChanged("t1", "download"))
+    p(AccountUsage("qobuz", 13, 60))
+    p(Checked("t1", 192.0, 192.0, "flac", True))
+    p(ActionFinished(A, Result("new_lossless", "Hard_Bounce", "Artist", "Song", "t1", "")))
+    lines = [line.split("\r")[-1] for line in out.getvalue().split("\n")]
+    assert lines == ["Qobuz 12 of 60 today", "[1/1] Downloading [Hard_Bounce] Artist - Song",
+                     "    Qobuz · exact Qobuz track", "    Qobuz 13 of 60 today",
+                     "    Length matches (3:12 = playlist 3:12)", "    -> lossless", ""]
+
+
+def test_a_length_that_differs_is_a_warning_and_an_unknown_one_prints_nothing():
+    p, out = printer()
+    p(Checked("t1", 192.0, 0.0, "flac", False))
+    assert out.getvalue() == ""
+    p(Checked("t1", 192.0, 268.0, "flac", False))
+    assert out.getvalue() == "  ! Length differs (3:12, playlist 4:28)\n"
