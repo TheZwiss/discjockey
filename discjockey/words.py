@@ -2691,6 +2691,13 @@ SAME_TRACK_LINE = {
     "cloud": "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
     "file_missing": "Same track needs your file where Discjockey expects it. Put it back, then try again.",
     "away": "Same track needs your file's drive connected. Connect it, then try again.",
+    "folder_missing": "Same track needs your file's folder, which isn't found. Put it back, then try again.",
+}
+# why New track is off too, by the same keys: it can't run without the file either
+NEW_TRACK_NEEDS_FILE = {
+    "away": "Connect your file's drive first",
+    "folder_missing": "Put your file's folder back first",
+    "file_missing": "Put your file back first",
 }
 SAME_EDIT_NEEDED = "Same track needs the same edit"
 MEASURED_MATCH_NEEDED = "Same track needs a measured match"
@@ -2704,7 +2711,8 @@ NOTHING_TO_DISCARD = "None of these has a new version"
 # window's `SAME_TRACK_WHY`, verbatim (merging them with `rekordbox.preview.REASON_WORDS` is the batch's work)
 SAME_TRACK_SHORT = {
     "needs_choice": "needs your choice", "no_upgrade": "no new version waiting", "file_missing": "its file is missing",
-    "away": "drive not connected", "rekordbox_unreadable": "rekordbox's library can't be opened",
+    "away": "drive not connected", "folder_missing": "folder not found",
+    "rekordbox_unreadable": "rekordbox's library can't be opened",
     "timing": "analyse it again in rekordbox", "not_analysed": "not analysed in rekordbox yet",
     "cloud": "in rekordbox's Cloud Library Sync", "rekordbox_open": "rekordbox is open",
     "busy": "rekordbox is being changed elsewhere", "unclean": "rekordbox didn't close normally",
@@ -2717,6 +2725,12 @@ NEW_REKORDBOX_TRACKS = "rekordbox lists them as new tracks"
 CUES_MAY_NEED_SETTING = "Cues may need setting again"
 NONE_SAME_TRACK = "None of these can stay the same track: each row says why"
 NONE_THIS_WAY = "None of these can be replaced this way"
+
+
+def upgrade_reason(reason: str | None, folder_gone: bool) -> str | None:
+    """The key the upgrade's words are looked up under, from an eligibility reason: `away` covers a drive that isn't
+    connected and a watched folder that isn't found (`folder_gone`: moved, renamed or deleted), which are said apart."""
+    return "folder_missing" if folder_gone and reason == "away" else reason
 
 
 def same_track_short(reason: str | None) -> str:
@@ -2884,12 +2898,13 @@ def replace_label(lossless: bool, n: int | None = None) -> str:
     return f"Replace {count(n)} with {'lossless' if lossless else 'the better versions'}"
 
 
-def new_track_summary(fits: bool, new_aiff: bool) -> str:
-    """New track's line while Same track is picked. `fits`: the two versions measured as the same edit; `new_aiff`: the
-    old file isn't an AIFF, so rekordbox's Relocate (which offers only files of the same type) can't take the new one."""
+def new_track_summary(fits: bool, relocate: bool) -> str:
+    """New track's line while Same track is picked. `fits`: the two versions measured as the same edit; `relocate`:
+    rekordbox's Relocate can take the new file, so the old track keeps its cues (there is a rekordbox, and the old file
+    is an AIFF too: Relocate offers only files of the same type)."""
     if not fits:
         return "Set the cues again"
-    return "Set the cues again, on the same beats" if new_aiff else "Relocate your old track to keep cues"
+    return "Relocate your old track to keep cues" if relocate else "Set the cues again, on the same beats"
 
 
 def same_track_reason_text(why_not: str | None, result: str) -> str:

@@ -1139,14 +1139,20 @@ def track_row(track_id: str, e: dict, cover: Url | None = None) -> dict:
             "cover_url": cover(track_id, e) if cover else None, "rev": record_rev(e)}
 
 
-def cue_text(alignment: dict | None, can_swap: bool = True) -> str:
+def cue_text(alignment: dict | None, can_swap: bool = True, rekordbox: bool = True, new_aiff: bool = False) -> str:
     """The line under a parked better version: what the measurement says about the cue points, and what that means
     for the way it goes in. Only a swap (AIFF only) keeps the rekordbox entry and its cues; a file that cannot be
     swapped goes in as a new file, which rekordbox sees as a new entry; its Relocate offers only files of the same type
-    (live test 2026-11-17), so the cues are set on the new entry."""
+    (live test 2026-11-17), so the cues are set on the new entry. `rekordbox` False (none on this Mac): there is no
+    entry to speak of, and with `new_aiff` (the file becomes a new AIFF) no cues that stay by themselves."""
     a = alignment or {}
     result = a.get("result")
     ms = abs(a.get("offset_ms") or 0)
+    if not rekordbox:
+        if result == "different":
+            return "doesn't match: set the cues again"
+        if new_aiff and result in ("exact", "shifted"):
+            return "same edit: cues set at the same times land on the same beats"
     if result in ("exact", "shifted") and not can_swap:
         same = "same edit" if result == "exact" else f"same edit, {ms:.0f} ms apart"
         return f"{same}, but a new rekordbox entry: set its cues there"
@@ -1515,19 +1521,19 @@ def upgrade_detail(e: dict, rb: RekordboxStatus | None, auto_on: bool, same_trac
 
 
 def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
-                  rb: RekordboxStatus | None = None, present: str = "here", auto_on: bool = True) -> dict | None:
+                  rb: RekordboxStatus | None = None, file_state: str = "here", auto_on: bool = True) -> dict | None:
     """The parked version as the panel reads it. `swap_possible` is "Same track is possible" (the quick answer for
     this file, `same_track_reason`; `why_not` is its reason key, null when it is), `swap_how` how it would go
     (`in_place`: an AIFF takes the audio; `new_aiff`: a new AIFF with a clean name, rekordbox's track pointed at it),
-    `rekordbox` the cached library state. Stage C: `auto_waits` that the sync met rekordbox open for it (only while
-    `auto_on`, the switch, and Same track is possible), `auto_refused` the sync's refusal recorded on it (`{reason,
-    message, at}` or null; shown whatever the switch says, but not while it waits: waiting is said first, as the row's
-    `detail` does)."""
+    `rekordbox` the cached library state. `file_state` (`views.file_state`) is where the current file is. Stage C:
+    `auto_waits` that the sync met rekordbox open for it (only while `auto_on`, the switch, and Same track is
+    possible), `auto_refused` the sync's refusal recorded on it (`{reason, message, at}` or null; shown whatever the
+    switch says, but not while it waits: waiting is said first, as the row's `detail` does)."""
     if not up:
         return None
     from . import actions  # at call time: actions imports catalog, which imports this module
     alignment = up.get("alignment") or {"result": "unknown"}
-    why_not = same_track_reason(e, rb, present)
+    why_not = same_track_reason(e, rb, present_of(file_state))
     waits = auto_waits_mark(up, auto_on, why_not)
     block = {"file": up["file"], "source": up["source"], "source_name": SHORT_SOURCE.get(up["source"]),
              "source_id": up.get("source_id"), "found": up.get("found"),
@@ -1535,7 +1541,9 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
              "quality_line": quality_line(up["source"], up.get("source_format") or "flac", up.get("status", "lossless"),
                                           up.get("cutoff_hz"), up.get("kbps")),
              "format_line": upgrade_format(up),
-             "alignment": alignment, "cue_text": cue_text(alignment, same_track_format_ok(e, rb)),
+             "alignment": alignment,
+             "cue_text": cue_text(alignment, same_track_format_ok(e, rb), (rb or UNKNOWN_REKORDBOX).state != "none",
+                                  not swap_possible(e)),
              **edit_words(alignment),
              "swap_safe": alignment.get("result") in ("exact", "shifted"),
              "swap_possible": why_not is None,
@@ -1545,15 +1553,17 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
              "auto_refused": None if waits else auto_refused_view(up), "auto_waits": waits,
              "audio_url": media(track_id, {**e, "path": up["file"]}) if media else None}
     block["discard"] = actions.discard_button([track_id])
-    block["ways"] = upgrade_ways(block, track_id)
+    block["ways"] = upgrade_ways(block, track_id, file_state == "folder_missing")
     return block
 
 
-def upgrade_ways(up: Mapping, key: str) -> dict:
+def upgrade_ways(up: Mapping, key: str, folder_gone: bool = False) -> dict:
     """The "In rekordbox" card (`UpgradeWays`) of the upgrade block `up` of the song `key`, and each way's button. Same
     track runs when the files measure as the same edit and it is possible: an AIFF takes the audio in place (`swap_how`
     `in_place`), any other file becomes a new AIFF rekordbox's track is pointed at (`new_aiff`). Without rekordbox on
-    this Mac there is no track to keep: such a `new_aiff` upgrade offers no choice, only Same track's clean AIFF."""
+    this Mac there is no track to keep: such a `new_aiff` upgrade offers no choice, only Same track's clean AIFF, and
+    no line of the card speaks of rekordbox. A file that is away or gone (`why_not` says so before anything about the
+    audio) blocks New track too, with the reason; `folder_gone`: it is away because its watched folder isn't found."""
     from . import actions  # at call time: actions imports catalog, which imports this module
     alignment = up["alignment"]
     result = alignment["result"]
@@ -1563,16 +1573,19 @@ def upgrade_ways(up: Mapping, key: str) -> dict:
     shifted = [("kept", words.moved_text(moved))] if result == "shifted" and moved else []
     same = ([("kept", words.KEEPS_EVERYTHING), *shifted, ("file", words.BECOMES_AIFF), ("step", words.QUIT_REKORDBOX)]
             if new_aiff else [("kept", words.KEEPS_CUES), *shifted])
+    state = up["rekordbox"]["state"]
+    no_rekordbox = state == "none"
+    relocate = not new_aiff and not no_rekordbox
     if fits:
-        cues = ("step", words.CUES_LAND) if new_aiff else ("kept", words.CUES_FIT)
+        cues = ("kept", words.CUES_FIT) if relocate else ("step", words.CUES_LAND)
     else:
         cues = ("step", words.CUES_DIFFERENT_EDIT if result == "different" else words.CUES_UNSURE)
-    added = [("step", words.NEW_REKORDBOX_TRACK), cues]
+    added = [*([] if no_rekordbox else [("step", words.NEW_REKORDBOX_TRACK)]), cues]
 
-    state = up["rekordbox"]["state"]
+    why = words.upgrade_reason(up["why_not"], folder_gone)
     swap = up["swap_safe"] and up["swap_possible"]
     reason = tip = None
-    if swap and new_aiff and state == "none":
+    if swap and new_aiff and no_rekordbox:
         offered = [("same_track", [("file", words.BECOMES_AIFF)])]
         reason = words.NO_REKORDBOX
     elif swap:
@@ -1580,16 +1593,17 @@ def upgrade_ways(up: Mapping, key: str) -> dict:
         tip = words.QUIT_REKORDBOX if not new_aiff and state == "ready" else None
     else:
         offered = [("new_track", added)]
-        reason = words.same_track_reason_text(up["why_not"], result)
+        reason = words.same_track_reason_text(why, result)
 
     lossless = up["what"] == LOSSLESS_VERSION
     options = [_way_option(way, words.way_label(way, None),
-                           words.SAME_TRACK_SUMMARY if way == "same_track" else words.new_track_summary(fits, new_aiff),
+                           words.SAME_TRACK_SUMMARY if way == "same_track" else words.new_track_summary(fits, relocate),
                            lines, recommended=way == "same_track" and len(offered) == 2,
-                           button=actions.upgrade_button(way, [key], words.replace_label(lossless)))
+                           button=actions.upgrade_button(way, [key], words.replace_label(lossless),
+                                                         words.NEW_TRACK_NEEDS_FILE.get(why or "")))
                for way, lines in offered]
     return {"choice": len(offered) == 2, "way": offered[0][0], "options": options,
-            "title_text": words.THE_NEW_FILE if reason == words.NO_REKORDBOX else words.IN_REKORDBOX,
+            "title_text": words.THE_NEW_FILE if no_rekordbox else words.IN_REKORDBOX,
             "reason_text": reason, "tip_text": tip}
 
 
@@ -1611,9 +1625,9 @@ def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
     track runs for the songs it can replace, New track for every song with a parked version and its file there; with
     none for Same track there is no choice. Each button names the songs its way replaces; one with none is blocked and
     names them all, which answers each as it stands. `rekordbox_state` is `RekordboxStatus.state`: without rekordbox on
-    this Mac (`none`) there is no track to keep, as on one song's card (`upgrade_ways`). So when every song that can go
-    would become a new AIFF by Same track, there is no choice; with others among them, Same track promises only what
-    holds for them: the AIFFs keep their cues, the rest become AIFF files."""
+    this Mac (`none`) there is no track to keep, as on one song's card (`upgrade_ways`), and no line speaks of
+    rekordbox. So when every song that can go would become a new AIFF by Same track, there is no choice; with others
+    among them, Same track promises only what holds for them: the AIFFs keep their cues, the rest become AIFF files."""
     from . import actions  # at call time: actions imports catalog, which imports this module
     same = [r for r in rows if r["same_track"] is None]
     added = [r for r in rows if r["new_track"] is None]
@@ -1622,15 +1636,17 @@ def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
     no_rekordbox = rekordbox_state == "none"
     clean_only = no_rekordbox and bool(same) and all(map(_new_aiff, added))
 
+    title = words.IN_REKORDBOX
+    if no_rekordbox:
+        title = words.THE_NEW_FILE if len(added or rows) == 1 else words.THE_NEW_FILES
     if clean_only:
         offered, reason = [], words.NO_REKORDBOX if len(same) == 1 else words.NO_REKORDBOX_MANY
-        title = words.THE_NEW_FILE if len(same) == 1 else words.THE_NEW_FILES
     else:
-        fresh = [("step", words.NEW_REKORDBOX_TRACKS),
+        fresh = [*([] if no_rekordbox else [("step", words.NEW_REKORDBOX_TRACKS)]),
                  ("step", words.may_differ_text(needs) if needs else words.CUES_LAND)]
-        offered = [("new_track", added, words.CUES_MAY_NEED_SETTING if needs else words.new_track_summary(True, True),
-                    fresh)]
-        reason, title = None, words.IN_REKORDBOX
+        offered = [("new_track", added,
+                    words.CUES_MAY_NEED_SETTING if needs else words.new_track_summary(True, False), fresh)]
+        reason = None
     if same:
         kept = len(same) - new_aiffs  # the files that stay the same AIFF; the rest become new ones
         if no_rekordbox:  # no track, playlists or history, and no rekordbox to quit
@@ -1652,6 +1668,19 @@ def selection_ways(rows: Sequence[Mapping], rekordbox_state: str) -> dict:
                                    recommended=way == "same_track" and len(offered) == 2, button=button))
     return {"choice": len(offered) == 2, "way": offered[0][0], "options": options, "title_text": title,
             "reason_text": reason, "tip_text": None}
+
+
+def selection_items(items: Sequence[Mapping], rows: Sequence[Mapping], ways: Mapping) -> list[dict]:
+    """The rows' words of a selection's dry run (`batches.upgrade_preview`'s `items`), said with its card `ways`
+    (`selection_ways` of `rows`): where the card offers no choice, a row that runs says what the card says. Its one way
+    is Same track (no rekordbox: the new files are new tracks) or New track, and then why the song can't stay the same
+    track."""
+    if ways["choice"]:
+        return [dict(i) for i in items]
+    why = {r["key"]: words.upgrade_reason(r["same_track"], r["folder_gone"]) for r in rows}
+    new_files = ways["way"] == "same_track"
+    return [{**i, "what_text": words.NEW_TRACK if new_files else words.same_track_short(why[i["key"]])}
+            if i["state"] == "planned" else dict(i) for i in items]
 
 
 def selection_before(rows: Sequence[Mapping], rekordbox_state: str) -> str | None:
@@ -1793,7 +1822,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
            "bought_name": bought_name(e), "bought_name_text": bought_name_text(e),
            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
-           "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, present_of(state), auto_on),
+           "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, state, auto_on),
            "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today, away)}
     return {**out, "in_todo": in_todo(track_id, e, held, never), **track_words(out)}
 

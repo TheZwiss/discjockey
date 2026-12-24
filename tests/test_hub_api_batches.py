@@ -12,6 +12,7 @@ from batch_helpers import DIFFERENT, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, FIXTURES, NOW, song
 from discjockey import batches, db, rekordbox, words
 from discjockey.events import BatchProgress
+from discjockey.hub.api import CliApi
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox.lock import writer_lock
 from hub_helpers import window, make_api, wait_job
@@ -364,6 +365,70 @@ def test_without_rekordbox_the_selections_card_offers_no_choice_for_new_aiffs(tm
     assert [(o["way"], [x["text"] for x in o["outcomes"]]) for o in ways["options"]] == [
         ("same_track", ["Become AIFF files"])]
     assert seen["before_text"] is None and seen["ids"] == lib.tracks
+
+
+def plan_of(api, seen):
+    """The plan id the command line's dry run stores for the answer `seen`."""
+    return api.save_plan("upgrade apply", seen, "upgrade apply")
+
+
+def test_without_rekordbox_no_row_says_same_track_and_the_plan_of_those_rows_still_runs(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["mp3", "mp3"])
+    api, rec = make_api(lib.paths, api_class=CliApi, compare=lambda a, b: EXACT, rekordbox_running=lambda: False,
+                        rekordbox_place=lambda: None)
+    seen = preview_of(api, lib.tracks, "same_track")  # the card: one way, "the new files are new tracks"
+    assert [r["what_text"] for r in seen["items"]] == [words.NEW_TRACK] * 2
+    f = wait_job(api, rec, api.upgrade(seen["ids"], "same_track", plan_of(api, seen)))
+    assert f.ok and [r["state"] for r in f.result["results"]] == ["done"] * 2, f.result
+
+
+def test_where_no_song_can_stay_the_same_track_each_row_says_why(tmp_path, monkeypatch):
+    lib = make_lib(tmp_path, monkeypatch, ["mp3", "mp3"])
+    lib.place.db.write_bytes(b"not a database")
+    api, rec = make_api(lib.paths, api_class=CliApi, compare=lambda a, b: EXACT, rekordbox_running=lambda: False,
+                        rekordbox_place=lambda: lib.place)
+    seen = preview_of(api, lib.tracks, "new_track")  # the card: "each row says why"
+    assert seen["ways"]["reason_text"] == words.NONE_SAME_TRACK
+    assert [r["what_text"] for r in seen["items"]] == [words.SAME_TRACK_SHORT["rekordbox_unreadable"]] * 2
+    f = wait_job(api, rec, api.upgrade(seen["ids"], "new_track", plan_of(api, seen)))
+    assert f.ok and [r["state"] for r in f.result["results"]] == ["done"] * 2, f.result
+
+
+def test_new_track_is_blocked_exactly_when_the_dry_run_cannot_run_it(hub, tmp_path):
+    """One song's card and the dry run of it agree about a file that is deleted, or whose folder isn't found."""
+    lib, rb, api, rec = hub(["mp3"])
+    crates = (tmp_path / "crates").resolve()
+    old = crates / "A/Mine.mp3"
+    old.parent.mkdir(parents=True)
+    shutil.copyfile(FIXTURES / "clicks-lame.mp3", old)
+    parked = "Upgrades ready/A/Artist - Mine.aiff"
+    shutil.copyfile(lib.paths.root / lib.entry(0)["upgrade"]["file"], lib.paths.root / parked)
+    with db.connect(lib.paths.db_file) as conn:
+        db.add_watched_folder(conn, crates, NOW)
+    state = load_state(lib.paths)
+    state["tracks"]["t9aaaaaaa"] = song(str(old), title="Mine",
+                                        upgrade={"file": parked, "source": "qobuz", "source_id": "q9",
+                                                 "source_format": "flac", "found": "2026-10-10",
+                                                 "alignment": DIFFERENT.to_dict()})
+    save_state(lib.paths, state)
+
+    def card(key):
+        ways = api.track(key)["track"]["upgrade"]["ways"]
+        [button] = [o["button"] for o in ways["options"] if o["way"] == "new_track"]
+        seen = preview_of(api, [key], "new_track")
+        assert button["blocked"] == (not seen["ids"]), (button, seen)
+        return button["blocked_text"], ways["reason_text"], seen["items"][0]
+
+    assert card("t9aaaaaaa")[0] is None
+    crates.rename(tmp_path / "moved")
+    blocked, reason, row = card("t9aaaaaaa")
+    assert (blocked, reason) == (words.NEW_TRACK_NEEDS_FILE["folder_missing"], words.SAME_TRACK_LINE["folder_missing"])
+    assert (row["reason"], row["what_text"]) == ("away", words.SAME_TRACK_SHORT["folder_missing"])
+    (tmp_path / "moved").rename(crates)
+    old.unlink()
+    blocked, reason, row = card("t9aaaaaaa")
+    assert (blocked, reason) == (words.NEW_TRACK_NEEDS_FILE["file_missing"], words.SAME_TRACK_LINE["file_missing"])
+    assert row["reason"] == "file_missing"
 
 
 def test_one_planned_song_comes_with_the_rev_upgrade_expects(hub):

@@ -2,6 +2,7 @@
 // Resume, rekordbox_open, the batch check item, batch undo.
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from './bridge';
+import { pathOf } from './data';
 import type { HubEvent } from '../events';
 import { isBatch, type AiffBatchResult, type CountedGroup, type Todo, type TodoItem, type UndoResult } from '../types';
 
@@ -186,5 +187,65 @@ describe('the fake bridge: Same track batches', () => {
       expect(r.results.filter((x) => x.state === 'planned').length).toBeGreaterThan(0);
       expect(r.results.map((x) => x.track)).toEqual(ids);
     }
+  });
+});
+
+describe('the fake bridge: one upgrade and the dry run of it agree (the block is built when the track is asked)', () => {
+  // a case file hands the builders a finished block, so how the block is built is pinned here
+  async function agree(f: ReturnType<typeof setup>['f'], id: string) {
+    const t = await f.track(id);
+    const up = t.ok ? t.track.upgrade : null;
+    if (!up) throw new Error(`${id} has no upgrade`);
+    const [same, added] = [await f.upgrade_preview([id], 'same_track'), await f.upgrade_preview([id], 'new_track')];
+    if (!same.ok || !added.ok) throw new Error('no preview');
+    expect([id, up.why_not, up.swap_possible]).toEqual([id, same.items[0].reason, same.items[0].reason === null]);
+    const button = up.ways.options.find((o) => o.way === 'new_track')?.button;
+    if (button) expect([id, button.blocked]).toEqual([id, added.ids.length === 0]);
+    return up;
+  }
+
+  it.each(['todo:upgrade-group', 'missing_files'])('%s: every upgrade', async (scenario) => {
+    const { f, s } = setup(scenario);
+    const ids = s.tracks.filter((t: { upgrade?: unknown }) => t.upgrade).map((t: { track_id: string }) => t.track_id);
+    expect(ids.length).toBeGreaterThan(1);
+    const whys = [];
+    for (const id of ids) whys.push((await agree(f, id)).why_not);
+    expect(whys.some((w) => w === 'away' || w === 'file_missing')).toBe(true);   // a file that is not there is among them
+  });
+
+  it('an unreadable library and another edit: the edit is said first', async () => {
+    const { f, s } = setup('todo:upgrade-group');
+    s.rekordbox_state = 'unreadable';
+    const t = s.tracks.find((x: { upgrade?: unknown }) => x.upgrade)!;
+    Object.assign(t.upgrade, { swap_how: 'new_aiff', swap_safe: false, alignment: { ...t.upgrade.alignment, result: 'different' } });
+    expect((await agree(f, t.track_id)).why_not).toBe('needs_choice');
+  });
+
+  it('a folder that is not found is said apart from a drive that is away', async () => {
+    const { f, s } = setup('todo:upgrade-group');
+    const t = s.tracks.find((x: { upgrade?: unknown }) => x.upgrade)!;
+    t.away = 'folder_missing';
+    const up = await agree(f, t.track_id);
+    expect(up.ways.options.map((o) => o.button.blocked_text)).toEqual(["Put your file's folder back first"]);
+    const p = await f.upgrade_preview([t.track_id], 'new_track');
+    expect(p.ok && p.items[0]).toMatchObject({ reason: 'away', what_text: 'folder not found' });
+  });
+
+  it('without rekordbox the rows of a selection say what its card says, and no line speaks of rekordbox', async () => {
+    const { f, s } = setup('todo:upgrade-group');
+    s.rekordbox_state = 'none';
+    const ids = s.tracks.filter((t: { upgrade?: unknown }) => t.upgrade).map((t: { track_id: string }) => t.track_id);
+    for (const id of ids) {
+      const t = s.tracks.find((x: { track_id: string }) => x.track_id === id);
+      t.file = pathOf(t)!.replace(/\.aiff$/, '.mp3');
+      Object.assign(t.upgrade, { swap_how: 'new_aiff', swap_safe: true });
+    }
+    const p = await f.upgrade_preview(ids, 'same_track');
+    if (!p.ok || !('ways' in p) || !p.ways) throw new Error('no card');
+    expect(p.ways.choice).toBe(false);
+    expect(new Set(p.items.flatMap((i) => (i.state === 'planned' && 'what_text' in i ? [i.what_text] : [])))).toEqual(new Set(['New track']));
+    const up = await agree(f, ids[0]);
+    const lines = [up.cue_text, up.ways.title_text, ...up.ways.options.flatMap((o) => [o.summary_text, ...o.outcomes.map((x) => x.text)])];
+    expect(lines.filter((l) => /rekordbox|Relocate/.test(l ?? ''))).toEqual([]);
   });
 });

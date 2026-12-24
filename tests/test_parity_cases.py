@@ -244,6 +244,7 @@ REGISTRY = {
     "upgrade_ways": views.upgrade_ways,
     "selection_ways": views.selection_ways,
     "selection_before": views.selection_before,
+    "selection_items": views.selection_items,
     "discard_confirm": views.discard_confirm,
     "upgrade_undo_confirm": views.upgrade_undo_confirm,
     "skipped_why": words.skipped_why,

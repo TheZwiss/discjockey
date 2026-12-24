@@ -3900,9 +3900,11 @@ class HubApi:
             rb = self._rekordbox_status()
             rows = batches.selection_rows(self._paths, state, ids, rb)
             parked = [r["key"] for r in rows if r["new_track"] != "no_upgrade"]
-            answer = {**batches.upgrade_preview(self._paths, state, ids, mode, rb, rows),
-                      "ways": views.selection_ways(rows, rb.state), "before_text": views.selection_before(rows, rb.state),
-                      "discard": actions.discard_button(parked, [r["key"] for r in rows])}
+            answer = batches.upgrade_preview(self._paths, state, ids, mode, rb, rows)
+            ways = views.selection_ways(rows, rb.state)
+            answer.update(items=views.selection_items(answer["items"], rows, ways), ways=ways,
+                          before_text=views.selection_before(rows, rb.state),
+                          discard=actions.discard_button(parked, [r["key"] for r in rows]))
         planned = [r["key"] for r in answer["items"] if r["state"] == "planned"]
         return {**answer, "ids": planned,
                 "rev": models.rev(state["tracks"][planned[0]]) if len(planned) == 1 else None,
@@ -3930,10 +3932,15 @@ class HubApi:
         against what `upgrade_preview` says today), the songs it leaves as skipped (`changed`) and what the result adds
         (`new_since_plan`: the songs the plan did not have). `typed`: the songs the person named; a plan song they did not
         name was never asked for, so it is no `changed` row (None, Upgrade all: every plan song that does not stand now
-        is `changed`). The words of the dry run are the one check of what changed: a song asked about again by the
-        run itself, as always."""
+        is `changed`). The facts of the dry run's rows are the one check of what changed: a song is asked about again
+        by the run itself, as always. Their `what_text` does not bind: it follows from those facts and from the card of
+        the whole selection (`views.selection_items`)."""
+        def facts(items: Mapping[str, Mapping]) -> dict:
+            return {key: {f: v for f, v in row.items() if f != "what_text"} for key, row in items.items()}
+
         rows = batches.upgrade_preview(self._paths, state, ids, mode, self._rekordbox_status())["items"]
-        _, bound = self._bind_plan(plan_id, {r["key"]: r for r in rows}, "upgrade apply")
+        plan = self._load_plan(plan_id, "upgrade apply")
+        bound = plan_store.bind_items(facts(plan.items), facts({r["key"]: r for r in rows}))
         if not bound.run:
             raise OpProblem(PLAN_NOTHING, "changed")
         action = batches.PREVIEW_MODES[mode]

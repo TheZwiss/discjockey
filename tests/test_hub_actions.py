@@ -104,10 +104,13 @@ def test_a_songs_buttons_keep_the_rules_and_every_command_parses(case):
 @pytest.mark.parametrize("key", (*KEYS, *(f"local:{name}" for name in NAMES)))
 @pytest.mark.parametrize("case", WAYS_CASES, ids=lambda c: c["id"])
 def test_every_way_offers_the_button_that_replaces_the_song_that_way(case, key):
-    offered = views.upgrade_ways(case["args"][0], key)
+    up = case["args"][0]
+    offered = views.upgrade_ways(up, key)
+    gone = up["why_not"] in ("away", "file_missing")  # no file, no way runs; New track says why
     for option in offered["options"]:
         button = option["button"]
-        assert button["primary"] and not button["blocked"] and button["tip_text"] is None
+        assert button["primary"] and button["blocked"] == gone == (button["blocked_text"] is not None)
+        assert button["tip_text"] is None
         line = parsed(button["command"])
         assert button["id"] in {e.method for e in line.entries}
         assert (line.args["track_ids"], line.args["mode"]) == ([key], option["way"].replace("_", "-"))

@@ -462,6 +462,27 @@ def test_cue_text_by_match_and_swap(alignment, can_swap, text):
     assert views.cue_text(alignment, can_swap) == text
 
 
+@pytest.mark.parametrize("result,new_aiff,text", [
+    ("exact", False, "matches exactly, cues stay"),
+    ("exact", True, "same edit: cues set at the same times land on the same beats"),
+    ("shifted", True, "same edit: cues set at the same times land on the same beats"),
+    ("different", False, "doesn't match: set the cues again"),
+    ("different", True, "doesn't match: set the cues again"),
+    ("unknown", True, "could not compare the two versions"),
+])
+def test_cue_text_without_rekordbox_speaks_of_no_entry(result, new_aiff, text):
+    assert views.cue_text({"result": result}, rekordbox=False, new_aiff=new_aiff) == text
+
+
+def test_the_upgrade_block_without_rekordbox_never_speaks_of_it():
+    none = Status("none", False, None, None, None, None, None)
+    up = views.upgrade_block({**UPGRADE, "alignment": {"result": "different"}}, None, "t1", {"path": "x.aiff"}, none)
+    ways = up["ways"]
+    lines = [up["cue_text"], ways["title_text"], ways["reason_text"],
+             *(x["text"] for o in ways["options"] for x in o["outcomes"]), *(o["summary_text"] for o in ways["options"])]
+    assert not [line for line in lines if "rekordbox" in (line or "") or "Relocate" in (line or "")]
+
+
 @pytest.mark.parametrize("path,result,swap_safe,swap_possible,text", [
     ("Library/A/x.aiff", "exact", True, True, "matches exactly, cues stay"),
     ("Library/A/x.aif", "exact", True, True, "matches exactly, cues stay"),
@@ -1896,7 +1917,7 @@ def test_the_upgrade_block_says_waiting_first_and_keeps_the_refusal_on_the_recor
     waiting = views.upgrade_block(up, None, "t1", song)
     assert (waiting["auto_waits"], waiting["auto_refused"]) == (True, None)
     for off in (views.upgrade_block(up, None, "t1", song, auto_on=False),           # the switch is off
-                views.upgrade_block(up, None, "t1", song, present="away")):         # Same track can't run now
+                views.upgrade_block(up, None, "t1", song, file_state="offline")):   # Same track can't run now
         assert (off["auto_waits"], off["auto_refused"]) == (False, refused)
     assert up["auto_refused"] == refused                                              # the record is untouched
 

@@ -24,7 +24,7 @@ import {
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
 import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
-import { editWords, sameTrackShort, selectionBefore, selectionWays, upgradeWays } from './upgradeWays';
+import { editWords, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeWays } from './upgradeWays';
 import { discardConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { missingDim, noneLine, reasonWords, whyNot } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText, noWinnerHintText } from './duplicateWords';
@@ -247,6 +247,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   upgrade_ways: upgradeWays,
   selection_ways: selectionWays,
   selection_before: selectionBefore,
+  selection_items: selectionItems,
   discard_confirm: discardConfirm,
   upgrade_undo_confirm: upgradeUndoConfirm,
   skipped_why: skippedWhy,

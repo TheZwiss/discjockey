@@ -108,7 +108,7 @@ const ENGINE_ONLY_FNS = new Set([
   'todo_sub',
   // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
   // dry run's `ways`, `before_text` and `confirm`
-  'selection_ways', 'selection_before', 'discard_confirm',
+  'selection_ways', 'selection_before', 'selection_items', 'discard_confirm',
   // Undo's question (V6.3, E3b1a): the window reads `undo_upgrade_preview`'s `confirm`
   'upgrade_undo_confirm',
   // a group's head button (V6.4): the window draws `head_action`

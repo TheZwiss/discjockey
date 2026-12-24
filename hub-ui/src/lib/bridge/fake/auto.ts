@@ -109,13 +109,17 @@ export function autoPreview(s: FakeState, ready: number, placing: FakeTrack[]): 
     place_notes: places ? { closed: placePlanLine(places, false, name), open: placePlanLine(places, true, name) } : null };
 }
 
+/** `batches.present` for a fake track: an away drive or folder can't tell whether the file is there, so it comes first. */
+export const presentOf = (t: FakeTrack): 'here' | 'away' | 'missing' =>
+  t.away === 'offline' || t.away === 'folder_missing' ? 'away' : t.missing || t.away === 'file_missing' ? 'missing' : 'here';
+
 /** views.same_track_reason for a fake track: null when Same track can run now (the quick answer: rekordbox's cached state). */
 export function sameTrackReasonOf(s: FakeState, t: FakeTrack): string | null {
   const up = t.upgrade;
   if (!up) return 'no_upgrade';
   // as `eligible.same_track_quick`: whether the file is there comes before the measurement
-  if (t.missing || t.away === 'file_missing') return 'file_missing';
-  if (t.away) return 'away';   // its drive or folder isn't there: the quick check knows that much
+  const present = presentOf(t);
+  if (present !== 'here') return present === 'away' ? 'away' : 'file_missing';
   if (!up.swap_safe) return 'needs_choice';
   return (s.rekordbox_state ?? 'ready') === 'unreadable' && up.swap_how === 'new_aiff' ? 'rekordbox_unreadable' : null;
 }

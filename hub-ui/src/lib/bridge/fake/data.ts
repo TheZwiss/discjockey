@@ -586,7 +586,11 @@ const ALIGN: Record<FakeMatch, Alignment> = {
   unknown: { drift_ms: null, offset_ms: null, offset_samples: null, result: 'unknown', text: 'could not compare' },
 };
 /** As views.cue_text. */
-function cueText(kind: FakeMatch, swap: boolean): string {
+export function cueText(kind: FakeMatch, swap: boolean, rekordbox = true, newAiff = false): string {
+  if (!rekordbox && kind === 'different') return "doesn't match: set the cues again";
+  if (!rekordbox && newAiff && (kind === 'exact' || kind === 'shifted')) {
+    return 'same edit: cues set at the same times land on the same beats';
+  }
   if ((kind === 'exact' || kind === 'shifted') && !swap) {
     return `${kind === 'exact' ? 'same edit' : 'same edit, 12 ms apart'}, but a new rekordbox entry: set its cues there`;
   }

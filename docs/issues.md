@@ -3,6 +3,17 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
+
+- **A watched folder that isn't found is called a drive that isn't connected** outside the upgrade cards, To-do's Missing
+  files and Don't want it / Move to Trash: the eligibility rules know only `away` (`rekordbox/eligible.py`), so Convert,
+  Rename and CDJ words (`rekordbox/preview.REASON_WORDS`, `rbstep.py`, the AIFF plan's waiting rows) name a drive for a
+  folder that was moved or deleted. The upgrade surfaces tell them apart by `words.upgrade_reason`; the others could too.
+- **The stored marks outlive the fact until the next scan.** `views.file_state` says `offline` for a row the last scan
+  marked away, and `file_missing` for one it marked missing, even when the file is back (drive replugged, file put
+  back). A song's card then blocks New track ("Connect your file's drive first") while the dry run of a selection, which
+  looks at the disk (`batches.present`), runs it.
+
 ## 58. A file whose sound check failed is shown as sound checked (found by issue 39 phase 6, fix part FX3-E1b, 2026-12-24)
 
 `views.sound_checked` leaves out only `import_state: "identified"`. A file whose sound check raised (`unreadable`, its own

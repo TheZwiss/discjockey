@@ -67,7 +67,7 @@ from .rekordbox.preview import REASON_WORDS
 from .rekordbox.session import BUSY, Busy
 from .rekordbox.write import RekordboxOpened
 from .upgrades import LOSSLESS_VERSION, NeedsChoice, UndoRefused, UpgradeProblem
-from .words import same_track_short, song_name, way_label
+from .words import same_track_short, song_name, upgrade_reason, way_label
 
 __all__ = ["BUSY", "Busy", "BatchResult", "ItemResult", "RekordboxOpen", "Refused", "Stopped", "UndoItem",
            "UndoResult", "UndoStopped", "checked", "close_unrun", "end_auto", "finished_order", "present", "recover",
@@ -341,9 +341,10 @@ def quick_reason(paths, e: dict | None, rb: rekordbox.Status, file: eligible.Pre
 
 def selection_rows(paths, state: dict, tracks: Sequence[str], rb: rekordbox.Status) -> list[dict]:
     """The facts of each song of an upgrade dry run (each song once, its file asked once), what `views.selection_ways`
-    words: `{key, same_track, new_track, aiff, lossless}`. `same_track` / `new_track`: why that way can't replace it
-    (Same track: `quick_reason`; New track needs a parked version and the file there), None when it can; `aiff`: the
-    file takes the new audio in place (`upgrades.swap_possible`); `lossless`: the parked version is lossless."""
+    words: `{key, same_track, new_track, aiff, lossless, folder_gone}`. `same_track` / `new_track`: why that way can't
+    replace it (Same track: `quick_reason`; New track needs a parked version and the file there), None when it can;
+    `aiff`: the file takes the new audio in place (`upgrades.swap_possible`); `lossless`: the parked version is
+    lossless; `folder_gone`: the file is away because its folder isn't found (the words say that apart)."""
     roots = functools.cache(functools.partial(library.watched_roots, paths))
     rows = []
     for key in dict.fromkeys(tracks):
@@ -353,18 +354,19 @@ def selection_rows(paths, state: dict, tracks: Sequence[str], rb: rekordbox.Stat
         rows.append({"key": key, "same_track": quick_reason(paths, e, rb, file),
                      "new_track": {"away": "away", "missing": "file_missing"}.get(file) if up else "no_upgrade",
                      "aiff": bool(e) and upgrades.swap_possible(e),
-                     "lossless": bool(up) and upgrades.upgrade_name(up) == LOSSLESS_VERSION})
+                     "lossless": bool(up) and upgrades.upgrade_name(up) == LOSSLESS_VERSION,
+                     "folder_gone": file == "away" and library.folder_not_found(paths.root / e["path"], roots())})
     return rows
 
 
 def preview_row(paths, state: dict, key: str, e: dict | None, mode: str, reason: str | None,
-                names: library.NameReserver) -> dict:
+                names: library.NameReserver, folder_gone: bool = False) -> dict:
     """One song of an upgrade dry run: `planned` or `skipped` (with its `reason`), the files a run would make (their
     names asked of `names`, which this song's row reserves in) and the row's few words. `key` is the song's key, the id
     the row is addressed by (a plan's item)."""
     action = PREVIEW_MODES[mode]
     row = {"key": key, "action": action, "state": "skipped" if reason else "planned", "reason": reason,
-           "what_text": same_track_short(reason) if reason else way_label(mode, None),
+           "what_text": same_track_short(upgrade_reason(reason, folder_gone)) if reason else way_label(mode, None),
            "file": str(paths.root / e["path"]) if e and e.get("path") else None, "new_file": None, "superseded": None}
     if reason or e is None:
         return row
@@ -411,7 +413,8 @@ def upgrade_preview(paths, state: dict, tracks: Sequence[str], mode: str, rb: re
     Reads only."""
     rows = selection_rows(paths, state, tracks, rb) if rows is None else rows
     names = library.NameReserver(paths.root, state, library.watched_lookup(paths))  # each row reserves in its own fork
-    items = [preview_row(paths, state, r["key"], state["tracks"].get(r["key"]), mode, r[mode], names.fork())
+    items = [preview_row(paths, state, r["key"], state["tracks"].get(r["key"]), mode, r[mode], names.fork(),
+                         r["folder_gone"])
              for r in rows]
     planned = [r for r in items if r["state"] == "planned"]
     needs_closed = rb.running and mode == "same_track" and any(

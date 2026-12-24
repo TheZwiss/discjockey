@@ -13,7 +13,17 @@ const SAME_TRACK_LINE: Record<string, string> = {
   cloud: "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
   file_missing: 'Same track needs your file where Discjockey expects it. Put it back, then try again.',
   away: "Same track needs your file's drive connected. Connect it, then try again.",
+  folder_missing: "Same track needs your file's folder, which isn't found. Put it back, then try again.",
 };
+/** `words.NEW_TRACK_NEEDS_FILE` */
+const NEW_TRACK_NEEDS_FILE: Record<string, string> = {
+  away: "Connect your file's drive first",
+  folder_missing: "Put your file's folder back first",
+  file_missing: 'Put your file back first',
+};
+/** `words.upgrade_reason` */
+export const upgradeReason = (why: string | null, folderGone: boolean): string | null =>
+  folderGone && why === 'away' ? 'folder_missing' : why;
 const NO_REKORDBOX = 'No rekordbox on this Mac: the new file is a new track';
 const QUIT_REKORDBOX = 'Quit rekordbox before you replace';
 const BECOMES_AIFF: Outcome = { tone: 'file', text: 'Becomes an AIFF file' };
@@ -50,7 +60,7 @@ export const discardButton = (keys: string[], asked: string[] = []): Action => {
       blocked_text: keys.length ? null : 'None of these has a new version' });
 };
 
-export function upgradeWays(up: FakeUpgradeBlock, key: string): UpgradeWays {
+export function upgradeWays(up: FakeUpgradeBlock, key: string, folderGone = false): UpgradeWays {
   const { result, offset_ms } = up.alignment;
   const newAiff = up.swap_how === 'new_aiff';
   const moved = Math.round(Math.abs(offset_ms ?? 0));
@@ -60,44 +70,50 @@ export function upgradeWays(up: FakeUpgradeBlock, key: string): UpgradeWays {
     ? [{ tone: 'kept', text: 'Your track keeps its cues, playlists and history' }, ...shifted, BECOMES_AIFF,
       { tone: 'step', text: QUIT_REKORDBOX }]
     : [{ tone: 'kept', text: 'Your track keeps its cues' }, ...shifted];
-  const cues: Outcome = fits(result)
-    ? (newAiff ? { tone: 'step', text: 'Cues set at the same times land on the same beats' }
-      : { tone: 'kept', text: 'Relocate your old track: cues fit' })
-    : { tone: 'step', text: result === 'different' ? 'A different edit: set the cues again' : 'Unsure if your cues fit: listen first' };
-  const added: Outcome[] = [{ tone: 'step', text: 'rekordbox lists it as a new track' }, cues];
-
   const state = up.rekordbox.state;
+  const noRekordbox = state === 'none';
+  const relocate = !newAiff && !noRekordbox;
+  const cues: Outcome = fits(result)
+    ? (relocate ? { tone: 'kept', text: 'Relocate your old track: cues fit' }
+      : { tone: 'step', text: 'Cues set at the same times land on the same beats' })
+    : { tone: 'step', text: result === 'different' ? 'A different edit: set the cues again' : 'Unsure if your cues fit: listen first' };
+  const added: Outcome[] = [...(noRekordbox ? [] : [{ tone: 'step' as const, text: 'rekordbox lists it as a new track' }]), cues];
+
+  const why = upgradeReason(up.why_not, folderGone);
   const swap = up.swap_safe && up.swap_possible;
   let offered: [UpgradeWayKey, Outcome[]][] = [['new_track', added]];
   let reason: string | null = null;
   let tip: string | null = null;
-  if (swap && newAiff && state === 'none') {
+  if (swap && newAiff && noRekordbox) {
     offered = [['same_track', [BECOMES_AIFF]]];
     reason = NO_REKORDBOX;
   } else if (swap) {
     offered = [['same_track', same], ['new_track', added]];
     tip = !newAiff && state === 'ready' ? QUIT_REKORDBOX : null;
-  } else reason = sameTrackReason(up.why_not, result);
+  } else reason = sameTrackReason(why, result);
 
   const summary = (way: UpgradeWayKey): string => way === 'same_track' ? 'Cues and beatgrid stay'
-    : !fits(result) ? 'Set the cues again' : newAiff ? 'Set the cues again, on the same beats' : 'Relocate your old track to keep cues';
+    : !fits(result) ? 'Set the cues again' : relocate ? 'Relocate your old track to keep cues' : 'Set the cues again, on the same beats';
   const options: UpgradeWay[] = offered.map(([way, outcomes]) => ({
     way, label: way === 'same_track' ? 'Same track' : 'New track', summary_text: summary(way), outcomes,
-    recommended: way === 'same_track' && offered.length === 2, button: upgradeButton(way, [key], replaceLabel(up)),
+    recommended: way === 'same_track' && offered.length === 2,
+    button: upgradeButton(way, [key], replaceLabel(up), NEW_TRACK_NEEDS_FILE[why ?? ''] ?? null),
   }));
   return { choice: offered.length === 2, way: offered[0][0], options,
-    title_text: reason === NO_REKORDBOX ? 'The new file' : 'In rekordbox', reason_text: reason, tip_text: tip };
+    title_text: noRekordbox ? 'The new file' : 'In rekordbox', reason_text: reason, tip_text: tip };
 }
 
 /** The upgrade block as `track` answers it: built when the track is asked, since scenarios change rekordbox, `swap_how`
  *  and `why_not` after the upgrade was made. */
-export const withWays = (up: FakeUpgradeBlock, key: string): Upgrade =>
-  ({ ...up, ...editWords(up.alignment), ways: upgradeWays(up, key), discard: discardButton([key]) });
+export const withWays = (up: FakeUpgradeBlock, key: string, folderGone = false): Upgrade =>
+  ({ ...up, ...editWords(up.alignment), ways: upgradeWays(up, key, folderGone), discard: discardButton([key]) });
 
-// --- several upgrades selected (`upgrade_preview`): `views.selection_ways`, `.selection_before` and their words ---
+// --- several upgrades selected (`upgrade_preview`): `views.selection_ways`, `.selection_items`, `.selection_before` and
+// their words ---
 
 /** `batches.selection_rows` */
-export type SelectionRow = { key: string; same_track: string | null; new_track: string | null; aiff: boolean; lossless: boolean };
+export type SelectionRow = { key: string; same_track: string | null; new_track: string | null; aiff: boolean; lossless: boolean;
+  folder_gone?: boolean };
 
 /** `words.count` */
 const count = (n: number): string => n.toLocaleString('en-US');
@@ -110,7 +126,7 @@ const newAiffRow = (r: SelectionRow): boolean => r.same_track === null && !r.aif
 /** `words.SAME_TRACK_SHORT` */
 const SAME_TRACK_SHORT: Record<string, string> = {
   needs_choice: 'needs your choice', no_upgrade: 'no new version waiting', file_missing: 'its file is missing',
-  away: 'drive not connected', rekordbox_unreadable: "rekordbox's library can't be opened",
+  away: 'drive not connected', folder_missing: 'folder not found', rekordbox_unreadable: "rekordbox's library can't be opened",
   timing: 'analyse it again in rekordbox', not_analysed: 'not analysed in rekordbox yet',
   cloud: "in rekordbox's Cloud Library Sync", rekordbox_open: 'rekordbox is open',
   busy: 'rekordbox is being changed elsewhere', unclean: "rekordbox didn't close normally",
@@ -129,12 +145,11 @@ export function selectionWays(rows: SelectionRow[], rekordboxState: string): Upg
 
   let offered: [UpgradeWayKey, SelectionRow[], string, Outcome[]][] = [];
   let reason: string | null = null;
-  let title = 'In rekordbox';
+  const title = !noRekordbox ? 'In rekordbox' : (added.length || rows.length) === 1 ? 'The new file' : 'The new files';
   if (cleanOnly) {
     reason = same.length === 1 ? NO_REKORDBOX : 'No rekordbox on this Mac: the new files are new tracks';
-    title = same.length === 1 ? 'The new file' : 'The new files';
   } else {
-    const fresh: Outcome[] = [{ tone: 'step', text: 'rekordbox lists them as new tracks' },
+    const fresh: Outcome[] = [...(noRekordbox ? [] : [{ tone: 'step' as const, text: 'rekordbox lists them as new tracks' }]),
       { tone: 'step', text: needs ? `${count(needs)} may be another edit: listen first`
         : 'Cues set at the same times land on the same beats' }];
     offered = [['new_track', added, needs ? 'Cues may need setting again' : 'Set the cues again, on the same beats', fresh]];
@@ -162,6 +177,15 @@ export function selectionWays(rows: SelectionRow[], rekordboxState: string): Upg
   }));
   return { choice: offered.length === 2, way: offered[0][0], options, title_text: title, reason_text: reason,
     tip_text: null };
+}
+
+/** `views.selection_items`: where the card offers no choice, a row that runs says what the card says. */
+export function selectionItems<T extends { key: string; state: string; what_text: string }>(items: T[], rows: SelectionRow[],
+  ways: Pick<UpgradeWays, 'choice' | 'way'>): T[] {
+  if (ways.choice) return items;
+  const why = new Map(rows.map((r) => [r.key, upgradeReason(r.same_track, !!r.folder_gone)]));
+  return items.map((i) => (i.state !== 'planned' ? i
+    : { ...i, what_text: ways.way === 'same_track' ? 'New track' : sameTrackShort(why.get(i.key) ?? null) }));
 }
 
 export function selectionBefore(rows: SelectionRow[], rekordboxState: string): string | null {

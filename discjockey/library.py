@@ -818,13 +818,22 @@ def online(path: Path, roots: Collection[Path]) -> bool:
     isn't connected must never be mistaken for the folder above it (device() falls back that way): nothing is
     created or renamed into a mount point that is missing."""
     from .scanner import is_offline
-    best = None
-    for r in roots:
-        if path.is_relative_to(r) and (best is None or len(r.parts) > len(best.parts)):
-            best = r
-    if best is None:
+    root = _innermost(path, roots)
+    if root is None:
         return path.parent.is_dir()
-    return not is_offline(best, os.path.ismount)
+    return not is_offline(root, os.path.ismount)
+
+
+def folder_not_found(path: Path, roots: Collection[Path]) -> bool:
+    """Whether `path`, which is not `online`, is so because its folder isn't found (moved, renamed, deleted) while its
+    drive is there, not because a drive isn't connected (`scanner.away_reason`, of the folder `online` asks)."""
+    from .scanner import away_reason
+    return away_reason(_innermost(path, roots) or path.parent, os.path.ismount) == "missing"
+
+
+def _innermost(path: Path, roots: Collection[Path]) -> Path | None:
+    """The innermost of `roots` holding `path`, None when none does."""
+    return max((r for r in roots if path.is_relative_to(r)), key=lambda r: len(r.parts), default=None)
 
 
 def crosses(root: Path, src: str, dst: str) -> bool:
