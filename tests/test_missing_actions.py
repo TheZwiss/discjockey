@@ -374,7 +374,7 @@ def test_the_preview_of_dont_want_it_marks_the_parked_version_it_would_delete_an
 
 def test_the_confirm_words_for_one_several_and_mixed_songs_are_exact(lib):
     api, rec, paths = lib
-    back = "to get {} back, choose Download for it under Never download on the Sync page."
+    back = "to get {} back, choose Download again for it under Never download on the Sync page."
     own_one = api.missing_files_preview(["t4"], "dont_want")["confirm"]
     assert own_one["title"] == "Don't want this song?" and own_one["body"] == (
         "Discjockey forgets this song, your answers about it and any better version waiting for it. "

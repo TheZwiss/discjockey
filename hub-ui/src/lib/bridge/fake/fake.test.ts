@@ -582,6 +582,27 @@ describe('fake "None of these"', () => {
       expect(await f.reject_preview(id)).toMatchObject({ ok: false, message });
     }
   });
+
+  it('counts the Sync page\'s switches as the sync does, and takes a song with a file off Never download', async () => {
+    let id = '';
+    const f = createFakeBridge('normal', { speed: 50, prepare: (s) => {
+      id = s.tracks.find((t) => t.upgrade && t.in_playlists && !t.away && !t.missing)!.track_id;
+      s.never = [id];
+      s.scope = { off: s.playlists.map((p) => `playlist:${playlistRef(p.link)}`), weekly_off: [] };
+    } });
+    const button = async (action: string) => {
+      const r = await f.track(id);
+      if (!r.ok) throw new Error(r.message);
+      return r.track.actions.find((a) => a.id === action);
+    };
+    expect(await button('never_download')).toMatchObject({ label: 'Allow downloads', command: `track download ${id}` });
+    await f.never_download([id], false);
+    await vi.waitFor(async () => expect(await button('never_download')).toBeUndefined());
+    expect(await button('reject_current')).toMatchObject({ blocked: true, blocked_text: SEARCH_GAP.sync_off });
+    await f.set_sync_scope([], ['kind:retry']);
+    await vi.waitFor(async () => expect(await button('reject_current')).toMatchObject({ blocked_text: SEARCH_GAP.retry_off }));
+    expect(await f.reject_preview(id)).toMatchObject({ ok: false, message: SEARCH_GAP.retry_off });
+  });
 });
 
 describe('update notice', () => {

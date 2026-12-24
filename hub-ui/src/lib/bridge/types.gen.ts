@@ -174,6 +174,7 @@ export type ActionId =
   | 'add_bought_file'
   | 'show_in_finder'
   | 'hide'
+  | 'never_download'
   | 'upgrade'
   | 'upgrade_all';
 /**

@@ -87,7 +87,7 @@ describe('the dry run', () => {
     expect(p.items[0].never).toBe(true);
     expect(p).toMatchObject({ n: 1, skipped: 4, words: 'Moves 1 file to the Trash; 4 are skipped.' });
     expect(p.confirm!.title).toBe('Move this file to the Trash?');
-    expect(p.confirm!.body).toBe(`${FORGETS_ONE} It is in your playlists and is never downloaded again: to get it back, choose Download for it under Never download on the Sync page. ${PUT_BACK}`);
+    expect(p.confirm!.body).toBe(`${FORGETS_ONE} It is in your playlists and is never downloaded again: to get it back, choose Download again for it under Never download on the Sync page. ${PUT_BACK}`);
     expect(p.confirm!.files).toEqual([{ name: p.items[0].file, place: p.items[0].place }]);
     expect(p.confirm!.note!.title).toBe('In your rekordbox collection');
     expect(p.rekordbox).toEqual({ state: 'ready', writing: false, holding: 1 });

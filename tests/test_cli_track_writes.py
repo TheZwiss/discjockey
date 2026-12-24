@@ -118,6 +118,19 @@ def test_if_rev_takes_one_song_and_a_stale_one_is_refused_before_any_job(lib, ca
 
 # --- never download and its undo ---
 
+def test_track_show_offers_allow_downloads_for_a_song_with_a_file_on_never_download(lib, capsys):
+    state = library.load_state(lib)
+    state["never"] = {"t2": {"artist": "Armin Hermann", "title": "Get Naughty", "folder": "Hard_Bounce",
+                             "at": "2026-10-18"}}
+    library.save_state(lib, state)
+    code, page, _ = run(["track", "show", "t2"], capsys)
+    assert code == OK and re.search(rf"^{engine_words.ALLOW_DOWNLOADS} +track download t2$", page, re.M), page
+    code, env = run_json(["track", "download", "t2"], capsys)
+    assert (code, env["outcome"]) == (OK, "ok") and library.load_state(lib)["never"] == {}
+    _, page, _ = run(["track", "show", "t2"], capsys)
+    assert engine_words.ALLOW_DOWNLOADS not in page
+
+
 def test_never_download_takes_a_song_of_the_plan_and_download_is_offered_as_the_undo(lib, capsys):
     code, env = run_json(["track", "never", "t4", "t5"], capsys)
     assert (code, env["outcome"]) == (OK, "ok")

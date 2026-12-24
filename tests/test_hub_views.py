@@ -204,6 +204,17 @@ def test_sync_preview_membership_of_a_playlist_not_read_this_time():
     assert rows == {"s1": ["playlist:youtube_music:LM"], "s2": ["playlist:po"], "s3": []}
 
 
+def test_a_song_collections_without_a_file_are_the_ones_the_sync_would_list_it_under():
+    ids = ["0DiscjockeyExampleList", "3DiscjockeyExampleList"]
+    old, new = (Row(f, f"https://open.spotify.com/playlist/{i}") for f, i in zip(("Old", "New"), ids))
+    st = state(s1=e("missing", folder="Old"))
+    records = {new.ref: PlaylistRecord("spotify", NOW.isoformat(), (RecordedTrack(1, "s1", "A", "B", None),))}
+    of = lambda lines, records, unread=(): views.song_collections("s1", st, lines, records, unread)
+    assert of([old, new], records) == [f"playlist:{new.ref}"]                       # the read that holds it
+    assert of([old, new], records, {"Old"}) == [f"playlist:{old.ref}", f"playlist:{new.ref}"]  # off, never read
+    assert of([old, new], {}) == [f"playlist:{old.ref}"]                            # no read holds it: its folder's line
+
+
 def test_sync_preview_covers_come_from_the_tracks_own_file_when_the_service_has_none():
     # the live card of the Sync page takes these links for a track whose service gave no picture (a folder track, or
     # one that is not on Spotify): its file's artwork, else nothing (the page draws its placeholder)

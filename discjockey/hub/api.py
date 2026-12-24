@@ -1594,22 +1594,28 @@ class HubApi:
         # the CDJ group waits for a question or a duplicate group exactly as in `todo`: one set decides both
         decided = views.decided_songs(state, prep.plan.questions if prep else [], groups, files, (), away, {})
         group = views.own_group(track_id, e, held, decided, state.get("never") or {}, self._others(prep))
-        gap = self._gap_of(state, track_id, detail["playlists"], lines)
-        detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running, gap)
+        gap = self._gap_of(state, track_id, detail["playlists"], lines, records)
+        detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running, gap,
+                                                  never=track_id in (state.get("never") or {}))
         return {"track": detail}
 
-    def _gap_of(self, state: dict, track_id: str, playlists: list[str] | None, lines: list[pf.Row]) -> str | None:
-        """`views.search_gap` of one song: `playlists` those whose read holds it, `lines` playlists.txt's."""
-        return views.search_gap(in_playlists(state["tracks"][track_id]), playlists,
-                                views.unread_names(lines, self._settings().reads_liked_music),
-                                track_id in (state.get("never") or {}))
+    def _gap_of(self, state: dict, track_id: str, playlists: list[str] | None, lines: list[pf.Row],
+                records: Mapping[str, PlaylistRecord]) -> str | None:
+        """`views.search_gap` of one song: `playlists` those whose read holds it, `lines` playlists.txt's, `records`
+        the playlists' last reads."""
+        settings = self._settings()
+        unread = views.unread_names(lines, settings.reads_liked_music)
+        return views.search_gap(in_playlists(state["tracks"][track_id]), playlists, unread,
+                                track_id in (state.get("never") or {}),
+                                views.song_collections(track_id, state, lines, records, unread),
+                                settings.scope_off, settings.weekly_off)
 
     def _search_gap(self, state: dict, track_id: str) -> str | None:
         """`_gap_of` for a caller that has not read the playlists yet (one song: a check, a dry run or a job)."""
         lines = pf.load(self._paths.playlists_file).rows
         with self._move_log() as conn:
             records = db.playlist_records(conn) if conn is not None else {}
-        return self._gap_of(state, track_id, views.song_playlists(track_id, state, lines, records), lines)
+        return self._gap_of(state, track_id, views.song_playlists(track_id, state, lines, records), lines, records)
 
     def _duplicates_of(self, conn, prep: run.Prepared | None, track_id: str, path: str | None
                        ) -> tuple[list, dict[str, list]]:

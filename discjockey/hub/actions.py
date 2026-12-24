@@ -99,10 +99,11 @@ def _wants_bought_file(detail: Mapping) -> bool:
     return not (detail["upgrade"] and detail["upgrade"]["what"] == LOSSLESS_VERSION)
 
 
-def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bool, gap: str | None) -> list[dict]:
+def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bool, gap: str | None,
+                  never: bool) -> list[dict]:
     """The buttons of one song's details (`detail`: `track().track` as built, before `actions`). `group`: the To-do
     group it stands in for what it is (`views.own_group`); `rb_state` / `running`: rekordbox's cached state; `gap`: why
-    no sync would search for another version (`views.search_gap`). While a
+    no sync would search for another version (`views.search_gap`); `never`: it is on Never download. While a
     decision stands (`detail["decision"]`) its own foot is the filled button, and the AIFF step and "Open in To-do"
     wait for it. A song with an open rekordbox check is not hidden from here: the check comes first."""
     key, missing, free = detail["track_id"], detail["missing"], detail["decision"] is None
@@ -125,6 +126,9 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
             offered.append(_action("reject_current", words.NONE_OF_THESE, catalog.typed("version reject", key),
                                    blocked_text=words.SEARCH_GAP[gap] if gap
                                    else words.file_state_text(detail["file_state"])))
+        # the way off Never download for a song that has a file: the Sync page lists only the songs it would download
+        if has_file and never:
+            offered.append(_action("never_download", words.ALLOW_DOWNLOADS, catalog.typed("track download", key)))
     if _wants_bought_file(detail):
         offered.append(_action("add_bought_file", words.PUT_FILE_BACK if missing else words.GET_LOSSLESS_FILE,
                                catalog.typed("version add-file", key, "PATH")))

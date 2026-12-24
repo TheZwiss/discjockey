@@ -3,26 +3,22 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 61. Two more ways no sync searches for a song, and one with no way back in the window (found by issue 39 phase 6, fix part FX3-E3c, 2026-12-24)
+## 61. Never download and adding a bought file: what is still open (found by issue 39 phase 6, fix parts FX3-E3c and E3d, 2026-12-24)
 
-"None of these" is refused for a song no sync would search for (`views.search_gap`): in no playlist, on Never download,
-or only in switched-off playlists. Left open:
-
-- **The Sync page's switches are not counted.** A song all of whose collections are switched off there (`sync_scope`) is
-  left out of every sync until a switch goes back on, and "None of these" still promises that the next sync searches.
-  Recommended: refuse it too, with a sentence that names the Sync page (`views.song_places` gives a song's
-  collections).
-- **The window can't take a song that has a file off Never download.** It gets there when a file is added or a version
-  chosen for a song on Never download (the mark stays). The Sync page lists only the songs a sync would download, so
-  only `track download` takes the mark off, and the reason under the blocked "None of these" names no place. Recommended:
-  an "Allow downloads" action in the song's details.
+- **The window doesn't draw "Allow downloads" yet.** The song's details send the action (`never_download`, called with
+  `never` false) for a song with a file on Never download, and the sentence under the blocked "None of these" names it;
+  `pages/todo/Details.svelte`, `pages/library/TrackDetails.svelte` and `WrongSongDialog.svelte` pick their buttons by id
+  and have no branch for it (fix part W2a).
 - **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
   (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
   the drop zone says it when `upgrade` is set.
-- **Two sentences name a button that doesn't exist.** `missing.NEVER_BACK` and `words.DONT_WANT_CANT` say "choose
-  Download for it under Never download on the Sync page"; the button there reads "Download again"
-  (`sync/plan/PlanFolds.svelte`). Recommended: name the button as it reads (with `fake/switches.ts`, their tests and
-  the eval of the shot `todo-missing-also-confirm`).
+- **Never download and a song that has a file don't fit.** `history` offers `track never <song>` as the undo of
+  `track download <song>`, and for a lossless song with a file it is refused ("not in the sync plan any more"). Where it
+  is accepted (a lossy song with a weekly check in the plan) its words say the song is left out of every sync and waits
+  under Never download on the Sync page, but the checks go on and it isn't listed there (`planner.py` leaves out
+  downloads only). Needs a decision on what the mark means for such a song. Recommended: `never_download` takes any
+  playlist song that has a file (the mark then keeps it from being downloaded if its file is turned down or lost), with
+  its own words.
 
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 

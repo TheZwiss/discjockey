@@ -2047,24 +2047,63 @@ def unread_names(lines: Sequence[pf.Row], reads_liked_music: bool) -> set[str]:
     return {r.folder for r in lines} - read
 
 
-SearchGap = Literal["no_playlist", "never", "switched_off"]
+SearchGap = Literal["no_playlist", "never", "switched_off", "sync_off", "retry_off"]
 
 
-def search_gap(in_playlist: bool, playlists: Sequence[str] | None, unread: Collection[str],
-               never: bool) -> SearchGap | None:
+def search_gap(in_playlist: bool, playlists: Sequence[str] | None, unread: Collection[str], never: bool,
+               collections: Sequence[str], off: Collection[str], weekly_off: Collection[str]) -> SearchGap | None:
     """Why no sync would search for another version of a song; None if one would. `in_playlist`: the record's
     `in_playlists`, as the last sync left it. `playlists`: the names of the playlists whose read holds the song
     (`song_playlists`), `unread` those no sync reads (`unread_names`), `never`: it is on Never download. The playlists
     speak first, where the reads know them: a switch turned off or on since the last sync counts at once. A song no
     sync looks for and no read holds is in no playlist, which outranks Never download: nothing the user allows would
-    bring a search."""
+    bring a search.
+
+    Then the Sync page's switches (`off`, `weekly_off`: settings.json's `sync_scope`), by the sync's own rule
+    (`in_scope`) on the row it would plan: with no file the song is in no folder, only in `collections`
+    (`song_collections`), and a download tried again (`ops._move_away` leaves no last attempt)."""
     if not playlists and not in_playlist:
         return "no_playlist"
     if never:
         return "never"
     if playlists and all(name in unread for name in playlists):
         return "switched_off"
+    row = {"kind": "acquire", "reason": "retry", "in": collections}
+    if not in_scope(row, off, weekly_off):
+        return "retry_off" if scope_kind(row) in weekly_off else "sync_off"
     return None
+
+
+def _unread_songs(folder: str, stored: Iterable[str] | None, tracks: Mapping[str, Mapping],
+                  resolve: Callable[[str], str]) -> set[str]:
+    """The songs of a playlist line no sync reads: those of its last stored read (`stored`, its tokens), without one the
+    songs of its folder, as the planner keeps them."""
+    if stored is not None:
+        return {resolve(t) for t in stored}
+    return {k for k, e in tracks.items() if in_playlists(e) and e.get("folder") == folder}
+
+
+def _folder_collections(lines: Sequence[pf.Row], folder: str | None) -> list[str]:
+    """The playlist lines of a song's folder, as collections: where a song no read holds is counted."""
+    return [f"playlist:{line.ref}" for line in lines if folder and line.folder == folder]
+
+
+def song_collections(track_id: str, state: dict, lines: Sequence[pf.Row], records: Mapping[str, PlaylistRecord],
+                     unread: Collection[str]) -> list[str]:
+    """The playlist collections a song without a file is in, as the Sync lists it (`_members`), from the playlists'
+    last reads (`records`): every line whose read holds it, else the lines of its folder."""
+    resolve = _resolver(state)
+    held = []
+    for line in lines:
+        record = records.get(line.ref)
+        stored = None if record is None else [t.token for t in record.tracks]
+        if line.folder in unread:
+            songs = _unread_songs(line.folder, stored, state["tracks"], resolve)
+        else:
+            songs = {resolve(t) for t in stored or ()}
+        if track_id in songs:
+            held.append(f"playlist:{line.ref}")
+    return list(dict.fromkeys(held)) or _folder_collections(lines, state["tracks"][track_id].get("folder"))
 
 
 def row_wait(row: Mapping, off: bool, today: str, held: bool) -> dict:
@@ -3670,10 +3709,8 @@ def _members(prep, plan_state: dict, places: Places | None):
         names.setdefault(target, line.folder)
         if line.line_no in read:
             keys = {resolve(t.key) for t in read[line.line_no].tracks}
-        elif line.folder in unread and line.folder in stored:
-            keys = {resolve(t) for t in stored[line.folder]}
         elif line.folder in unread:
-            keys = {k for k, e in plan_state["tracks"].items() if e.get("in_playlists") and e.get("folder") == line.folder}
+            keys = _unread_songs(line.folder, stored.get(line.folder), plan_state["tracks"], resolve)
         else:
             keys = set()
         for k in keys:
@@ -3688,8 +3725,8 @@ def _members(prep, plan_state: dict, places: Places | None):
                 names.setdefault(target, name)
                 if target not in out:
                     out.append(target)
-        if not out and e and e.get("folder"):
-            out = [f"playlist:{line.ref}" for line in prep.lines if line.folder == e["folder"]]
+        if not out and e:
+            out = _folder_collections(prep.lines, e.get("folder"))
         return list(dict.fromkeys(out))
     return members, names
 

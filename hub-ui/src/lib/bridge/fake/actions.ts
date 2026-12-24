@@ -2,6 +2,7 @@
 // decision functions, moved here and joined into the one list.
 import type { Action, ActionId, Library, TodoGroupKey, TrackDetail } from '../types';
 import { fileStateText } from './data';
+import { inScope, scopeKind } from './plan';
 import { SEARCH_GAP } from './questions';
 
 /** `shlex.quote`: a word the shell takes as typed. */
@@ -76,21 +77,25 @@ function wantsBoughtFile({ status, missing, upgrade }: ActionsDetail): boolean {
   return missing ? missing.action === 'download_again' : upgrade?.what !== 'lossless version';
 }
 
-export type SearchGap = 'no_playlist' | 'never' | 'switched_off';
+export type SearchGap = 'no_playlist' | 'never' | 'switched_off' | 'sync_off' | 'retry_off';
 
 /** `views.search_gap`: why no sync would search for another version of a song; null if one would. `playlists`: those
- *  whose read holds it, `unread`: those no sync reads. */
+ *  whose read holds it, `unread`: those no sync reads; `collections`: the song's (`songCollections`), `off` and
+ *  `weekly_off`: the Sync page's switches, by the sync's rule on the row it would plan (no file: a retry, no folder). */
 export function searchGap(inPlaylist: boolean, playlists: readonly string[] | null, unread: readonly string[],
-  never: boolean): SearchGap | null {
+  never: boolean, collections: string[], off: string[], weekly_off: ('retry' | 'weekly')[]): SearchGap | null {
   if (!playlists?.length && !inPlaylist) return 'no_playlist';
   if (never) return 'never';
-  return playlists?.length && playlists.every((name) => unread.includes(name)) ? 'switched_off' : null;
+  if (playlists?.length && playlists.every((name) => unread.includes(name))) return 'switched_off';
+  const row = { kind: 'acquire' as const, reason: 'retry', in: collections };
+  if (inScope(row, { off, weekly_off })) return null;
+  return weekly_off.some((k) => k === scopeKind(row)) ? 'retry_off' : 'sync_off';
 }
 
 /** The buttons of one song's details (`actions.track_actions`); `group`: the To-do group it stands in for what it is,
- *  `gap`: why no sync would search for another version (`searchGap`). */
+ *  `gap`: why no sync would search for another version (`searchGap`); `never`: the song is on Never download. */
 export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, rb_state: string, running: boolean,
-  gap: SearchGap | null): Action[] {
+  gap: SearchGap | null, never: boolean): Action[] {
   const { track_id: id, missing, hidden } = detail;
   const free = !detail.decision;
   const step = free ? aiffStep(detail, rb_state, running) : null;
@@ -108,6 +113,8 @@ export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, 
       offered.push(action('reject_current', 'None of these', typed('version reject', id),
         { blocked_text: gap ? SEARCH_GAP[gap] : fileStateText(detail.file_state) }));
     }
+    // the way off Never download for a song that has a file: the Sync page lists only the songs it would download
+    if (hasFile && never) offered.push(action('never_download', 'Allow downloads', typed('track download', id)));
   }
   if (wantsBoughtFile(detail)) {
     offered.push(action('add_bought_file', missing ? 'Put its file back' : 'Get a lossless file',

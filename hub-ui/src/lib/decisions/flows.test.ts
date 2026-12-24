@@ -1268,7 +1268,7 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(never).toHaveBeenCalledWith(['t3'], true);
     expect(get(confirmRequest)).toBeNull();
     expect(get(toasts)).toMatchObject([{ tone: 'success', title: '1 song is left out of every sync: to get it back, '
-      + 'choose Download for it under Never download on the Sync page.' }]);
+      + 'choose Download again for it under Never download on the Sync page.' }]);
     expect(flow.busy).toBe(false);
   });
 

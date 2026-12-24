@@ -375,7 +375,7 @@ there from the Trash) is added as a song of your own and stays where you put it.
   goes in at the end of the sync with its rekordbox cues and nothing is downloaded. Any song can also be let go
   with **Don't want it…**, which asks first. Discjockey then forgets the song, your answers about it and any better
   version waiting for it. A song from your playlists goes on **Never download** and is never downloaded again: to get
-  it back, choose **Download** for it under **Never download** on the Sync page. If the file of a song of your own
+  it back, choose **Download again** for it under **Never download** on the Sync page. If the file of a song of your own
   comes back later, it is added as a new song. Select several, or **Select all**, to do it for all of them at once. In
   the Terminal: `discjockey missing list`, `missing download <track>… | --all` and `missing dont-want <track>… | --all
   --yes`, the last two with `--dry-run` to see the plan first.
@@ -534,7 +534,7 @@ one of them waits for you to do). `status --ready` is the check for a gig: it sa
 next.
 
 The To-do page is `discjockey todo list [--group <group>[,<group>…]] [--hidden]`: `--group fake,weak` lists only those groups (the
-keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each. `track hide|unhide <track>…` hides songs from the to-do list or shows them again, `track never|download <track>…` is **Never download** and its undo, `track trash <track>… --yes` is **Move to Trash**, `missing dont-want <track>… --yes` is **Don't want it**, `version add-file <track> <file>` adds a file you bought (a better version waiting for the song is deleted) and `version reject <track> --yes` is **None of these** (add `--dry-run` to see first; only for a song a sync searches for: not for your own files, which are in no playlist (choose another version or use Move to Trash), nor while the song is on Never download or all its playlists are switched off). `version search <track>`, `version preview <track> <version>` and `version use <track> <version>` (or `--link <link>`) are **Wrong song?**.
+keys are the ones `todo list` prints), `upgrade list`, `missing list` and `check list` list one group each. `track hide|unhide <track>…` hides songs from the to-do list or shows them again, `track never|download <track>…` is **Never download** and its undo, `track trash <track>… --yes` is **Move to Trash**, `missing dont-want <track>… --yes` is **Don't want it**, `version add-file <track> <file>` adds a file you bought (a better version waiting for the song is deleted) and `version reject <track> --yes` is **None of these** (add `--dry-run` to see first; only for a song a sync searches for: not for your own files, which are in no playlist (choose another version or use Move to Trash), nor while the song is on Never download (`track download <track>` allows it again), all its playlists are switched off, or the Sync page leaves it out: its playlists or **Not found last time** switched off). `version search <track>`, `version preview <track> <version>` and `version use <track> <version>` (or `--link <link>`) are **Wrong song?**.
 
 ### Listening through a list
 

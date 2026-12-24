@@ -76,7 +76,7 @@ WILL = {
 # applies. `FORGETS` is also the first sentence of Move to Trash's question (`trash.py`, with "its song" for "this song").
 FORGETS_ONE = "Discjockey forgets this song, your answers about it and any better version waiting for it."
 FORGETS_MANY = "Discjockey forgets these songs, your answers about them and any better version waiting for them."
-NEVER_BACK = "to get {one} back, choose Download for it under Never download on the Sync page."
+NEVER_BACK = "to get {one} back, choose Download again for it under Never download on the Sync page."
 NEVER_ONE = f"It is in your playlists and is never downloaded again: {NEVER_BACK.format(one='it')}"
 NEVER_SOME = "{k} of them {is_are} in your playlists and never downloaded again: " + NEVER_BACK.format(one="one")
 NEVER_ALL = f"They are in your playlists and are never downloaded again: {NEVER_BACK.format(one='one')}"

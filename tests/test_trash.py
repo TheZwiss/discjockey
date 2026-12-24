@@ -200,9 +200,9 @@ def test_the_question_for_one_playlist_song(lib):
     c = preview(lib, ["t1"])["confirm"]
     assert c == {"title": "Move this file to the Trash?", "confirm_label": "Move to Trash", "tone": "danger",
                  "body": ("Discjockey forgets its song, your answers about it and any better version waiting for it. "
-                          "It is in your playlists and is never downloaded again: to get it back, choose Download for "
-                          "it under Never download on the Sync page. Finder's Put Back returns a file to where it was; "
-                          "Discjockey then adds it as a song of your own."),
+                          "It is in your playlists and is never downloaded again: to get it back, choose Download "
+                          "again for it under Never download on the Sync page. Finder's Put Back returns a file to where "
+                          "it was; Discjockey then adds it as a song of your own."),
                  "files": [{"name": "Vatoz Locoz - Gimme Gimme.aiff", "place": "Crate of Hard_Bounce"}], "note": None}
 
 
@@ -218,7 +218,7 @@ def test_the_question_for_several_songs_mixed_and_all_playlist(lib):
     assert mixed["title"] == "Move 4 files to the Trash?"
     assert mixed["body"] == ("Discjockey forgets their songs, your answers about them and any better version waiting for "
                              "them. 2 of them are in your playlists and never downloaded again: to get one back, choose "
-                             "Download for it under Never download on the Sync page. Finder's Put Back returns a file to "
+                             "Download again for it under Never download on the Sync page. Finder's Put Back returns a file to "
                              "where it was; Discjockey then adds it as a song of your own.")
     assert [f["name"] for f in mixed["files"]] == ["Vatoz Locoz - Gimme Gimme.aiff", "Mine - Own Song.aiff",
                                                    "Mine - Second Own.aiff", "Armin Hermann - Get Naughty.aiff"]

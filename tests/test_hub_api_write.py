@@ -6,11 +6,12 @@ import threading
 import time
 import types
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
-from hub_helpers import (LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
+from hub_helpers import (ID1, ID2, LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
                          own_questions, refreshed, store_sync_read, sync_plan, track, wait_job, write, window)
 
 from discjockey import candidates, db, importer, library, models, ops, run
@@ -2696,7 +2697,7 @@ def test_never_download_takes_several_songs_and_skips_those_the_plan_lacks(root)
     assert [line["operation"] for line in oplog(root)][-2:] == ["download allowed", "download allowed"]
     mixed = wait_job(api, rec, api.never_download(["t4", "t1"], True))
     assert mixed.ok and mixed.result["words"] == (
-        "1 song is left out of every sync: to get it back, choose Download for it under Never download on the Sync page. "
+        "1 song is left out of every sync: to get it back, choose Download again for it under Never download on the Sync page. "
         "1 song is skipped.")
     assert [(r["track_id"], r["state"], r["reason"], r["words"]) for r in mixed.result["results"]] == [
         ("t4", "done", None, engine_words.SWITCH_DONE["never"]), ("t1", "skipped", "changed", engine_words.NOT_IN_PLAN)]
@@ -3108,8 +3109,25 @@ def all_off_and_synced(paths):
     save_state(paths, state)
 
 
+PLAYLISTS_OF_T2 = (f"playlist:{ID1}", f"playlist:{ID2}")  # Hard_Bounce and Powertrance, as the Sync page's switches name them
+
+
+def switch_on_sync_page(paths, off=(), weekly_off=()):
+    settings = load_settings(paths.settings_file)
+    save_settings(paths.settings_file, replace(settings, scope_off=tuple(off), weekly_off=tuple(weekly_off)))
+
+
+def left_out(paths):
+    switch_on_sync_page(paths, off=PLAYLISTS_OF_T2)
+
+
+def retries_off(paths):
+    switch_on_sync_page(paths, weekly_off=("retry",))
+
+
 @pytest.mark.parametrize("arrange, sentence", [(never_t2, "REJECT_NEVER"), (all_off, "REJECT_SWITCHED_OFF"),
-                                              (all_off_and_synced, "REJECT_SWITCHED_OFF")])
+                                              (all_off_and_synced, "REJECT_SWITCHED_OFF"), (left_out, "REJECT_SYNC_OFF"),
+                                              (retries_off, "REJECT_RETRY_OFF")])
 def test_none_of_these_is_blocked_while_no_sync_searches_for_the_song(root, arrange, sentence):
     api, rec = make_api(root, api_class=CliApi)
     refreshed(api, rec)  # the playlists' records: which of them hold the song
@@ -3132,6 +3150,40 @@ def test_none_of_these_runs_while_one_of_the_songs_playlists_is_switched_on(root
     assert button["blocked"] is False
     assert api.prejob_reject_current("t2") == {"ok": True} and api.reject_preview("t2")["ok"]
     assert wait_job(api, rec, api.reject_current("t2")).ok
+
+
+@pytest.mark.parametrize("off, weekly_off, searched", [
+    ((), (), True), (PLAYLISTS_OF_T2[:1], (), True), ((), ("weekly",), True),
+    (PLAYLISTS_OF_T2, (), False), ((), ("retry",), False)])
+def test_none_of_these_runs_exactly_where_the_next_sync_would_still_search(root, off, weekly_off, searched):
+    api, rec = make_api(root, api_class=CliApi)
+    refreshed(api, rec)
+    switch_on_sync_page(root, off, weekly_off)
+    assert api.reject_preview("t2")["ok"] is searched
+    switch_on_sync_page(root)
+    assert wait_job(api, rec, api.reject_current("t2")).ok  # the song as the next sync meets it
+    refreshed(api, rec)
+    switch_on_sync_page(root, off, weekly_off)
+    preview = api.sync_preview()
+    (row,) = [a for g in preview["groups"] for a in g["actions"] if a["track_id"] == "t2"]
+    ticked = preview["presets"][-1]["selected"] if preview["presets"] else []  # "All": what a Start would send
+    assert (row["id"] in ticked) is searched
+
+
+def test_a_song_with_a_file_is_taken_off_never_download_from_its_details(root):
+    api, rec = make_api(root, api_class=CliApi)
+    refreshed(api, rec)
+    never_t2(root)
+    offered = {a["id"]: a for a in api.track("t2")["track"]["actions"]}
+    button = offered["never_download"]
+    assert (button["label"], button["command"], button["blocked"]) == ("Allow downloads", "track download t2", False)
+    assert engine_words.ALLOW_DOWNLOADS in offered["reject_current"]["blocked_text"]  # the sentence names the way out
+    assert api.prejob_never_download(["t2"], False) == {"ok": True}
+    f = wait_job(api, rec, api.never_download(["t2"], False))
+    assert f.ok and f.result["words"] == "1 song can download again."
+    assert load_state(root)["never"] == {}
+    offered = {a["id"]: a for a in api.track("t2")["track"]["actions"]}
+    assert "never_download" not in offered and not offered["reject_current"]["blocked"]
 
 
 def test_a_song_only_in_liked_music_that_is_not_read_is_in_no_switched_on_playlist(root):

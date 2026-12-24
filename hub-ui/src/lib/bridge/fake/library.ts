@@ -122,6 +122,19 @@ export function songPlaylists(s: FakeState, key: string): string[] | null {
   if (!s.playlists.some((p) => readOf(s, p.folder))) return null;
   return holders(s).get(key) ?? [];
 }
+/** views.song_collections: every playlist line whose read holds the song (a switched-off line never read holds the
+ *  songs of its folder), else the lines of its folder */
+export function songCollections(s: FakeState, t: FakeTrack): string[] {
+  const unread = unreadNames(s);
+  const holds = (folder: string): boolean => {
+    const read = readOf(s, folder);
+    return read ? read.held.some((h) => h.key === t.track_id)
+      : unread.includes(folder) && t.in_playlists && t.folder === folder;
+  };
+  const held = s.playlists.filter((p) => holds(p.folder));
+  return (held.length ? held : s.playlists.filter((p) => p.folder === t.folder))
+    .map((p) => `playlist:${playlistRef(p.link)}`);
+}
 /** views.bought_name: a bought file goes beside the current one (a playlist folder's `not_lossless/` left behind:
  *  planner.replacement_dir), without one into the song's folder */
 export function boughtName(e: { path: string | null; folder: string | null; artist: string; title: string }): string {

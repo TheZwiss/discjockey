@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { groupAction, libraryActions, searchGap, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, unreadNames, MULTI_GROUPS, round4 } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, songCollections, inTodo, trackDecision, trackPlace, trackWords, unreadNames, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, presentOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -244,7 +244,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
   /** `HubApi._gap_of`: why no sync would search for another version of the song */
   const gapOf = (t: FakeTrack) =>
-    searchGap(t.in_playlists, songPlaylists(s, t.track_id), unreadNames(s), s.never.includes(t.track_id));
+    searchGap(t.in_playlists, songPlaylists(s, t.track_id), unreadNames(s), s.never.includes(t.track_id),
+      songCollections(s, t), s.scope.off, s.scope.weekly_off);
   /** `ops.reject_problem`: why "None of these" can't turn the song's file down; null if it can */
   const rejectProblem = (t: FakeTrack): string | null => {
     if (!pathOf(t)) return 'There is no file for this track yet.';
@@ -1050,7 +1051,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // duplicate group holds, as To-do does), else its state's
       const group = cdjMembers(s, true).has(t.track_id) ? 'cdj' : todoListed(t, asked, s.never) ? todoGroup(t) : null;
       return ok({ track: { ...full,
-        actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running, gapOf(t)) } });
+        actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running, gapOf(t),
+          s.never.includes(t.track_id)) } });
     },
     // the engine answers bad_args for a filter that is no group; the window sends only TodoFilter keys
     async todo(filter: TodoFilter | TodoFilter[], show_hidden: boolean) { return ok(todoView(filter, show_hidden)); },

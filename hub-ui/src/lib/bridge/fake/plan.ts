@@ -19,11 +19,11 @@ function planIdOf(ids: string[]): string {
 }
 
 /** `views.scope_kind`: the kind a row is switched by (`retry`, `weekly`, or its own kind word). */
-const scopeKind = (a: PreviewAction): string =>
+export const scopeKind = (a: Pick<PreviewAction, 'kind' | 'reason'>): string =>
   a.kind === 'acquire' ? (a.reason === 'retry' ? 'retry' : 'new') : a.kind === 'upgrade' ? 'weekly' : a.kind;
 
 /** `views.in_scope`: any playlist of the row on keeps it; else its innermost folder and those around it must be on. */
-export function inScope(a: PreviewAction, scope: Scope): boolean {
+export function inScope(a: Pick<PreviewAction, 'kind' | 'reason' | 'in'>, scope: Scope): boolean {
   if (scope.weekly_off.includes(scopeKind(a))) return false;
   if (!a.in.length || a.in.some((t) => t.startsWith('playlist:') && !scope.off.includes(t))) return true;
   const folders = a.in.filter((t) => t.startsWith('folder:'));

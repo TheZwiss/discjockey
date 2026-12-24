@@ -1,7 +1,7 @@
 Switch     never
 Done       t4
 Skipped    t1
-Words      1 song is left out of every sync: to get it back, choose Download for it under Never download on the Sync page. 1 song is skipped.
+Words      1 song is left out of every sync: to get it back, choose Download again for it under Never download on the Sync page. 1 song is skipped.
 Recovered  none
 
 Results
