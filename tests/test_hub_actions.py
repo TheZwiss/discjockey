@@ -145,19 +145,19 @@ def test_the_rules_hold_for_every_mix_of_facts():
     mixes = itertools.product(
         ("lossless", "not_lossless", "missing"), ("here", "file_missing", "no_file"), (None, {"kind": "check"}), steps,
         (None, {"action": "download_again"}, {"action": "dont_want"}), (False, True), (False, True),
-        (None, "cdj", "other", "weak"), (True, False))
-    for status, file_state, decision, aiff, missing, in_todo, hidden, group, in_playlists in mixes:
+        (None, "cdj", "other", "weak"), (None, "no_playlist", "never", "switched_off"))
+    for status, file_state, decision, aiff, missing, in_todo, hidden, group, gap in mixes:
         detail = {"track_id": SPOTIFY_KEY, "status": status, "file_state": file_state, "decision": decision,
-                  "aiff": aiff, "missing": missing, "in_todo": in_todo, "hidden": hidden, "upgrade": None,
-                  "in_playlists": in_playlists}
+                  "aiff": aiff, "missing": missing, "in_todo": in_todo, "hidden": hidden, "upgrade": None}
         if (status == "missing") != (file_state == "no_file"):
             continue  # a song is missing exactly while it has no file
-        offered = actions.track_actions(detail, group, "ready", True)
+        offered = actions.track_actions(detail, group, "ready", True, gap)
         check_list(offered)
         none = [a for a in offered if a["id"] == "reject_current"]
-        # beside "Wrong song?", for a song with a file that a sync would search again: one in a playlist
-        assert bool(none) == (status != "missing" and not missing and in_playlists), detail
-        assert all(a["blocked"] == (file_state != "here") and not a["primary"] for a in none), detail
+        # beside "Wrong song?", for a song with a file, unless it is in no playlist; blocked where no sync would search
+        # for it as things stand (`views.search_gap`), or its file isn't there
+        assert bool(none) == (status != "missing" and not missing and gap != "no_playlist"), detail
+        assert all(a["blocked"] == (gap is not None or file_state != "here") and not a["primary"] for a in none), detail
         assert not decision or not {a["id"] for a in offered} & {"convert", "rename", "todo"}, detail
         assert not decision or not any(a["primary"] for a in offered), detail
 
@@ -167,8 +167,8 @@ def test_an_open_rekordbox_blocks_the_new_name_only(running):
     def step(act, state):
         detail = {"track_id": SPOTIFY_KEY, "status": "lossless", "file_state": "here", "decision": None,
                   "aiff": {"action": act, "why_not": None, "lossy": False, "cdj": None}, "missing": None,
-                  "in_todo": False, "hidden": False, "upgrade": None, "in_playlists": True}
-        return actions.track_actions(detail, None, state, running)[0]
+                  "in_todo": False, "hidden": False, "upgrade": None}
+        return actions.track_actions(detail, None, state, running, None)[0]
 
     assert step("rename", "ready")["blocked_text"] == (
         "rekordbox is open, so Discjockey can't point your track at the new name." if running else None)

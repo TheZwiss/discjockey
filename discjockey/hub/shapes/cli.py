@@ -436,6 +436,7 @@ class AddFilePreview(TypedDict):
     to_aiff: Annotated[bool, F("Your file would be made AIFF first (a FLAC or an MP3 file is).")]
     current: Annotated[str | None, F("The song's current file when it is on disk: it would move to Superseded/. Null "
                                      "when there is none.")]
+    parked: Annotated[str | None, F("The upgrade waiting in Upgrades ready that the change deletes, else null.")]
     words: Annotated[str, F("What would happen, in words.")]
 
 

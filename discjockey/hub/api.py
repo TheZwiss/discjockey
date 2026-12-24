@@ -50,7 +50,8 @@ from ..library import NoLibrary, Paths, Resolved, StateError, SupportPaths
 from ..events import BatchProgress, Cancelled, CancelToken, Result, no_emit
 from ..models import (SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES, AiffBatchRow, BatchResult, BatchRow, Candidate,
                       DupFile, PlaylistLine,
-                      PlaylistRecord, ReadHead, SaveChoice, SourceTrack, WatchedFolder, file_missing, token)
+                      PlaylistRecord, ReadHead, SaveChoice, SourceTrack, WatchedFolder, file_missing, in_playlists,
+                      token)
 from ..names import fold, search_fold
 from ..words import SCAN_OLDER, SCAN_OLDER_ANSWER, preview_words, rekordbox_words
 from ..ops import OpProblem
@@ -1593,8 +1594,22 @@ class HubApi:
         # the CDJ group waits for a question or a duplicate group exactly as in `todo`: one set decides both
         decided = views.decided_songs(state, prep.plan.questions if prep else [], groups, files, (), away, {})
         group = views.own_group(track_id, e, held, decided, state.get("never") or {}, self._others(prep))
-        detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running)
+        gap = self._gap_of(state, track_id, detail["playlists"], lines)
+        detail["actions"] = actions.track_actions(detail, group, rb.state, rb.running, gap)
         return {"track": detail}
+
+    def _gap_of(self, state: dict, track_id: str, playlists: list[str] | None, lines: list[pf.Row]) -> str | None:
+        """`views.search_gap` of one song: `playlists` those whose read holds it, `lines` playlists.txt's."""
+        return views.search_gap(in_playlists(state["tracks"][track_id]), playlists,
+                                views.unread_names(lines, self._settings().reads_liked_music),
+                                track_id in (state.get("never") or {}))
+
+    def _search_gap(self, state: dict, track_id: str) -> str | None:
+        """`_gap_of` for a caller that has not read the playlists yet (one song: a check, a dry run or a job)."""
+        lines = pf.load(self._paths.playlists_file).rows
+        with self._move_log() as conn:
+            records = db.playlist_records(conn) if conn is not None else {}
+        return self._gap_of(state, track_id, views.song_playlists(track_id, state, lines, records), lines)
 
     def _duplicates_of(self, conn, prep: run.Prepared | None, track_id: str, path: str | None
                        ) -> tuple[list, dict[str, list]]:
@@ -3381,7 +3396,8 @@ class HubApi:
     @bridge
     def reject_current(self, track_id: str, expect: str | None = None) -> dict:
         return self._single("reject_current", track_id,
-                            lambda state, ctx: ops.reject_current(self._paths, state, track_id, now=self._svc.now),
+                            lambda state, ctx: ops.reject_current(self._paths, state, track_id, now=self._svc.now,
+                                                                  gap=self._search_gap(state, track_id)),
                             expect)
 
     # --- upgrades, batches and the rekordbox check (issue 33 stage B; every action takes a list) ---
@@ -3449,7 +3465,7 @@ class HubApi:
         a check that changes nothing. Returns the records and the song's."""
         state = self._state()
         e = self._rev_checked(state, track_id, expect)
-        if (problem := ops.reject_problem(self._paths, e)) is not None:
+        if (problem := ops.reject_problem(self._paths, e, self._search_gap(state, track_id))) is not None:
             raise OpProblem(problem, "refused")
         return state, e
 
@@ -6204,9 +6220,9 @@ class CliApi(HubApi):
 
     @cli_first
     def add_file_preview(self, track_id: str, path: str) -> dict:
-        """The dry run of `version add-file`: where the job would put the file and what it would do to the current one.
-        `{track_id, rev, file, to, to_aiff, current, words}`; `rev` is the record's, the `--if-rev` that makes the real
-        run act only on the song as this dry run saw it. The refusals are `prejob_add_bought_file`'s. Reads only: no
+        """The dry run of `version add-file`: where the job would put the file, what it would do to the current one and
+        the waiting better version it deletes. `{track_id, rev, file, to, to_aiff, current, parked, words}`; `rev` is
+        the record's, the `--if-rev` that makes the real run act only on the song as this dry run saw it. The refusals are `prejob_add_bought_file`'s. Reads only: no
         job, no lock, no plan (`--if-rev` is the guard)."""
         e, to = self._bought_checked(track_id, path, None)
         suffix = Path(path).suffix.lower()
@@ -6219,10 +6235,13 @@ class CliApi(HubApi):
         current = e["path"] if e.get("path") and (self._paths.root / e["path"]).is_file() else None
         if current:
             words += " " + engine_words.ADD_FILE_DRY_CURRENT.format(current=current)
+        parked = (e.get("upgrade") or {}).get("file")  # the job deletes it (`Executor._drop_stale_upgrade`)
+        if parked:
+            words += " " + engine_words.DRY_PARKED.format(parked=parked)
         if suffix != ".mp3":
             words += " " + engine_words.ADD_FILE_DRY_CHECK
         return {"track_id": track_id, "rev": models.rev(e), "file": path, "to": to, "to_aiff": to_aiff,
-                "current": current, "words": words}
+                "current": current, "parked": parked, "words": words}
 
     @cli_first
     def use_preview(self, track_id: str, candidate: dict | None = None, url: str | None = None) -> dict:

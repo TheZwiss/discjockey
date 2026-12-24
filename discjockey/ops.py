@@ -28,7 +28,7 @@ from .events import AccountUsage, CancelToken, Emit, Result, SourceChosen, Track
 from .execute import Executor
 from .fallback import short_error
 from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
-from .models import Action, Candidate, FileAudio, Protected, SourceTrack, in_playlists, track_of
+from .models import Action, Candidate, FileAudio, Protected, SourceTrack, track_of
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .pacing import SharedPacer
 from .planner import replacement_dir, superseded_dir
@@ -456,25 +456,26 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
                    path=dst)
 
 
-def reject_problem(paths: Paths, e: dict) -> str | None:
-    """Why `reject_current` can't turn this record's file down (no file yet, a song in no playlist, which no sync would
-    search for again, or the file not where it should be); None if it can. The one rule of the job, its pre-job answer
-    and its dry run; the button (`actions.track_actions`) offers it for the same songs."""
+def reject_problem(paths: Paths, e: dict, gap: str | None) -> str | None:
+    """Why `reject_current` can't turn this record's file down (no file yet, no sync would search for the song again,
+    or the file not where it should be); None if it can. `gap`: the song's `views.search_gap`. The one rule of the job,
+    its pre-job answer and its dry run; the button (`actions.track_actions`) follows the same answer."""
     if e["status"] == "missing" or not e.get("path"):
         return "There is no file for this track yet."
-    if not in_playlists(e):
-        from .words import REJECT_NO_PLAYLIST  # at call time: words imports this module
-        return REJECT_NO_PLAYLIST
+    if gap:
+        from .words import SEARCH_GAP  # at call time: words imports this module
+        return SEARCH_GAP[gap]
     if not (paths.root / e["path"]).is_file():
         return NOT_THERE
     return None
 
 
-def reject_current(paths: Paths, state: dict, track_id: str, now: Callable[[], datetime] = datetime.now) -> Result:
+def reject_current(paths: Paths, state: dict, track_id: str, *, gap: str | None,
+                   now: Callable[[], datetime] = datetime.now) -> Result:
     """"None of these": the current file moves to Superseded/, its source is never used again, and the track
-    becomes "not found" so that the next sync searches again."""
+    becomes "not found" so that the next sync searches again. `gap`: see `reject_problem`."""
     e = state["tracks"][track_id]
-    problem = reject_problem(paths, e)
+    problem = reject_problem(paths, e, gap)
     if problem:
         raise OpProblem(problem)
     dst = _move_away(paths, state, track_id, e, now().date().isoformat())

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from hub_helpers import (LOSSY, PARKED, fake_import, fake_spotify, import_folder, make_api, make_root, music_root,
-                         own_questions, refreshed, sync_plan, wait_job, write, window)
+                         own_questions, refreshed, store_sync_read, sync_plan, track, wait_job, write, window)
 
 from discjockey import candidates, db, importer, library, models, ops, run
 from discjockey import words as engine_words
@@ -24,7 +24,7 @@ from discjockey.align import Alignment
 from discjockey.events import ImportProgress, Result, SourceChosen, Waiting
 from discjockey.hub import ids, jobs, plan_store, registry, views
 from discjockey.library import load_state, run_lock, save_state
-from discjockey.models import Candidate, ScanSummary, WatchedFolder
+from discjockey.models import Candidate, FetchedPlaylist, PlaylistLine, ScanSummary, WatchedFolder
 from discjockey.pacing import Budget, NoPacer, SharedPacer
 from pace_helpers import FakeClock
 from discjockey.settings import Account, Settings, load_settings, save_settings
@@ -2827,9 +2827,10 @@ def test_add_file_preview_names_what_the_job_then_does(root, tmp_path):
     dry = api.add_file_preview("t2", str(src))
     assert dry["ok"] and the_support_files(root) == before and not (root.root / ".tmp").exists()
     assert (dry["track_id"], dry["file"], dry["rev"], dry["to_aiff"]) == ("t2", str(src), rev_of(root), False)
-    assert dry["current"] == LOSSY
-    assert dry["words"] == (engine_words.ADD_FILE_DRY.format(to=dry["to"]) + " "
-                            + engine_words.ADD_FILE_DRY_CURRENT.format(current=LOSSY) + " " + engine_words.ADD_FILE_DRY_CHECK)
+    assert (dry["current"], dry["parked"]) == (LOSSY, PARKED)  # a better version waits: the job deletes it
+    assert dry["words"] == " ".join((engine_words.ADD_FILE_DRY.format(to=dry["to"]),
+                                     engine_words.ADD_FILE_DRY_CURRENT.format(current=LOSSY),
+                                     engine_words.DRY_PARKED.format(parked=PARKED), engine_words.ADD_FILE_DRY_CHECK))
     flac = src.with_name("Get Naughty.flac")
     flac.write_bytes(b"fLaC")
     as_aiff = api.add_file_preview("t2", str(flac))
@@ -2839,6 +2840,7 @@ def test_add_file_preview_names_what_the_job_then_does(root, tmp_path):
     f = wait_job(api, rec, api.add_bought_file("t2", str(src), dry["rev"]))
     assert f.ok and f.result["result"]["path"] == dry["to"]
     assert not (root.root / LOSSY).exists()  # the old file went to Superseded/, as the dry run said
+    assert not (root.root / PARKED).exists()  # and the waiting better version went
     assert (root.root / "Superseded/Hard_Bounce/Armin Hermann - Get Naughty.aiff").is_file()
     assert api._result_words("add_bought_file", f.result) == {"message": engine_words.BOUGHT_ADDED.format(path=dry["to"])}
 
@@ -2869,7 +2871,8 @@ def test_the_add_file_preview_of_an_mp3_names_the_place_the_job_puts_it(root, tm
 def test_a_song_with_no_file_has_no_current_in_its_add_file_preview(root, tmp_path):
     api, rec = make_api(root, api_class=CliApi)
     dry = api.add_file_preview("t3", str(a_bought_file(tmp_path)))
-    assert dry["ok"] and dry["current"] is None and engine_words.ADD_FILE_DRY_CURRENT[:12] not in dry["words"]
+    assert dry["ok"] and (dry["current"], dry["parked"]) == (None, None)
+    assert engine_words.ADD_FILE_DRY_CURRENT[:12] not in dry["words"] and "Upgrades ready" not in dry["words"]
 
 
 def test_the_prejob_check_of_reject_current_and_its_preview(root):
@@ -3076,8 +3079,67 @@ def test_none_of_these_is_refused_for_a_song_that_is_in_no_playlist(root):
 def test_a_record_that_does_not_say_whether_it_is_in_a_playlist_is_in_one(root):
     state = load_state(root)
     del state["tracks"]["t2"]["in_playlists"]
-    assert ops.reject_problem(root, state["tracks"]["t2"]) is None
+    save_state(root, state)
+    api, rec = make_api(root, api_class=CliApi)
+    assert api.prejob_reject_current("t2") == {"ok": True}
     assert views.track_row("t2", state["tracks"]["t2"])["in_playlists"] is True
+
+
+def switch_off(paths, *folders):
+    lines = paths.playlists_file.read_text().splitlines()
+    paths.playlists_file.write_text("".join(
+        f"#off# {line}\n" if line.split(" = ")[0] in folders else f"{line}\n" for line in lines))
+
+
+def never_t2(paths):
+    state = load_state(paths)
+    state["never"] = {"t2": {"artist": "Armin Hermann", "title": "Get Naughty", "folder": "Hard_Bounce", "at": "2026-10-18"}}
+    save_state(paths, state)
+
+
+def all_off(paths):
+    switch_off(paths, "Hard_Bounce", "Powertrance")  # t2 is in both
+
+
+def all_off_and_synced(paths):
+    all_off(paths)
+    state = load_state(paths)
+    state["tracks"]["t2"]["in_playlists"] = False  # what the next sync then writes: the song's records stay
+    save_state(paths, state)
+
+
+@pytest.mark.parametrize("arrange, sentence", [(never_t2, "REJECT_NEVER"), (all_off, "REJECT_SWITCHED_OFF"),
+                                              (all_off_and_synced, "REJECT_SWITCHED_OFF")])
+def test_none_of_these_is_blocked_while_no_sync_searches_for_the_song(root, arrange, sentence):
+    api, rec = make_api(root, api_class=CliApi)
+    refreshed(api, rec)  # the playlists' records: which of them hold the song
+    arrange(root)
+    said = getattr(engine_words, sentence)
+    (button,) = [a for a in api.track("t2")["track"]["actions"] if a["id"] == "reject_current"]
+    assert (button["blocked"], button["blocked_text"]) == (True, said)
+    for answer in (api.prejob_reject_current("t2"), api.reject_preview("t2")):
+        assert (answer["kind"], answer["message"]) == ("refused", said)
+    f = wait_job(api, rec, api.reject_current("t2"))
+    assert (f.ok, f.message) == (False, said)
+    assert (root.root / LOSSY).is_file() and (root.root / PARKED).is_file()
+
+
+def test_none_of_these_runs_while_one_of_the_songs_playlists_is_switched_on(root):
+    api, rec = make_api(root, api_class=CliApi)
+    refreshed(api, rec)
+    switch_off(root, "Hard_Bounce")
+    (button,) = [a for a in api.track("t2")["track"]["actions"] if a["id"] == "reject_current"]
+    assert button["blocked"] is False
+    assert api.prejob_reject_current("t2") == {"ok": True} and api.reject_preview("t2")["ok"]
+    assert wait_job(api, rec, api.reject_current("t2")).ok
+
+
+def test_a_song_only_in_liked_music_that_is_not_read_is_in_no_switched_on_playlist(root):
+    root.playlists_file.write_text("Liked_music = https://music.youtube.com/playlist?list=LM\n")
+    store_sync_read(root, [FetchedPlaylist(PlaylistLine("Liked_music", "LM", 1, "youtube_music"),
+                                           [track("t2", "Get Naughty", "Armin Hermann", 268000)], [])])
+    api, rec = make_api(root, api_class=CliApi)  # "Read my Liked music" is off: the sync leaves the line unread
+    assert api.reject_preview("t2")["message"] == engine_words.REJECT_SWITCHED_OFF
 
 
 def test_use_preview_says_what_the_job_does(root):

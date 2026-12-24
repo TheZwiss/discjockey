@@ -13,7 +13,7 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path, PurePosixPath
-from typing import Callable, NamedTuple
+from typing import Callable, Literal, NamedTuple
 from urllib.parse import quote_plus
 
 from .. import batches, cdj as cdj_rule, missing as missing_rule, playlists_file as pf, trash as trash_rule, words
@@ -2036,7 +2036,35 @@ def wait_of(k: str, e: dict | None, held: Collection[str]) -> str:
 
 def switched_off_names(lines: Sequence[pf.Row]) -> set[str]:
     """The playlists that are switched off (a name used by two lines is on while one of them is)."""
-    return {r.folder for r in lines if not r.enabled} - {r.folder for r in lines if r.enabled}
+    return unread_names(lines, True)
+
+
+def unread_names(lines: Sequence[pf.Row], reads_liked_music: bool) -> set[str]:
+    """The playlists no sync reads: the switched-off ones, and Liked music while Settings' "Read my Liked music" is off
+    (`Settings.reads_liked_music`; the sync treats that line like a switched-off one). A name used by two lines is read
+    while one of them is."""
+    read = {r.folder for r in lines if r.enabled and (reads_liked_music or r.ref != pf.LIKED_MUSIC_REF)}
+    return {r.folder for r in lines} - read
+
+
+SearchGap = Literal["no_playlist", "never", "switched_off"]
+
+
+def search_gap(in_playlist: bool, playlists: Sequence[str] | None, unread: Collection[str],
+               never: bool) -> SearchGap | None:
+    """Why no sync would search for another version of a song; None if one would. `in_playlist`: the record's
+    `in_playlists`, as the last sync left it. `playlists`: the names of the playlists whose read holds the song
+    (`song_playlists`), `unread` those no sync reads (`unread_names`), `never`: it is on Never download. The playlists
+    speak first, where the reads know them: a switch turned off or on since the last sync counts at once. A song no
+    sync looks for and no read holds is in no playlist, which outranks Never download: nothing the user allows would
+    bring a search."""
+    if not playlists and not in_playlist:
+        return "no_playlist"
+    if never:
+        return "never"
+    if playlists and all(name in unread for name in playlists):
+        return "switched_off"
+    return None
 
 
 def row_wait(row: Mapping, off: bool, today: str, held: bool) -> dict:

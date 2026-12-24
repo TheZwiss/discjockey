@@ -1,5 +1,6 @@
 // Fake mode only: the questions Discard and Undo ask with their dry runs, as discjockey/hub/views.discard_confirm,
 // .upgrade_undo_confirm, .undo_facts and words.py say them: the window's own decision functions, moved here.
+import type { SearchGap } from './actions';
 import { count } from '../../format';
 import { sentence } from './problemWords';
 import type { Confirm } from '../types';
@@ -16,9 +17,14 @@ export const undoText = (reason: string | null): string => UNDO_ONE[reason ?? ''
 export const undoFacts = (check: { reason: string; rekordbox?: { entries: number } | null }): UndoFacts =>
   ({ reason: check.reason, in_rekordbox: check.rekordbox ? check.rekordbox.entries > 0 : check.reason === 'swapped' });
 
-/** `words.REJECT_NO_PLAYLIST` */
-export const REJECT_NO_PLAYLIST = 'This song is in no playlist, so no sync would search for another version: choose one '
-  + 'yourself instead.';
+/** `words.SEARCH_GAP`: why "None of these" is refused for a song no sync would search for (`actions.searchGap`) */
+export const SEARCH_GAP: Record<SearchGap, string> = {
+  no_playlist: 'This song is in no playlist, so no sync would search for another version: choose one yourself instead.',
+  never: 'This song is on Never download, so no sync would search for another version: allow downloads for it again '
+    + 'first, or choose a version yourself instead.',
+  switched_off: 'Every playlist that holds this song is switched off, so no sync would search for another version: '
+    + 'switch one on first, or choose a version yourself instead.',
+};
 
 /** `words.DRY_PARKED` */
 export const dryParked = (parked: string): string =>

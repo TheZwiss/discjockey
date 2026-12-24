@@ -3,14 +3,22 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 60. Two dry runs and questions that promise too much (found by issue 39 phase 6, fix part FX3-E3b, 2026-12-24)
+## 61. Two more ways no sync searches for a song, and one with no way back in the window (found by issue 39 phase 6, fix part FX3-E3c, 2026-12-24)
 
-- **"None of these" says "the next sync searches again" for a song no sync will search for now**: one on Never download
-  (`planner` plans no download for it) or one only in switched-off playlists. It is refused only for a song in no playlist
-  (`ops.reject_problem`). Recommended: refuse these two the same way, each with its own sentence.
-- **`version add-file --dry-run` does not say that the waiting better version is deleted.** The job drops it
-  (`Executor._adopt_bought`, `_drop_stale_upgrade`); `version reject` and `version use` say so with `words.DRY_PARKED`,
-  `add_file_preview` does not.
+"None of these" is refused for a song no sync would search for (`views.search_gap`): in no playlist, on Never download,
+or only in switched-off playlists. Left open:
+
+- **The Sync page's switches are not counted.** A song all of whose collections are switched off there (`sync_scope`) is
+  left out of every sync until a switch goes back on, and "None of these" still promises that the next sync searches.
+  Recommended: refuse it too, with a sentence that names the Sync page (`views.song_places` gives a song's
+  collections).
+- **The window can't take a song that has a file off Never download.** It gets there when a file is added or a version
+  chosen for a song on Never download (the mark stays). The Sync page lists only the songs a sync would download, so
+  only `track download` takes the mark off, and the reason under the blocked "None of these" names no place. Recommended:
+  an "Allow downloads" action in the song's details.
+- **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
+  (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
+  the drop zone says it when `upgrade` is set.
 
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 

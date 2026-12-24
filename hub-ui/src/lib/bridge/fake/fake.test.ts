@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SEARCH_GAP } from './questions';
 import { createFakeBridge } from './bridge';
 import { Replay, STREAMS, SYNC_LINES, SYNC_START_LINE, freezeLine } from './replay';
 import { minutesByDownloads } from './minutes';
@@ -561,6 +562,25 @@ describe('fake "None of these"', () => {
       confirm: { title: 'None of these?', body: expect.stringContaining(parked) } });
     await f.reject_current(own);
     expect(await until(evs, (e) => e.type === 'JobFinished')).toMatchObject({ ok: false, problem: 'refused' });
+  });
+
+  it('is blocked, saying why, for a song on Never download or in switched-off playlists only', async () => {
+    let never = '', off = '';
+    const f = createFakeBridge('normal', { speed: 50, prepare: (s) => {
+      const [a, b] = s.tracks.filter((t) => t.upgrade && t.in_playlists && !t.away && !t.missing);
+      never = a.track_id;
+      off = b.track_id;
+      s.never = [never];
+      // every playlist that holds `off` is switched off
+      s.playlists = s.playlists.map((p) => ({ ...p, enabled: false }));
+    } });
+    const said = [[never, SEARCH_GAP.never], [off, SEARCH_GAP.switched_off]];
+    for (const [id, message] of said) {
+      const r = await f.track(id);
+      if (!r.ok) throw new Error(r.message);
+      expect(r.track.actions.find((a) => a.id === 'reject_current')).toMatchObject({ blocked: true, blocked_text: message });
+      expect(await f.reject_preview(id)).toMatchObject({ ok: false, message });
+    }
   });
 });
 

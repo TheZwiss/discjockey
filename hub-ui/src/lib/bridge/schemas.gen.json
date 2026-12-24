@@ -305,6 +305,18 @@
           "type": "string",
           "x-shown": true
         },
+        "parked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The upgrade waiting in Upgrades ready that the change deletes, else null.",
+          "x-shown": true
+        },
         "rev": {
           "description": "The song's record as this dry run saw it: give it as `--if-rev` so the change runs only on the song as it is now.",
           "type": "string",
@@ -338,6 +350,7 @@
         "to",
         "to_aiff",
         "current",
+        "parked",
         "words"
       ],
       "type": "object"

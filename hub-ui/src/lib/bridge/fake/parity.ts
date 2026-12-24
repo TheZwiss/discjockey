@@ -23,7 +23,7 @@ import {
   alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
 } from './library';
-import { aiffBlockedText, groupAction, libraryActions, trackActions } from './actions';
+import { aiffBlockedText, groupAction, libraryActions, searchGap, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeWays } from './upgradeWays';
 import { discardConfirm, rejectConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
 import { missingDim, noneLine, reasonWords, whyNot } from './missingFiles';
@@ -103,6 +103,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   library_actions: libraryActions,
   // the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
   track_actions: trackActions,
+  search_gap: searchGap,
   aiff_blocked_text: aiffBlockedText,
   // the words of one song's details (V6.1, E1a4)
   track_words: trackWords,

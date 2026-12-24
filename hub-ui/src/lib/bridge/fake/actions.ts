@@ -2,6 +2,7 @@
 // decision functions, moved here and joined into the one list.
 import type { Action, ActionId, Library, TodoGroupKey, TrackDetail } from '../types';
 import { fileStateText } from './data';
+import { SEARCH_GAP } from './questions';
 
 /** `shlex.quote`: a word the shell takes as typed. */
 const quote = (w: string): string => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", `'"'"'`)}'`);
@@ -57,7 +58,7 @@ export function aiffBlockedText(why_not: string | null, act: string | null, rb_s
 }
 
 type ActionsDetail = Pick<TrackDetail, 'track_id' | 'status' | 'file_state' | 'decision' | 'aiff' | 'missing' | 'in_todo'
-  | 'hidden' | 'upgrade'> & { in_playlists?: boolean };  // absent counts as true (`models.in_playlists`)
+  | 'hidden' | 'upgrade'>;
 
 /** Convert or Rename for a file that is there, when the step can run or waits for a reason the card explains. */
 function aiffStep({ aiff, file_state, track_id }: ActionsDetail, rb_state: string, running: boolean): Action | null {
@@ -75,8 +76,21 @@ function wantsBoughtFile({ status, missing, upgrade }: ActionsDetail): boolean {
   return missing ? missing.action === 'download_again' : upgrade?.what !== 'lossless version';
 }
 
-/** The buttons of one song's details (`actions.track_actions`); `group`: the To-do group it stands in for what it is. */
-export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, rb_state: string, running: boolean): Action[] {
+export type SearchGap = 'no_playlist' | 'never' | 'switched_off';
+
+/** `views.search_gap`: why no sync would search for another version of a song; null if one would. `playlists`: those
+ *  whose read holds it, `unread`: those no sync reads. */
+export function searchGap(inPlaylist: boolean, playlists: readonly string[] | null, unread: readonly string[],
+  never: boolean): SearchGap | null {
+  if (!playlists?.length && !inPlaylist) return 'no_playlist';
+  if (never) return 'never';
+  return playlists?.length && playlists.every((name) => unread.includes(name)) ? 'switched_off' : null;
+}
+
+/** The buttons of one song's details (`actions.track_actions`); `group`: the To-do group it stands in for what it is,
+ *  `gap`: why no sync would search for another version (`searchGap`). */
+export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, rb_state: string, running: boolean,
+  gap: SearchGap | null): Action[] {
   const { track_id: id, missing, hidden } = detail;
   const free = !detail.decision;
   const step = free ? aiffStep(detail, rb_state, running) : null;
@@ -88,11 +102,11 @@ export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, 
     const hasFile = detail.status !== 'missing';
     offered.push(action('search_candidates', hasFile ? 'Wrong song?' : 'Find a version', typed('version search', id),
       { primary: free && !hasFile }));
-    // the dialog's "None of these": the pages leave it out. A song in no playlist would never be searched again
-    // (`ops.reject_problem`); a file that isn't there can't be moved
-    if (hasFile && detail.in_playlists !== false) {
+    // the dialog's "None of these": the pages leave it out. `ops.reject_problem`'s rule: nothing for a song in no
+    // playlist; blocked, saying why, where the user can change it, or the file isn't there
+    if (hasFile && gap !== 'no_playlist') {
       offered.push(action('reject_current', 'None of these', typed('version reject', id),
-        { blocked_text: fileStateText(detail.file_state) }));
+        { blocked_text: gap ? SEARCH_GAP[gap] : fileStateText(detail.file_state) }));
     }
   }
   if (wantsBoughtFile(detail)) {

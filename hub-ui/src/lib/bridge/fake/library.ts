@@ -10,7 +10,7 @@ import { NOT_IN_PLAYLIST, QUALITIES, isBatch, isDuplicate } from '../types';
 import { count } from '../../format';
 import { awayMark, rowDimText } from './todoRows';
 import { sourceHowWords } from '../../copy';
-import { needsSetting } from './liked';
+import { isLikedLink, likedOn, needsSetting } from './liked';
 import { fold, searchFold } from './names';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
@@ -495,9 +495,11 @@ function hasStateToDo(t: FakeTrack | null, asked: ReadonlySet<string>, never: re
 const waitOf = (key: string, t: FakeTrack | null, asked: ReadonlySet<string>): NonNullable<LibraryRow['wait']> =>
   (t && !asked.has(key) && stateGroup(t) === 'not_found' ? 'not_found' : 'waiting');
 /** views.switched_off_names */
-function switchedOffNames(s: FakeState): string[] {
-  const on = new Set(s.playlists.filter((p) => p.enabled).map((p) => p.folder));
-  return s.playlists.map((p) => p.folder).filter((n) => !on.has(n));
+const switchedOffNames = (s: FakeState): string[] => unreadNames(s, true);
+/** views.unread_names: the playlists no sync reads (switched off, or Liked music while its switch is off) */
+export function unreadNames(s: FakeState, readsLiked = likedOn(s)): string[] {
+  const read = new Set(s.playlists.filter((p) => p.enabled && (readsLiked || !isLikedLink(p.link))).map((p) => p.folder));
+  return s.playlists.map((p) => p.folder).filter((n) => !read.has(n));
 }
 /** views.track_detail's `wait_mark`: the wait of the song's Library row, for a song without a file that has one (a
  *  playlist holds it and it isn't on Never download); Switched off only when no switched-on playlist holds it. */

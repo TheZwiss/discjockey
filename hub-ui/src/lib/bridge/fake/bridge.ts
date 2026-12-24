@@ -13,8 +13,8 @@ import {
 } from './data';
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
-import { groupAction, libraryActions, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS, round4 } from './library';
+import { groupAction, libraryActions, searchGap, trackActions } from './actions';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, unreadNames, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, presentOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -23,7 +23,7 @@ import { discardButton, sameTrackShort, selectionBefore, selectionItems, selecti
   type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
 import { batchTipText, groupAllIds, withRow } from './todoRows';
-import { REJECT_NO_PLAYLIST, discardConfirm, discardSkipped, dryParked, rejectConfirm, skippedWhy, undoAway, undoFacts,
+import { SEARCH_GAP, discardConfirm, discardSkipped, dryParked, rejectConfirm, skippedWhy, undoAway, undoFacts,
   upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
   likedScenarios, likedStatus } from './liked';
@@ -242,10 +242,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const networkBlock = (): Fail | null => syncRunning() ? fail('sync_running', MSG.sync_running)
     : s.offline ? fail('offline', MSG.offline) : null;
   const track = (id: string) => s.tracks.find((t) => t.track_id === id);
+  /** `HubApi._gap_of`: why no sync would search for another version of the song */
+  const gapOf = (t: FakeTrack) =>
+    searchGap(t.in_playlists, songPlaylists(s, t.track_id), unreadNames(s), s.never.includes(t.track_id));
   /** `ops.reject_problem`: why "None of these" can't turn the song's file down; null if it can */
   const rejectProblem = (t: FakeTrack): string | null => {
     if (!pathOf(t)) return 'There is no file for this track yet.';
-    if (!t.in_playlists) return REJECT_NO_PLAYLIST;
+    const gap = gapOf(t);
+    if (gap) return SEARCH_GAP[gap];
     return fileThere(t) ? null
       : 'Your current file is not where Discjockey expects it. Run a sync first, so it can find the file again.';
   };
@@ -1045,7 +1049,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       // views.own_group: the CDJ group for an own file the CDJs play badly (cdjMembers leaves out what a question or a
       // duplicate group holds, as To-do does), else its state's
       const group = cdjMembers(s, true).has(t.track_id) ? 'cdj' : todoListed(t, asked, s.never) ? todoGroup(t) : null;
-      return ok({ track: { ...full, actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running) } });
+      return ok({ track: { ...full,
+        actions: trackActions(full, group, s.rekordbox_state ?? 'ready', !!s.rekordbox_running, gapOf(t)) } });
     },
     // the engine answers bad_args for a filter that is no group; the window sends only TodoFilter keys
     async todo(filter: TodoFilter | TodoFilter[], show_hidden: boolean) { return ok(todoView(filter, show_hidden)); },

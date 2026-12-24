@@ -6526,6 +6526,8 @@ export type AddFilePreview = {
   to_aiff: boolean;
   /** The song's current file when it is on disk: it would move to Superseded/. Null when there is none. */
   current: string | null;
+  /** The upgrade waiting in Upgrades ready that the change deletes, else null. */
+  parked: string | null;
   /** What would happen, in words. */
   words: string;
 };

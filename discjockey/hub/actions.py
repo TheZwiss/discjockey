@@ -7,7 +7,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from .. import aiff_plan, words
-from ..models import in_playlists
 from ..upgrades import LOSSLESS_VERSION
 from . import catalog, ids
 from .shapes.common import ActionId
@@ -100,9 +99,10 @@ def _wants_bought_file(detail: Mapping) -> bool:
     return not (detail["upgrade"] and detail["upgrade"]["what"] == LOSSLESS_VERSION)
 
 
-def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bool) -> list[dict]:
+def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bool, gap: str | None) -> list[dict]:
     """The buttons of one song's details (`detail`: `track().track` as built, before `actions`). `group`: the To-do
-    group it stands in for what it is (`views.own_group`); `rb_state` / `running`: rekordbox's cached state. While a
+    group it stands in for what it is (`views.own_group`); `rb_state` / `running`: rekordbox's cached state; `gap`: why
+    no sync would search for another version (`views.search_gap`). While a
     decision stands (`detail["decision"]`) its own foot is the filled button, and the AIFF step and "Open in To-do"
     wait for it. A song with an open rekordbox check is not hidden from here: the check comes first."""
     key, missing, free = detail["track_id"], detail["missing"], detail["decision"] is None
@@ -118,11 +118,13 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
         has_file = detail["status"] != "missing"
         offered.append(_action("search_candidates", words.WRONG_SONG if has_file else words.FIND_A_VERSION,
                                catalog.typed("version search", key), primary=free and not has_file))
-        # the dialog's "None of these": the pages leave it out. A song in no playlist would never be searched again
-        # (`ops.reject_problem`); a file that isn't there can't be moved
-        if has_file and in_playlists(detail):
+        # the dialog's "None of these": the pages leave it out. It is `ops.reject_problem`'s rule: a song in no
+        # playlist would never be searched again, so nothing is offered; one on Never download or in switched-off
+        # playlists can be changed, so it is blocked and says so; a file that isn't there can't be moved
+        if has_file and gap != "no_playlist":
             offered.append(_action("reject_current", words.NONE_OF_THESE, catalog.typed("version reject", key),
-                                   blocked_text=words.file_state_text(detail["file_state"])))
+                                   blocked_text=words.SEARCH_GAP[gap] if gap
+                                   else words.file_state_text(detail["file_state"])))
     if _wants_bought_file(detail):
         offered.append(_action("add_bought_file", words.PUT_FILE_BACK if missing else words.GET_LOSSLESS_FILE,
                                catalog.typed("version add-file", key, "PATH")))

@@ -220,6 +220,7 @@ def test_reject_refuses_a_song_that_is_in_no_playlist(lib, capsys):
     state = library.load_state(lib)
     state["tracks"]["t2"]["in_playlists"] = False  # no sync would search for another version of it
     library.save_state(lib, state)
+    lib.playlists_file.write_text("")  # ... and no playlist lists it any more
     before, log = jobs_of(lib), operations(lib)
     for line in (["version", "reject", "t2", "--dry-run"], ["version", "reject", "t2"],
                  ["version", "reject", "t2", "--yes"]):

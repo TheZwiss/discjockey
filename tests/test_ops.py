@@ -525,7 +525,7 @@ def test_a_version_chosen_after_it_was_rejected_is_no_longer_rejected(paths):
 
 def test_none_of_these(paths):
     state = load_state(paths)
-    result = ops.reject_current(paths, state, "t1aaaaaaa")
+    result = ops.reject_current(paths, state, "t1aaaaaaa", gap=None)
     e = state["tracks"]["t1aaaaaaa"]
     assert result.section == "rejected"
     assert (paths.root / "Superseded/A/Artist - Song.aiff").read_bytes() == b"old audio"
@@ -538,14 +538,14 @@ def test_none_of_these(paths):
 def test_none_of_these_forgets_the_old_files_bitrate(paths):
     state = load_state(paths)
     state["tracks"]["t1aaaaaaa"]["source_kbps"] = 129
-    ops.reject_current(paths, state, "t1aaaaaaa")
+    ops.reject_current(paths, state, "t1aaaaaaa", gap=None)
     assert state["tracks"]["t1aaaaaaa"]["source_kbps"] is None
 
 
 def test_none_of_these_forgets_how_the_old_file_was_found(paths):
     state = load_state(paths)
     state["tracks"]["t1aaaaaaa"]["source_how"] = "fallback"
-    ops.reject_current(paths, state, "t1aaaaaaa")
+    ops.reject_current(paths, state, "t1aaaaaaa", gap=None)
     assert state["tracks"]["t1aaaaaaa"]["source_how"] is None
     assert load_state(paths)["tracks"]["t1aaaaaaa"]["source_how"] is None
 
@@ -554,7 +554,7 @@ def test_none_of_these_then_the_next_sync_searches_again_without_it(paths):
     from discjockey.models import FetchedPlaylist, PlaylistLine
     from discjockey.planner import plan
     state = load_state(paths)
-    ops.reject_current(paths, state, "t1aaaaaaa")
+    ops.reject_current(paths, state, "t1aaaaaaa", gap=None)
     fetched = [FetchedPlaylist(PlaylistLine("A", "pl", 1), [ops.track_of("t1aaaaaaa", state["tracks"]["t1aaaaaaa"])],
                                [])]
     p = plan(fetched, state, [], date(2026, 10, 20))
@@ -573,7 +573,7 @@ def test_track_of_names_the_service_of_the_songs_key(paths):
 def test_none_of_these_needs_the_file(paths):
     (paths.root / LOSSY).unlink()
     with pytest.raises(OpProblem, match="not where Discjockey expects it"):
-        ops.reject_current(paths, load_state(paths), "t1aaaaaaa")
+        ops.reject_current(paths, load_state(paths), "t1aaaaaaa", gap=None)
 
 
 def test_a_crash_between_the_two_steps_leaves_a_track_the_next_sync_searches_again(paths, monkeypatch):
@@ -610,7 +610,7 @@ def test_a_first_file_for_a_missing_track_needs_no_rekordbox_check(paths):
 
 def test_none_of_these_asks_for_a_rekordbox_check(paths):
     state = load_state(paths)
-    ops.reject_current(paths, state, "t1aaaaaaa", now=lambda: NOW)
+    ops.reject_current(paths, state, "t1aaaaaaa", gap=None, now=lambda: NOW)
     e = state["tracks"]["t1aaaaaaa"]
     assert e["rekordbox_check"] == {"reason": "wrong_song", "since": "2026-10-20"}
     assert records(load_state(paths)) == records(state)

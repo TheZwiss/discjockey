@@ -216,6 +216,8 @@ REGISTRY = {
     "library_actions": actions.library_actions,
     # the buttons of one song's details and why the AIFF one is off (V6.1, E1b2b)
     "track_actions": actions.track_actions,
+    # why no sync would search for another version of a song: "None of these" (FX3-E3c)
+    "search_gap": views.search_gap,
     "aiff_blocked_text": words.aiff_blocked_text,
     # the sidebar's rows (V6.1/V6.2, E1c1): the tooltips and what a Favourite says of its row
     "playlist_tip": words.playlist_tip,
