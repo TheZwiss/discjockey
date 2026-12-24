@@ -487,7 +487,7 @@ def limits_line(limit: int | None, fits: bool) -> str | None:
 # what each closed list of a plan says after its number of tracks, for one and for more
 _FOLD_WORDS = {
     "never": ("your choice, the sync skips it", "your choice, the sync skips them"),
-    "dropped": ("its file stays", "their files stay"),
+    "dropped": ("nothing is deleted", "nothing is deleted"),  # some never had a file
     "ambiguous": ("the sync leaves it alone", "the sync leaves them alone"),
 }
 

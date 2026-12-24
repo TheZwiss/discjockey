@@ -243,7 +243,7 @@ def test_sync_preview_words_its_closed_lists_the_limits_and_up_to_date():
     read = views.ReadView(Prepared(None, st, Settings(), plan, None, lines, fetched), NOW)
     p = views.sync_preview(read, st, Settings(), TODAY, NOW, False)
     assert (p["never_text"], p["dropped_text"], p["ambiguous_text"], p["notes_text"], p["up_to_date_text"]) == (
-        "1 track · your choice, the sync skips it", "1 track · its file stays", "1 track · the sync leaves it alone",
+        "1 track · your choice, the sync skips it", "1 track · nothing is deleted", "1 track · the sync leaves it alone",
         "1 note", "1 playlist · 2 tracks")
     assert p["empty"] == "up_to_date" and p["limits_text"] == "60 a day"  # nothing to choose: the limit alone
     full = views.sync_preview(read_with([a("acquire", f"n{i}", "new") for i in range(40)]), state(),

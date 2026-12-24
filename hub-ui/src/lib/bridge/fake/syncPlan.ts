@@ -270,7 +270,7 @@ export function limitsLine(limit: number | null, fits: boolean): string | null {
 
 const FOLD_WORDS = {
   never: ['your choice, the sync skips it', 'your choice, the sync skips them'],
-  dropped: ['its file stays', 'their files stay'],
+  dropped: ['nothing is deleted', 'nothing is deleted'], // some never had a file
   ambiguous: ['the sync leaves it alone', 'the sync leaves them alone'],
 } as const;
 
