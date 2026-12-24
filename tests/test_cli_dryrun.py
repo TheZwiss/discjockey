@@ -721,8 +721,8 @@ def test_t9_a_dry_run_changes_no_byte_outside_plans_cache_and_jobs(upgrades, inl
 
 
 def test_a_sync_preview_answer_saves_no_plan_of_its_own_and_the_phases_outcome_still_does(tmp_path):
-    """`sync run --dry-run` answers `sync_preview`, whose `auto_upgrade` is the summary `{on, ready, places, place_notes}`
-    (no rows) and whose `plan_id` is the stored sync plan the run takes: `save_plan` must neither crash on it nor make a
+    """`sync run --dry-run` answers `sync_preview`, whose `auto_upgrade` is a summary (counts and words,
+    no rows) and whose `plan_id` is the stored sync plan the run takes: `save_plan` must neither crash on it nor make a
     second plan. The phase alone's answer (`Outcome`: its `results` list) is its plan."""
     root = make_root(tmp_path)
     api = CliApi(root.support, None, services())

@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from './bridge';
 import { PART_LABELS, SECTION_LABELS } from './data';
 import type { HubEvent } from '../events';
-import { AUTO_REFUSED_SHORT as FAKE_SHORT, autoLine, placedWords, placePlanLine, planPhase, phaseEvents, readyTracks } from './auto';
+import { AUTO_REFUSED_SHORT as FAKE_SHORT, autoLine, autoPlanLine, beforeStartLine, placedWords, placePlanLine, planPhase, phaseEvents,
+  readyTracks } from './auto';
 import { missingSet } from './missingFiles';
 import { AUTO_REFUSED_SHORT } from '$lib/decisions/decisionModel';
 import { isBatch } from '../types';
@@ -91,7 +92,7 @@ describe('fake sync: the Auto-upgrade phase', () => {
   it('sync:auto-done: 9 go in as one batch, rekordbox opens after the 10th (3 wait), 1 is refused', async () => {
     const m = make('sync:auto-done');
     const p = await preview(m.f);
-    expect(p.auto_upgrade).toEqual({ on: true, ready: 13, places: 0, place_notes: null });
+    expect(p.auto_upgrade).toMatchObject({ on: true, ready: 13, places: 0, place_notes: null });
     const run = await syncRun(m);
     const msgs = m.evs.filter((e): e is Ev<'Message'> => e.type === 'Message').map((e) => e.text);
     expect(msgs).toContain('Upgrading 13 tracks at the end of the sync...');
@@ -123,7 +124,7 @@ describe('fake sync: the Auto-upgrade phase', () => {
     expect(isBatch(checks) && checks.batch).toMatchObject({ size: 9, started_by: 'auto_upgrade' });
     expect(checks.detail).toMatch(/Upgraded during your sync$/);
     // the preview counts what is left to do (the refused one is held out; the 3 that wait are still ready)
-    expect((await m.f.sync_preview() as SyncPreview & { ok: true }).auto_upgrade).toEqual({ on: true, ready: 3, places: 0, place_notes: null });
+    expect((await m.f.sync_preview() as SyncPreview & { ok: true }).auto_upgrade).toMatchObject({ on: true, ready: 3, places: 0, place_notes: null });
   });
 
   it('sync:auto-done mirrors the engine: one row per track, en dash names, how on every row, the batch closed done', async () => {
@@ -181,7 +182,7 @@ describe('fake sync: the Auto-upgrade phase', () => {
 
   it('sync:auto-rekordbox-open: 4 ready, rekordbox open: no batch, all 4 wait and are marked', async () => {
     const m = make('sync:auto-rekordbox-open');
-    expect((await preview(m.f)).auto_upgrade).toEqual({ on: true, ready: 4, places: 0, place_notes: null });
+    expect((await preview(m.f)).auto_upgrade).toMatchObject({ on: true, ready: 4, places: 0, place_notes: null });
     expect(await m.f.rekordbox_status()).toMatchObject({ running: true });
     const run = await syncRun(m);
     expect(m.evs.some((e) => e.type === 'BatchProgress')).toBe(false);
@@ -194,7 +195,7 @@ describe('fake sync: the Auto-upgrade phase', () => {
     expect(details.filter((d) => d === 'Waits for rekordbox to be closed')).toHaveLength(4);
     expect(details).toHaveLength(5);                    // and the edit that needs a choice (a base row)
     // a waiting upgrade still counts as ready for the next sync
-    expect((await m.f.sync_preview() as SyncPreview & { ok: true }).auto_upgrade).toEqual({ on: true, ready: 4, places: 0, place_notes: null });
+    expect((await m.f.sync_preview() as SyncPreview & { ok: true }).auto_upgrade).toMatchObject({ on: true, ready: 4, places: 0, place_notes: null });
   });
 
   it('the toolbar toggle (rekordbox open) is the state the phase meets at its start', async () => {
@@ -382,7 +383,7 @@ describe('fake sync: the placements for missing songs', () => {
     s.tracks.find((t) => t.track_id === set.parked)!.fileGone = true;   // Download again for the second parked song
     await m.run(m.f.set_auto_upgrade(false));
     // the page says before the start that two placements are coming; no upgrades are (the switch is off)
-    expect(((await preview(m.f)).auto_upgrade)).toEqual({ on: false, ready: 0, places: 2,
+    expect(((await preview(m.f)).auto_upgrade)).toMatchObject({ on: false, ready: 0, places: 2,
       place_notes: { closed: placePlanLine(2, false), open: placePlanLine(2, true) } });
     const run = await syncRun(m);
     const a = run.auto_upgrade!;
@@ -428,9 +429,16 @@ describe('fake sync: the placements for missing songs', () => {
     const song = m.f._ctx.s.tracks.find((t: { track_id: string }) => t.track_id === set.askedParked)!;
     const name = `${song.artist} \u2013 ${song.title}`;   // one song: the sentence names it
     const ready = readyTracks(m.f._ctx.s).length;
-    expect((await preview(m.f)).auto_upgrade).toEqual({ on: true, ready, places: 1,
+    expect((await preview(m.f)).auto_upgrade).toMatchObject({ on: true, ready, places: 1,
       place_notes: { closed: `${name} gets its better version at the end of the sync.`,
         open: `${name} gets its better version at the end of the sync, once rekordbox is closed.` } });
+    // the note under Start for every state of rekordbox at once, and the one that holds as one line
+    const closed = (await preview(m.f)).auto_upgrade!;
+    expect(closed.start_note).toBe(`${autoPlanLine(ready)} ${closed.place_notes!.closed}`);
+    m.f._ctx.s.rekordbox_running = true;
+    const open = (await preview(m.f)).auto_upgrade!;
+    expect(open.notes).toEqual(closed.notes);
+    expect(open.start_note).toBe(`${beforeStartLine(ready)} ${open.place_notes!.open}`);
   });
 
   it('with the switch off and nothing to place there is no phase', async () => {

@@ -12,7 +12,7 @@ import pytest
 
 from batch_helpers import make_lib, needs_ffmpeg, prepared
 from convert_helpers import EXACT
-from discjockey import auto_upgrade, batches, library, report, run
+from discjockey import auto_upgrade, batches, library, report, run, words
 from discjockey.events import BatchProgress
 from discjockey.hub import views
 from discjockey.library import load_state, save_state
@@ -140,6 +140,10 @@ def test_rekordbox_status_says_none_and_unreadable_and_works_without_a_music_fol
 
 # --- sync_preview().auto_upgrade ---
 
+def facts(block: dict) -> dict:
+    """The block without the note under Start, which `views.start_notes` makes of these (tests/fixtures/parity)."""
+    return {k: block[k] for k in ("on", "ready", "places", "place_notes")}
+
 @needs_ffmpeg
 def test_the_preview_counts_what_the_phase_would_upgrade_and_opens_nothing_of_rekordbox(hub, monkeypatch):
     lib, rb, api, rec = hub(["mp3", "aiff", "stale", "mp3_free"])
@@ -148,7 +152,7 @@ def test_the_preview_counts_what_the_phase_would_upgrade_and_opens_nothing_of_re
     real = auto_upgrade.master.open_read
     monkeypatch.setattr(auto_upgrade.master, "open_read", lambda *a, **k: opened.append(1) or real(*a, **k))
     out = preview(api, lib)["auto_upgrade"]
-    assert out == {"on": True, "ready": 3, "places": 0, "place_notes": None}  # the mp3, the aiff, the free mp3 (not the stale)
+    assert facts(out) == {"on": True, "ready": 3, "places": 0, "place_notes": None}  # the mp3, the aiff, the free mp3 (not the stale)
     assert group(api)["all"]["n"] == out["ready"]                       # Upgrade all's own count
     planned = auto_upgrade.plan(lib.paths, load_state(lib.paths), set(), Settings(), running=lambda: False,
                                 place=lib.place)
@@ -159,9 +163,9 @@ def test_the_preview_counts_what_the_phase_would_upgrade_and_opens_nothing_of_re
 @needs_ffmpeg
 def test_the_preview_counts_the_upgrades_that_wait_for_rekordbox_too(hub):
     lib, rb, api, rec = hub(["mp3", "aiff"], running=True)
-    assert preview(api, lib)["auto_upgrade"] == {"on": True, "ready": 2, "places": 0, "place_notes": None}
+    assert facts(preview(api, lib)["auto_upgrade"]) == {"on": True, "ready": 2, "places": 0, "place_notes": None}
     rb.running = False
-    assert api.sync_preview()["auto_upgrade"] == {"on": True, "ready": 2, "places": 0, "place_notes": None}
+    assert facts(api.sync_preview()["auto_upgrade"]) == {"on": True, "ready": 2, "places": 0, "place_notes": None}
 
 
 @needs_ffmpeg
@@ -171,11 +175,23 @@ def test_the_preview_counts_a_placement_apart_from_the_upgrades_and_says_it_with
     mark_missing(lib, 1)                                                # Download again was pressed; its better version is parked
     notes = {"closed": "Artist – Song 1 gets its better version at the end of the sync.",
              "open": "Artist – Song 1 gets its better version at the end of the sync, once rekordbox is closed."}
-    assert preview(api, lib)["auto_upgrade"] == {"on": True, "ready": 1, "places": 1, "place_notes": notes}  # the aiff is the upgrade
+    assert facts(preview(api, lib)["auto_upgrade"]) == {"on": True, "ready": 1, "places": 1, "place_notes": notes}  # the aiff is the upgrade
+    def dry_run_note() -> str | None:  # `sync run --auto-upgrade-only --dry-run` says the same note
+        found = run.auto_upgrade_only(lib.paths, Settings(), dry_run=True, rekordbox=api._rekordbox_services())
+        return auto_upgrade.start_note(found.outcome.to_dict())
+    closed = api.sync_preview()["auto_upgrade"]
+    plan_line, placed = words.auto_plan_line(1), notes["closed"]
+    assert closed["notes"] == {"closed": {"tone": "info", "text": plan_line, "place_text": placed},
+                               "open": {"tone": "warn", "text": words.before_start_line(1), "place_text": notes["open"]},
+                               "unknown": {"tone": "info", "text": placed, "place_text": None}}
+    assert closed["start_note"] == f"{plan_line} {placed}" == dry_run_note()  # one rule
     rb.running = True                                                   # waiting for rekordbox changes neither count
-    assert api.sync_preview()["auto_upgrade"] == {"on": True, "ready": 1, "places": 1, "place_notes": notes}
+    opened = api.sync_preview()["auto_upgrade"]
+    assert facts(opened) == {"on": True, "ready": 1, "places": 1, "place_notes": notes}
+    assert opened["notes"] == closed["notes"]                           # all three states at once: the window picks
+    assert opened["start_note"] == f"{words.before_start_line(1)} {notes['open']}" == dry_run_note()
     save_settings(lib.paths.settings_file, Settings(auto_upgrade=False))
-    assert api.sync_preview()["auto_upgrade"] == {"on": False, "ready": 0, "places": 1, "place_notes": notes}
+    assert facts(api.sync_preview()["auto_upgrade"]) == {"on": False, "ready": 0, "places": 1, "place_notes": notes}
 
 
 @needs_ffmpeg
@@ -200,7 +216,7 @@ def test_the_preview_says_the_plural_of_the_placements_and_is_null_with_the_swit
 def test_the_preview_is_null_when_the_switch_is_off_or_there_is_no_preview(hub):
     lib, rb, api, rec = hub(["mp3"])
     assert api.sync_preview()["auto_upgrade"] is None and api.sync_preview()["empty"] == "no_preview"
-    assert preview(api, lib)["auto_upgrade"] == {"on": True, "ready": 1, "places": 0, "place_notes": None}
+    assert facts(preview(api, lib)["auto_upgrade"]) == {"on": True, "ready": 1, "places": 0, "place_notes": None}
     save_settings(lib.paths.settings_file, Settings(auto_upgrade=False))
     assert api.sync_preview()["auto_upgrade"] is None
     lib.paths.settings_file.write_text('{"auto_upgrade": 7}')          # a file the sync would refuse

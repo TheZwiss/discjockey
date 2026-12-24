@@ -14,7 +14,7 @@ import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
   waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
-  sectionCounts, sectionSummary, serviceRows, waitsWhole } from '../../../pages/sync/planModel';
+  sectionCounts, sectionSummary, serviceRows, waitsWhole, startNote } from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -61,6 +61,8 @@ const ENGINE_ONLY_FNS = new Set([
   // the "how many" choices (V6.7/V6.8, E7a6a): the window builds none from the rows, it reads `presets`; its own
   // matching of a kept choice (`presetN`, `presetSelected`, `shownPreset`) is pinned in planModel.test.ts until W7a3
   'how_many',
+  // the note under Start as one line (V6.7/V6.8, E7a6b): for the command line; the window draws the two sentences apart
+  'note_line',
   // the move log's words (V6.11/V6.12, E2a): when a batch ran, what its Undo says, the undo preview's and a result's undo words;
   // the window's reads of them follow in W2a (`save_headline` keeps a window twin: the save question's heading follows the switches)
   'run_when', 'batch_undo', 'undo_texts', 'undo_blocked',
@@ -207,6 +209,17 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
+  // holds the library and why Start is off, which `startNote` also says, are other fields of the engine
+  start_notes: (on: boolean, ready: number, placeNotes: { closed: string; open: string } | null) => {
+    const auto = { on, ready, places: placeNotes ? 1 : 0, place_notes: placeNotes };
+    const at = (rekordboxRunning: boolean | null) => {
+      // the window reads only these four of the block
+      const n = startNote({ consoleText: null, nothingToday: false, auto: auto as Parameters<typeof startNote>[0]['auto'], rekordboxRunning });
+      return n && { tone: n.kind.endsWith('open') ? 'warn' : 'info', text: n.text, place_text: n.place };
+    };
+    return { closed: at(false), open: at(true), unknown: at(null) };
+  },
   // the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
   waiting_answers_text: waitingAnswersLine,
   deferred_checks_text: deferredChecksLine,

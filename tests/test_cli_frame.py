@@ -873,6 +873,21 @@ def test_the_sync_plan_page_says_a_rows_section_only_where_it_is_not_its_folder(
     assert "Section" in layout.render(generic.page(moved)) and "Other list" in layout.render(generic.page(moved))
 
 
+def test_the_sync_plan_page_says_the_note_under_start_that_holds():
+    from discjockey.cli.render import generic, layout
+    from discjockey.hub import views
+    notes = views.start_notes(True, 2, {"closed": "One song gets it.", "open": "One song gets it, once closed."})
+    block = {"on": True, "ready": 2, "places": 1,
+             "place_notes": {"closed": "One song gets it.", "open": "One song gets it, once closed."},
+             "notes": notes, "start_note": views.note_line(notes["closed"])}
+    plain = layout.render(generic.page({"auto_upgrade": block}))
+    # one line for rekordbox as it is now; the sentences of the other states are the window's to pick from
+    assert f"Start note  {block['start_note']}" in plain
+    assert not any(w in plain for w in ("rekordbox is open", "once closed", "Notes", "Unknown", "Tone"))
+    verbose = layout.render(generic.page({"auto_upgrade": block}, verbose=True))
+    assert all(leaf in verbose for leaf in generic.leaves(block))
+
+
 def test_the_windows_words_of_a_problem_print_only_with_verbose():
     from discjockey.cli.render import generic, layout
     from discjockey.hub import jobs

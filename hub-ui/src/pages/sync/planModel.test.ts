@@ -586,8 +586,11 @@ describe('playlists and folders in and out of the sync (issue 37)', () => {
   });
 });
 
+/** The block's note by rekordbox's state, which `startNote` does not read. */
+const UNREAD = { notes: { closed: null, open: null, unknown: null }, start_note: null };
+
 describe('the note under Start sync (Auto-upgrade, plan stage C §6.4)', () => {
-  const idle = { consoleText: null, nothingToday: false, auto: { on: true, ready: 4, places: 0, place_notes: null }, rekordboxRunning: true };
+  const idle = { consoleText: null, nothingToday: false, auto: { ...UNREAD, on: true, ready: 4, places: 0, place_notes: null }, rekordboxRunning: true };
   it('says the sync would put the ready upgrades in place at its end, in rekordbox\'s words (singular for 1)', () => {
     expect(rekordboxOpenLine(4)).toBe('rekordbox is open: quit it before the sync ends, so the sync can put 4 upgrades in place.');
     expect(rekordboxOpenLine(1)).toBe('rekordbox is open: quit it before the sync ends, so the sync can put 1 upgrade in place.');
@@ -595,8 +598,8 @@ describe('the note under Start sync (Auto-upgrade, plan stage C §6.4)', () => {
   });
   it('needs the switch on and an upgrade ready; rekordbox running is a warning, closed a plan line, unknown says nothing', () => {
     expect(startNote({ ...idle, auto: null })).toBeNull();                       // switch off (or no preview)
-    expect(startNote({ ...idle, auto: { on: false, ready: 4, places: 0, place_notes: null } })).toBeNull();
-    expect(startNote({ ...idle, auto: { on: true, ready: 0, places: 0, place_notes: null } })).toBeNull();
+    expect(startNote({ ...idle, auto: { ...UNREAD, on: false, ready: 4, places: 0, place_notes: null } })).toBeNull();
+    expect(startNote({ ...idle, auto: { ...UNREAD, on: true, ready: 0, places: 0, place_notes: null } })).toBeNull();
     expect(startNote({ ...idle, rekordboxRunning: null })).toBeNull();           // the bridge could not say: no claim
     expect(startNote({ ...idle, rekordboxRunning: false })).toEqual({ kind: 'auto-plan', text: autoPlanLine(4), place: null });
   });
@@ -604,7 +607,7 @@ describe('the note under Start sync (Auto-upgrade, plan stage C §6.4)', () => {
     expect(autoPlanLine(4)).toBe('4 upgrades go in at the end; cues stay.');
     expect(autoPlanLine(1)).toBe('1 upgrade goes in at the end; cues stay.');
     expect(autoPlanLine(13).length).toBeLessThan(47);                            // one uncut line in the 280 px of the panel at 1100
-    expect(startNote({ ...idle, rekordboxRunning: false, auto: { on: true, ready: 1, places: 0, place_notes: null } })?.text).toBe(autoPlanLine(1));
+    expect(startNote({ ...idle, rekordboxRunning: false, auto: { ...UNREAD, on: true, ready: 1, places: 0, place_notes: null } })?.text).toBe(autoPlanLine(1));
   });
   it('comes after the console-running and nothing-today notes, which are the start\'s own', () => {
     const holder = 'Sync running in the Terminal · 4 of 60';
@@ -622,7 +625,7 @@ describe('the placement line under Start sync (issue 43 §7.4a: the engine\'s se
     open: '2 missing songs get their better version at the end of the sync, once rekordbox is closed.' };
   const base = { consoleText: null, nothingToday: false, rekordboxRunning: false as boolean | null };
   const auto = (over: Partial<NonNullable<Parameters<typeof startNote>[0]['auto']>> = {}) =>
-    ({ on: true, ready: 0, places: 2, place_notes: notes, ...over });
+    ({ ...UNREAD, on: true, ready: 0, places: 2, place_notes: notes, ...over });
 
   it('the switch off with a placement coming: the block is present and only the placement line shows', () => {
     expect(startNote({ ...base, auto: auto({ on: false }) })).toEqual({ kind: 'place', text: notes.closed, place: null });

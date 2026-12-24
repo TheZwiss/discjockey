@@ -4,7 +4,8 @@
 // The switch lives in `s.setup.auto_upgrade` (setup_status answers it as it is); rekordbox's state in
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
 import type { HubEvent } from '../events';
-import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, SyncPreview } from '../types';
+import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, StartNote,
+  StartNotes, SyncPreview } from '../types';
 import { batchProgress, CARD_PLACED, cardSummary, dayText } from './checks';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
@@ -83,15 +84,36 @@ export function autoDetail(s: FakeState, t: FakeTrack, same: string | null, plai
 
 /** `sync_preview().auto_upgrade` (api._auto_upgrade_ready): `ready` the upgrades the sync's last phase would put in place
  *  (waiting ones included, the recorded refusals and the placements left out), `places` the missing songs it would give their
- *  parked better version (with the switch off too), `place_notes` the sentence for them; null while the switch is off and
- *  nothing is to be placed. */
+ *  parked better version (with the switch off too), `place_notes` the sentence for them, `notes` the note under Start by
+ *  whether rekordbox runs and `start_note` the one that holds now; null while the switch is off and nothing is to be
+ *  placed. */
 export function autoPreview(s: FakeState, ready: number, placing: FakeTrack[]): SyncPreview['auto_upgrade'] {
   const places = placing.length;
   if (!autoOn(s) && !places) return null;
   const name = places === 1 ? `${placing[0].artist} \u2013 ${placing[0].title}` : undefined;   // one song is named
-  return { on: autoOn(s), ready: autoOn(s) ? ready : 0, places,
-    place_notes: places ? { closed: placePlanLine(places, false, name), open: placePlanLine(places, true, name) } : null };
+  const on = autoOn(s), coming = on ? ready : 0;
+  const place_notes = places ? { closed: placePlanLine(places, false, name), open: placePlanLine(places, true, name) } : null;
+  const notes = startNotes(on, coming, place_notes);
+  return { on, ready: coming, places, place_notes, notes, start_note: noteLine(s.rekordbox_running ? notes.open : notes.closed) };
 }
+
+/** words.before_start_line / words.auto_plan_line */
+export const beforeStartLine = (n: number): string =>
+  `rekordbox is open: quit it before the sync ends, so the sync can put ${n} upgrade${n === 1 ? '' : 's'} in place.`;
+export const autoPlanLine = (n: number): string => `${n} ${n === 1 ? 'upgrade goes' : 'upgrades go'} in at the end; cues stay.`;
+
+/** views.start_notes: the note under Start by whether rekordbox runs. */
+export function startNotes(on: boolean, ready: number, place_notes: { closed: string; open: string } | null): StartNotes {
+  const note = (tone: StartNote['tone'], text: string, place_text: string | null = null): StartNote => ({ tone, text, place_text });
+  const unknown = place_notes ? note('info', place_notes.closed) : null;
+  if (!(on && ready)) return { closed: unknown, open: place_notes ? note('warn', place_notes.open) : null, unknown };
+  return { closed: note('info', autoPlanLine(ready), place_notes?.closed ?? null),
+    open: note('warn', beforeStartLine(ready), place_notes?.open ?? null), unknown };
+}
+
+/** views.note_line */
+export const noteLine = (note: StartNote | null): string | null =>
+  note ? [note.text, note.place_text].filter(Boolean).join(' ') : null;
 
 /** views.same_track_reason for a fake track: null when Same track can run now (the quick answer: rekordbox's cached state). */
 export function sameTrackReasonOf(s: FakeState, t: FakeTrack): string | null {

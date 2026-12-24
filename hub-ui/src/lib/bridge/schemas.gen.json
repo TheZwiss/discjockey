@@ -18695,6 +18695,91 @@
         "not_set_up"
       ]
     },
+    "StartNote": {
+      "additionalProperties": false,
+      "description": "The note under Start for one state of rekordbox.",
+      "properties": {
+        "place_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The placements' sentence after the upgrades' one; null when `text` says it or nothing is placed.",
+          "x-shown": true
+        },
+        "text": {
+          "description": "The sentence: the upgrades', or the placements' when no upgrade is named.",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "description": "`warn`: rekordbox has to be quit before the sync ends.",
+          "enum": [
+            "info",
+            "warn"
+          ],
+          "x-shown": false
+        }
+      },
+      "required": [
+        "tone",
+        "text",
+        "place_text"
+      ],
+      "type": "object"
+    },
+    "StartNotes": {
+      "additionalProperties": false,
+      "description": "The note under Start by whether rekordbox runs; each null when there is nothing to say then.",
+      "properties": {
+        "closed": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartNote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While rekordbox is closed.",
+          "x-shown": true
+        },
+        "open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartNote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While rekordbox is open.",
+          "x-shown": true
+        },
+        "unknown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartNote"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While it can't be told whether rekordbox runs: only what holds either way (the placements).",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "closed",
+        "open",
+        "unknown"
+      ],
+      "type": "object"
+    },
     "StateTone": {
       "description": "The colour of a state's mark when `none` (no mark) is one of them: `good`, `warn`, `problem` or `none`. A subset of `Tone` for the marks of an account, a ladder chip, a Settings row and Spotify, so the window draws only what the engine sends.",
       "enum": [
@@ -19977,6 +20062,11 @@
       "additionalProperties": false,
       "description": "Auto-upgrade before a start. Null in the preview when the switch is off and nothing is to be placed.",
       "properties": {
+        "notes": {
+          "$ref": "#/$defs/StartNotes",
+          "description": "The note under Start, by whether rekordbox runs.",
+          "x-shown": true
+        },
         "on": {
           "description": "The Auto-upgrade switch.",
           "type": "boolean",
@@ -20003,13 +20093,27 @@
           "description": "The upgrades the sync's last phase would put in place (those that would wait for rekordbox included; nothing of rekordbox's library is opened for it).",
           "type": "integer",
           "x-shown": true
+        },
+        "start_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The note as it holds while the preview is made, as one line; null with nothing to say. The window picks from `notes` by rekordbox's state of the moment.",
+          "x-shown": false
         }
       },
       "required": [
         "on",
         "ready",
         "places",
-        "place_notes"
+        "place_notes",
+        "notes",
+        "start_note"
       ],
       "type": "object"
     },

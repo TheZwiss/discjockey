@@ -3085,6 +3085,24 @@ export type PlaceNotes = {
   /** The sentence while rekordbox is open. */
   open: string;
 };
+/** The note under Start for one state of rekordbox. */
+export type StartNote = {
+  /** `warn`: rekordbox has to be quit before the sync ends. */
+  tone: 'info' | 'warn';
+  /** The sentence: the upgrades', or the placements' when no upgrade is named. */
+  text: string;
+  /** The placements' sentence after the upgrades' one; null when `text` says it or nothing is placed. */
+  place_text: string | null;
+};
+/** The note under Start by whether rekordbox runs; each null when there is nothing to say then. */
+export type StartNotes = {
+  /** While rekordbox is closed. */
+  closed: StartNote | null;
+  /** While rekordbox is open. */
+  open: StartNote | null;
+  /** While it can't be told whether rekordbox runs: only what holds either way (the placements). */
+  unknown: StartNote | null;
+};
 /** Auto-upgrade before a start. Null in the preview when the switch is off and nothing is to be placed. */
 export type SyncPreviewAutoUpgrade = {
   /** The Auto-upgrade switch. */
@@ -3098,6 +3116,13 @@ export type SyncPreviewAutoUpgrade = {
   places: number;
   /** The engine's sentence for them (rekordbox closed / open); null with none. */
   place_notes: PlaceNotes | null;
+  /** The note under Start, by whether rekordbox runs. */
+  notes: StartNotes;
+  /**
+   * The note as it holds while the preview is made, as one line; null with nothing to say. The window picks
+   * from `notes` by rekordbox's state of the moment.
+   */
+  start_note: string | null;
 };
 /**
  * The check before Start. Each action's `id` is sent back ticked to `start_sync`. Before the first read the

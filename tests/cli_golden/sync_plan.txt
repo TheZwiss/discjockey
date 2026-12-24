@@ -68,10 +68,10 @@ Playlist:0DiscjockeyExampleList  Hard_Bounce
 Playlist:3DiscjockeyExampleList  Powertrance
 
 Auto upgrade
-On           yes
-Ready        0
-Places       0
-Place notes  none
+On          yes
+Ready       0
+Places      0
+Start note  none
 
 Presets
 Key  Label  Downloads  Selected

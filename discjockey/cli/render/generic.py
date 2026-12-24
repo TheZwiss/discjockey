@@ -86,6 +86,9 @@ AWAY_REPEATS = frozenset({"away"})
 PREVIEW_ROW_KEYS = frozenset({"why", "kind", "reason", "to_dir"})
 PREVIEW_ROW_REPEATS = frozenset({"why"})
 PREVIEW_KEYS = frozenset({"presets", "default_how_many", "sections"})  # the preview itself, by its own keys
+# Auto-upgrade before a start (`SyncPreviewAutoUpgrade`, known by its `start_note`): the sentences for each state of
+# rekordbox are the window's to pick from; `start_note` says the one that holds
+AUTO_PREVIEW_REPEATS = frozenset({"place_notes", "notes"})
 # a kind of the Sync plan (`PlanKind`): its label stands for the key, and the tooltip, the why words and the ⊘ are the
 # page's; its weekly pair only says again two of the kinds (`sync scope show` says their switches), and the counts by
 # kind are the kinds' table (with the switches' collections taken into account)
@@ -351,6 +354,8 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
     if not verbose and PREVIEW_KEYS <= frozenset(payload):
         repeated = {"sections", "weekly_kinds"} | ({"counts"} if payload.get("kinds") else set())
         payload = {k: v for k, v in payload.items() if k not in repeated}
+    if not verbose and "start_note" in payload and "places" in payload:
+        payload = {k: v for k, v in payload.items() if k not in AUTO_PREVIEW_REPEATS}
     out = []
     rows = _rows(payload, skip, verbose)
     if rows:

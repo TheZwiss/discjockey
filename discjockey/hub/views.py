@@ -4038,14 +4038,35 @@ def matches_search(query: str, artist: str, title: str) -> bool:
     return query in search_fold(f"{artist} {title}")
 
 
+def start_notes(on: bool, ready: int, place_notes: Mapping[str, str] | None) -> dict:
+    """The note under Start (`StartNotes`). `on`: the Auto-upgrade switch; `ready`: the upgrades the sync's last phase
+    would put in place; `place_notes`: `{closed, open}` the placements' sentence, None with nothing to place. With
+    upgrades coming, rekordbox open is a warning and closed a plan, each followed by the placements' sentence; without
+    any, the placements' sentence is the whole note. Unknown claims nothing about rekordbox: only the placements'
+    "closed" sentence."""
+    def note(tone: str, text: str, place_text: str | None = None) -> dict:
+        return {"tone": tone, "text": text, "place_text": place_text}
+    places = place_notes or {}
+    unknown = note("info", places["closed"]) if places else None
+    if not (on and ready):
+        return {"closed": unknown, "open": note("warn", places["open"]) if places else None, "unknown": unknown}
+    return {"closed": note("info", words.auto_plan_line(ready), places.get("closed")),
+            "open": note("warn", words.before_start_line(ready), places.get("open")), "unknown": unknown}
+
+
+def note_line(note: Mapping | None) -> str | None:
+    """A `StartNote` as one line, its two sentences one after the other; None without a note."""
+    return " ".join(t for t in (note["text"], note["place_text"]) if t) if note else None
+
+
 def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, now: datetime, reading: bool,
                  cover: Url | None = None, logins: Sequence[tuple[str, bool]] = (),
                  where: Callable[[str], str] | None = None, places: Places | None = None,
                  auto_upgrade: dict | None = None, lines: Sequence[pf.Row] = (), sync_running: bool = False) -> dict:
     """The check before the start: every planned action in groups, each with the id the page sends back ticked.
-    `auto_upgrade` (issue 33 stage C, issue 43): `{on, ready, places, place_notes}` from the api (`ready`: the upgrades
-    the sync's last phase would put in place; `places`: the missing songs it would give their parked better version;
-    None: the switch is off and nothing is to be placed), passed on as it is; null as well while there is no preview.
+    `auto_upgrade` (issue 33 stage C, issue 43): `SyncPreviewAutoUpgrade` from the api (`ready`: the upgrades the sync's
+    last phase would put in place; `places`: the missing songs it would give their parked better version; None: the
+    switch is off and nothing is to be placed), passed on as it is; null as well while there is no preview.
     `where`: a file's path -> its folder's name (`Sites.place`), for the own songs that belong to no playlist.
     `places`: `song_places`, the folders a file sits in. Each row's `in` lists the collections of the browser column
     its song belongs to (`_members`; Sync's switches leave a row out only when every one of them is off, issue 37),

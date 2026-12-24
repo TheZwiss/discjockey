@@ -621,6 +621,24 @@ class PlaceNotes(TypedDict):
 
 
 @shape
+class StartNote(TypedDict):
+    """The note under Start for one state of rekordbox."""
+    tone: Annotated[Literal["info", "warn"], F("`warn`: rekordbox has to be quit before the sync ends.", shown=False)]
+    text: Annotated[str, F("The sentence: the upgrades', or the placements' when no upgrade is named.")]
+    place_text: Annotated[str | None, F("The placements' sentence after the upgrades' one; null when `text` says it or "
+                                        "nothing is placed.")]
+
+
+@shape
+class StartNotes(TypedDict):
+    """The note under Start by whether rekordbox runs; each null when there is nothing to say then."""
+    closed: Annotated[StartNote | None, F("While rekordbox is closed.")]
+    open: Annotated[StartNote | None, F("While rekordbox is open.")]
+    unknown: Annotated[StartNote | None, F("While it can't be told whether rekordbox runs: only what holds either way "
+                                           "(the placements).")]
+
+
+@shape
 class SyncPreviewAutoUpgrade(TypedDict):
     """Auto-upgrade before a start. Null in the preview when the switch is off and nothing is to be placed."""
     on: Annotated[bool, F("The Auto-upgrade switch.")]
@@ -630,6 +648,10 @@ class SyncPreviewAutoUpgrade(TypedDict):
                              "too).")]
     place_notes: Annotated[PlaceNotes | None, F("The engine's sentence for them (rekordbox closed / open); null with "
                                                 "none.")]
+    notes: Annotated[StartNotes, F("The note under Start, by whether rekordbox runs.")]
+    start_note: Annotated[str | None, F("The note as it holds while the preview is made, as one line; null with nothing "
+                                        "to say. The window picks from `notes` by rekordbox's state of the moment.",
+                                        shown=False)]
 
 
 @shape

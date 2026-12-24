@@ -37,6 +37,7 @@ import { fold, searchFold } from './names';
 import { autoReadDue, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
   runTime, startBlockedText, syncOutlook, waitingAnswersText } from './syncPlan';
 import { howMany } from './plan';
+import { noteLine, startNotes } from './auto';
 import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
@@ -78,6 +79,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
     const made = howMany(rows, money, sections);
     return [made.presets, made.default_how_many];
   },
+  // the note under Start, by whether rekordbox runs (V6.7/V6.8, E7a6b)
+  start_notes: startNotes,
+  note_line: noteLine,
   // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
   // second line are given
   todo_row: (item: RowSource, name?: string, sub?: string) =>

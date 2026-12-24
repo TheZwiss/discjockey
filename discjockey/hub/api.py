@@ -777,13 +777,14 @@ class HubApi:
             return False
 
     def _auto_upgrade_ready(self, state: dict, prep: run.Prepared | None, running: bool) -> dict | None:
-        """`sync_preview().auto_upgrade`: `{on, ready, places, place_notes}`. `on`: the Auto-upgrade switch; `ready`: the
+        """`sync_preview().auto_upgrade`: `{on, ready, places, place_notes, notes, start_note}`. `on`: the Auto-upgrade switch; `ready`: the
         tracks the sync's last phase would upgrade now (`auto_upgrade.plan`, quick: the cached rekordbox state, no read
         open of its library; a refusal that can't be told to still hold without one counts as holding), counting those
         that would wait for rekordbox, not the placements; `places`: the songs it would put their parked better version
         in for (Download again on a missing file; with the switch off too), counting those that would wait;
         `place_notes`: `{closed, open}` the sentence for them (`engine_words.place_plan_line`, rekordbox closed / open), null
-        with none. None when the switch is off and nothing is to be placed (or the settings file is unreadable) or there
+        with none; `notes`: the note under Start by whether rekordbox runs (`views.start_notes`), `start_note` the one that
+        holds by `running`, as one line. None when the switch is off and nothing is to be placed (or the settings file is unreadable) or there
         is no preview (no plan `prep`, so no questions to hold songs). `running`: whether rekordbox runs, asked once by the
         caller (`sync_preview`) and shared with the cached rekordbox state, so a preview costs one process check."""
         if prep is None:
@@ -804,9 +805,12 @@ class HubApi:
         name = None
         if places == 1:  # the one song is named in the sentence
             name = engine_words.song_name(state["tracks"].get(next(k for k in coming if k in planned.place)) or {})
-        notes = {"closed": engine_words.place_plan_line(places, False, name),
-                 "open": engine_words.place_plan_line(places, True, name)} if places else None
-        return {"on": bool(settings.auto_upgrade), "ready": len(coming) - places, "places": places, "place_notes": notes}
+        place_notes = {"closed": engine_words.place_plan_line(places, False, name),
+                       "open": engine_words.place_plan_line(places, True, name)} if places else None
+        on, ready = bool(settings.auto_upgrade), len(coming) - places
+        notes = views.start_notes(on, ready, place_notes)
+        return {"on": on, "ready": ready, "places": places, "place_notes": place_notes, "notes": notes,
+                "start_note": views.note_line(notes["open" if running else "closed"])}
 
     def _checked_batches(self, state: dict) -> dict[int, AiffBatchRow]:
         """The AIFF batches the open rekordbox checks belong to, by id: To-do names the checks of a sync's Auto-upgrade
