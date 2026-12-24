@@ -40,7 +40,7 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
-import { songStart, stepWords } from './runWords';
+import { fromText, lengthCheckText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
@@ -89,6 +89,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // the song a run has in work (V6.7/V6.8, E7c1a, E7c1b)
   song_start: songStart,
   step_words: stepWords,
+  from_text: fromText,
+  length_check_text: lengthCheckText,
+  usage_text: usageText,
   up_to_date_line: upToDateLine,
   collection_switch: collectionSwitch,
   blocks_of: blocksOf,

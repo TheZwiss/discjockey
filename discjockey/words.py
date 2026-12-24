@@ -28,7 +28,7 @@ from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row na
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
 from .library import MUSIC_GONE_TITLE
-from .models import CONTAINER_NAMES
+from .models import CONTAINER_NAMES, SOURCE_NAMES
 from .models import SERVICE_NAMES as PLAYLIST_NAMES  # the playlist services by name (a problem's `service`)
 from .rekordbox import eligible
 from .report import whole_ms
@@ -680,6 +680,21 @@ def keep_all_text(n: int) -> str:
 def keep_all_hint_text(n: int) -> str:
     """What that row does, under its name."""
     return f"{'All' if n > 2 else 'Both'} stay; this to-do goes away"
+
+
+def length_check_text(file_s: float, track_s: float, ok: bool) -> str | None:
+    """The length check of a download as a line: the file's length against the playlist track's, `ok` when they are
+    close enough. None when either length is not known (0)."""
+    if not file_s or not track_s:
+        return None
+    file, track = song_length(file_s), song_length(track_s)
+    return f"Length matches ({file} = playlist {track})" if ok else f"Length differs ({file}, playlist {track})"
+
+
+def usage_text(service: str, used: int, allowance: int) -> str:
+    """How much of a service's daily limit is used ("Qobuz 12 of 60 today"), under the name its account is called by; a
+    service the list lacks says its own key."""
+    return f"{SERVICE_TITLES.get(service, service)} {count(used)} of {count(allowance)} today"
 
 
 def song_name(e: Mapping) -> str:
@@ -2444,6 +2459,17 @@ def source_how_text(how: str | None) -> str | None:
     """How a download's source was found, in words; None without one (a file from before it was stored, an own or bought
     file)."""
     return SOURCE_HOW.get(how)
+
+
+def source_title(source: str) -> str:
+    """Where a download comes from, by its full name ("YouTube Music"); a source the list lacks says its own key."""
+    return SOURCE_NAMES.get(source, source)
+
+
+def from_text(source: str, how: str | None) -> str:
+    """Where the file of the song in work comes from and how it was found ("SoundCloud · the playlist's own upload");
+    the source's name alone without a how."""
+    return " · ".join(part for part in (source_title(source), source_how_text(how)) if part)
 
 
 def quality_text(quality: str, label: str, checked: bool) -> str:

@@ -27,10 +27,16 @@ export type HubEvent =
   | { type: 'Waiting'; kind: 'search' | 'between' | 'break' | 'fallback'; label: string; remaining: number;
       total: number; service: string }
   | { type: 'SourceChosen'; track_id: string; source: string; query_kind: 'exact' | 'isrc' | 'name' | 'fallback' | 'chosen' | 'upload';
-      title: string; duration_s: number | null }
+      title: string; duration_s: number | null;
+      /** `source_name`: the source by name ("YouTube Music"); `from_text`: with how it was found (a log written before
+       *  them lacks both) */
+      source_name?: string; from_text?: string }
   | { type: 'Checked'; track_id: string; file_duration_s: number; track_duration_s: number; codec: string;
-      ok: boolean }
-  | { type: 'AccountUsage'; service: string; used: number; allowance: number }
+      ok: boolean;
+      /** the check as a line; null when a length is not known (a log written before it lacks it) */
+      text?: string | null }
+  /** `text`: "Qobuz 12 of 60 today" (a log written before it lacks it) */
+  | { type: 'AccountUsage'; service: string; used: number; allowance: number; text?: string }
   /** `steps`: as at the song's start (a log written before it lacks it) */
   | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[] }
   | { type: 'RunFinished'; exit_code: number; report_path: string }
@@ -79,9 +85,9 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   StepChanged: ['type', 'track_id', 'step', 'text', 'number'],
   Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit'],
   Waiting: ['type', 'kind', 'label', 'remaining', 'total', 'service'],
-  SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s'],
-  Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok'],
-  AccountUsage: ['type', 'service', 'used', 'allowance'],
+  SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s', 'source_name', 'from_text'],
+  Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok', 'text'],
+  AccountUsage: ['type', 'service', 'used', 'allowance', 'text'],
   ActionFinished: ['type', 'action', 'result', 'steps'],
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],

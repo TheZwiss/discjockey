@@ -43,6 +43,7 @@ import { addPastAutoRun, readyTracks, seedUpgrades } from '$lib/bridge/fake/auto
 import { sampleQuestions } from '$lib/bridge/fake/folders';
 import { setConsole } from '$lib/bridge/fake/console';
 import { STREAMS, SYNC_LINES, SYNC_START_LINE } from '$lib/bridge/fake/replay';
+import { withWords } from '$lib/bridge/fake/runWords';
 import type { SyncPreview } from '$lib/bridge/types';
 import { DOWNLOAD_AGAIN_LABEL } from './planModel';
 
@@ -214,7 +215,7 @@ export const overrides: PageFake['overrides'] = {
     if (ctx.s.scenario === 'sync:downloading-upload') {
       ctx.startJob('sync', null, () => {
         for (const e of STREAMS.sync.slice(SYNC_START_LINE, SYNC_LINES.downloading)) {
-          ctx.emit(e.type === 'SourceChosen' ? { ...e, source: 'soundcloud', query_kind: 'upload' } : e);
+          ctx.emit(e.type === 'SourceChosen' ? withWords({ ...e, source: 'soundcloud', query_kind: 'upload' }) : e);
         }
       });
     }

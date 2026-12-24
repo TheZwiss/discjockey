@@ -103,6 +103,10 @@ PREVIEW_REPEATS = frozenset({"sections", "weekly_kinds", "left_out_where_text", 
 # Auto-upgrade before a start (`SyncPreviewAutoUpgrade`, known by its `start_note`): the sentences for each state of
 # rekordbox are the window's to pick from; `start_note` says the one that holds
 AUTO_PREVIEW_REPEATS = frozenset({"place_notes", "notes"})
+# the event that names a download's source (`events.SourceChosen`, in `job show`'s table of events): its line says the
+# source and how it was found
+SOURCE_CHOSEN_KEYS = frozenset({"from_text", "query_kind"})
+SOURCE_CHOSEN_REPEATS = frozenset({"source", "source_name", "query_kind"})
 # the result of a switch job (`SwitchResult`): a toast's heading says `words` and the rows again
 SWITCH_KEYS = frozenset(SwitchResult.__annotations__)
 SWITCH_REPEATS = frozenset({"title_text"})
@@ -161,6 +165,14 @@ def label(key: str) -> str:
         return LABELS[key]
     words = key.replace("_", " ").replace(".", " ").strip()  # a "." is a flattened object's key (`removal.action`)
     return words[:1].upper() + words[1:]
+
+
+def _header(key: str, keys: Collection[str], verbose: bool) -> str:
+    """The label of the field `key` of an object with these keys. A `<fact>_text` that stands for its fact takes the
+    fact's label; `from_text` takes "From" where no raw `from` stands beside it (where a run's file comes from)."""
+    fact = key.removesuffix(TEXT)
+    stands_for = fact != key and (fact in keys and not verbose or key == "from_text" and fact not in keys)
+    return label(fact if stands_for else key)
 
 
 def button_words(words: str) -> str:
@@ -229,7 +241,8 @@ def _repeats(keys: Collection[str], verbose: bool) -> frozenset:
             | (GROUP_REPEATS if {"items", "hint"} <= keys else frozenset())
             | (PREVIEW_ROW_REPEATS if PREVIEW_ROW_KEYS <= keys else frozenset())
             | (SWITCH_REPEATS if SWITCH_KEYS <= keys else frozenset())
-            | (PLAN_KIND_REPEATS if keys == PLAN_KIND_KEYS else frozenset()))
+            | (PLAN_KIND_REPEATS if keys == PLAN_KIND_KEYS else frozenset())
+            | (SOURCE_CHOSEN_REPEATS if SOURCE_CHOSEN_KEYS <= keys else frozenset()))
 
 
 def _worded(key: str, keys: Collection[str], verbose: bool) -> bool:
@@ -280,9 +293,7 @@ def _columns(rows: Sequence[Mapping], verbose: bool) -> list[tuple[str, str]]:
     by_shape = {LINE_KEYS: LINE_HEADERS, FREE_KEYS: FREE_HEADERS, AIFF_KIND_KEYS: AIFF_KIND_HEADERS,
                 AIFF_SPACE_KEYS: AIFF_SPACE_HEADERS, PLAN_KIND_KEYS: PLAN_KIND_HEADERS}
     headers = {} if verbose else BUTTON_HEADERS if buttons else by_shape.get(frozenset(keys), {})
-    return [(k, headers[k] if k in headers else
-             label(k[:-len(TEXT)]) if k.endswith(TEXT) and k[:-len(TEXT)] in keys and not verbose else label(k))
-            for k in shown]
+    return [(k, headers[k] if k in headers else _header(k, keys, verbose)) for k in shown]
 
 
 def _table(rows: Sequence[Mapping], *, verbose: bool, limit: int, offset: int,
@@ -342,9 +353,8 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
             continue  # its words stand for it
         if not verbose and key in REPEATS_MESSAGE and value and value == payload.get("message"):
             continue
-        twin = key.endswith(TEXT) and key[:-len(TEXT)] in payload and not verbose
         said = BUTTON_HEADERS.get(key) if button else None
-        out.append(Row(said or (label(key[:-len(TEXT)]) if twin else label(key)), _cell_of(payload, key, verbose)))
+        out.append(Row(said or _header(key, payload, verbose), _cell_of(payload, key, verbose)))
     return out
 
 

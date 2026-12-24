@@ -434,6 +434,17 @@ def test_job_show_says_the_step_once_and_in_words(env, jobs, capsys, progress, s
     assert [r[1] for r in rows if r and r[0] == "Step"] == [said]
 
 
+def test_job_show_says_a_song_s_source_once_and_in_words(env, jobs, capsys):
+    chosen = ev.SourceChosen("t1", "youtube_music", "upload", "Their upload", 180.0)
+    files = jobs.make("done", progress={"step": "download", "from_text": chosen.from_text}, events=[chosen])
+    assert cli.main(["job", "show", files.id]) == 0
+    page = capsys.readouterr().out
+    said = "YouTube Music · the playlist's own upload"
+    assert [line.split(None, 1)[1] for line in page.splitlines() if line.split(None, 1)[:1] == ["From"]] == [said]
+    assert page.count("YouTube Music") == 2  # where the run is now, and the event's own line
+    assert "youtube_music" not in page and "From text" not in page
+
+
 # --- job stop ---
 
 def test_job_stop_writes_the_stop_file_and_the_worker_ends_stopped(env, capsys):

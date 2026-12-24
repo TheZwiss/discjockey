@@ -198,30 +198,50 @@ class Waiting:
 
 @dataclass(frozen=True)
 class SourceChosen:
-    """A download starts: from where, found how (exact | isrc | name | fallback | chosen | upload), and the candidate's title."""
+    """A download starts: from where, found how (exact | isrc | name | fallback | chosen | upload), and the candidate's
+    title. `source_name`: the source by name ("YouTube Music"); `from_text`: the name with how it was found
+    ("SoundCloud · the playlist's own upload")."""
     track_id: str
     source: str
     query_kind: str
     title: str
     duration_s: float | None
+    source_name: str = _own("")
+    from_text: str = _own("")
+
+    def __post_init__(self) -> None:
+        words = _words()
+        object.__setattr__(self, "source_name", words.source_title(self.source))
+        object.__setattr__(self, "from_text", words.from_text(self.source, self.query_kind))
 
 
 @dataclass(frozen=True)
 class Checked:
-    """The length check after a download: the file's length against the playlist track's (ok: within 3 s)."""
+    """The length check after a download: the file's length against the playlist track's (ok: within 3 s). `text`: the
+    check as a line, None when one of the lengths is not known."""
     track_id: str
     file_duration_s: float
     track_duration_s: float
     codec: str
     ok: bool
+    text: str | None = _own(None)
+
+    def __post_init__(self) -> None:
+        text = _words().length_check_text(self.file_duration_s, self.track_duration_s, self.ok)
+        object.__setattr__(self, "text", text)
 
 
 @dataclass(frozen=True)
 class AccountUsage:
-    """After each download that counts toward a service's daily limit (Qobuz, YouTube Premium, SoundCloud Go+)."""
+    """After each download that counts toward a service's daily limit (Qobuz, YouTube Premium, SoundCloud Go+).
+    `text`: "Qobuz 12 of 60 today"."""
     service: str
     used: int
     allowance: int
+    text: str = _own("")
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "text", _words().usage_text(self.service, self.used, self.allowance))
 
 
 @dataclass(frozen=True)

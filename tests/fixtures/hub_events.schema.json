@@ -252,6 +252,12 @@
             "number",
             "null"
           ]
+        },
+        "source_name": {
+          "type": "string"
+        },
+        "from_text": {
+          "type": "string"
         }
       },
       "required": [
@@ -284,6 +290,12 @@
         },
         "ok": {
           "type": "boolean"
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -310,6 +322,9 @@
         },
         "allowance": {
           "type": "integer"
+        },
+        "text": {
+          "type": "string"
         }
       },
       "required": [

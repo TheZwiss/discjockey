@@ -321,6 +321,28 @@ def test_progress_says_what_the_song_in_work_is_doing_until_the_songs_are_over(t
     assert now(ev.RunFinished(0, "/r.md")) == (None, None)
 
 
+def test_progress_says_where_the_song_in_work_comes_from_once_its_source_is_chosen(tmp_path):
+    files = Registry(tmp_path / "support").create("sync", "sync run", {}, "terminal",
+                                                  {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
+    reducer = ProgressReducer(files)
+    action = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("Artist",), "", None, 0, None), (0, 0))
+
+    def now(event):
+        reducer(event)
+        return reducer.fields["from_text"]
+
+    qobuz = ev.SourceChosen("t1", "qobuz", "isrc", "T", 180.0)
+    assert now(ev.ActionStarted(1, 2, action)) is None
+    assert now(qobuz) == "Qobuz · found by ISRC"
+    assert now(ev.StepChanged("t1", "check")) == "Qobuz · found by ISRC"
+    assert now(ev.SourceChosen("t1", "youtube_music", "upload", "T", None)) == "YouTube Music · the playlist's own upload"
+    assert now(ev.ActionStarted(2, 2, action)) is None  # the next song's source is not chosen yet
+    now(qobuz)
+    assert now(ev.BatchProgress(3, 0, 1, "t1", "Artist – T")) is None
+    now(qobuz)
+    assert now(ev.RunFinished(0, "/r.md")) is None
+
+
 def test_progress_fields_are_reduced_from_the_events(tmp_path):
     files = Registry(tmp_path / "support").create("scan", "library scan", {}, "terminal",
                                                   {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
@@ -331,8 +353,8 @@ def test_progress_fields_are_reduced_from_the_events(tmp_path):
                               ev.Result("new_lossless", "A", "Artist", "T", "t1")))
     reducer(ev.Message("info", "Half way."))
     reducer(ev.MovesProgress(1, 1, 2, 3, 4, "moved"))  # the job's numbers, not the batch's
-    assert files.state()["progress"] == {"step": "download", "step_text": "Downloading", "done": 3, "total": 4, "item": None, "message": "Half way.",
-                                        "line": "3 of 4"}
+    assert files.state()["progress"] == {"step": "download", "step_text": "Downloading", "from_text": None, "done": 3,
+                                         "total": 4, "item": None, "message": "Half way.", "line": "3 of 4"}
     files.update(status="running")  # a status change writes at once, with the progress
     assert json.loads((files.dir / "state.json").read_text())["progress"]["done"] == 3
 

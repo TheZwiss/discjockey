@@ -936,7 +936,7 @@ Events are dataclasses (`discjockey/events.py`; the hub's own in `discjockey/hub
 `EVENT_FIELDS`) follows it.
 
 An event that says something in words fills it itself from its own fields, through `words` (`ActionStarted.name`,
-`JobFinished.said`): the emitter never passes it, no event goes out without it, and the window prints it as it is. A
+`Checked.text`, `JobFinished.said`): the emitter never passes it, no event goes out without it, and the window prints it as it is. A
 log written before such a field lacks it, so the schema does not require it and events.ts types it optional.
 
 | type | fields |
@@ -954,9 +954,9 @@ log written before such a field lacks it, so the schema does not require it and 
 | `StepChanged` | `track_id`, `step`: `search|download|check|convert|analyse|compare`; `text` (what the step does, without the "…": "Searching", "Downloading", "Checking", "Converting", "Analysing", "Comparing"), `number` (its place among the song's `ActionStarted.steps`, from 1). `progress.step_text` is the newest of `ActionStarted.text` and `StepChanged.text`, null when no song is in work (`job show` prints it for `step`) |
 | `Progress` | `track_id`, `step`, `done` number, `total` number\|null, `unit` `bytes` (download) \| `seconds` (conversion) |
 | `Waiting` | `kind` `search|between|break|fallback`, `label`, `remaining` s, `total` s, `service` (`qobuz`, `youtube`, `soundcloud`; empty for free sources) — pause card only for `between`/`break` |
-| `SourceChosen` | `track_id`, `source`, `query_kind` `exact|isrc|name|fallback|chosen|upload` (`exact`: the Qobuz id the playlist track carries, "exact Qobuz track"; `upload`: the playlist's own upload, "the playlist's own upload" (W20), whether its free download, the account's stream or the free stream is the one tried), `title`, `duration_s`\|null ("Qobuz by ISRC") — sent before the protection pause (`Waiting` `between`/`break`) that precedes a Qobuz download, so the pause card can name the next source |
-| `Checked` | `track_id`, `file_duration_s`, `track_duration_s` (the playlist track's length, whichever service; was `spotify_duration_s`), `codec`, `ok` ("Length matches (3:12 = playlist 3:12)", "Length differs (3:12, playlist 3:20)") |
-| `AccountUsage` | `service`, `used`, `allowance` ("Qobuz 42 of 80 today") |
+| `SourceChosen` | `track_id`, `source`, `query_kind` `exact|isrc|name|fallback|chosen|upload` (`exact`: the Qobuz id the playlist track carries, "exact Qobuz track"; `upload`: the playlist's own upload, "the playlist's own upload" (W20), whether its free download, the account's stream or the free stream is the one tried), `title`, `duration_s`\|null, `source_name` (the source by name: "Qobuz", "YouTube Music", "SoundCloud", "YouTube"), `from_text` (the name with how it was found, "SoundCloud · the playlist's own upload", "Qobuz · found by ISRC"; the name alone without a how). `progress.from_text` is the newest one's of the song in work, null from its `ActionStarted` until its source is chosen (`job show` prints it as "From") — sent before the protection pause (`Waiting` `between`/`break`) that precedes a Qobuz download, so the pause card can name the next source |
+| `Checked` | `track_id`, `file_duration_s`, `track_duration_s` (the playlist track's length, whichever service; was `spotify_duration_s`), `codec`, `ok`, `text`\|null (the check as a line, `ok` its colour: "Length matches (3:12 = playlist 3:12)", "Length differs (3:12, playlist 3:20)"; null when one of the two lengths is not known, 0) |
+| `AccountUsage` | `service`, `used`, `allowance`, `text` (under the account's name: "Qobuz 42 of 80 today", "YouTube Premium 3 of 30 today") |
 | `ActionFinished` | `action` (as above), `result` Result, `steps` (as at its `ActionStarted`: the finished song's bar stands when the next song has begun) — Problems = sections missing/errors/conflicts/ambiguous; `error_kind: network` → "NO INTERNET" |
 | `RunFinished` | `exit_code` (0, 1, 130), `report_path` (.md) — then `run(run_id)` with the report's stem for the end screen; also sent for a crashed sync (1, its crash note), before its `JobFinished` |
 | `Message` | `level` `info|warning|debug`, `text` (hide debug) |

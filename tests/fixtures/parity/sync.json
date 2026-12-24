@@ -178,6 +178,21 @@
     {"id": "step_check", "fn": "step_words", "args": ["check"], "expect": {"text": "Checking", "number": 3}},
     {"id": "step_convert", "fn": "step_words", "args": ["convert"], "expect": {"text": "Converting", "number": 4}},
     {"id": "step_analyse", "fn": "step_words", "args": ["analyse"], "expect": {"text": "Analysing", "number": 5}},
-    {"id": "step_compare", "fn": "step_words", "args": ["compare"], "expect": {"text": "Comparing", "number": 6}}
+    {"id": "step_compare", "fn": "step_words", "args": ["compare"], "expect": {"text": "Comparing", "number": 6}},
+    {"id": "from_upload", "fn": "from_text", "args": ["soundcloud", "upload"], "expect": "SoundCloud · the playlist's own upload"},
+    {"id": "from_exact", "fn": "from_text", "args": ["qobuz", "exact"], "expect": "Qobuz · exact Qobuz track"},
+    {"id": "from_isrc", "fn": "from_text", "args": ["qobuz", "isrc"], "expect": "Qobuz · found by ISRC"},
+    {"id": "from_name", "fn": "from_text", "args": ["youtube_music", "name"], "expect": "YouTube Music · found by name"},
+    {"id": "from_fallback", "fn": "from_text", "args": ["youtube", "fallback"], "expect": "YouTube · found by name"},
+    {"id": "from_chosen", "fn": "from_text", "args": ["youtube_music", "chosen"], "expect": "YouTube Music · picked by you"},
+    {"id": "from_no_how", "fn": "from_text", "args": ["youtube_music", null], "expect": "YouTube Music"},
+    {"id": "length_same", "fn": "length_check_text", "args": [192.2, 192, true], "expect": "Length matches (3:12 = playlist 3:12)"},
+    {"id": "length_other", "fn": "length_check_text", "args": [192, 268, false], "expect": "Length differs (3:12, playlist 4:28)"},
+    {"id": "length_line_hour", "fn": "length_check_text", "args": [3723, 3723, true], "expect": "Length matches (1:02:03 = playlist 1:02:03)"},
+    {"id": "length_unknown", "fn": "length_check_text", "args": [192, 0, false], "expect": null},
+    {"id": "usage_qobuz", "fn": "usage_text", "args": ["qobuz", 12, 60], "expect": "Qobuz 12 of 60 today"},
+    {"id": "usage_youtube", "fn": "usage_text", "args": ["youtube", 3, 30], "expect": "YouTube Premium 3 of 30 today"},
+    {"id": "usage_soundcloud", "fn": "usage_text", "args": ["soundcloud", 0, 60], "expect": "SoundCloud Go+ 0 of 60 today"},
+    {"id": "usage_thousands", "fn": "usage_text", "args": ["qobuz", 1200, 1500], "expect": "Qobuz 1,200 of 1,500 today"}
   ]
 }

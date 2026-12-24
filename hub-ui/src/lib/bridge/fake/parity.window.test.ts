@@ -10,8 +10,8 @@ import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap } from '../types';
-import { stepsFor } from '../../../pages/sync/cardState';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow } from '../types';
+import { fromLine, lengthLine, liveUsage, stepsFor } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
@@ -217,7 +217,10 @@ const ENGINE_ONLY_IDS = new Set([
   // the window counts the quiet check of the music folder as a change
   'blocks_own_scan',
   // the window says one sentence for every holder (`WRITE_BLOCKED.console`), and not that it has to finish
-  'blocks_terminal_sync', 'blocks_terminal_tidy', 'blocks_other_window_sync', 'blocks_unnamed']);
+  'blocks_terminal_sync', 'blocks_terminal_tidy', 'blocks_other_window_sync', 'blocks_unnamed',
+  // the window words a length it does not know as 0:00, and prints a day's numbers without their thousands (V6.7/V6.8,
+  // E7c2a)
+  'length_unknown', 'usage_thousands']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -249,6 +252,12 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   // a step of it (E7c1b): the line's word, and its place in the longest bar (an upgrade's: Compare is last)
   step_words: (step: Step) => ({ text: STEP_LABEL[step],
     number: stepsFor({ kind: 'upgrade' } as Action).indexOf(step) + 1 }),
+  // the lines of the running card and the run's head (E7c2a)
+  from_text: (source: string, how: SourceHow | null) => fromLine(source, how)?.text ?? null,
+  length_check_text: (file_duration_s: number, track_duration_s: number, ok: boolean) =>
+    lengthLine({ file_duration_s, track_duration_s, ok }),
+  usage_text: (service: string, used: number, allowance: number) =>
+    liveUsage(null, { [service]: { used, allowance } })[0],
   // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
   // holds the library and why Start is off, which `startNote` also says, are other fields of the engine
   start_notes: (on: boolean, ready: number, placeNotes: { closed: string; open: string } | null) => {

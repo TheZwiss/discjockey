@@ -16,15 +16,15 @@
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.0, "total": 1.9714982509613037, "service": "qobuz"}
 {"type": "Message", "level": "debug", "text": "Qobuz search by ISRC: DECE72605755 -> 1 results"}
 {"type": "Message", "level": "debug", "text": "  qobuz:112233  Vatoz Locoz Various - Gimme Gimme  (12 s)"}
-{"type": "SourceChosen", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "source": "qobuz", "query_kind": "isrc", "title": "Gimme Gimme", "duration_s": 12}
+{"type": "SourceChosen", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "source": "qobuz", "query_kind": "isrc", "title": "Gimme Gimme", "duration_s": 12, "source_name": "Qobuz", "from_text": "Qobuz \u00b7 found by ISRC"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "text": "Downloading", "number": 2}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 329943, "total": 1319772, "unit": "bytes"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 659886, "total": 1319772, "unit": "bytes"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 989829, "total": 1319772, "unit": "bytes"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 1319772, "total": 1319772, "unit": "bytes"}
-{"type": "AccountUsage", "service": "qobuz", "used": 1, "allowance": 80}
+{"type": "AccountUsage", "service": "qobuz", "used": 1, "allowance": 80, "text": "Qobuz 1 of 80 today"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "check", "text": "Checking", "number": 3}
-{"type": "Checked", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "file_duration_s": 12.0, "track_duration_s": 12.0, "codec": "flac", "ok": true}
+{"type": "Checked", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "file_duration_s": 12.0, "track_duration_s": 12.0, "codec": "flac", "ok": true, "text": "Length matches (0:12 = playlist 0:12)"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "convert", "text": "Converting", "number": 4}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "convert", "done": 12.0, "total": 12.0, "unit": "seconds"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "analyse", "text": "Analysing", "number": 5}
@@ -41,5 +41,5 @@
 {"type": "Message", "level": "debug", "text": "Fallback: 0 results, 0 match"}
 {"type": "ActionFinished", "action": {"kind": "acquire", "track_id": "1301WleyT98MSxVHPZCA6M", "folder": "Hard_Bounce", "track": {"id": "1301WleyT98MSxVHPZCA6M", "title": "Gone Track", "artists": ["Some Artist"], "album": "Album", "image_url": null, "duration_ms": 12000, "isrc": null, "service": "spotify", "link": "https://open.spotify.com/track/1301WleyT98MSxVHPZCA6M", "streamable": true, "account_only": false}, "order": [0, 3], "src": null, "dest_dir": null, "aliases": [], "reason": "new", "qobuz_id": null, "upload": null}, "result": {"section": "missing", "folder": "Hard_Bounce", "artist": "Some Artist", "title": "Gone Track", "track_id": "1301WleyT98MSxVHPZCA6M", "note": "[Beatport](https://www.beatport.com/search?q=Some+Artist+Gone+Track) \u00b7 [Bandcamp](https://bandcamp.com/search?q=Some+Artist+Gone+Track) \u00b7 a bought copy goes to Library/Hard_Bounce/Some Artist - Gone Track.wav", "status": "missing", "source": null, "cutoff_hz": null, "path": null, "error_kind": "not_found", "found_status": null}, "steps": ["Search", "Download", "Check", "Convert", "Analyse"]}
 {"type": "ActionStarted", "index": 3, "total": 5, "action": {"kind": "acquire", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "folder": "Powertrance", "track": {"id": "3n3Ppam7vgaVa1iaRUc9Lp", "title": "non stop", "artists": ["torbentorben"], "album": "Album", "image_url": null, "duration_ms": 12000, "isrc": null, "service": "spotify", "link": "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp", "streamable": true, "account_only": false}, "order": [1, 0], "src": null, "dest_dir": null, "aliases": [], "reason": "new", "qobuz_id": null, "upload": null}, "name": "torbentorben \u2013 non stop", "steps": ["Search", "Download", "Check", "Convert", "Analyse"], "text": "Searching", "after_text": "after that 2 more"}
-{"type": "RunFinished", "exit_code": 130, "report_path": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_115129.md"}
-{"type": "JobFinished", "job_id": "job:00000002", "kind": "sync", "ok": true, "problem": null, "message": "", "result": {"exit_code": 130, "report": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_115129.md", "actions": 5, "new_since_plan": []}, "service": null, "said": null}
+{"type": "RunFinished", "exit_code": 130, "report_path": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_120559.md"}
+{"type": "JobFinished", "job_id": "job:00000002", "kind": "sync", "ok": true, "problem": null, "message": "", "result": {"exit_code": 130, "report": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_120559.md", "actions": 5, "new_since_plan": []}, "service": null, "said": null}

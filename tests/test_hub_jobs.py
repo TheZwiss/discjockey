@@ -195,8 +195,10 @@ def test_the_snapshot_keeps_the_newest_account_usage_of_each_service(env):
 
     js.start("sync", work).done.wait(5)
     snap = js.status()["job"]
-    assert snap["usage"] == [{"type": "AccountUsage", "service": "qobuz", "used": 2, "allowance": 80},
-                             {"type": "AccountUsage", "service": "youtube", "used": 3, "allowance": 50}]
+    assert snap["usage"] == [
+        {"type": "AccountUsage", "service": "qobuz", "used": 2, "allowance": 80, "text": "Qobuz 2 of 80 today"},
+        {"type": "AccountUsage", "service": "youtube", "used": 3, "allowance": 50,
+         "text": "YouTube Premium 3 of 50 today"}]
     assert snap["last"]["AccountUsage"]["service"] == "qobuz"
 
 

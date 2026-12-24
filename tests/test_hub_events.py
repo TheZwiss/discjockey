@@ -79,11 +79,23 @@ def test_a_step_carries_its_words():
                                                  "text": "Converting", "number": 4}
 
 
+def test_a_download_s_events_carry_their_words():
+    chosen = events.SourceChosen("t1", "youtube_music", "fallback", "Gimme Gimme", 156.0)
+    assert (chosen.source_name, chosen.from_text) == ("YouTube Music", "YouTube Music · found by name")
+    assert events.Checked("t1", 156.1, 268.0, "flac", False).text == "Length differs (2:36, playlist 4:28)"
+    assert events.Checked("t1", 156.1, 0.0, "flac", False).text is None  # the playlist says no length
+    assert events.AccountUsage("youtube", 3, 30).text == "YouTube Premium 3 of 30 today"
+    assert json.loads(jobs.event_json(chosen))["from_text"] == chosen.from_text
+
+
 def test_a_log_written_before_a_song_s_words_still_reads():
     defs = json.loads((FIXTURES / "hub_events.schema.json").read_text(encoding="utf-8"))["$defs"]
     assert defs["ActionStarted"]["required"] == ["type", "index", "total", "action"]
     assert defs["ActionFinished"]["required"] == ["type", "action", "result"]
     assert defs["StepChanged"]["required"] == ["type", "track_id", "step"]
+    assert defs["SourceChosen"]["required"] == ["type", "track_id", "source", "query_kind", "title", "duration_s"]
+    assert defs["Checked"]["required"] == ["type", "track_id", "file_duration_s", "track_duration_s", "codec", "ok"]
+    assert defs["AccountUsage"]["required"] == ["type", "service", "used", "allowance"]
 
 
 def test_json_is_safe_inside_javascript():

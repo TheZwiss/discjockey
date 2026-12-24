@@ -16,15 +16,15 @@
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.0, "total": 1.9714982509613037, "service": "qobuz"}
 {"type": "Message", "level": "debug", "text": "Qobuz search by ISRC: DECE72605755 -> 1 results"}
 {"type": "Message", "level": "debug", "text": "  qobuz:112233  Vatoz Locoz Various - Gimme Gimme  (12 s)"}
-{"type": "SourceChosen", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "source": "qobuz", "query_kind": "isrc", "title": "Gimme Gimme", "duration_s": 12}
+{"type": "SourceChosen", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "source": "qobuz", "query_kind": "isrc", "title": "Gimme Gimme", "duration_s": 12, "source_name": "Qobuz", "from_text": "Qobuz \u00b7 found by ISRC"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "text": "Downloading", "number": 2}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 329943, "total": 1319772, "unit": "bytes"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 659886, "total": 1319772, "unit": "bytes"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 989829, "total": 1319772, "unit": "bytes"}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "download", "done": 1319772, "total": 1319772, "unit": "bytes"}
-{"type": "AccountUsage", "service": "qobuz", "used": 1, "allowance": 80}
+{"type": "AccountUsage", "service": "qobuz", "used": 1, "allowance": 80, "text": "Qobuz 1 of 80 today"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "check", "text": "Checking", "number": 3}
-{"type": "Checked", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "file_duration_s": 12.0, "track_duration_s": 12.0, "codec": "flac", "ok": true}
+{"type": "Checked", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "file_duration_s": 12.0, "track_duration_s": 12.0, "codec": "flac", "ok": true, "text": "Length matches (0:12 = playlist 0:12)"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "convert", "text": "Converting", "number": 4}
 {"type": "Progress", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "convert", "done": 12.0, "total": 12.0, "unit": "seconds"}
 {"type": "StepChanged", "track_id": "4uLU6hMCjMI75M1A2tKUQC", "step": "analyse", "text": "Analysing", "number": 5}
@@ -50,14 +50,14 @@
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "search", "text": "Searching", "number": 1}
 {"type": "Message", "level": "debug", "text": "Fallback: 1 results, 1 match"}
 {"type": "Message", "level": "debug", "text": "  youtube_music:nZ3pT0rB3n1  torbentorben - Topic - non stop  (12 s)"}
-{"type": "SourceChosen", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "source": "youtube_music", "query_kind": "fallback", "title": "non stop", "duration_s": 12}
+{"type": "SourceChosen", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "source": "youtube_music", "query_kind": "fallback", "title": "non stop", "duration_s": 12, "source_name": "YouTube Music", "from_text": "YouTube Music \u00b7 found by name"}
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download", "text": "Downloading", "number": 2}
 {"type": "Progress", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download", "done": 90173, "total": 360693, "unit": "bytes"}
 {"type": "Progress", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download", "done": 180346, "total": 360693, "unit": "bytes"}
 {"type": "Progress", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download", "done": 270519, "total": 360693, "unit": "bytes"}
 {"type": "Progress", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "download", "done": 360693, "total": 360693, "unit": "bytes"}
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "check", "text": "Checking", "number": 3}
-{"type": "Checked", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "file_duration_s": 12.0, "track_duration_s": 12.0, "codec": "aac", "ok": true}
+{"type": "Checked", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "file_duration_s": 12.0, "track_duration_s": 12.0, "codec": "aac", "ok": true, "text": "Length matches (0:12 = playlist 0:12)"}
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "convert", "text": "Converting", "number": 4}
 {"type": "Progress", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "convert", "done": 12.004717, "total": 12.0, "unit": "seconds"}
 {"type": "StepChanged", "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "step": "analyse", "text": "Analysing", "number": 5}
@@ -79,7 +79,7 @@
 {"type": "Waiting", "kind": "search", "label": "Short pause before searching Qobuz", "remaining": 0.0, "total": 3.097066640853882, "service": "qobuz"}
 {"type": "Message", "level": "debug", "text": "Qobuz search by ISRC: DEXX12600001 -> 1 results"}
 {"type": "Message", "level": "debug", "text": "  qobuz:445566  Armin Hermann Various - Get Naughty  (31 s)"}
-{"type": "SourceChosen", "track_id": "7ouMYWpwJ422jRcDASZB7P", "source": "qobuz", "query_kind": "isrc", "title": "Get Naughty", "duration_s": 31}
+{"type": "SourceChosen", "track_id": "7ouMYWpwJ422jRcDASZB7P", "source": "qobuz", "query_kind": "isrc", "title": "Get Naughty", "duration_s": 31, "source_name": "Qobuz", "from_text": "Qobuz \u00b7 found by ISRC"}
 {"type": "Waiting", "kind": "between", "label": "Protection pause between Qobuz downloads", "remaining": 9.4451322555542, "total": 22.319956990988274, "service": "qobuz"}
 {"type": "Waiting", "kind": "between", "label": "Protection pause between Qobuz downloads", "remaining": 8.4451322555542, "total": 22.319956990988274, "service": "qobuz"}
 {"type": "Waiting", "kind": "between", "label": "Protection pause between Qobuz downloads", "remaining": 7.445132255554199, "total": 22.319956990988274, "service": "qobuz"}
@@ -96,13 +96,13 @@
 {"type": "Progress", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "download", "done": 1698211, "total": 3396423, "unit": "bytes"}
 {"type": "Progress", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "download", "done": 2547317, "total": 3396423, "unit": "bytes"}
 {"type": "Progress", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "download", "done": 3396423, "total": 3396423, "unit": "bytes"}
-{"type": "AccountUsage", "service": "qobuz", "used": 2, "allowance": 80}
+{"type": "AccountUsage", "service": "qobuz", "used": 2, "allowance": 80, "text": "Qobuz 2 of 80 today"}
 {"type": "StepChanged", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "check", "text": "Checking", "number": 3}
-{"type": "Checked", "track_id": "7ouMYWpwJ422jRcDASZB7P", "file_duration_s": 31.0, "track_duration_s": 31.0, "codec": "flac", "ok": true}
+{"type": "Checked", "track_id": "7ouMYWpwJ422jRcDASZB7P", "file_duration_s": 31.0, "track_duration_s": 31.0, "codec": "flac", "ok": true, "text": "Length matches (0:31 = playlist 0:31)"}
 {"type": "StepChanged", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "convert", "text": "Converting", "number": 4}
 {"type": "Progress", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "convert", "done": 31.0, "total": 31.0, "unit": "seconds"}
 {"type": "StepChanged", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "analyse", "text": "Analysing", "number": 5}
 {"type": "StepChanged", "track_id": "7ouMYWpwJ422jRcDASZB7P", "step": "compare", "text": "Comparing", "number": 6}
 {"type": "ActionFinished", "action": {"kind": "upgrade", "track_id": "7ouMYWpwJ422jRcDASZB7P", "folder": "Hard_Bounce", "track": {"id": "7ouMYWpwJ422jRcDASZB7P", "title": "Get Naughty", "artists": ["Armin Hermann"], "album": "Album", "image_url": null, "duration_ms": 31000, "isrc": "DEXX12600001", "service": "spotify", "link": "https://open.spotify.com/track/7ouMYWpwJ422jRcDASZB7P", "streamable": true, "account_only": false}, "order": [0, 2], "src": null, "dest_dir": null, "aliases": [], "reason": "", "qobuz_id": null, "upload": null}, "result": {"section": "upgrade_ready", "folder": "Hard_Bounce", "artist": "Armin Hermann", "title": "Get Naughty", "track_id": "7ouMYWpwJ422jRcDASZB7P", "note": "matches exactly \u00b7 waiting in Upgrades ready/Hard_Bounce/Armin Hermann - Get Naughty.aiff", "status": "not_lossless", "source": "qobuz", "cutoff_hz": null, "path": "Upgrades ready/Hard_Bounce/Armin Hermann - Get Naughty.aiff", "error_kind": null, "found_status": "lossless"}, "steps": ["Search", "Download", "Check", "Convert", "Analyse", "Compare"]}
-{"type": "RunFinished", "exit_code": 1, "report_path": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_115123.md"}
-{"type": "JobFinished", "job_id": "job:00000002", "kind": "sync", "ok": true, "problem": null, "message": "", "result": {"exit_code": 1, "report": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_115123.md", "actions": 5, "new_since_plan": []}, "service": null, "said": null}
+{"type": "RunFinished", "exit_code": 1, "report_path": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_120553.md"}
+{"type": "JobFinished", "job_id": "job:00000002", "kind": "sync", "ok": true, "problem": null, "message": "", "result": {"exit_code": 1, "report": "/Users/you/Music/Discjockey/.discjockey/reports/2026-12-24_120553.md", "actions": 5, "new_since_plan": []}, "service": null, "said": null}

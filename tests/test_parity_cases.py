@@ -300,6 +300,9 @@ REGISTRY = {
     # the song a run has in work (V6.7/V6.8, E7c1a)
     "song_start": _song_start,
     "step_words": _step_words,
+    "from_text": words.from_text,
+    "length_check_text": words.length_check_text,
+    "usage_text": words.usage_text,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)
     "waiting_answers_text": words.waiting_answers_text,
     "deferred_checks_text": words.deferred_checks_text,

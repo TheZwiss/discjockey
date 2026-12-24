@@ -44,6 +44,15 @@ def test_a_step_the_table_lacks_says_its_own_key_and_has_no_place():
     assert (words.step_doing("polish"), words.step_number("polish")) == ("polish", 0)
 
 
+def test_a_source_or_service_the_lists_lack_says_its_own_key():
+    assert words.from_text("tidal", "name") == "tidal · found by name"
+    assert words.usage_text("tidal", 1, 5) == "tidal 1 of 5 today"
+
+
+def test_no_length_check_line_without_the_file_s_length():
+    assert words.length_check_text(0.0, 192.0, False) is None
+
+
 @pytest.mark.parametrize("fields, said", [
     ({"done": 3, "total": 12, "item": "Armin Hermann – Get Naughty", "message": "x"}, "3 of 12 · Armin Hermann – Get Naughty"),
     ({"done": 0, "total": 5, "item": None, "message": "Half way."}, "0 of 5"),  # a known total wins over the message
