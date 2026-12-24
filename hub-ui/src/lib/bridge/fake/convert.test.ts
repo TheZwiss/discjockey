@@ -112,7 +112,7 @@ describe('the fake bridge: the CDJ rule and the plan', () => {
     expect(sel.scope).toEqual({ kind: 'tracks', tracks: ['d7-mp3', 'd7-named', 'd7-away'], label: 'Selection' });   // each song once
     expect(sel.items.map((i) => i.track)).toEqual(['d7-mp3']);              // a track listed twice counts once
     expect(sel.skipped.map((l) => [l.track, l.reason])).toEqual([['d7-named', 'named_already'], ['d7-away', 'away']]);
-    expect(sel.waiting.map((w) => [w.reason, w.n])).toEqual([['away', 1]]);
+    expect([sel.waiting, sel.left_text]).toEqual([[], '2 left as they are']);   // a selection names each file once
     expect([sel.total, sel.lossy, sel.rekordbox.needs_closed]).toEqual([1, 1, true]);
     // the lossless files of All tracks: the lossy MP3 is not in; kinds in the panel's order
     const all = await plan({ kind: 'lossless', view: 'all', key: null });
@@ -121,7 +121,7 @@ describe('the fake bridge: the CDJ rule and the plan', () => {
     expect(all.kinds.map((k) => [k.kind, k.label, k.n])).toEqual([['flac', 'FLAC → AIFF', 1], ['wav', 'WAV → AIFF', 1],
       ['name', 'Clean name only', 1]]);
     expect(all.skipped).toEqual([]);                                        // skipped is for a selection only
-    expect(all.waiting.map((w) => w.reason)).toEqual(['away']);             // but what waits is counted in every scope
+    expect([all.waiting.map((w) => w.reason), all.left_text]).toEqual([['away'], '1 left as it is']);   // a view counts what waits
     expect(all.lossy).toBe(0);
     expect(all.space).toEqual([{ drive: '/Users/you/Music/Discjockey', needed: expect.any(Number), free: 400_000_000_000, enough: true },
       { drive: '/Volumes/Example', needed: expect.any(Number), free: 400_000_000_000, enough: true }]);

@@ -6065,12 +6065,14 @@ export type AiffPlanScope = AiffPlanScopeTracks | AiffPlanScopeLossless | AiffPl
 export type AiffPlanItem = {
   /** The song's key. */
   track: string;
-  /** The song's name. */
+  /** The song's "Artist – Title". */
   name: string;
   /** What the run does. */
   action: 'convert' | 'rename';
   /** The kind of item. */
   kind: AiffKind;
+  /** What happens to this file, in its kind's words ("FLAC → AIFF", "Clean name only"). */
+  kind_text: string;
   /** The format line ("FLAC · 24-bit · 96 kHz", "MP3 · 44.1 kHz · 320 kbps"). */
   from: string;
   /** The file now. */
@@ -6088,7 +6090,7 @@ export type AiffPlanItem = {
 export type AiffLeft = {
   /** The song's key. */
   track: string;
-  /** The song's name. */
+  /** The song's "Artist – Title"; its key for a song the records don't know. */
   name: string;
   /** An `EligibleReason` key (`named_already`, `downloaded`, `needs_convert`, `away`, ...). */
   reason: string;
@@ -6140,7 +6142,7 @@ export type AiffPlanRekordbox = {
 };
 /**
  * The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's
- * Convert all (`aiff_plan.AiffPlan.to_dict`).
+ * Convert all (`aiff_plan.AiffPlan.to_dict`, with the text of `views.aiff_plan_words`).
  */
 export type AiffPlan = {
   /** The scope as asked plus `label`. */
@@ -6150,10 +6152,16 @@ export type AiffPlan = {
   /** A `tracks` scope only: the songs left as they are. */
   skipped: AiffLeft[];
   /**
-   * Files that can't run now but may later, each once and never an item, in the order away, file_missing,
-   * no_name, rekordbox_unreadable, cloud, rename_blocked, upgrade_waits.
+   * A view and the CDJ group only (a selection names each such file in `skipped`): the files that can't run
+   * now but may later, each once and never an item, in the order away, file_missing, no_name,
+   * rekordbox_unreadable, cloud, rename_blocked, upgrade_waits.
    */
   waiting: AiffPlanWaiting[];
+  /**
+   * The title of the files left as they are, with their number ("3 left as they are"): those of `skipped` or
+   * of `waiting`; null with none.
+   */
+  left_text: string | null;
   /** The kinds with files, in the panel's order. */
   kinds: AiffPlanKind[];
   /** How many items have a lossy file now (their AIFF sounds the same, only the format changes). */

@@ -4,6 +4,7 @@ reader is a fake that counts its calls, and nothing is decoded."""
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import Callable
 from datetime import date
 from dataclasses import replace
@@ -161,6 +162,15 @@ def test_the_kinds_come_in_kind_order_with_their_words_and_counts(lib):
     assert aiff_plan.KIND_ORDER.index("tags") < aiff_plan.KIND_ORDER.index("name") < aiff_plan.KIND_ORDER.index("mp3")
 
 
+def test_each_item_says_what_happens_to_it_in_its_kinds_words(lib):
+    paths, state = lib
+    plan = run(paths, state, picked("flac", "wav", "alac", "hires", "tags", "name", "wavpack", "mp3", "aac"))
+    assert {i.track: i.to_dict()["kind_text"] for i in plan.items} == {
+        "flac": "FLAC → AIFF", "wav": "WAV → AIFF", "alac": "ALAC → AIFF",
+        "hires": "AIFF 24-bit or above 44.1 kHz → 16-bit", "tags": "New tags", "name": "Clean name only",
+        "wavpack": "WavPack → AIFF", "mp3": "MP3 → AIFF", "aac": "AAC → AIFF"}
+
+
 def test_two_files_of_one_kind_count_once_in_their_kind(lib):
     paths, state = lib
     add(paths, state, "flac2", own("Library/Mine/a2.flac", "Flac Two", "flac", 44100, 16))
@@ -192,7 +202,7 @@ def test_files_with_nothing_to_do_are_skipped_with_their_words_in_a_selection(li
     left = {s.track: s for s in plan.skipped}
     assert left["clean"].message == rbstep.CONVERT_REFUSED["named_already"]
     assert left["up"].message == "A better version is waiting: Same track makes it an AIFF."
-    assert left["clean"].name == "Ann - Clean" and left["noname"].name == "Ann - "
+    assert left["clean"].name == "Ann – Clean" and left["noname"].name == "Ann"  # an empty part is left out
 
 
 def test_a_missing_file_a_missing_drive_and_an_unknown_track_are_skipped(tmp_path):
@@ -215,7 +225,7 @@ def test_a_track_picked_twice_counts_once(lib):
 def test_the_item_says_what_the_file_is_where_it_goes_and_what_it_costs(lib):
     paths, state = lib
     flac, name = (by_track(run(paths, state, picked("flac", "name")))[k] for k in ("flac", "name"))
-    assert (flac.name, flac.source, flac.path) == ("Ann - Flac", "FLAC · 24-bit · 96 kHz", "Library/Mine/a.flac")
+    assert (flac.name, flac.source, flac.path) == ("Ann – Flac", "FLAC · 24-bit · 96 kHz", "Library/Mine/a.flac")
     assert flac.new_path == "Library/Mine/Ann - Flac.aiff"
     assert flac.superseded == "Superseded/Mine/a.flac"
     assert flac.bytes == convert.needed_bytes(60, 2) and flac.old_bytes == 1000
@@ -559,7 +569,7 @@ def test_a_library_that_cannot_be_read_refuses_every_step_so_every_file_waits(li
             ("flac", "rekordbox_unreadable"), ("name", "rekordbox_unreadable"), ("clean", "named_already"),
             ("bought", "downloaded")]
         assert plan.skipped[0].message == rbstep.OWN_FILE_REFUSED["rekordbox_unreadable"]
-        assert [(w["reason"], w["n"]) for w in plan.waiting] == [("rekordbox_unreadable", 2)]  # nothing to do isn't a wait
+        assert plan.waiting == ()  # a selection names them, it doesn't count them a second time
     plan = run(paths, state, lossless(), rb=UNREADABLE, entries=None)
     assert plan.items == () and [(w["reason"], w["n"]) for w in plan.waiting] == [
         ("no_name", 1), ("rekordbox_unreadable", 7), ("upgrade_waits", 1)]
@@ -592,7 +602,9 @@ def test_a_blocked_one_file_answer_still_says_what_the_step_would_do(lib, monkey
     assert none["name_now"] == "messy name.aiff" and none["from"].startswith("AIFF")
     blocked = run(paths, state, picked("name"))                  # the plan's skip and wait say it without blaming rekordbox
     assert [(s.reason, s.message) for s in blocked.skipped] == [("rename_blocked", rbstep.NO_FREE_NAME_WORDS)]
-    assert [(w["reason"], w["message"]) for w in blocked.waiting] == [("rename_blocked", rbstep.NO_FREE_NAME_WORDS)]
+    assert blocked.waiting == ()
+    waiting = run(paths, state, lossless()).waiting
+    assert [w["message"] for w in waiting if w["reason"] == "rename_blocked"] == [rbstep.NO_FREE_NAME_WORDS]
 
 
 def test_a_one_file_answer_blocked_for_any_other_reason_has_no_action(lib):
@@ -632,8 +644,8 @@ def test_to_dict_is_the_bridges_one_shape(lib):
     assert list(out) == ["scope", "items", "skipped", "waiting", "kinds", "lossy", "total", "space",
                          "superseded_bytes", "rekordbox"]
     assert out["scope"] == {"kind": "tracks", "tracks": ["flac", "name", "clean"], "label": "Selection"}
-    assert list(out["items"][0]) == ["track", "name", "action", "kind", "from", "path", "new_path", "superseded",
-                                     "bytes", "cdj"]
+    assert list(out["items"][0]) == ["track", "name", "action", "kind", "kind_text", "from", "path", "new_path",
+                                     "superseded", "bytes", "cdj"]
     assert list(out["skipped"][0]) == ["track", "name", "reason", "message"]
     assert list(out["space"][0]) == ["drive", "needed", "free", "enough"]
     assert list(out["rekordbox"]) == ["state", "running", "needs_closed"]
@@ -651,26 +663,25 @@ def test_an_empty_plan_has_the_whole_shape(lib):
 
 # --- what waits ---
 
-def test_files_that_cannot_run_now_are_counted_in_waiting_in_every_scope_and_never_as_items(tmp_path):
+def test_files_that_cannot_run_now_are_never_items_a_view_counts_them_and_a_selection_names_them(tmp_path):
     tracks = songs()
     tracks["gone"] = own("/Volumes/Nowhere Drive/Music/x.flac", "Gone", "flac", 44100, 16)
     tracks["absent"] = own("Library/Mine/z.flac", "Absent", "flac", 44100, 16)
     tracks["noname2"] = own("Library/Mine/n2.flac", "", "flac", 44100, 16)
     paths, state = library_of(tmp_path, tracks, absent=("absent", "gone"))
-    cloud = lambda file: [row(cloud=True)] if file.name == "g.mp3" else []  # noqa: E731
+    cloud = lambda file: [row(cloud=True)] if file.name == "a.flac" else []  # noqa: E731
     expected = [("away", 1), ("file_missing", 1), ("no_name", 2), ("cloud", 1), ("upgrade_waits", 1)]
-    for scope in (lossless(), picked(*tracks)):
-        plan = run(paths, state, scope, entries=cloud)
-        assert [(w["reason"], w["n"]) for w in plan.waiting if w["reason"] != "cloud"] == [
-            (r, n) for r, n in expected if r != "cloud"]
-        assert not {i.track for i in plan.items} & {"gone", "absent", "noname", "noname2", "up"}
+    view = run(paths, state, lossless(), entries=cloud)
+    assert [(w["reason"], w["n"]) for w in view.waiting] == expected      # in WAITING's order, only n > 0
+    assert all(w["message"] and list(w) == ["reason", "message", "n"] for w in view.waiting)
+    assert view.waiting[0]["message"] == rbstep.CONVERT_REFUSED["away"]
+    assert view.skipped == ()                                             # the all scopes list no skips
+    selection = run(paths, state, picked(*tracks), entries=cloud)
+    assert selection.waiting == ()
+    assert Counter(s.reason for s in selection.skipped if s.reason in aiff_plan.WAITING) == dict(expected)
+    for plan in (view, selection):
+        assert not {i.track for i in plan.items} & {"gone", "absent", "noname", "noname2", "up", "flac"}
         assert plan.total == len(plan.items)
-    plan = run(paths, state, picked(*tracks), entries=cloud)
-    assert [(w["reason"], w["n"]) for w in plan.waiting] == expected      # in WAITING's order, only n > 0
-    assert all(w["message"] and list(w) == ["reason", "message", "n"] for w in plan.waiting)
-    assert plan.waiting[0]["message"] == rbstep.CONVERT_REFUSED["away"]
-    assert {s.reason for s in plan.skipped} >= {"away", "file_missing", "no_name", "cloud", "upgrade_waits"}
-    assert run(paths, state, lossless()).skipped == ()                    # the all scopes list no skips
 
 
 def test_a_song_whose_file_waits_as_missing_is_a_wait_never_an_item_in_every_scope(tmp_path):
@@ -683,8 +694,9 @@ def test_a_song_whose_file_waits_as_missing_is_a_wait_never_an_item_in_every_sco
     for scope, only in ((lossless(), None), (lossless(), "rename"), (picked(*tracks), None), (picked(*tracks), "rename")):
         plan = run(paths, state, scope, only=only)
         assert not {"lost", "lost_cdj"} & {i.track for i in plan.items}
-        waits = {w["reason"]: w["n"] for w in plan.waiting}
-        assert waits.get("file_missing", 0) == (2 if scope["kind"] == "tracks" else 1), (scope, only)
+        selected = scope["kind"] == "tracks"
+        waits = Counter(s.reason for s in plan.skipped) if selected else {w["reason"]: w["n"] for w in plan.waiting}
+        assert waits.get("file_missing", 0) == (2 if selected else 1), (scope, only)
     plan = run(paths, state, {"kind": "cdj"})
     assert not {"lost", "lost_cdj"} & {i.track for i in plan.items} and plan.skipped == ()
     assert all(w["reason"] != "file_missing" for w in plan.waiting)

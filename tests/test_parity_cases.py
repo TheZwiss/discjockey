@@ -265,6 +265,8 @@ REGISTRY = {
     "batch_next": actions.batch_next,
     # one file's AIFF card (V6.5/V6.6, E5c1)
     "aiff_card": views.aiff_card,
+    # a plan with the title of the files left as they are (V6.5/V6.6, E5c2)
+    "aiff_plan_words": views.aiff_plan_words,
 }
 
 

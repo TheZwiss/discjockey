@@ -2,6 +2,7 @@
 // that holds a fixed plan or batch and never asks the bridge (its `load` does nothing; Make, Stop and Resume are the
 // real flow's, so a press in the gallery would run against the fake bridge like any page).
 import type { AiffPlan, AiffPlanItem, AiffScope } from '../bridge/types';
+import { aiffPlanWords } from '../bridge/fake/convert';
 import { AiffBatchFlow, type AiffRunView } from '../decisions/flows.svelte';
 import { scopeKey } from '../decisions/aiffBatchModel';
 import type { BatchEnd, RunRow } from '../decisions/decisionModel';
@@ -29,7 +30,7 @@ const MB = 1_000_000;
 
 function item(n: number, kind: string): AiffPlanItem {
   const k = KIND[kind];
-  return { track: `own:${n}`, name: NAMES[n % NAMES.length], action: k.action, kind, from: k.from,
+  return { track: `own:${n}`, name: NAMES[n % NAMES.length], action: k.action, kind, kind_text: k.label, from: k.from,
     path: `${DRIVE}/Music/${n}.flac`, new_path: `${DRIVE}/Music/${NAMES[n % NAMES.length]}.aiff`,
     superseded: k.action === 'convert' ? `Superseded/${n}.flac` : null, bytes: k.action === 'convert' ? 52 * MB : 0, cdj: null };
 }
@@ -37,13 +38,13 @@ function plan(scope: AiffScope, label: string, kinds: [string, number][], o: Par
   let n = 1;
   const items = kinds.flatMap(([kind, count]) => Array.from({ length: count }, () => item(n++, kind)));
   const needed = items.reduce((a, i) => a + i.bytes, 0);
-  return {
+  return aiffPlanWords({
     scope: { ...scope, label } as AiffPlan['scope'], items, skipped: [], waiting: [],
     kinds: kinds.map(([kind, count]) => ({ kind, label: KIND[kind].label, n: count })),
     lossy: 0, total: items.length,
     space: needed ? [{ drive: `${DRIVE}/Music`, needed, free: 412_300 * MB, enough: true }] : [],
     superseded_bytes: Math.round(needed * 0.62), rekordbox: { state: 'ready', running: false, needs_closed: true }, ...o,
-  };
+  });
 }
 
 const SELECTION: AiffScope = { kind: 'tracks', tracks: ['own:1', 'own:2', 'own:3', 'own:4', 'own:5', 'own:6'] };

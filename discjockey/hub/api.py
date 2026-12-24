@@ -1626,7 +1626,7 @@ class HubApi:
     @bridge
     def aiff_plan(self, scope: dict, only: str | None = None) -> dict:
         """What Make all lossless files AIFF, a selection's Convert or the CDJ group's Convert all would do (`{plan:
-        AiffPlan}`, aiff_plan.AiffPlan.to_dict): `scope` `{kind: "tracks", tracks: [key, …]}`, `{kind: "lossless", view,
+        AiffPlan}`, `views.aiff_plan_words` over aiff_plan.AiffPlan.to_dict): `scope` `{kind: "tracks", tracks: [key, …]}`, `{kind: "lossless", view,
         key}` or `{kind: "cdj"}`. One read, off the window's thread like `spectrum` (pywebview gives every call its own);
         the tags of the files that need them are remembered, so reopening the panel is quick. The run plans again. Own
         files whose facts are not stored yet (a library from before the facts were kept) are read in memory, never
@@ -1641,7 +1641,7 @@ class HubApi:
         answer = plan.to_dict()
         if blind:
             answer["rekordbox"] = {**answer["rekordbox"], "writing": True}
-        return {"plan": answer}
+        return {"plan": views.aiff_plan_words(answer, only=only)}
 
     @bridge
     def todo(self, filter: str | list[str] = "all", show_hidden: bool = False) -> dict:

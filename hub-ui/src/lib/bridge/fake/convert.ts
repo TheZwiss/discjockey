@@ -6,10 +6,12 @@
 // the bridge runs the jobs and keeps the batch records.
 import { sizeWords } from '../../format';
 import type { AiffLeft, AiffPlan, AiffPlanItem, AiffRow, AiffScope, CdjWhy, Outcome, TrackAiff } from '../types';
+import { aiffLeftTitle } from './batchEnd';
 import { itemText } from './checks';
 import { FAKE_MUSIC, dateOnly, hash, pathOf, type FakeAudio, type FakeState, type FakeTrack } from './data';
 import { libraryOf } from './library';
 import { fold } from './names';
+import { songName } from './todoRows';
 import { BECOMES_AIFF, KEEPS_EVERYTHING } from './upgradeWays';
 
 export const AIFF_LINE = 'AIFF · 16-bit · 44.1 kHz';
@@ -64,6 +66,8 @@ const extOfTrack = (t: FakeTrack, a: FakeAudio) => (a.ext ?? extOf(pathOf(t)!)).
 function formatName(a: FakeAudio, ext: string): string {
   return a.codec.startsWith('pcm_') ? CONTAINERS[ext] ?? 'PCM' : NAMES[a.codec] ?? a.codec.toUpperCase();
 }
+/** words.aiff_kind_text: the fixed kinds' own words, else "{format} → AIFF". */
+const kindText = (kind: string, a: FakeAudio, ext: string) => KIND_LABELS[kind] ?? `${formatName(a, ext)} → AIFF`;
 /** aiff_plan.format_line: "FLAC · 24-bit · 96 kHz", "MP3 · 320 kbps". */
 function formatLine(a: FakeAudio, ext: string): string {
   const parts = [formatName(a, ext)];
@@ -163,8 +167,8 @@ function judge(s: FakeState, t: FakeTrack | undefined, taken: Set<string>, only:
   const held = heldInRekordbox(s, t);
   const make = (action: 'convert' | 'rename', kind: string, newPath: string, superseded: string | null): Judged => {
     taken.add(fold(newPath));
-    return { skip: null, item: { track: t.track_id, name: nameOf(t), action, kind, from: formatLine(a, ext), path, new_path: newPath,
-      superseded, bytes: action === 'convert' ? Math.ceil(t.duration_s * 44100) * 4 + 4096 : 0,
+    return { skip: null, item: { track: t.track_id, name: songName(t), action, kind, kind_text: kindText(kind, a, ext),
+      from: formatLine(a, ext), path, new_path: newPath, superseded, bytes: action === 'convert' ? Math.ceil(t.duration_s * 44100) * 4 + 4096 : 0,
       cdj: cdjWords(cdjProblem(a, ext)), lossy: !isLosslessCodec(a.codec), oldBytes: action === 'convert' ? oldBytesOf(t, a) : 0, held } };
   };
   if (isAiff1644(ext, a) && a.tagsClean === true) {
@@ -231,14 +235,12 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
     const { item, skip } = judge(s, t, taken, only);
     if (item) { items.push(item); continue; }
     if (WAITING.includes(skip!.reason)) waits[skip!.reason] = (waits[skip!.reason] ?? 0) + 1;
-    if (sc.kind === 'tracks') left.push({ track: key, name: t ? nameOf(t) : key, reason: skip!.reason, message: skip!.message });
+    if (sc.kind === 'tracks') left.push({ track: key, name: t ? songName(t) : key, reason: skip!.reason, message: skip!.message });
   }
   const done = items as NonNullable<Judged['item']>[];
   const kinds = new Map<string, { kind: string; label: string; n: number }>();
   for (const i of done) {
-    const a = storedAudio(s.tracks.find((t) => t.track_id === i.track)!)!;
-    const label = KIND_LABELS[i.kind] ?? `${formatName(a, extOfTrack(s.tracks.find((t) => t.track_id === i.track)!, a))} → AIFF`;
-    const k = kinds.get(i.kind) ?? { kind: i.kind, label, n: 0 };
+    const k = kinds.get(i.kind) ?? { kind: i.kind, label: i.kind_text, n: 0 };
     k.n++; kinds.set(i.kind, k);
   }
   const final: Record<string, number> = {}; const peak: Record<string, number> = {};
@@ -255,17 +257,24 @@ export function planOf(s: FakeState, scope: AiffScope, only?: 'rename'): { plan:
       return { drive, needed, free, enough: free >= needed };
     });
   const state = s.rekordbox_state ?? 'ready';
-  const plan: AiffPlan = {
+  const plan: Omit<AiffPlan, 'left_text'> = {
     scope: { ...scope, label },
     items: done.map(({ lossy: _l, oldBytes: _o, held: _h, ...i }) => i),
     skipped: left,
-    waiting: WAITING.filter((r) => waits[r]).map((reason) => ({ reason, message: itemText(reason, 'convert'), n: waits[reason] })),
+    waiting: sc.kind === 'tracks' ? []
+      : WAITING.filter((r) => waits[r]).map((reason) => ({ reason, message: itemText(reason, 'convert'), n: waits[reason] })),
     kinds: [...kinds.values()].sort((a, b) => kindRank(a.kind) - kindRank(b.kind) || a.kind.localeCompare(b.kind)),
     lossy: done.filter((i) => i.lossy).length, total: done.length, space,
     superseded_bytes: done.reduce((n, i) => n + i.oldBytes, 0),
     rekordbox: { state, running: !!s.rekordbox_running, needs_closed: state === 'ready' && done.some((i) => i.held) },
   };
-  return { plan };
+  return { plan: aiffPlanWords(plan) };
+}
+
+/** views.aiff_plan_words: the plan with what its panel says over it (the title of the files left as they are, those of
+ *  `skipped` or of `waiting`). */
+export function aiffPlanWords(plan: Omit<AiffPlan, 'left_text'>): AiffPlan {
+  return { ...plan, left_text: aiffLeftTitle(plan.skipped.length + plan.waiting.reduce((n, w) => n + w.n, 0)) };
 }
 
 /** The reasons whose answer still says what the step would do (aiff_plan.BLOCKED): rekordbox's library can't be read, a

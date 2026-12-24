@@ -1344,9 +1344,11 @@ AiffPlanItem = _record(
     "in a watched folder: absolute).",
     {
         "track": Annotated[str, F("The song's key.", shown=False)],
-        "name": Annotated[str, F("The song's name.")],
+        "name": Annotated[str, F("The song's \"Artist – Title\".")],
         "action": Annotated[Literal["convert", "rename"], F("What the run does.")],
-        "kind": Annotated[AiffKind, F("The kind of item.")],
+        "kind": Annotated[AiffKind, F("The kind of item.", shown=False)],
+        "kind_text": Annotated[str, F("What happens to this file, in its kind's words (\"FLAC → AIFF\", "
+                                      "\"Clean name only\").")],
         "from": Annotated[str, F("The format line (\"FLAC · 24-bit · 96 kHz\", \"MP3 · 44.1 kHz · 320 kbps\").")],
         "path": Annotated[str, F("The file now.")],
         "new_path": Annotated[str, F("Where it will be (a Convert whose AIFF takes the name the old file held ends at "
@@ -1361,7 +1363,7 @@ AiffPlanItem = _record(
 class AiffLeft(TypedDict):
     """A file of a `tracks` scope that is left as it is."""
     track: Annotated[str, F("The song's key.", shown=False)]
-    name: Annotated[str, F("The song's name.")]
+    name: Annotated[str, F("The song's \"Artist – Title\"; its key for a song the records don't know.")]
     reason: Annotated[str, F("An `EligibleReason` key (`named_already`, `downloaded`, `needs_convert`, `away`, ...).")]
     message: Annotated[str, F("Its words.")]
 
@@ -1404,13 +1406,16 @@ class AiffPlanRekordbox(TypedDict):
 @shape
 class AiffPlan(TypedDict):
     """The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's
-    Convert all (`aiff_plan.AiffPlan.to_dict`)."""
+    Convert all (`aiff_plan.AiffPlan.to_dict`, with the text of `views.aiff_plan_words`)."""
     scope: Annotated[AiffPlanScope, F("The scope as asked plus `label`.")]
     items: Annotated[list[AiffPlanItem], F("The files the run would change, in order.")]
     skipped: Annotated[list[AiffLeft], F("A `tracks` scope only: the songs left as they are.")]
-    waiting: Annotated[list[AiffPlanWaiting], F("Files that can't run now but may later, each once and never an "
-                                                "item, in the order away, file_missing, no_name, "
+    waiting: Annotated[list[AiffPlanWaiting], F("A view and the CDJ group only (a selection names each such file in "
+                                                "`skipped`): the files that can't run now but may later, each once and "
+                                                "never an item, in the order away, file_missing, no_name, "
                                                 "rekordbox_unreadable, cloud, rename_blocked, upgrade_waits.")]
+    left_text: Annotated[str | None, F("The title of the files left as they are, with their number (\"3 left as they "
+                                       "are\"): those of `skipped` or of `waiting`; null with none.")]
     kinds: Annotated[list[AiffPlanKind], F("The kinds with files, in the panel's order.")]
     lossy: Annotated[int, F("How many items have a lossy file now (their AIFF sounds the same, only the format "
                             "changes).")]

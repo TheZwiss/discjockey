@@ -31,11 +31,14 @@ export function batchDoneWords(results: Pick<ItemResult, 'action' | 'state'>[]):
 type Row = Pick<ItemResult, 'action' | 'state'>;
 const ofFiles = (results: Row[]): boolean => results.every((r) => BATCH_ACTIONS[r.action].unit === 'file');
 
+/** `words.aiff_left_title`: over the `n` files a plan or a batch leaves; null with none */
+export const aiffLeftTitle = (n: number): string | null => (n ? `${count(n)} left as ${n === 1 ? 'it is' : 'they are'}` : null);
+
 /** `words.not_done_title`: over the songs a batch skipped or failed; null with none */
 function notDoneTitle(results: Row[]): string | null {
   const n = results.filter((r) => r.state === 'skipped' || r.state === 'failed').length;
   if (!n) return null;
-  if (ofFiles(results)) return `${count(n)} left as ${n === 1 ? 'it is' : 'they are'}`;
+  if (ofFiles(results)) return aiffLeftTitle(n);
   const kinds = [...new Set(results.map((r) => r.action))];
   const said = BATCH_ACTIONS[kinds.length === 1 ? kinds[0] : 'same_track'];
   return `${count(n)} not ${said.skipped ?? said.done}`;

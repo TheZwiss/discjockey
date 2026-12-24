@@ -602,7 +602,7 @@
           "x-shown": true
         },
         "name": {
-          "description": "The song's name.",
+          "description": "The song's \"Artist – Title\"; its key for a song the records don't know.",
           "type": "string",
           "x-shown": true
         },
@@ -627,7 +627,7 @@
     },
     "AiffPlan": {
       "additionalProperties": false,
-      "description": "The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's Convert all (`aiff_plan.AiffPlan.to_dict`).",
+      "description": "The read-only plan behind a selection's Convert, Rename, Make all lossless files AIFF and the CDJ group's Convert all (`aiff_plan.AiffPlan.to_dict`, with the text of `views.aiff_plan_words`).",
       "properties": {
         "items": {
           "description": "The files the run would change, in order.",
@@ -643,6 +643,18 @@
             "$ref": "#/$defs/AiffPlanKind"
           },
           "type": "array",
+          "x-shown": true
+        },
+        "left_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The title of the files left as they are, with their number (\"3 left as they are\"): those of `skipped` or of `waiting`; null with none.",
           "x-shown": true
         },
         "lossy": {
@@ -687,7 +699,7 @@
           "x-shown": true
         },
         "waiting": {
-          "description": "Files that can't run now but may later, each once and never an item, in the order away, file_missing, no_name, rekordbox_unreadable, cloud, rename_blocked, upgrade_waits.",
+          "description": "A view and the CDJ group only (a selection names each such file in `skipped`): the files that can't run now but may later, each once and never an item, in the order away, file_missing, no_name, rekordbox_unreadable, cloud, rename_blocked, upgrade_waits.",
           "items": {
             "$ref": "#/$defs/AiffPlanWaiting"
           },
@@ -700,6 +712,7 @@
         "items",
         "skipped",
         "waiting",
+        "left_text",
         "kinds",
         "lossy",
         "total",
@@ -781,10 +794,15 @@
         "kind": {
           "$ref": "#/$defs/AiffKind",
           "description": "The kind of item.",
+          "x-shown": false
+        },
+        "kind_text": {
+          "description": "What happens to this file, in its kind's words (\"FLAC → AIFF\", \"Clean name only\").",
+          "type": "string",
           "x-shown": true
         },
         "name": {
-          "description": "The song's name.",
+          "description": "The song's \"Artist – Title\".",
           "type": "string",
           "x-shown": true
         },
@@ -821,6 +839,7 @@
         "name",
         "action",
         "kind",
+        "kind_text",
         "from",
         "path",
         "new_path",

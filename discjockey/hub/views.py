@@ -1573,6 +1573,14 @@ def _aiff_rows(aiff: Mapping) -> list[dict]:
             row(words.AIFF_SPACE, words.aiff_space_text(aiff["bytes"]))]
 
 
+def aiff_plan_words(plan: Mapping, origin: str = "library", only: str | None = None) -> dict:
+    """`aiff_plan().plan` (`AiffPlan`): `aiff_plan.AiffPlan.to_dict()` with what its panel says over it: `left_text`,
+    the title of the files left as they are (a selection's `skipped`, a view's or the CDJ group's `waiting`: one of
+    the two is empty). `origin` (where the panel was opened from) and `only` (the plan's) change no text yet."""
+    left = len(plan["skipped"]) + sum(w["n"] for w in plan["waiting"])
+    return {**plan, "left_text": words.aiff_left_title(left)}
+
+
 def upgrade_ways(up: Mapping, key: str) -> dict:
     """The "In rekordbox" card (`UpgradeWays`) of the upgrade block `up` of the song `key`, and each way's button. Same
     track runs when the files measure as the same edit and it is possible: an AIFF takes the audio in place (`swap_how`

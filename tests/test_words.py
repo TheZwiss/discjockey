@@ -494,6 +494,16 @@ def test_the_titles_of_a_batchs_lists_say_what_it_did_not_do(did, not_done, left
     assert (words.not_done_title(results[:1]), words.left_title(results[:1])) == (None, None)
 
 
+def test_the_files_a_plan_or_a_batch_leaves_are_titled_with_their_number():
+    assert [words.aiff_left_title(n) for n in (0, 1, 2, 1200)] == [
+        None, "1 left as it is", "2 left as they are", "1,200 left as they are"]
+
+
+def test_a_kind_of_a_plan_reads_as_its_fixed_words_else_its_format_becoming_aiff():
+    assert words.aiff_kind_text("name", "AIFF") == "Clean name only"
+    assert words.aiff_kind_text("wavpack", "WavPack") == "WavPack → AIFF"
+
+
 def test_a_batch_of_several_things_is_one_of_files_only_without_a_same_track():
     files = rows(("convert", "failed"), ("rename", "planned"))
     assert (words.not_done_title(files), words.left_title(files)) == ("1 left as it is", "1 still to do")

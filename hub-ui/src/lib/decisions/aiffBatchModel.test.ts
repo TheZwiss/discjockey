@@ -10,14 +10,14 @@ import {
 import { resumeLabel, type BatchEnd } from './decisionModel';
 
 const item = (n: number, action: 'convert' | 'rename' = 'convert', kind = 'flac'): AiffPlanItem => ({ track: `own:${n}`,
-  name: `Artist ${n} - Title`, action, kind, from: 'FLAC · 16-bit · 44.1 kHz', path: `${n}.flac`, new_path: `${n}.aiff`,
+  name: `Artist ${n} - Title`, action, kind, kind_text: 'FLAC → AIFF', from: 'FLAC · 16-bit · 44.1 kHz', path: `${n}.flac`, new_path: `${n}.aiff`,
   superseded: action === 'convert' ? `Superseded/${n}.flac` : null, bytes: action === 'convert' ? 50_000_000 : 0, cdj: null });
 const SEL: AiffScope = { kind: 'tracks', tracks: ['own:3', 'own:1', 'own:2'] };
 const VIEW: AiffScope = { kind: 'lossless', view: 'folder', key: '/Volumes/Example Drive/Music' };
 const CDJ: AiffScope = { kind: 'cdj' };
 function plan(o: Partial<AiffPlan> = {}, scope: AiffScope = SEL, label = 'Selection'): AiffPlan {
   const items = o.items ?? [item(1), item(2)];
-  return { scope: { ...scope, label } as AiffPlan['scope'], items, skipped: [], waiting: [],
+  return { scope: { ...scope, label } as AiffPlan['scope'], items, skipped: [], waiting: [], left_text: null,
     kinds: [{ kind: 'flac', label: 'FLAC → AIFF', n: items.length }], lossy: 0, total: items.length,
     space: [{ drive: '/Volumes/Example Drive/Music', needed: 100_000_000, free: 400_000_000_000, enough: true }],
     superseded_bytes: 60_000_000, rekordbox: { state: 'ready', running: false, needs_closed: true }, ...o };

@@ -125,6 +125,9 @@ const ENGINE_ONLY_FNS = new Set([
   'undone_words',
   // the sentence of a song a batch skipped (V6.5/V6.6): the window shows the answer's `message` as it comes
   'item_text',
+  // the title of the files a plan leaves (V6.5/V6.6, E5c2): the panel puts "Left as they are" and a number of its own
+  // over them
+  'aiff_plan_words',
   // a running batch's words (V6.5/V6.6): the window's `runLabel` / `aiffRunLabel` say the lead alone and count in the
   // panels' templates
   'batch_progress',

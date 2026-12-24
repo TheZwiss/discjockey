@@ -2515,6 +2515,22 @@ def aiff_label(action: str | None) -> str:
     return RENAME_LABEL if action == "rename" else CONVERT_LABEL
 
 
+# what happens to one file of a plan (`AiffPlanItem.kind_text`, `AiffPlanKind.label`): the fixed kinds' own words
+KIND_LABELS = {"flac": "FLAC → AIFF", "wav": "WAV → AIFF", "alac": "ALAC → AIFF",
+               "aiff_hires": "AIFF 24-bit or above 44.1 kHz → 16-bit", "tags": "New tags", "name": "Clean name only"}
+
+
+def aiff_kind_text(kind: str, format_name: str) -> str:
+    """The words of a plan's `kind` (`aiff_plan.kind_of`): the fixed ones, else "{format} → AIFF" (`format_name`:
+    the file's format as `cdj.format_name` says it)."""
+    return KIND_LABELS.get(kind) or f"{format_name} → AIFF"
+
+
+def aiff_left_title(n: int) -> str | None:
+    """Over the `n` files a plan or a batch leaves: "1 left as it is", "2 left as they are"; None with none."""
+    return f"{count(n)} left as {'it is' if n == 1 else 'they are'}" if n else None
+
+
 # the rows of a file's AIFF card (`TrackAiff.rows`), and what an AIFF of a lossy file costs
 AIFF_NOW = "Now"
 AIFF_BECOMES = "Becomes"
@@ -3356,7 +3372,7 @@ def not_done_title(results: Sequence[Mapping]) -> str | None:
     if not n:
         return None
     if _of_files(results):
-        return f"{count(n)} left as {'it is' if n == 1 else 'they are'}"
+        return aiff_left_title(n)
     kinds = {r["action"] for r in results}
     said = BATCH_ACTIONS[kinds.pop() if len(kinds) == 1 else "same_track"]
     return f"{count(n)} not {said.skipped or said.done}"

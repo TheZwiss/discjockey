@@ -138,10 +138,11 @@ def test_a_track_has_no_answer_without_a_file_for_a_download_or_with_a_better_ve
 def test_the_plan_read_answers_every_scope_in_one_shape(hub):
     lib, box, api, rec = hub()
     one = api.aiff_plan({"kind": "tracks", "tracks": [lib.tracks[0], lib.tracks[4]]})["plan"]
-    assert set(one) == {"scope", "items", "skipped", "waiting", "kinds", "lossy", "total", "space", "superseded_bytes",
-                        "rekordbox"}
+    assert set(one) == {"scope", "items", "skipped", "waiting", "left_text", "kinds", "lossy", "total", "space",
+                        "superseded_bytes", "rekordbox"}
     assert (one["scope"]["label"], one["total"], one["lossy"]) == ("Selection", 1, 1)
     assert [s["reason"] for s in one["skipped"]] == ["named_already"]
+    assert (one["waiting"], one["left_text"]) == ([], "1 left as it is")
     assert one["rekordbox"]["needs_closed"] is True
     every = api.aiff_plan({"kind": "lossless", "view": "all"})["plan"]
     assert every["scope"] == {"kind": "lossless", "view": "all", "key": None, "label": "All tracks"}

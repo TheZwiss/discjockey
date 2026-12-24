@@ -15,9 +15,10 @@ Scopes: `{"kind": "tracks", "tracks": [key, ...]}` (what the user picked: files 
 view's own files, as `views.library` lists them without filter or search, whose stored codec is lossless by
 `quality.is_lossless_codec`) and `{"kind": "cdj"}` (`cdj.group_members`). The "all" scopes leave out what has nothing to
 do; `skipped` is for a `tracks` scope only. What can't run now but may later (`WAITING`: the drive is away, the
-file is gone, no name, a library rekordbox can't read, a cloud track, no free name, a parked upgrade) is counted in
-`waiting` in every scope, each file once and never as an item, so a panel can say "{n} wait" instead of hiding them;
-a `tracks` scope lists them in `skipped` as well, with their own words.
+file is gone, no name, a library rekordbox can't read, a cloud track, no free name, a parked upgrade) is never an item:
+a view's and the CDJ group's plan counts such files in `waiting`, each once, so a panel can say "{n} wait" instead of
+hiding them; a `tracks` scope lists each in `skipped` with its own words and has no `waiting`, so no file is told
+twice.
 
 The action of each file is `eligible.aiff_action`; a Convert item's names are those `convert.plan_file_names` gives (one
 reserver for the whole plan, so two files wanting one name are told apart), a Rename item's `rename.clean_path`. A
@@ -33,7 +34,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
-from . import audio, batches, cdj, convert, db, importer, library, playlists_file as pf, quality, rbstep, rename, words
+from . import audio, batches, cdj, convert, db, importer, library, playlists_file as pf, quality, rename, words
 from .hub import views
 from .library import NameReserver, Paths
 from .ops import OpProblem
@@ -75,8 +76,6 @@ WAITING = ("away", "file_missing", "no_name", "rekordbox_unreadable", "cloud", "
 # lossy ones; a codec not listed (WMA, ...) follows by name
 KIND_ORDER = ("flac", "wav", "alac", "aiff_hires", "tags", "name", "wavpack", "ape", "tta", "mp3", "aac", "opus",
               "vorbis")
-KIND_LABELS = {"flac": "FLAC → AIFF", "wav": "WAV → AIFF", "alac": "ALAC → AIFF",
-               "aiff_hires": "AIFF 24-bit or above 44.1 kHz → 16-bit", "tags": "New tags", "name": "Clean name only"}
 
 
 @dataclass(frozen=True)
@@ -86,7 +85,7 @@ class Item:
     when the item is done (a Convert whose AIFF takes its clean name at the end: the old file's own path), both
     relative to the music folder; `superseded` where the old file goes (Convert only); `bytes` the room the render
     needs; `old_bytes` the old file's size (what Superseded/ takes); `lossy` whether the old file is lossy; `label` its
-    kind's words ("FLAC → AIFF"; not in `to_dict`, the plan's `kinds` carry it)."""
+    kind's words ("FLAC → AIFF"; `kind_text` in `to_dict`, and the plan's `kinds` carry it too)."""
     track: str
     name: str
     action: str
@@ -102,9 +101,9 @@ class Item:
     cdj: dict | None
 
     def to_dict(self) -> dict:
-        return {"track": self.track, "name": self.name, "action": self.action, "kind": self.kind, "from": self.source,
-                "path": self.path, "new_path": self.new_path, "superseded": self.superseded, "bytes": self.bytes,
-                "cdj": self.cdj}
+        return {"track": self.track, "name": self.name, "action": self.action, "kind": self.kind,
+                "kind_text": self.label, "from": self.source, "path": self.path, "new_path": self.new_path,
+                "superseded": self.superseded, "bytes": self.bytes, "cdj": self.cdj}
 
 
 @dataclass(frozen=True)
@@ -169,11 +168,6 @@ def kind_of(action: str, audio_: FileAudio, ext: str) -> str:
             return "wav"
         return "tags" if eligible.is_aiff_16_44(ext, codec, audio_.bits, audio_.rate) else "aiff_hires"
     return codec
-
-
-def kind_label(kind: str, audio_: FileAudio, ext: str) -> str:
-    """The words of a kind (plan §3): the fixed ones, else "{format} → AIFF"."""
-    return KIND_LABELS.get(kind) or f"{cdj.format_name(audio_, ext)} → AIFF"
 
 
 def kinds_of(items: Sequence[Item]) -> tuple[dict, ...]:
@@ -405,9 +399,10 @@ def _judge(paths: Paths, state: dict, key: str, rb: Status, entries: Callable[[P
     except OSError:
         old_bytes = 0
     kind = kind_of(action, stored, ext)
-    item = Item(key, rbstep.track_name(e, key), action, kind, format_line(stored, ext), e["path"], new, superseded,
+    item = Item(key, words.song_name(e), action, kind, format_line(stored, ext), e["path"], new, superseded,
                 needs, old_bytes if action == "convert" else 0, not quality.is_lossless_codec(stored.codec),
-                kind_label(kind, stored, ext), _cdj_dict(problem or cdj.cdj_problem(stored, ext)))
+                words.aiff_kind_text(kind, cdj.format_name(stored, ext)),
+                _cdj_dict(problem or cdj.cdj_problem(stored, ext)))
     return item, None, bool(found)
 
 
@@ -458,11 +453,12 @@ def plan(paths: Paths, state: dict, scope: Mapping, *, rb: Status,
             waiting_keys[key] = skip.reason
         if selected:
             e = state["tracks"].get(key)
-            left.append(Left(key, rbstep.track_name(e, key) if e else key, skip.reason, skip.message))
+            left.append(Left(key, words.song_name(e) if e else key, skip.reason, skip.message))
     # a library the caller gave no lookup for may hold any of the files
     unknown = bool(items) and rb.state == "ready" and entries is None
     return AiffPlan(
-        scope={**scope, "label": label}, items=tuple(items), skipped=tuple(left), waiting=waiting_of(waits),
+        scope={**scope, "label": label}, items=tuple(items), skipped=tuple(left),
+        waiting=() if selected else waiting_of(waits),
         kinds=kinds_of(items),
         lossy=sum(1 for i in items if i.lossy), space=space_of(paths, items, convert.free_space),
         superseded_bytes=sum(i.old_bytes for i in items),
