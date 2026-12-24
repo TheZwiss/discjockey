@@ -187,6 +187,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   let nextJob = 1;
   let lastRead = s.previewRead ? 1 : 0;        // the newest stored read (`read:<n>`): a refresh and a sync's own read raise it
   const readId = (): string | null => (s.previewRead ? `read:${lastRead}` : null);
+  /** A read covers the lines switched on as it is made (`FakeState.readRefs`). */
+  const noteRead = (): void => { s.readRefs = s.playlists.filter((p) => p.enabled).map((p) => playlistRef(p.link) ?? ''); };
   const newJobId = (): string => `job:${(nextJob++).toString(16).padStart(8, '0')}`; // the same form the engine's ids have
   let job: JobRecord | null = null;
   let lastImport: JobRecord | null = null;   // the newest import job: its end stays after other jobs run (the engine's Jobs.last_ended)
@@ -759,6 +761,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       .map((r) => r.track_id));
     s.read_status = { ...s.read_status, lines_changed: false, read_at: rec.started, minutes_ago: 0 };
     lastRead += 1;
+    noteRead();
     s.newTracks = s.newTracks.filter((t) => t.track_id === 't5' || !done.has(t.track_id));
     const run = rec.last.RunFinished;
     if (!run) return;
@@ -927,6 +930,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const status = readStatus(s);
       if (!s.previewRead) return ok({ read_status: status, counts: null, groups: [], estimate: null, never: [],
         folders: [], in_playlists: null, ambiguous: [], dropped: [], notes: [], waiting_answers: 0, deferred_checks: 0,
+        collections_text: {},
         waiting_answers_text: null, deferred_checks_text: null,
         auto_read_due: autoReadDue(status, 'no_preview', syncRunning()), empty: 'no_preview' as const, collections: {}, auto_upgrade: null, read_id: null, plan_id: null, presets: [],
         default_how_many: null, search: null, sections: [], kinds: [], weekly_kinds: [], scope_tracks: 0,
@@ -982,6 +986,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         }
         s.read_status = { ...readOk(0), auto_read: s.read_status.auto_read }; s.previewRead = true;
         lastRead += 1;
+        noteRead();
         emit(jobFinished({ job_id: id, kind: 'refresh', ok: true, problem: null, message: '',
           result: { actions: preview().actions, read_id: `read:${lastRead}` }, service: null }));
       }, 2500 / speed) };

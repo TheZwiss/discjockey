@@ -1106,6 +1106,8 @@ def test_sidebar():
     lines = [Row("Hard_Bounce", "https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd"),
              Row("Powertrance", "https://open.qobuz.com/playlist/900000001", enabled=False)]
     sb = views.sidebar(LIB, lines, 3)
+    assert set(sb.pop("switches")) == {  # one for every row, whether its line is on or not; what each says: its own tests
+        "playlist:37i9dQZF1DX0XUsuxWHRQd", "playlist:qobuz:900000001", "folder:Library/Bouncy"}
     words_ = ("target", "tip_text", "dim", "dim_text", "favourite", "reveal_path")  # what each row says and offers: its own tests
     sb["playlists"] = [{k: v for k, v in p.items() if k not in words_} for p in sb["playlists"]]
     sb["library_folders"] = [{k: v for k, v in f.items() if k not in words_} for f in sb["library_folders"]]

@@ -224,6 +224,8 @@ def load_settings(path: Path) -> Settings:
                      read_liked_music, auto_upgrade, scope_off, weekly_off)
     except SettingsError:
         raise
+    except OSError as e:
+        raise SettingsError(f"{path.name} can't be read ({e.strerror or e}). Fix or delete it.") from None
     except (ValueError, TypeError, AttributeError, KeyError) as e:
         raise SettingsError(f"{path.name} is not valid ({e}). Fix or delete it.") from None
     _check(path, "daily_qobuz_limit", s.daily_qobuz_limit, s.extra_amount)

@@ -924,6 +924,8 @@ class HubApi:
             return hashlib.sha256(self._support.settings_file.read_bytes()).hexdigest()
         except FileNotFoundError:
             return ""
+        except OSError:  # there but not readable: `load_settings` refuses it by name
+            return "unreadable"
 
     def _read_view(self, *, plan: bool = True, strict: bool = False) -> views.ReadView:
         """What the pages show of the stored read: the derived plan and the newest sync read's problem and words (a
@@ -1354,18 +1356,21 @@ class HubApi:
     def _sidebar_view(self) -> dict:
         """The sidebar's numbers."""
         state = self._shown_state()
+        settings = self._settings()
         count = self._todo(state, None, False, count_only=True)["chips"]["all"]
         # the dot on "Download limits": a warning sign the user hasn't marked as seen, or a service paused today
-        warnings = any(c["new_warnings"] or c["paused"] for c in views.limit_cards(state, self._settings(), self._today()))
-        with self._move_log() as conn:  # no library.db yet: no records, no Favourites, no watched folders
-            records, favs, overrides, folders = ((db.playlist_records(conn), db.favourites(conn),
-                                                  db.crate_overrides(conn), db.watched_folders(conn))
-                                                 if conn is not None else ({}, [], {}, []))
+        warnings = any(c["new_warnings"] or c["paused"] for c in views.limit_cards(state, settings, self._today()))
+        with self._move_log() as conn:  # no library.db yet: no records, no Favourites, no watched folders, no read
+            records, favs, overrides, folders, head = (
+                (db.playlist_records(conn), db.favourites(conn), db.crate_overrides(conn), db.watched_folders(conn),
+                 db.read_head(conn)) if conn is not None else ({}, [], {}, [], None))
         lines = pf.load(self._paths.playlists_file).rows
         return views.sidebar(state, lines, count, warnings, records=records,
                              favourites=favs, overrides=overrides, watched=folders,
                              away=self._away_folders(folders),
-                             unmade={r.folder for r in lines if not (self._paths.library / r.folder).is_dir()})
+                             unmade={r.folder for r in lines if not (self._paths.library / r.folder).is_dir()},
+                             off=settings.scope_off,  # the lines of the stored read switch even when off since
+                             read_refs=[ref for _, ref in (head and head.lines) or ()])
 
     @bridge
     def sync_preview(self, search: str = "") -> dict:

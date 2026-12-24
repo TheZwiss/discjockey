@@ -34,7 +34,8 @@ import { batchCard, batchProgress, checkButtons, checkCard, checkReplaced, dayTe
 import { aiffCard, aiffPlanWords, undoneWords } from './convert';
 import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
-import { autoReadDue, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
+import { collectionSwitch } from './scope';
+import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
   runTime, startBlockedText, syncOutlook, waitingAnswersText } from './syncPlan';
 import { howMany } from './plan';
 import { noteLine, startNotes } from './auto';
@@ -72,6 +73,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // what the ticked songs of a plan mean (V6.7/V6.8, E7a4a)
   run_time: runTime,
   sync_outlook: syncOutlook,
+  collection_switch: collectionSwitch,
+  collection_tips: collectionTips,
   start_blocked_text: startBlockedText,
   // the "how many" choices, what each does and which kept choice it means now (V6.7/V6.8, E7a6a); the engine answers
   // the pair (choices, default)

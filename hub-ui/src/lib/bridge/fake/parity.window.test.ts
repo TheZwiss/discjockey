@@ -12,7 +12,7 @@ import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoIt
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind } from '../types';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
-  stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
+  stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
   waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
   sectionCounts, sectionSummary, serviceRows, waitsWhole, startNote } from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
@@ -159,6 +159,8 @@ const ENGINE_ONLY_FNS = new Set([
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
+  // the window's count tooltip names a crate by its row, which the case's `names` (the plan's "Techno › 2019") is not
+  'tips_crate_by_label',
   // the window draws no strip for a plan with nothing in it (the engine's line is empty then, not "everything switched
   // off")
   'scope_text_nothing_planned',
@@ -269,6 +271,23 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     runsNothingToday(ticked, ticked - runTracks, 0) ? NOTHING_TODAY : null,
   // what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
   plan_why: kindOf,
+  // the column's switch and tooltip (V6.7/V6.8, E7a7): a playlist's rule is written in `BrowserColumn.sw`, a folder's is
+  // `folderSwitch`; the tooltips are `switchTip`
+  collection_switch: (target: string, name: string, around: { target: string; name: string }[], hidden: boolean,
+    enabled: boolean, off: string[], read: boolean) => {
+    const playlist = target.startsWith('playlist:');
+    const line = !playlist || enabled || read;
+    const f = playlist ? { on: line && !off.includes(target), can: line, under: null, follows: null }
+      : folderSwitch(target, around, hidden, { off, kinds: [] });
+    const say = (n: number | null, running: boolean) =>
+      switchTip(name, { enabled: line, on: f.on, n, running, under: f.under, follows: f.follows });
+    const own = line && !f.follows;
+    return { on: f.on, can: f.can, tip_text: say(null, false), empty_tip_text: own && f.on ? say(0, false) : null,
+      locked_tip_text: own ? say(null, true) : null };
+  },
+  collection_tips: (rows: PreviewAction[], names: Record<string, string>, weekly_off: string[]) => Object.fromEntries(
+    Object.entries(planCounts(rows, { off: [], kinds: weekly_off as KindKey[] }))
+      .map(([t, n]) => [t, switchTip(names[t], { enabled: true, on: true, n, running: false })])),
   in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, kinds: weekly_off as KindKey[] }),
   plan_section: (row, names: Record<string, string>, off: string[]) => sectionOf(row, { off, kinds: [] }, names),
   // as BeforeStart draws them: the rows in scope in run order; the may-wait rule counts every download of the plan

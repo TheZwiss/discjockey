@@ -4,11 +4,16 @@ process) sees what one saved."""
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 
 import pytest
 
-from discjockey.settings import Settings, load_settings, save_settings
-from hub_helpers import ID1, ID2, make_api, make_root, make_unbound_api, wait_job, window
+from discjockey.hub import views
+from discjockey.models import WatchedFolder
+from discjockey.settings import Settings, SettingsError, load_settings, save_settings
+from hub_helpers import (ID1, ID2, PLAYLISTS, fake_spotify, make_api, make_root, make_unbound_api, refreshed, wait_job,
+                         window)
 
 BOUNCE = f"playlist:{ID1}"
 TRANCE = f"playlist:{ID2}"
@@ -109,3 +114,77 @@ def test_a_playlists_file_that_is_not_text_still_gives_the_scope_with_targets_as
     paths.playlists_file.write_bytes(b"\xff\xfe\x00")
     seen = api.sync_scope()
     assert seen["ok"] is True and seen["off"] == [{"target": TRANCE, "name": TRANCE}]
+
+
+def switch_of(api, target):
+    return api.sidebar()["switches"][target]
+
+
+def test_the_sidebar_says_every_collections_switch_and_follows_a_new_one(tmp_path):
+    api, rec = make_api(make_root(tmp_path))
+    on = {"on": True, "can": True, "tip_text": "Hard_Bounce · in the sync",
+          "empty_tip_text": "Hard_Bounce · nothing to sync",
+          "locked_tip_text": "Hard_Bounce · in this sync · switch it once the sync ends"}
+    assert switch_of(api, BOUNCE) == on
+    assert wait_job(api, rec, api.set_sync_scope([], [BOUNCE])).ok
+    assert switch_of(api, BOUNCE) == {**on, "on": False, "tip_text": "Hard_Bounce · left out of the sync",
+                                      "empty_tip_text": None,
+                                      "locked_tip_text": "Hard_Bounce · left out of this sync · switch it once the sync ends"}
+
+
+def test_a_line_switched_off_since_the_read_still_switches_until_a_read_leaves_it_out(tmp_path, monkeypatch):
+    fake_spotify(monkeypatch)
+    paths = make_root(tmp_path, upgrade=True)
+    api, rec = make_api(paths)
+    off = PLAYLISTS.replace("Powertrance", "#off# Powertrance")
+    paths.playlists_file.write_text(off)
+    assert not switch_of(api, TRANCE)["can"]  # nothing read yet, and the line is off
+    paths.playlists_file.write_text(PLAYLISTS)
+    refreshed(api, rec)
+    paths.playlists_file.write_text(off)
+    assert switch_of(api, TRANCE)["can"]  # the plan still holds it
+    refreshed(api, rec)
+    assert switch_of(api, TRANCE) == {"on": False, "can": False, "empty_tip_text": None, "locked_tip_text": None,
+                                      "tip_text": "Powertrance · switched off on the Playlists page"}
+
+
+def test_the_preview_says_what_each_switch_holds(tmp_path, monkeypatch):
+    fake_spotify(monkeypatch)
+    api, rec = make_api(make_root(tmp_path, upgrade=True))
+    assert api.sync_preview()["collections_text"] == {}  # nothing read yet
+    refreshed(api, rec)
+    preview = api.sync_preview()
+    held = {}
+    for a in (a for g in preview["groups"] for a in g["actions"]):
+        for t in a["in"]:
+            held[t] = held.get(t, 0) + 1
+    assert held and preview["collections_text"] == {
+        t: f"{preview['collections'][t]} · {n} track{'s' if n > 1 else ''} to sync" for t, n in held.items()}
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
+def test_a_settings_file_that_cannot_be_read_leaves_the_column_standing_with_everything_on(tmp_path):
+    paths = make_root(tmp_path)
+    api, _ = make_api(paths)
+    save_settings(paths.settings_file, Settings(scope_off=(BOUNCE,)))
+    paths.settings_file.chmod(0)
+    try:
+        with pytest.raises(SettingsError, match="can't be read"):
+            load_settings(paths.settings_file)
+        assert switch_of(api, BOUNCE)["on"] and api.sync_preview()["counts"] is None
+    finally:
+        paths.settings_file.chmod(0o600)
+
+
+def test_the_crates_of_a_watched_folder_switch_by_the_folders_around_them():
+    track = lambda k: {"artist": "a", "title": k, "status": "ok", "path": f"/Music/Techno/2019/{k}.mp3"}
+    state = {"tracks": {"a": track("a"), "b": track("b")}}
+    watched = [WatchedFolder(1, Path("/Music/Techno"), "import")]
+    folder, crate = "folder:/Music/Techno", "folder:/Music/Techno/2019"
+    switches = lambda **kw: views.sidebar(state, [], 0, watched=watched, **kw)["switches"]
+    assert switches()[crate]["on"]
+    under = switches(off=(folder,))[crate]
+    assert (under["on"], under["can"], under["tip_text"]) == (False, False,
+                                                             "2019 · left out with Techno · switch Techno on first")
+    hidden = switches(overrides={"/Music/Techno/2019": False})[crate]
+    assert (hidden["can"], hidden["tip_text"]) == (False, "2019 · hidden, so it goes with Techno")

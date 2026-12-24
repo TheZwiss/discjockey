@@ -2520,6 +2520,31 @@ def limits_signal(warning: bool) -> str | None:
     return "a warning sign to look at, or a service paused today" if warning else None
 
 
+# --- the Sync switch of a playlist or folder (V6.7) ---
+SWITCH_TIPS = {
+    "off_on_playlists": "{name} · switched off on the Playlists page",
+    "follows": "{name} · hidden, so it goes with {by}",
+    "under": "{name} · left out with {by} · switch {by} on first",
+    "off": "{name} · left out of the sync",
+    "on": "{name} · in the sync",
+    "empty": "{name} · nothing to sync",
+    "locked_on": "{name} · in this sync · switch it once the sync ends",
+    "locked_off": "{name} · left out of this sync · switch it once the sync ends",
+}
+
+
+def switch_tip(name: str, state: str, by: str | None = None) -> str:
+    """What a collection's Sync switch says in its tooltip: `off_on_playlists` (the line is switched off there),
+    `follows` (a crate hidden from the sidebar goes with `by`, the folder around it), `under` (`by`, a folder around it,
+    is off), `off`, `on`, `empty` (on, the plan holds nothing of it) and `locked_on` / `locked_off` (a sync runs)."""
+    return SWITCH_TIPS[state].format(name=name, by=by)
+
+
+def switch_count_tip(name: str, tracks: int) -> str:
+    """What a switch that is on says when the plan holds `tracks` of it: "Techno · 12 tracks to sync"."""
+    return f"{name} · {tracks_count(tracks)} to sync"
+
+
 def _away_line(state: str) -> str:
     """The tooltip line of a folder that isn't there, with its line break; empty when it is."""
     text = file_state_text(state)

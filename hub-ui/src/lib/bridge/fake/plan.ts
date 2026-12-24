@@ -5,12 +5,12 @@
 import type { SyncPreset, SyncPreview } from '../types';
 import { actionId, hash } from './data';
 import { gate, type Money } from './limitsWords';
-import { DOWNLOADS, inScope, planKinds, planScope, planSection, planSections, syncOutlook, type OutlookRow,
+import { DOWNLOADS, collectionTips, inScope, planKinds, planScope, planSection, planSections, syncOutlook, type OutlookRow,
   type Scope } from './syncPlan';
 
 type Parts = Pick<SyncPreview, 'groups' | 'never' | 'folders' | 'estimate'> & Partial<Pick<SyncPreview, 'collections'>>;
 export type PlanIdentity = Pick<SyncPreview, 'plan_id' | 'presets' | 'default_how_many' | 'sections' | 'kinds'
-  | 'weekly_kinds' | 'scope_tracks' | 'scope_text'>;
+  | 'weekly_kinds' | 'scope_tracks' | 'scope_text' | 'collections_text'>;
 
 const HOW_MANY_STEPS = [5, 10, 25, 50];
 
@@ -79,6 +79,7 @@ export function numberPlan(p: Parts, scope: Scope, money: Money): PlanIdentity {
   const [kinds, weekly_kinds] = planKinds(rows, scope.off, scope.weekly_off);
   const [scope_tracks, scope_text] = planScope(rows, p.collections ?? {}, scope.off);
   const sections = planSections(rows, p.folders, left);
+  const collections_text = collectionTips(rows, p.collections ?? {}, scope.weekly_off);
   return { plan_id: planIdOf(rows.map((a) => a.id)), ...howMany(rows, money, sections.map((x) => x.name)),
-    sections, kinds, weekly_kinds, scope_tracks, scope_text };
+    sections, kinds, weekly_kinds, scope_tracks, scope_text, collections_text };
 }

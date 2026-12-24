@@ -13,6 +13,7 @@ import { sourceHowWords } from '../../copy';
 import { needsSetting } from './liked';
 import { checkButtons, checkCard, checkReplaced, undoFacts } from './checks';
 import { placeWords } from './places';
+import { collectionSwitch } from './scope';
 import { fold, searchFold } from './names';
 import { PLAYLIST_OFF_LINE, playlistInfo, playlistLossless, playlistSetup, removeConfirm, tracksCount } from './playlists';
 import { removalOfFile, removalOfWaiting } from './trash';
@@ -368,6 +369,14 @@ export const todoSignal = (todo: number): string | null => (todo > 0 ? `${count(
 export const limitsSignal = (warning: boolean): string | null =>
   (warning ? 'a warning sign to look at, or a service paused today' : null);
 
+/** The switch of every row (`views.sidebar`'s `switches`). The lines the stored read was made for (`s.readRefs`, unset:
+ *  every line, a read made before any was switched off) switch even when off since. */
+function switchesOf(s: FakeState, targets: ReadonlyMap<string, Omit<Favourite, 'key'>>): Sidebar['switches'] {
+  const read = new Set(!s.previewRead ? [] : s.readRefs ?? s.playlists.map((p) => playlistRef(p.link) ?? ''));
+  return Object.fromEntries([...targets].map(([target, t]) => [target, collectionSwitch(target, t.name, t.around,
+    t.hidden, t.enabled, s.scope.off, read.has(target.slice('playlist:'.length)))]));
+}
+
 export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): Sidebar {
   const files = filesOf(s);
   const used = new Set(s.playlists.map((p) => fold(p.folder)));
@@ -401,7 +410,7 @@ export function sidebarOf(s: FakeState, todo: number, limits_warning: boolean): 
   return { todo, todo_text: todoSignal(todo), all_tracks: files.length,
     not_in_playlist: files.filter((t) => !t.in_playlists).length, limits_warning, limits_warning_text: limitsSignal(limits_warning),
     favourites: [...new Set(s.favourites)].filter((k) => targets.has(k)).map((key) => ({ key, ...targets.get(key)! })),
-    playlists, watched, library_folders };
+    playlists, watched, library_folders, switches: switchesOf(s, targets) };
 }
 
 // words.FAVOURITE_*: the refusals of `edit_favourites`

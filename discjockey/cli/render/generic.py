@@ -54,7 +54,10 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           "end",
                           # the window's own cue to start its automatic read: no command reads by itself
                           "auto_read_due",
-                          "chip_text", "stands_for", "outlook"})
+                          "chip_text", "stands_for", "outlook",
+                          # the column's Sync switches and their tooltips: tables headed by ids that only say again which
+                          # rows are on (`sync scope show`) and what the groups of the plan hold
+                          "switches", "collections_text"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere

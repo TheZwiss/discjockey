@@ -2713,10 +2713,37 @@ def sidebar_rows(playlists: Sequence[Mapping], watched: Sequence[Mapping], libra
     return said_playlists, said_watched, said_folders, targets
 
 
+def collection_switch(target: str, name: str, around: Sequence[Mapping], hidden: bool, enabled: bool,
+                      off: Collection[str], read: bool = False) -> dict:
+    """The Sync switch of one playlist or folder (`CollectionSwitch`), its tooltips under the `name` its row says.
+    `around`: the folders around it, outer to inner (`target`, `name`); `off`: the targets switched off. `enabled`: the
+    playlists.txt line is switched on; `read`: the stored read was made while it was on, so the plan may hold rows of a
+    line switched off since and its switch works as any other (folders are always `enabled`). A folder around it that
+    is off keeps it off, whatever its own setting, which is kept. A `hidden` crate has no switch of its own: it goes
+    with the innermost folder around it."""
+    def switch(on: bool, can: bool, state: str, by: str | None = None, *, held: bool = True) -> dict:
+        """`held`: the switch is its own, so it says what a plan without a row of it holds and how it stands while a
+        sync runs; else its `tip_text` holds then too."""
+        return {"on": on, "can": can, "tip_text": words.switch_tip(name, state, by),
+                "empty_tip_text": words.switch_tip(name, "empty") if held and on else None,
+                "locked_tip_text": words.switch_tip(name, "locked_on" if on else "locked_off") if held else None}
+
+    if not (enabled or read):
+        return switch(False, False, "off_on_playlists", held=False)
+    off_around = next((f for f in around if f["target"] in off), None)
+    if hidden:
+        return switch(off_around is None, False, "follows", around[-1]["name"], held=False)
+    on = off_around is None and target not in off
+    if off_around is not None:
+        return switch(on, False, "under", off_around["name"])
+    return switch(on, True, "on" if on else "off")
+
+
 def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: bool = False, *,
             records: Mapping[str, PlaylistRecord] | None = None, favourites: Sequence[str] = (),
             overrides: Mapping[str, bool] | None = None, watched: Sequence[WatchedFolder] = (),
-            away: Mapping[int, str] | None = None, unmade: Collection[str] = ()) -> dict:
+            away: Mapping[int, str] | None = None, unmade: Collection[str] = (),
+            off: Collection[str] = (), read_refs: Collection[str] = ()) -> dict:
     """The sidebar's numbers (plan library stage 5, I4). `lines`: every playlist line of playlists.txt in file order,
     switched-off ones too (playlists_file.load(...).rows). A playlist's `songs` are the distinct songs of its read
     record (D5: a token resolves through a song's key or alias; one never read has None); `records`:
@@ -2725,7 +2752,9 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
     -> why it isn't there (scanner.away_reason); `watched` entries come by name, each with its crates (`crates`,
     `overrides` = db.crate_overrides). `favourites`: db.favourites; a key whose playlist or folder is gone is left
     out (stored as it is), the rest come resolved in the stored order. `unmade`: the lines' folders that are not in
-    Library/ (`sidebar_rows`)."""
+    Library/ (`sidebar_rows`). `switches` holds the Sync switch of every row, by target (`collection_switch`):
+    `off`: the collections switched off (settings.json), `read_refs`: the refs of the lines the stored read was made
+    for."""
     records = records or {}
     with_file = tracks_with_file(state)
     # the Library folders by the place of the file, as the folder view lists it (`Sites.library_folder`; D5)
@@ -2756,11 +2785,14 @@ def sidebar(state: dict, lines: Sequence[pf.Row], todo_count: int, warnings: boo
                         "state": FOLDER_STATE.get((away or {}).get(f.id), "here"), **found[str(f.path)]})
     playlists, entries, library_folders, targets = sidebar_rows(playlists, entries, library_folders, favourites,
                                                                unmade)
+    off, read = set(off), {f"playlist:{ref}" for ref in read_refs}
+    switches = {target: collection_switch(target, t["name"], t["around"], t["hidden"], t["enabled"], off, target in read)
+                for target, t in targets.items()}
     return {"todo": todo_count, "todo_text": todo_signal(todo_count), "all_tracks": len(with_file),
             "not_in_playlist": sum(1 for e in with_file if not e.get("in_playlists")), "limits_warning": warnings,
             "limits_warning_text": limits_signal(warnings),
             "favourites": [{"key": k, **targets[k]} for k in dict.fromkeys(favourites) if k in targets],
-            "playlists": playlists, "watched": entries, "library_folders": library_folders}
+            "playlists": playlists, "watched": entries, "library_folders": library_folders, "switches": switches}
 
 
 def crate_defaults(state: dict, watched: Iterable[WatchedFolder]) -> dict[str, bool]:
@@ -3827,6 +3859,25 @@ def collections_on(row: Mapping, off: Collection[str]) -> bool:
     return bool(folders) and _target_on(folders, folders[-1], off)
 
 
+def collection_tips(rows: Sequence[Mapping], names: Mapping[str, str], weekly_off: Collection[str]) -> dict[str, str]:
+    """Each collection that holds a plan row whose kind is on (`weekly_off`) -> the tooltip with the count of its
+    tracks, one per row, by target. `names`: target -> the collection's name as `SyncPreview.collections` says it; the
+    tooltip says it as the browser column's row does, so a crate by its label without its watched folder's name."""
+    tracks: Counter[str] = Counter()
+    said: dict[str, str] = {}
+    for row in rows:
+        if not in_scope(row, (), weekly_off):  # the kind half of the Sync's rule: a switched-off folder's rows count
+            continue
+        folders = _folders_of(row)
+        for target in dict.fromkeys(row["in"]):
+            tracks[target] += 1
+            name = names[target]
+            if target in folders[1:]:
+                name = name.removeprefix(f"{names[folders[0]]} › ")
+            said[target] = name
+    return {target: words.switch_count_tip(said[target], n) for target, n in tracks.items()}
+
+
 def plan_section(row: Mapping, names: Mapping[str, str], off: Collection[str]) -> str:
     """The section a row stands under: its `folder` while the collection of that name is on, else the first playlist it
     is in that is on, else its innermost folder that is on; its `folder` again when nothing it is in is on. `names`: each
@@ -4083,7 +4134,8 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
                 "waiting_answers": 0, "waiting_answers_text": None, "deferred_checks": 0, "deferred_checks_text": None,
                 "collections": {}, "auto_upgrade": None,
                 "read_id": read.read_id, "plan_id": None, "presets": [], "default_how_many": None, "search": None,
-                "sections": [], "kinds": [], "weekly_kinds": [], "scope_tracks": 0, "scope_text": ""}
+                "sections": [], "kinds": [], "weekly_kinds": [], "scope_tracks": 0, "scope_text": "",
+                "collections_text": {}}
     from .. import run  # at call time: run imports this module
     plan_state = prep.state
     members, names = _members(prep, plan_state, places)
@@ -4134,6 +4186,10 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
             "deferred_checks_text": words.deferred_checks_text(prep.plan.deferred_checks),
             # every collection a row is in, by its target (the browser column's key) -> its name (issue 37)
             "collections": names, "auto_upgrade": auto_upgrade, "read_id": read.read_id,
+            # beside each: what the column's tooltip says it holds; a playlist renamed since the read goes by its new name
+            "collections_text": collection_tips(
+                rows, {**names, **{f"playlist:{line.ref}": line.folder for line in lines if line.ref}},
+                settings.weekly_off),
             # the id the plan is stored under is the api's to give (`HubApi.sync_preview` saves it): a view stores nothing
             "plan_id": None, "presets": presets, "default_how_many": default, "search": None,
             "sections": sections}

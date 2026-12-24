@@ -427,6 +427,20 @@ class SidebarLibraryFolder(TypedDict):
 
 
 @shape
+class CollectionSwitch(TypedDict):
+    """The Sync switch of one playlist or folder and what its tooltip says."""
+    on: Annotated[bool, F("It is in the sync.")]
+    can: Annotated[bool, F("It can be switched (never for a playlist switched off on the Playlists page unless the "
+                           "stored read was made while it was on, a crate under a folder that is off, or a crate hidden "
+                           "from the sidebar).")]
+    tip_text: Annotated[str, F("Its tooltip.")]
+    empty_tip_text: Annotated[str | None, F("The tooltip when a plan holds nothing of it; null while it is off, and "
+                                            "where `tip_text` holds whatever the plan says.")]
+    locked_tip_text: Annotated[str | None, F("The tooltip while a sync runs; null where `tip_text` holds then too (a "
+                                             "playlist switched off on the Playlists page, a hidden crate).")]
+
+
+@shape
 class Sidebar(TypedDict):
     """Counts and lists for the sidebar. Every `files` count is the length of the `rows` of the view it opens, as are
     `all_tracks`, `not_in_playlist` and a playlist's `songs`."""
@@ -445,6 +459,9 @@ class Sidebar(TypedDict):
     watched: Annotated[list[WatchedEntry], F("The watched import folders (not the Library) by name.")]
     library_folders: Annotated[list[SidebarLibraryFolder], F("The Library folders with files that no playlist line "
                                                              "uses, by name (case and accents ignored).")]
+    switches: Annotated[dict[str, CollectionSwitch], F(
+        "The Sync switch of every playlist line, watched folder, crate and Library folder above, by target; `sync scope "
+        "show` says what is off.", shown=False)]
 
 
 @shape
@@ -691,6 +708,9 @@ class SyncPreview(TypedDict):
     collections: Annotated[dict[str, str], F(
         "Every collection a row is `in`, by its target, to its name as the plan's sections name it (\"Techno\", "
         "\"Techno › 2019\"); empty before the first read.")]
+    collections_text: Annotated[dict[str, str], F(
+        "The tooltip of each collection with a row whose kind is on, by target: \"Techno · 12 tracks to sync\", a crate "
+        "under its own name; empty before the first read.", shown=False)]
     auto_upgrade: Annotated[SyncPreviewAutoUpgrade | None, F(
         "Auto-upgrade before a start; null: the switch is off and nothing is to be placed (or settings.json cannot "
         "be read, or there is no preview).")]

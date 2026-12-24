@@ -6,6 +6,7 @@ import type { EmptyKind, EstimateAccount, OutlookSection, PlanKind, PlanSection,
   ServiceUse, SyncKind, SyncOutlook } from '../types';
 import { gate, minutesEstimate, split, type Money } from './limitsWords';
 import { runMinutes } from './minutes';
+import { switchCountTip } from './scope';
 
 export type Scope = { off: string[]; weekly_off: string[] };
 type Held = Pick<PreviewAction, 'in'>;
@@ -36,6 +37,24 @@ export function collectionsOn(a: Held, off: string[]): boolean {
 /** `views.in_scope` */
 export const inScope = (a: Why & Held, scope: Scope): boolean =>
   !scope.weekly_off.includes(planWhy(a)) && collectionsOn(a, scope.off);
+
+/** `views.collection_tips`: each collection holding a row whose kind is on -> its tooltip with the count, a crate under
+ *  its own name. */
+export function collectionTips(rows: (Why & Held)[], names: Record<string, string>,
+  weeklyOff: readonly string[]): Record<string, string> {
+  const tracks = new Map<string, number>();
+  const said = new Map<string, string>();
+  for (const a of rows) {
+    if (weeklyOff.includes(planWhy(a))) continue;
+    const folders = foldersOf(a);
+    for (const t of new Set(a.in)) {
+      tracks.set(t, (tracks.get(t) ?? 0) + 1);
+      const root = `${names[folders[0]]} › `;
+      said.set(t, folders.indexOf(t) > 0 && names[t].startsWith(root) ? names[t].slice(root.length) : names[t]);
+    }
+  }
+  return Object.fromEntries([...tracks].map(([t, n]) => [t, switchCountTip(said.get(t)!, n)]));
+}
 
 /** `views.plan_section`: the row's `folder` while that collection is on, else the first playlist on, else the innermost
  *  folder on. */

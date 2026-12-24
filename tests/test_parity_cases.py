@@ -282,6 +282,8 @@ REGISTRY = {
     # what the ticked songs of a plan mean (V6.7/V6.8, E7a4a)
     "run_time": words.run_time,
     "sync_outlook": views.sync_outlook,
+    "collection_switch": views.collection_switch,
+    "collection_tips": views.collection_tips,
     "start_blocked_text": words.start_blocked_text,
     # the "how many" choices, what each does and which kept choice it means now (V6.7/V6.8, E7a6a)
     "how_many": views.how_many,

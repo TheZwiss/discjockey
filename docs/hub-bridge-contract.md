@@ -132,7 +132,9 @@ Shape: `Sidebar` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey h
 `playlists` has every line of `playlists.txt` in file order, switched-off ones too (`#off#` lines). Its `songs` are the
 distinct songs of the playlist's read record (the last successful read of it, kept per playlist in `library.db`; a token
 resolves through a song's key or alias); a read that found no song is a record of 0 songs, not `null`, which is a playlist
-never read. `library_folders` are the `Library/` folders with files that no line uses (case and Unicode form ignored, as the
+never read. `switches` holds the Sync switch of every row, by target, with its tooltips (`views.collection_switch`): what
+`settings.json`'s `sync_scope` leaves out is off, and a line switched off on the Playlists page can switch only while the
+stored read was made with it on. `library_folders` are the `Library/` folders with files that no line uses (case and Unicode form ignored, as the
 disk does). A file belongs to the folder it sits in, not to its song's folder: a file outside its song's folder counts
 where it is, and a folder holding only the user's own files has its row. So every `files` (a Library folder's, a watched
 folder's, a crate's) is the length of the `rows` of the view it opens, as are `all_tracks`, `not_in_playlist` and a
@@ -228,7 +230,8 @@ read, else by the songs' folder), then the folders its file sits in, outer to in
 folder, each crate of it shown in the sidebar that holds the file, or a Library folder no playlist uses; a file in a
 playlist's own Library folder is in no folder). Sync leaves a row out only when every collection in it is switched off
 (a folder by its own switch and those of the folders around it); a row with an empty `in` has nothing that can switch it
-off. The preview's `collections` names each of them. `api.sync_preview` passes `views.song_places` (watched folders,
+off. The preview's `collections` names each of them and `collections_text` says beside each, as the browser column's
+tooltip, how many tracks of the kinds switched on it holds. `api.sync_preview` passes `views.song_places` (watched folders,
 crate visibility).
 A row's `run` is its index in the order the sync works through them (bought files, then downloads, then weekly checks;
 inside each, playlists.txt order). Downloads of tracks in the "never download" list are not in `groups` but in `never`

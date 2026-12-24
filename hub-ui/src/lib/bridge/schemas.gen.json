@@ -5065,6 +5065,59 @@
       ],
       "type": "object"
     },
+    "CollectionSwitch": {
+      "additionalProperties": false,
+      "description": "The Sync switch of one playlist or folder and what its tooltip says.",
+      "properties": {
+        "can": {
+          "description": "It can be switched (never for a playlist switched off on the Playlists page unless the stored read was made while it was on, a crate under a folder that is off, or a crate hidden from the sidebar).",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "empty_tip_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tooltip when a plan holds nothing of it; null while it is off, and where `tip_text` holds whatever the plan says.",
+          "x-shown": true
+        },
+        "locked_tip_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The tooltip while a sync runs; null where `tip_text` holds then too (a playlist switched off on the Playlists page, a hidden crate).",
+          "x-shown": true
+        },
+        "on": {
+          "description": "It is in the sync.",
+          "type": "boolean",
+          "x-shown": true
+        },
+        "tip_text": {
+          "description": "Its tooltip.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "on",
+        "can",
+        "tip_text",
+        "empty_tip_text",
+        "locked_tip_text"
+      ],
+      "type": "object"
+    },
     "CompareLine": {
       "additionalProperties": false,
       "description": "One line of \"Is this the same song?\": the playlist song beside the user's file.",
@@ -18137,6 +18190,14 @@
           "type": "array",
           "x-shown": true
         },
+        "switches": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CollectionSwitch"
+          },
+          "description": "The Sync switch of every playlist line, watched folder, crate and Library folder above, by target; `sync scope show` says what is off.",
+          "type": "object",
+          "x-shown": false
+        },
         "todo": {
           "description": "The to-do badge.",
           "type": "integer",
@@ -18173,7 +18234,8 @@
         "favourites",
         "playlists",
         "watched",
-        "library_folders"
+        "library_folders",
+        "switches"
       ],
       "type": "object"
     },
@@ -19766,6 +19828,14 @@
           "type": "object",
           "x-shown": true
         },
+        "collections_text": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The tooltip of each collection with a row whose kind is on, by target: \"Techno · 12 tracks to sync\", a crate under its own name; empty before the first read.",
+          "type": "object",
+          "x-shown": false
+        },
         "counts": {
           "anyOf": [
             {
@@ -20006,6 +20076,7 @@
         "notes",
         "empty",
         "collections",
+        "collections_text",
         "auto_upgrade",
         "read_id",
         "plan_id",

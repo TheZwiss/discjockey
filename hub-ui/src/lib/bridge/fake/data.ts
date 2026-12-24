@@ -250,6 +250,9 @@ export type FakeState = {
   /** app_update(): the update check's answer (scenario update_available: a newer version) */
   appUpdate: Pick<AppUpdate, 'state' | 'current' | 'latest' | 'url'>;
   previewRead: boolean;          // false → sync_preview empty 'no_preview'
+  /** the refs of the lines the stored read was made for (`views.sidebar`'s `read_refs`): unset is every line, a read
+   *  made before any was switched off; a read in the fake sets the switched-on ones */
+  readRefs?: string[];
   errors: boolean;               // every write ends with a problem
   errorTurn: number;
   syncStarts: number;

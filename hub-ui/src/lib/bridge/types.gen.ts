@@ -2824,6 +2824,28 @@ export type SidebarLibraryFolder = {
   /** What `reveal` opens in Finder: `path`. */
   reveal_path: string | null;
 };
+/** The Sync switch of one playlist or folder and what its tooltip says. */
+export type CollectionSwitch = {
+  /** It is in the sync. */
+  on: boolean;
+  /**
+   * It can be switched (never for a playlist switched off on the Playlists page unless the stored read was
+   * made while it was on, a crate under a folder that is off, or a crate hidden from the sidebar).
+   */
+  can: boolean;
+  /** Its tooltip. */
+  tip_text: string;
+  /**
+   * The tooltip when a plan holds nothing of it; null while it is off, and where `tip_text` holds whatever the
+   * plan says.
+   */
+  empty_tip_text: string | null;
+  /**
+   * The tooltip while a sync runs; null where `tip_text` holds then too (a playlist switched off on the
+   * Playlists page, a hidden crate).
+   */
+  locked_tip_text: string | null;
+};
 /**
  * Counts and lists for the sidebar. Every `files` count is the length of the `rows` of the view it opens, as
  * are `all_tracks`, `not_in_playlist` and a playlist's `songs`.
@@ -2852,6 +2874,11 @@ export type Sidebar = {
   watched: WatchedEntry[];
   /** The Library folders with files that no playlist line uses, by name (case and accents ignored). */
   library_folders: SidebarLibraryFolder[];
+  /**
+   * The Sync switch of every playlist line, watched folder, crate and Library folder above, by target; `sync
+   * scope show` says what is off.
+   */
+  switches: Record<string, CollectionSwitch>;
 };
 /** What `set_crate_shown` answers: a brief save that starts no job. */
 export type CrateSaved = {
@@ -3186,6 +3213,11 @@ export type SyncPreview = {
    * "Techno › 2019"); empty before the first read.
    */
   collections: Record<string, string>;
+  /**
+   * The tooltip of each collection with a row whose kind is on, by target: "Techno · 12 tracks to sync", a
+   * crate under its own name; empty before the first read.
+   */
+  collections_text: Record<string, string>;
   /**
    * Auto-upgrade before a start; null: the switch is off and nothing is to be placed (or settings.json cannot
    * be read, or there is no preview).
