@@ -9,7 +9,8 @@ function roundHalfEven(x: number): number {
   return d > 0.5 + 1e-9 ? f + 1 : d < 0.5 - 1e-9 ? f : f % 2 === 0 ? f : f + 1;
 }
 
-const runMinutes = (downloads: number) =>
+/** views.run_minutes */
+export const runMinutes = (downloads: number) =>
   downloads <= 0 ? 0 : Math.max(5, 5 * roundHalfEven((downloads * SECONDS_PER_DOWNLOAD) / 300));
 
 /** views.minutes_by_downloads: the minutes for 0 … `most` downloads. */

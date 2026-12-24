@@ -12,7 +12,7 @@ import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoIt
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
-  waitingAnswersLine } from '../../../pages/sync/planModel';
+  waitingAnswersLine, chosenOf, downloadsInScope, nextSyncSet, runCount, runTime, runTotals } from '../../../pages/sync/planModel';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked, aiffNotes, aiffOutcomes, aiffRows } from '../../decisions/aiffModel';
 import { FORMAT_SENTENCE, aiffEndNote, blockReason, emptyWords, lossyNote, madeWords, panelHead, panelPhase, planOutcomes, runLabel,
@@ -23,6 +23,8 @@ import {
   undoProblem, undoProblemLine, undoTitle,
 } from '../../decisions/decisionModel';
 import type { EndSong } from './batchEnd';
+import type { Money } from './limitsWords';
+import { minutesByDownloads } from './minutes';
 import { CARD_PLACED, cardSummary, type UndoFacts } from './checks';
 import { CASES, type ParityCase } from './parityCases';
 
@@ -208,6 +210,27 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   auto_read_due: (status: Pick<ReadStatus, 'auto_read' | 'reading' | 'problem'>, empty: EmptyKind | null,
     syncRunning: boolean) => shouldAutoRead({ read_status: status as ReadStatus, empty },
     { refreshRunning: status.reading, syncRunning }),
+  // what the ticked songs mean (V6.7/V6.8, E7a4a), as BeforeStart puts it together: a left-out row stands in a playlist
+  // that is off, the engine's table of minutes is looked up, and no daily limit is an endless allowance
+  run_time: (minutes: number, tracks: number) => {
+    const t = runTime(minutes, tracks);
+    return [t.value, t.unit];
+  },
+  sync_outlook: (rows: Obj[], selected: string[], money: Money) => {
+    const scope = { off: ['playlist:off'], kinds: [] };
+    const ordered = [...rows].sort((a, b) => a.run - b.run)
+      .map((a) => ({ ...a, in: a.left_out ? ['playlist:off'] : [] })) as unknown as PreviewAction[];
+    const left = money.qobuz ? money.qobuz.remaining : Number.POSITIVE_INFINITY;
+    const limit = money.qobuz?.limit ?? 0;
+    const ticked = new Set(selected);
+    const chosen = chosenOf(ordered, ticked, scope);
+    const t = runTotals(chosen, downloadsInScope(ordered, scope), left, limit, minutesByDownloads(ordered.length));
+    const tracks = runCount(t.tracks, t.downloads, t.uses);
+    const time = runTime(t.minutes, tracks);
+    return { run_tracks: tracks, time_value_text: time.value, time_unit_text: time.unit, today: t.uses,
+      later: money.qobuz ? t.after : null, later_days: limit > 0 ? t.days : null,
+      next_sync: [...nextSyncSet(ordered, ticked, scope, left)] };
+  },
   // what each row of the Sync plan is, and the plan's sections (V6.7/V6.8, E7a1)
   plan_why: kindOf,
   in_scope: (row, off: string[], weekly_off: string[]) => inScope(row, { off, kinds: weekly_off as KindKey[] }),

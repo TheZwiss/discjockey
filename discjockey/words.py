@@ -39,7 +39,7 @@ NO_VALUE = "—"  # stands for a value that isn't there
 
 def minutes_estimate(minutes: int | None) -> tuple[str, str]:
     """A time estimate in one format, value and unit apart: below 2 h in minutes ("~75", "min"), then hours to the half
-    hour ("~3.5", "h"); no number: (NO_VALUE, ""). Sync's window still has its own `estimate` in lib/format.ts (until its group)."""
+    hour ("~3.5", "h"); no number: (NO_VALUE, "")."""
     if minutes is None:
         return NO_VALUE, ""
     t = max(0, int(minutes + 0.5))
@@ -52,6 +52,17 @@ def minutes_estimate(minutes: int | None) -> tuple[str, str]:
 def estimate_text(minutes: int | None) -> str:
     """`minutes_estimate` as one phrase: "~75 min", "~3.5 h", "—"."""
     return " ".join(part for part in minutes_estimate(minutes) if part)
+
+
+def run_time(minutes: int, tracks: int) -> tuple[str, str]:
+    """How long the `tracks` of a run take, value and unit apart as Sync's time card shows them: nothing runs "0" "min"
+    (the card keeps its place), tracks without a download among them (no `minutes`: bought files) "1–2" "min", else
+    `minutes_estimate`."""
+    if not tracks:
+        return "0", "min"
+    if minutes <= 0:
+        return "1–2", "min"
+    return minutes_estimate(minutes)
 
 
 def song_length(seconds: float) -> str:

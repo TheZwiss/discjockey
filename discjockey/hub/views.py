@@ -3924,6 +3924,30 @@ def how_many(rows: Sequence[Mapping], left: int | None, off: Collection[str], we
              for key, label, n in sorted(offered, key=lambda o: o[2])], "fits" if fits else "all")
 
 
+def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict[str, dict]) -> dict:
+    """What the ticked songs of a plan mean before a start (`SyncOutlook`). `rows`: every row of the plan's groups, with
+    `id`, `kind`, `run` and `left_out`; `selected`: the ticked ids, as `start_sync` takes them; `money`: `moneys()`. A
+    ticked row that is left out counts nowhere, and so does an id no row has (refusing that one is the caller's).
+    The ticked downloads over today's allowance (`gate`) are `next_sync`, in run order, and the rest of the ticked rows
+    run today. `later` counts the downloads in scope this run leaves, ticked or not; null without a daily limit."""
+    ticked = set(selected)
+    scoped = sorted((r for r in rows if not r["left_out"]), key=lambda r: r["run"])
+    chosen = [r for r in scoped if r["id"] in ticked]
+    downloads = [r["id"] for r in chosen if r["kind"] in DOWNLOAD_KINDS]
+    money_gate = gate(money)
+    today = len(downloads) if money_gate is None else min(len(downloads), money_gate["remaining"])
+    next_sync = downloads[today:]
+    run_tracks = len(chosen) - len(next_sync)
+    time_value, time_unit = words.run_time(run_minutes(today), run_tracks)
+    later = later_days = None
+    if money_gate is not None:
+        later = sum(r["kind"] in DOWNLOAD_KINDS for r in scoped) - today
+        if money_gate["limit"] > 0:  # days_to_load divides by it
+            later_days = days_to_load(later, money_gate["remaining"] - today, money_gate["limit"])
+    return {"run_tracks": run_tracks, "time_value_text": time_value, "time_unit_text": time_unit, "today": today,
+            "later": later, "later_days": later_days, "next_sync": next_sync}
+
+
 def search_query(text: str | None) -> str:
     """What a search box's words are looked for as: case and accents ignored, as the command line's `track find`."""
     return search_fold(text or "").strip()

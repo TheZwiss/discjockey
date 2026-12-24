@@ -279,6 +279,9 @@ REGISTRY = {
     "deferred_checks_text": words.deferred_checks_text,
     "login_block_line": words.login_block_line,
     "auto_read_due": views.auto_read_due,
+    # what the ticked songs of a plan mean (V6.7/V6.8, E7a4a)
+    "run_time": words.run_time,
+    "sync_outlook": views.sync_outlook,
 }
 
 

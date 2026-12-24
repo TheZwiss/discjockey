@@ -42,9 +42,22 @@ export function assessment(service: Service, limit: number): { level: number; la
   return { level: i + 1, label: zones[i].name };
 }
 
+// ---------- views.py: today's allowance ----------
+
+/** `views.moneys`, the part `gate` reads. */
+export type Money = Partial<Record<Service, { remaining: number; limit: number }>>;
+
+/** `views.gate`: Qobuz's when it is set up, else the accounts together; null: no limit at all. */
+export function gate(money: Money): { remaining: number; limit: number } | null {
+  const all = Object.values(money);
+  if (!all.length) return null;
+  const pick = money.qobuz ? [money.qobuz] : all;
+  return { remaining: pick.reduce((a, x) => a + x.remaining, 0), limit: pick.reduce((a, x) => a + x.limit, 0) };
+}
+
 // ---------- words.py: shared formatters ----------
 
-function minutesEstimate(minutes: number | null): [string, string] {
+export function minutesEstimate(minutes: number | null): [string, string] {
   if (minutes === null) return ['—', ''];
   const t = Math.max(0, Math.round(minutes));
   if (t < 120) return [`~${t}`, 'min'];

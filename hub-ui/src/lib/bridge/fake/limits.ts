@@ -8,6 +8,7 @@ import {
   SERVICE_SIGNALS, ZONE_TONES, assessment as zoneAssessment, backlog, compareDays, compareRun, daysToLoadText,
   daysUsed, defaultService, downloadsCount, extraOptions, lastDownload, leftToday, serviceStatus, signalTitle,
   signalsByKind, signalsCard, suggestion, todayLine, usageDay, verdictSub, verdictTitle, watchedText, zoneRows, zonesOf,
+  gate as gateOf,
 } from './limitsWords';
 
 export const SERVICES: Service[] = ['qobuz', 'youtube', 'soundcloud'];
@@ -35,13 +36,9 @@ export function assessment(service: Service, limit: number): Assessment {
   const a = zoneAssessment(service, limit);
   return { ...a, tone: ZONE_TONES[a.level - 1], title_text: verdictTitle(a.level), sub_text: verdictSub(a.level) };
 }
-/** What every download counts against: Qobuz when set up, else the accounts together; null = no limit. */
+/** What every download counts against (`gate`), of the services this state has set up. */
 export function gate(s: FakeState): { remaining: number; limit: number } | null {
-  const up = setUp(s);
-  if (!up.length) return null;
-  const pick = up.includes('qobuz') ? ['qobuz' as Service] : up;
-  const b = pick.map((k) => budgetOf(serviceOf(s, k)!));
-  return { remaining: b.reduce((a, x) => a + x.remaining, 0), limit: b.reduce((a, x) => a + x.limit, 0) };
+  return gateOf(Object.fromEntries(setUp(s).map((k) => [k, budgetOf(serviceOf(s, k)!)])));
 }
 export function split(s: FakeState, needed: number): EstimateAccount[] {
   const up = setUp(s);

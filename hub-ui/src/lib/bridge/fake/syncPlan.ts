@@ -1,7 +1,10 @@
-// Fake mode only: what each row of the Sync plan is and what the plan says of its kinds, as `views.plan_why`,
-// `in_scope`, `plan_section`, `plan_sections`, `plan_kinds` and `plan_scope` say it (issue 39, phase 6, V6.7/V6.8).
-// `numberPlan` (plan.ts) puts the facts on a scenario's rows.
+// Fake mode only: what each row of the Sync plan is, what the plan says of its kinds and what its ticked songs mean, as
+// `views.plan_why`, `in_scope`, `plan_section`, `plan_sections`, `plan_kinds`, `plan_scope` and `sync_outlook` say it
+// (issue 39, phase 6, V6.7/V6.8). `numberPlan` (plan.ts) puts the facts on a scenario's rows.
+import { daysToLoad } from '../../days';
 import type { EmptyKind, PlanKind, PlanSection, PreviewAction, ReadStatus, SyncKind } from '../types';
+import { gate, minutesEstimate, type Money } from './limitsWords';
+import { runMinutes } from './minutes';
 
 export type Scope = { off: string[]; weekly_off: string[] };
 type Held = Pick<PreviewAction, 'in'>;
@@ -57,6 +60,29 @@ export function planSections(rows: Row[], folders: string[], left: number | null
     marked.set(a.section!, (marked.get(a.section!) ?? false) || a.why !== 'new' || (mayWait && DOWNLOADS.includes(a.kind)));
   }
   return [...new Set([...folders, ...marked.keys()])].filter((n) => marked.has(n)).map((name) => ({ name, marked: marked.get(name)! }));
+}
+
+/** `words.run_time` */
+export function runTime(minutes: number, tracks: number): [string, string] {
+  if (!tracks) return ['0', 'min'];
+  return minutes <= 0 ? ['1–2', 'min'] : minutesEstimate(minutes);
+}
+
+/** `views.sync_outlook`: what the ticked rows mean before a start; `money`: by service, as `moneys()`. */
+export function syncOutlook(rows: Pick<PreviewAction, 'id' | 'kind' | 'run' | 'left_out'>[], selected: string[],
+  money: Money) {
+  const ticked = new Set(selected);
+  const scoped = rows.filter((a) => !a.left_out).sort((a, b) => (a.run ?? 0) - (b.run ?? 0));
+  const chosen = scoped.filter((a) => ticked.has(a.id));
+  const downloads = chosen.filter((a) => DOWNLOADS.includes(a.kind)).map((a) => a.id);
+  const g = gate(money);
+  const today = g === null ? downloads.length : Math.min(downloads.length, g.remaining);
+  const next_sync = downloads.slice(today);
+  const run_tracks = chosen.length - next_sync.length;
+  const [time_value_text, time_unit_text] = runTime(runMinutes(today), run_tracks);
+  const later = g === null ? null : scoped.filter((a) => DOWNLOADS.includes(a.kind)).length - today;
+  const later_days = g !== null && g.limit > 0 ? daysToLoad(later!, g.remaining - today, g.limit) : null;
+  return { run_tracks, time_value_text, time_unit_text, today, later, later_days, next_sync };
 }
 
 /** `words.PLAN_KIND_WORDS`: (label, tip, why) by kind. */

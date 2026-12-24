@@ -35,7 +35,7 @@ import { aiffCard, aiffPlanWords, undoneWords } from './convert';
 import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
 import { autoReadDue, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
-  waitingAnswersText } from './syncPlan';
+  runTime, syncOutlook, waitingAnswersText } from './syncPlan';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
 import { compareLines } from './folders';
@@ -66,6 +66,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   deferred_checks_text: deferredChecksText,
   login_block_line: loginBlockLine,
   auto_read_due: autoReadDue,
+  // what the ticked songs of a plan mean (V6.7/V6.8, E7a4a)
+  run_time: runTime,
+  sync_outlook: syncOutlook,
   // a To-do row's key, name, second line and badge, and a batch row's tooltip (V6.3/V6.4, E3c1); a batch's name and
   // second line are given
   todo_row: (item: RowSource, name?: string, sub?: string) =>
