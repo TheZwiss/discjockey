@@ -174,7 +174,9 @@ const ENGINE_ONLY_IDS = new Set([
   // the window draws a Now row with a dash for a format nobody knows; the engine draws none
   'card_unknown_format',
   // the window prints a number without its thousands, and knows no plan of Rename alone (V6.5/V6.6, E5c3)
-  'plan_head_thousands', 'plan_run_rename_only']);
+  'plan_head_thousands', 'plan_run_rename_only',
+  // the panel's `emptyWords` knows no Rename plan: nothing in the window asks for one that is empty
+  'plan_empty_rename']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 

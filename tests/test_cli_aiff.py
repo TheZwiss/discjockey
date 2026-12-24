@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
 import shutil
 from pathlib import Path
 
@@ -18,7 +19,7 @@ import pytest
 import hub_helpers
 from batch_helpers import make_own_lib, needs_ffmpeg
 from convert_helpers import EXACT, OWN, song
-from discjockey import aiff_plan, db, importer, library, quality
+from discjockey import aiff_plan, db, importer, library, quality, words
 from discjockey.cli import bind
 from discjockey.events import CancelToken
 from discjockey.hub import ids, plan_store
@@ -31,6 +32,8 @@ from test_cli_upgrade import inline_workers, run, run_json, stale_keys  # noqa: 
 FIXTURES = Path(__file__).parent / "fixtures"
 OK, FAILED, BAD_ARGS, BUSY, REFUSED = 0, 1, 2, 3, 7
 NOTHING = "Nothing to change: these are clean AIFFs already."
+NO_RENAME = "Nothing to rename: every clean AIFF here has its clean name."
+NONE_NOW = "Nothing can be changed now."
 
 
 # --- a library of own files whose facts were never stored ---
@@ -434,10 +437,11 @@ def test_a_plan_with_nothing_that_stands_ends_done_with_total_zero(hub):
     plan_id = plan_of(api, scope)
     f = wait_job(api, rec, api.make_aiff(scope, plan_id))
     assert f.ok and (f.result["batch"], f.result["state"], f.result["total"], f.result["done"]) == (None, "done", 0, 0)
-    assert api.result_words("make_aiff", f.result)["message"] == NOTHING
+    assert f.message == words.EMPTY_VIEW
     assert batch_rows(lib) == []
-    # without a plan the same run is the window's refusal
-    assert wait_job(api, rec, api.make_aiff(scope)).problem == "refused"
+    # without a plan the same run is the window's refusal, in the same words
+    refused = wait_job(api, rec, api.make_aiff(scope))
+    assert (refused.problem, refused.message) == ("refused", words.EMPTY_VIEW)
 
 
 @needs_ffmpeg
@@ -461,7 +465,7 @@ def test_an_empty_plan_with_new_files_since_lists_them_and_does_not_say_nothing_
         conn.execute("UPDATE files SET file_rate = 48000")
     f = wait_job(api, rec, api.make_aiff(scope, plan_id))
     assert f.ok and f.result["total"] == 0 and f.result["new_since_plan"] == [lib.tracks[0]]
-    assert "message" not in api.result_words("make_aiff", f.result)
+    assert f.message == "" and "message" not in api.result_words("make_aiff", f.result)
 
 
 def test_library_facts_makes_the_records_and_has_nothing_to_read_in_a_library_with_no_database(tmp_path, monkeypatch):
@@ -656,7 +660,7 @@ def test_the_in_forms_narrow_the_view_and_a_playlist_name_is_found_in_any_case(w
         if where in ("all", "unlisted", "folder:Library/A", "folder:Library/B"):
             assert (scope["view"], scope["key"]) == (view, key or None), where
     code, out, _ = run(["aiff", "convert", "--all", "--in", "folder:Library/B", "--dry-run"], capsys)
-    assert code == OK and re.search(r"Total\s+0\n", out)
+    assert code == OK and out.startswith(f"{words.EMPTY_VIEW}\n") and "none" not in out  # an empty line is not printed
     code, env = run_json(["aiff", "rename", "--all", "--in", "unlisted", "--dry-run"], capsys)
     assert code == OK and env["data"]["plan"]["total"] == 2
 
@@ -780,9 +784,10 @@ def test_the_cdj_group_is_the_files_cdjs_wont_play_well(world, capsys):
 def test_nothing_selected_by_all_or_rows_is_done_in_the_engines_words(world, capsys):
     found = world(["named", "mp3"])
     code, env = run_json(["aiff", "rename", "--all"], capsys)  # `select` finds none: nothing is started
-    assert (code, env["outcome"], env["message"], env["job"]) == (OK, "ok", NOTHING, None), env
+    assert (code, env["outcome"], env["message"], env["job"]) == (OK, "ok", NO_RENAME, None), env  # an mp3 is in it
     code, env = run_json(["aiff", "rename", "--all", "--dry-run"], capsys)  # the plan of that collection says it too
-    assert (code, env["outcome"], env["message"], env["data"]["plan"]["total"]) == (OK, "ok", NOTHING, 0), env
+    assert (code, env["outcome"], env["message"], env["data"]["plan"]["total"]) == (OK, "ok", NO_RENAME, 0), env
+    assert env["data"]["plan"]["empty_text"] == NO_RENAME and env["data"]["plan"]["run"] is None
     found.paths.playlists_file.write_text("Empty Mix = https://open.spotify.com/playlist/0DiscjockeyExampleList\n")
     for extra in ([], ["--dry-run"]):  # rows that name no song at all
         code, env = run_json(["aiff", "convert", "--rows", "--in", "playlist:Empty Mix", *extra], capsys)
@@ -848,8 +853,9 @@ def test_convert_songs_is_one_batch_started_by_the_user(world, capsys):
 
 
 def unstamped(out: str) -> str:
-    """A page as the golden holds it: the backup's name (the time it was made) said by a word."""
-    return re.sub(r"\d{8}T\d{6}Z(?:-\d+)?", "<backup>", out)
+    """A page as the golden holds it: the backup's name (the time it was made) and the plan's id (a hash that holds
+    the temporary folder) said by a word."""
+    return re.sub(r"plan:[0-9a-f]{12}", "plan:<id>", re.sub(r"\d{8}T\d{6}Z(?:-\d+)?", "<backup>", out))
 
 
 def test_the_page_of_a_run_is_the_batch_and_what_to_do_in_rekordbox(world, capsys, tmp_path):
@@ -886,7 +892,7 @@ def test_a_run_by_view_and_by_the_cdj_group_is_started_by_make_aiff_and_cdj_all_
     assert [(b.kind, b.started_by, b.scope) for b in (batch_of(found, 1), batch_of(found, 2))] == [
         ("convert", "make_aiff", "library:folder:Library/A"), ("convert", "cdj_all", "todo:cdj")]
     code, env = run_json(["aiff", "rename", "--all"], capsys)  # all named already
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", NOTHING) and n_batches(found) == 2
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", NO_RENAME) and n_batches(found) == 2
 
 
 def test_rename_all_gives_the_names_as_a_batch_of_the_user_and_leaves_a_file_that_needs_a_convert(world, capsys):
@@ -899,7 +905,7 @@ def test_rename_all_gives_the_names_as_a_batch_of_the_user_and_leaves_a_file_tha
     row = batch_of(found)
     assert (row.started_by, row.scope, row.via) == ("user", "selection", "terminal")
     code, out, err = run(["aiff", "rename", "--all"], capsys)  # all named now
-    assert code == OK and NOTHING in out
+    assert code == OK and NO_RENAME in out
 
 
 def test_a_run_with_a_plan_runs_the_plans_items_as_one_batch(world, capsys):
@@ -938,11 +944,12 @@ def test_a_plan_of_nothing_to_change_ends_ok_with_total_zero_and_the_engines_wor
     found = world(["named", "named"])
     code, env = run_json(["aiff", "convert", "--all", "--dry-run"], capsys)
     assert code == OK and env["data"]["plan"]["total"] == 0
+    assert env["message"] == words.EMPTY_VIEW and env["data"]["plan"]["run"] is None
     code, env = run_json(["aiff", "convert", "--all", "--plan", env["data"]["plan_id"]], capsys)
-    assert (code, env["outcome"], env["message"], env["data"]["total"]) == (OK, "ok", NOTHING, 0), env
+    assert (code, env["outcome"], env["message"], env["data"]["total"]) == (OK, "ok", words.EMPTY_VIEW, 0), env
     assert n_batches(found) == 0
     code, env = run_json(["aiff", "convert", "--all"], capsys)  # without a plan the same run is the window's refusal
-    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", NOTHING)
+    assert (code, env["outcome"], env["message"]) == (REFUSED, "refused", words.EMPTY_VIEW)
 
 
 def test_a_plan_none_of_whose_songs_stands_is_changed_and_a_wrong_plan_is_bad_args(world, capsys):
@@ -1087,7 +1094,7 @@ def test_a_library_rekordbox_cannot_read_refuses_with_its_own_words(world, capsy
     assert "Choose New track" not in env["message"]
     code, env = run_json(["aiff", "rename", "--all", "--dry-run"], capsys)
     assert code == OK and env["data"]["plan"]["items"] == [] and env["data"]["plan"]["waiting"][0]["n"] == 1
-    assert env["message"] is None  # something waits: "nothing to change" would not be true
+    assert env["message"] == NONE_NOW  # something waits: "every clean AIFF has its clean name" would not be true
     assert found.music() == before
 
 
@@ -1122,13 +1129,108 @@ def test_a_dry_run_of_lossy_files_says_they_grow(world, capsys):
     code, env = run_json(["aiff", "convert", found.tracks[0], found.tracks[2], "--dry-run"], capsys)
     assert code == OK and env["data"]["plan"]["lossy"] == 1
     said = "1 of these is lossy: an AIFF made from it sounds the same and takes 5–10 times the space."
-    assert env["message"] == env["data"]["plan"]["lossy_text"] == said
+    assert env["data"]["plan"]["lossy_text"] == said
+    assert env["message"] == "1 file would be made AIFF, 1 given its clean name."
     code, out, err = run(["aiff", "convert", found.tracks[0], found.tracks[1], "--dry-run"], capsys)
     assert out.count("2 of these are lossy: an AIFF made from them sounds the same and takes 5–10 times the space.") == 1
     assert "Needs " in out and "Your originals (" in out  # the room and the originals in words
     assert "kept" not in out and "Superseded bytes" not in out and "Enough" not in out  # no tone, no raw count beside them
     code, env = run_json(["aiff", "rename", "--all", "--dry-run"], capsys)  # no lossy file in it: no note
-    assert code == OK and env["data"]["plan"]["lossy"] == 0 and env["message"] is None
+    assert code == OK and env["data"]["plan"]["lossy"] == 0
+    assert env["message"] == "2 files would be given their clean names."
+
+
+def assert_typed_runs(found, capsys, argv: list[str], songs: list[int], started_by: str) -> None:
+    """The dry run of `argv` prints the line that runs its plan; typed as it stands, it runs exactly `songs`."""
+    code, env = run_json([*argv, "--dry-run"], capsys)
+    line = env["data"]["plan"]["run"]["command"]
+    assert code == OK and line.endswith(f" --plan {env['data']['plan_id']}"), line
+    code, env = run_json(shlex.split(line), capsys)
+    assert code in (OK, PARTIAL), env
+    assert [(r["track"], r["state"]) for r in env["data"]["results"]] == [(found.tracks[i], "done") for i in songs]
+    assert batch_of(found).started_by == started_by and n_batches(found) == 1
+
+
+@pytest.mark.parametrize("argv, songs, started_by", [
+    (["aiff", "convert", 0, 2, 5], [0, 2, 5], "user"),
+    (["aiff", "convert", "--all", "--in", "folder:Library/A"], [2, 3, 5], "make_aiff"),
+    (["aiff", "rename", "--all"], [2, 3], "user"),
+    (["aiff", "rename", 2], [2], "user"),
+], ids=["named", "in-a-folder", "rename-all", "rename-named"])
+def test_the_printed_run_line_runs_the_plan_as_it_stands(argv, songs, started_by, world, capsys):
+    found = world()
+    argv = [found.tracks[w] if isinstance(w, int) else w for w in argv]  # a number names a song of the library
+    assert_typed_runs(found, capsys, argv, songs, started_by)
+
+
+def test_the_printed_run_line_of_the_cdj_group_runs_its_plan(world, capsys):
+    found = world(["mp3_free", "mp3_free"])
+    with db.connect(found.paths.db_file) as conn:
+        conn.execute("UPDATE files SET file_kbps = 400")  # the club players refuse both
+    assert_typed_runs(found, capsys, ["aiff", "convert", "--all", "--todo", "cdj"], [0, 1], "cdj_all")
+
+
+def test_the_printed_line_says_which_song_changed_since(world, capsys):
+    found = world()
+    code, env = run_json(["aiff", "convert", found.tracks[2], found.tracks[3], "--dry-run"], capsys)
+    line = env["data"]["plan"]["run"]["command"]
+    set_rate(found, 3, 48000)
+    code, env = run_json(shlex.split(line), capsys)
+    assert code == PARTIAL
+    assert [(r["track"], r["state"], r["reason"]) for r in env["data"]["results"]] == [
+        (found.tracks[2], "done", None), (found.tracks[3], "skipped", "changed")]
+
+
+def test_a_blocked_plan_has_its_line_and_why_and_a_plan_of_nothing_has_none(world, capsys, monkeypatch):
+    found = world(["mp3", "clean", "named"])
+    monkeypatch.setattr(process, "running", lambda: True)
+    code, env = run_json(["aiff", "convert", "--all", "--dry-run"], capsys)
+    run_ = env["data"]["plan"]["run"]
+    assert run_["command"].endswith(f"--plan {env['data']['plan_id']}") and run_["blocked_text"] == words.QUIT_FIRST
+    code, env = run_json(["aiff", "rename", found.tracks[2], "--dry-run"], capsys)  # nothing to run: no line at all
+    assert code == OK and env["data"]["plan"]["run"] is None and "--plan" not in json.dumps(env["data"]["plan"])
+
+
+def test_a_dry_run_with_files_left_out_only_says_nothing_can_be_changed_now(world, stale_keys, capsys):
+    found = world()
+    code, env = run_json(["aiff", "convert", found.tracks[4], "nope", "--dry-run"], capsys)
+    assert (code, env["message"], env["data"]["plan"]["empty_text"]) == (OK, NONE_NOW, None), env
+
+
+def test_a_run_of_all_whose_files_all_wait_does_not_call_them_clean(world, capsys):
+    """A file that waits (here: rekordbox's library can't be read) is left out, not a clean AIFF: the run, the run
+    with a plan and `rename --all` say that nothing can be changed now."""
+    found = world(["clean", "mp3"])
+    found.place.db.write_bytes(b"not a database")
+    code, env = run_json(["aiff", "convert", "--all", "--dry-run"], capsys)
+    assert env["data"]["plan"]["total"] == 0 and env["data"]["plan"]["waiting"] and env["message"] == NONE_NOW
+    plan_id = env["data"]["plan_id"]
+    runs = (["aiff", "convert", "--all", "--plan", plan_id], ["aiff", "convert", "--all"], ["aiff", "rename", "--all"])
+    for argv in runs:
+        code, env = run_json(argv, capsys)
+        assert env["message"] == NONE_NOW, (argv, env)
+
+
+def test_the_page_of_a_dry_run_of_a_convert(world, stale_keys, capsys, tmp_path, monkeypatch):
+    from test_cli_golden import WRITES, check_golden, golden_run
+    monkeypatch.setattr("discjockey.convert.free_space", lambda folder: 200 * 10**9)  # this Mac's own room
+    found = world()
+    argv = ["aiff", "convert", found.tracks[0], found.tracks[2], found.tracks[4], "--dry-run"]
+    code, out, err = golden_run(argv, tmp_path, capsys)
+    assert code == OK and "aiff_convert_dry_run" in WRITES
+    plan = run_json(argv, capsys)[1]["data"]["plan"]
+    once = [plan["lossy_text"], *(s["needs_text"] for s in plan["space"]), *(o["text"] for o in plan["outcomes"]),
+            plan["skipped"][0]["message"]]
+    assert [out.count(said) for said in once] == [1] * len(once), out
+    check_golden("aiff_convert_dry_run", unstamped(out))
+
+
+def test_the_page_of_a_dry_run_of_a_rename(world, capsys, tmp_path):
+    from test_cli_golden import WRITES, check_golden, golden_run
+    world()
+    code, out, err = golden_run(["aiff", "rename", "--all", "--dry-run"], tmp_path, capsys)
+    assert code == OK and "aiff_rename_dry_run" in WRITES
+    check_golden("aiff_rename_dry_run", unstamped(out))
 
 
 def test_batch_undo_of_a_convert_batch_gives_the_original_files_back(world, capsys):
@@ -1272,7 +1374,7 @@ def test_rename_all_with_a_plan_follows_the_plan_rule_when_nothing_is_selected_a
     assert n_batches(found) == 1
     # without a plan the same call is done: nothing left to rename
     code, env = run_json(["aiff", "rename", "--all"], capsys)
-    assert (code, env["outcome"], env["message"]) == (OK, "ok", NOTHING)
+    assert (code, env["outcome"], env["message"]) == (OK, "ok", NO_RENAME)
     # the same plan, run with the songs named, is the plan rule too
     code, env = run_json(["aiff", "rename", found.tracks[0], "--plan", plan_id], capsys)
     assert (code, env["outcome"], env["reason"]) == (REFUSED, "refused", "changed")

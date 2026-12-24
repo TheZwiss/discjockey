@@ -1,0 +1,31 @@
+2 files would be given their clean names.
+
+Plan id  plan:<id>
+
+Plan › Scope
+Label  All tracks
+
+Plan › Items
+Track      Name             Kind             From                      Path                    New path
+t2aaaaaaa  Artist – Song 2  Clean name only  AIFF · 16-bit · 44.1 kHz  Library/A/Messy 2.aiff  Library/A/Artist - Song 2.aiff
+t3aaaaaaa  Artist – Song 3  Clean name only  AIFF · 16-bit · 44.1 kHz  Library/A/Messy 3.aiff  Library/A/Artist - Song 3.aiff
+2 of 2 shown
+
+Plan › Kinds
+Kind             N
+Clean name only  2
+1 of 1 shown
+
+Plan › Rekordbox
+State         ready
+Running       no
+Needs closed  yes
+
+Plan › Outcomes
+Text
+Your tracks keep their cues, playlists and history
+1 of 1 shown
+
+Plan › Run
+Action   Give 2 files their clean names
+Command  aiff rename --all --plan plan:<id>

@@ -18,7 +18,8 @@ import { songName } from './todoRows';
 import { BECOMES_AIFF, KEEPS_EVERYTHING } from './upgradeWays';
 
 export const AIFF_LINE = 'AIFF · 16-bit · 44.1 kHz';
-export const NOTHING_TO_CHANGE = 'Nothing to change: these are clean AIFFs already.';
+const NOTHING_TO_CHANGE = 'Nothing to change: these are clean AIFFs already.';
+export const AIFF_NONE_NOW = 'Nothing can be changed now.';
 export const BAD_SCOPE = "That isn't a set of files Discjockey can make AIFF.";
 export const NONE_CHANGEABLE = 'None of these can be changed right now.';
 const NO_TRACK_NOTE = "This file isn't in your rekordbox collection, so there was nothing to keep there.";
@@ -295,8 +296,10 @@ function planSub(scope: AiffPlan['scope'], total: number): string {
 }
 
 /** `words.aiff_empty_text` */
-const emptyText = (kind: string): string =>
-  (kind === 'lossless' ? 'Every lossless file here is a clean AIFF already.' : NOTHING_TO_CHANGE);
+function emptyText(kind: string, only?: 'rename' | null): string {
+  if (only) return 'Nothing to rename: every clean AIFF here has its clean name.';
+  return kind === 'lossless' ? 'Every lossless file here is a clean AIFF already.' : NOTHING_TO_CHANGE;
+}
 
 /** `words.AIFF_FORMAT` */
 const AIFF_FORMAT = 'Every file becomes a 16-bit/44.1 kHz AIFF, the format every CDJ plays and every download has; your original stays in Superseded/.';
@@ -333,8 +336,7 @@ export function aiffPlanWords(plan: PlanFacts, origin: 'library' | 'todo' = 'lib
     space: plan.space.map((d) => ({ ...d, needs_text: `Needs ${sizeWords(d.needed)} on ${driveName(d.drive)}`,
       free_text: `${sizeWords(d.free)} free` })),
     title_text: planTitle(plan.scope, waiting, plan.total, origin), sub_text: planSub(plan.scope, plan.total),
-    // a plan of Rename alone says nothing of the files that need a Convert, so it can't call them clean AIFFs
-    empty_text: plan.total || left ? null : only ? NOTHING_TO_CHANGE : emptyText(plan.scope.kind), left_text: aiffLeftTitle(left), run,
+    empty_text: plan.total || left ? null : emptyText(plan.scope.kind, only), left_text: aiffLeftTitle(left), run,
     blocked_tone: (run && planBlock(plan)?.tone) || null };
 }
 

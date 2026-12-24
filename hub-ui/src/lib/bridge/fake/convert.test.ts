@@ -259,7 +259,7 @@ describe('the fake bridge: Convert, Rename and Make all', () => {
     expect(ren.results.map((i) => [i.track, i.state, i.reason])).toEqual([['d7-nameb', 'done', null], ['d7-mp3b', 'skipped', 'needs_convert']]);
   });
 
-  it('refusals carry the engine words: one song its own, several the general sentence, make_aiff "nothing to change"', async () => {
+  it('refusals carry the engine words: one song its own, several the general sentence, make_aiff what its panel says', async () => {
     const { f, s, run } = setup();
     own(s, 'named', AIFF_CLEAN);
     own(s, 'named2', AIFF_CLEAN);
@@ -268,7 +268,7 @@ describe('the fake bridge: Convert, Rename and Make all', () => {
     expect((one.result as AiffBatchResult)).toMatchObject({ batch: null, state: 'done', total: 1, skipped: 1 });
     expect(await run(f.convert(['d7-named', 'd7-named2']))).toMatchObject({ problem: 'refused', message: 'None of these can be changed right now.' });
     const all = await run(f.make_aiff({ kind: 'lossless', view: 'all', key: null }));
-    expect(all).toMatchObject({ ok: false, problem: 'refused', message: 'Nothing to change: these are clean AIFFs already.' });
+    expect(all).toMatchObject({ ok: false, problem: 'refused', message: 'Every lossless file here is a clean AIFF already.' });
     expect((all.result as AiffBatchResult)).toMatchObject({ batch: null, total: 0 });
     const down = s.tracks.find((t) => t.source === 'qobuz' && t.status === 'lossless')!;
     expect(await run(f.convert([down.track_id]))).toMatchObject({ problem: 'refused', message: expect.stringContaining('downloaded this file') });

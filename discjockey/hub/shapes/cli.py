@@ -503,7 +503,8 @@ class AutoUpgradeRunResult(TypedDict):
 
 @shape
 class AiffPlanDryRun(AiffPlanAnswer):
-    """`aiff convert --dry-run` and `aiff rename --dry-run`: the plan, and the id `--plan` runs it by."""
+    """`aiff convert --dry-run` and `aiff rename --dry-run`: the plan, and the id `--plan` runs it by. Here
+    `plan.run.command` names the plan too (`--plan <id>`), so the line runs exactly these files."""
     plan_id: NotRequired[Annotated[str, F("The id the plan is stored under; `--plan <id>` runs it. Missing when the "
                                           "plan lists nothing to run.")]]
 

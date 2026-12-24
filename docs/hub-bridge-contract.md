@@ -1123,10 +1123,17 @@ answer `no_library` without a music folder.
     (each item's answer as `aiff_plan` gives it now equals the one the dry run saw, keyed by song), as one batch; the
     others are `skipped` with reason `changed` (a named-songs run lists only the songs it was given), and
     `new_since_plan: [track ids]` (only when there are some) lists the songs that have an item now and had none in the
-    plan. A plan none of whose songs stands (also one whose songs the run does not name) is `changed` (as for `upgrade`); a plan that had no items (a clean
-    library) ends the job done with `batch` null and `total` 0 (the command line says "Nothing to change: these are clean
-    AIFFs already." unless `new_since_plan` lists songs); an unknown plan is `bad_args`, an old one `refused`
-    (`plan_expired`), as for `upgrade`.
+    plan. A plan none of whose songs stands (also one whose songs the run does not name) is `changed` (as for
+    `upgrade`); a plan that had no items ends the job done with `batch` null and `total` 0, and the job's message says
+    what a run of nothing says (below), unless `new_since_plan` lists songs; an unknown plan is `bad_args`, an old one
+    `refused` (`plan_expired`), as for `upgrade`.
+  - A run of nothing says `words.aiff_none_text` of its scope: with files left out "Nothing can be changed now.", else the
+    scope's empty words ("Every lossless file here is a clean AIFF already." for a view, "Nothing to change: these are
+    clean AIFFs already." for the CDJ group or a selection, "Nothing to rename: every clean AIFF here has its clean name."
+    for a Rename).
+  - Command line: a dry run's message is `words.aiff_plan_line` (`empty_text`, else "2 files would be made AIFF, 1 given
+    its clean name.", with files left out only "Nothing can be changed now."), and its `data.plan.run.command` ends with
+    `--plan <id>`, so the printed line runs exactly those files. The bridge's own answer has no plan id in it.
   - `convert` does each file's own answer (`eligible.aiff_action`: Convert, or only the name for a clean AIFF); `rename` is
     Rename's answer alone (a file that needs a Convert is left out as `needs_convert`); `make_aiff` plans again at its start.
   - The batch's `started_by` / `scope`: `convert` → `user` / `library:selection` or `todo:selection`; `rename` → `user` /
@@ -1137,7 +1144,7 @@ answer `no_library` without a music folder.
   - A selection's results also list the songs the plan left out, as `skipped` items (counted in `total` and `skipped`).
   - Refusals end the job `refused` with `batch` null, `state` "done" and the skipped items in the result: a selection says
     the one song's own words, else "None of these can be changed right now."; `make_aiff` with nothing to do says
-    "Nothing to change: these are clean AIFFs already." `rekordbox_open`, `stopped` and `busy` carry the batch as for
+    what a run of nothing says (above). `rekordbox_open`, `stopped` and `busy` carry the batch as for
     Same track; one song alone that meets an open rekordbox closes its batch (no Resume), otherwise it is `stopped` and
     resumable. An item whose answer changed meanwhile is skipped with the new reason, never switched to the other action.
   - `batch_resume`, `batch_undo`, `undo_upgrade` and `rekordbox_checked` are unchanged; their `UndoResult` has `words`

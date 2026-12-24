@@ -3574,10 +3574,11 @@ class HubApi:
         (own files with no stored audio facts, as the console does first), the plan again for `scope` (`only` "rename":
         Rename's answer alone), the batch of its items (`batches.start`) and its run. A plan with nothing in it ends
         the job `refused` with the words of `batches.Refused` (the one song's own, or "None of these can be changed
-        right now.") for a selection and `NOTHING_TO_CHANGE` for a view or the CDJ group; the songs left as they are
-        come in the result as skipped. A selection of one is `alone` (see `_batch_work`). `run` (a run with a plan):
-        only these songs of the plan are batch items; `left`: the songs the plan's answer changed for (skipped,
-        `changed`), `extra`: what else the result says (`new_since_plan`)."""
+        right now.") for a selection and `words.aiff_none_text` for a view or the CDJ group (the panel's empty words, or
+        that nothing can be changed now); the songs left as they are come in the result as skipped. A selection of one
+        is `alone` (see `_batch_work`). `run` (a run with a plan): only these songs of the plan are batch items; `left`:
+        the songs the plan's answer changed for (skipped, `changed`), `extra`: what else the result says
+        (`new_since_plan`)."""
         alone = scope["kind"] == "tracks" and len(scope["tracks"]) == 1
 
         def work(ctx) -> dict:
@@ -3594,19 +3595,22 @@ class HubApi:
             if not found.total:
                 ctx.failed_result = _unbatched(skipped, recovered, extra)
                 raise OpProblem(str(batches.Refused(_never_began(skipped))) if scope["kind"] == "tracks"
-                                else engine_words.NOTHING_TO_CHANGE, "refused")
+                                else engine_words.aiff_none_text(scope["kind"], only, bool(found.waiting)), "refused")
             batch_id = batches.start(self._paths, found.actions(), started_by=started_by, scope=batch_scope,
                                      via=self._via, now=self._svc.now)
             return self._run_batch(ctx, state, recovered, batch_id, False, alone, skipped, extra)
         return self._with_end(work, again)
 
-    def _aiff_plan_run(self, plan_id: str, scope: dict, only: str | None) -> tuple[list[str], list[batches.ItemResult], dict]:
+    def _aiff_plan_run(self, plan_id: str, scope: dict, only: str | None
+                       ) -> tuple[list[str], list[batches.ItemResult], dict, str]:
         """A run with a plan (design §7.1) for an AIFF scope: the songs of the plan that still stand as the dry run saw
         them (`_bind_plan` against `aiff_plan`'s items as they are now: `Item.to_dict`, keyed by the song), those whose
         answer is another now (skipped, `changed`) and what the result adds (`new_since_plan`: the songs that have an
-        item now and had none in the plan). For named songs, a plan song the person did not name is no `changed` row
+        item now and had none in the plan) and what a run of nothing says (`words.aiff_none_text` of the scope as it is
+        now). For named songs, a plan song the person did not name is no `changed` row
         (as `_plan_run`); a plan of a view or of the CDJ group answers every item that no longer stands."""
-        now = {i.track: i.to_dict() for i in self._planned_reading(self._state(), scope, only).items}
+        found = self._planned_reading(self._state(), scope, only)
+        now = {i.track: i.to_dict() for i in found.items}
         plan, bound = self._bind_plan(plan_id, now, "aiff rename" if only == "rename" else "aiff convert")
         typed = set(scope["tracks"]) if scope["kind"] == "tracks" else None
         action = only or "convert"
@@ -3614,18 +3618,19 @@ class HubApi:
                 for k in bound.changed if typed is None or k in typed]
         if plan.items and not bound.run:  # as `_plan_run` (a plan of no songs is a clean library)
             raise OpProblem(PLAN_NOTHING, "changed")
-        return list(bound.run), left, {"new_since_plan": list(bound.new)} if bound.new else {}
+        none_text = engine_words.aiff_none_text(scope["kind"], only, bool(found.skipped or found.waiting))
+        return list(bound.run), left, {"new_since_plan": list(bound.new)} if bound.new else {}, none_text
 
     def _aiff_start(self, scope: dict, *, only: str | None, started_by: str, batch_scope: str, plan_id: str | None,
                     again: Mapping, track_id: str | None = None):
         """Starts the AIFF batch job of `scope` (kind "aiff_batch"). With `plan_id` only the plan's songs that still
         stand run (`_aiff_plan_run`; a plan none of whose songs stands is `changed`, as for `upgrade`); a plan that had no
-        items ends the job done with nothing in it (`total` 0): the plan was a clean library."""
+        items ends the job done with nothing in it (`total` 0, `_aiff_nothing`)."""
         run, left, extra = None, [], {}
         if plan_id is not None:
-            run, left, extra = self._aiff_plan_run(plan_id, scope, only)
+            run, left, extra, none_text = self._aiff_plan_run(plan_id, scope, only)
             if not run:
-                return {"job_id": self._jobs.start("aiff_batch", self._aiff_nothing(left, extra, again),
+                return {"job_id": self._jobs.start("aiff_batch", self._aiff_nothing(extra, again, none_text),
                                                    batch_kind="convert").id}
             if scope["kind"] == "tracks":
                 scope = {"kind": "tracks", "tracks": run}
@@ -3634,11 +3639,15 @@ class HubApi:
                                left=left, extra=extra)
         return {"job_id": self._jobs.start("aiff_batch", work, track_id=track_id, batch_kind="convert").id}
 
-    def _aiff_nothing(self, left: Sequence[batches.ItemResult], extra: Mapping, again: Mapping):
-        """A run whose plan has nothing that stands: the job ends done, no batch, the changed songs skipped."""
+    def _aiff_nothing(self, extra: Mapping, again: Mapping, none_text: str):
+        """A run of a plan that had no items (one whose items no longer stand is `changed` before this): the job ends
+        done, with no batch and no rows. It says `none_text`, unless there are files the plan did not have: those are
+        listed (`new_since_plan`)."""
         def work(ctx) -> dict:
             _, recovered = self._begin()
-            return _unbatched(left, recovered, extra)
+            if not extra.get("new_since_plan"):
+                ctx.message = none_text
+            return _unbatched((), recovered, extra)
         return self._with_end(work, again)
 
     def _each_work(self, ids: list[str], mode: str, *, again: Mapping, left: Sequence[batches.ItemResult] = (),
@@ -4113,7 +4122,7 @@ class HubApi:
         """Make all lossless files AIFF (`{kind: "lossless", view, key}`) or the CDJ group's Convert all (`{kind:
         "cdj"}`): plans again at its start and runs the plan's items as one AIFF batch (`started_by` `make_aiff` /
         `cdj_all`, scope "library:<view>[:<key>]" / "todo:cdj"). Job kind "aiff_batch"; nothing to change ends it
-        `refused` ("Nothing to change: these are clean AIFFs already."). `plan_id` (the command line's `--plan`): only
+        `refused` (`words.aiff_none_text`). `plan_id` (the command line's `--plan`): only
         the items of that plan that still stand run, the others are `skipped` (`changed`), `new_since_plan` lists the
         files the plan did not have; a plan with nothing standing ends the job done with `total` 0."""
         found = self._aiff_scope(scope, ("lossless", "cdj"))
@@ -5020,12 +5029,7 @@ class HubApi:
         if method == "batch_resume" and isinstance(result.get("results"), list):
             return self._upgrade_words(result)
         if method == "aiff_plan" and isinstance(result.get("plan"), dict):
-            plan = result["plan"]  # a dry run with nothing to change and nothing left out says so, as the panel does
-            if clean := plan.get("empty_text"):
-                return {"message": clean}
-            if lossy := plan.get("lossy_text"):  # lossy files grow when they become AIFF
-                return {"message": lossy}
-            return {}
+            return {"message": engine_words.aiff_plan_line(result["plan"])}
         if method == "never_download" and isinstance(result.get("words"), str):
             said = {"message": result["words"]}
             if result.get("switch") == "never" and (done := result.get("done")):
@@ -5125,10 +5129,6 @@ class HubApi:
             return {"message": " ".join(result["merge_hints"])}  # W5: the watched folders it would take over
         if method == "fill_facts" and "total" in result:
             return self._facts_words(result)
-        if method in ("convert", "rename", "make_aiff") and result.get("batch") is None and result.get("total") == 0 \
-                and result.get("state") == "done" \
-                and not result.get("new_since_plan"):
-            return {"message": engine_words.NOTHING_TO_CHANGE}  # a plan whose files are all clean AIFFs already
         if method in ("convert", "rename", "make_aiff") and isinstance(result.get("results"), list) and result.get("total"):
             return self._upgrade_words(result, aiff=True)
         if method in ("tidy_up", "undo_moves") and isinstance(result.get("skipped"), list) and "moved" in result:
@@ -7057,7 +7057,8 @@ class CliApi(HubApi):
         Library's `in` / `search` / `quality`, To-do's `group` / `hidden`, or a verb's own "all"). Read only, on the last
         scan; the answer is what `library list` / `todo list` with the same words print, a playlist's `also` rows
         included and the rows without a file left out. A verb's "all" that selects none adds `message`, what the window
-        says then. Rename's "all" with a `plan` (the command line's `--plan`) answers the plan's songs too, after today's.
+        says then. Rename's "all" with a `plan` (the command line's `--plan`) answers the plan's songs too, after
+        today's; with files that wait and none to rename, its `message` says that nothing can be changed now.
         (`select` is the window's own call, which tells the hub where a dropped file goes.)"""
         want = select.parse(listing)
         state = self._state()
@@ -7071,11 +7072,13 @@ class CliApi(HubApi):
                 self._todo(state, ("missing_file",), False))
             return self._nothing_left({"ids": ids}, NO_MISSING_LEFT[want.verb_all])
         if want.verb_all == select.RENAME_ALL:
-            ids = self._rename_all_ids(state, want.view, want.key)
+            found = self._rename_all_plan(state, want.view, want.key)
+            ids = [i.track for i in found.items]
             if want.plan is not None:  # a run with a plan answers for the plan's songs too (design §7.1)
                 plan = self._bind_plan(want.plan, {}, "aiff rename")[0]
                 ids = [*ids, *(k for k in plan.items if k not in ids)]
-            return self._nothing_left({"ids": ids}, engine_words.NOTHING_TO_CHANGE)
+            none_text = engine_words.aiff_none_text("lossless", "rename", bool(found.waiting))
+            return self._nothing_left({"ids": ids}, none_text)
         if want.source == "todo":
             return {"ids": select.todo_ids(self._todo(state, None if want.group == "all" else (want.group,), want.hidden))}
         view, key = want.view, want.key
@@ -7085,13 +7088,12 @@ class CliApi(HubApi):
             key = self._resolve_collection(f"playlist:{key}")["key"]
         return {"ids": select.library_ids(self._library_view(state, view, key, want.search, want.quality, None))}
 
-    def _rename_all_ids(self, state: dict, view: str, key: str | None) -> list[str]:
-        """What Rename all gives its clean name: the own clean AIFFs of the collection whose name isn't clean, as Rename's
+    def _rename_all_plan(self, state: dict, view: str, key: str | None) -> plans.AiffPlan:
+        """Rename all's plan: its items are the own clean AIFFs of the collection whose name isn't clean, as Rename's
         own answer says (`aiff_plan` with `only` rename, on files whose facts are read in memory). The collection is
         resolved as `--in` does (`_resolve_collection`: an unknown playlist or folder is `unknown_id`)."""
         found = self._resolve_collection(view if key is None else f"{view}:{key}")
-        scope = {"kind": "lossless", **found}
-        return [i.track for i in self._planned_reading(state, scope, "rename").items]
+        return self._planned_reading(state, {"kind": "lossless", **found}, "rename")
 
     @staticmethod
     def _nothing_left(answer: dict, words: str) -> dict:

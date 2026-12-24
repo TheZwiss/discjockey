@@ -143,8 +143,9 @@ Every command follows the same rules, so you can drive all of them the same way.
   --dry-run`), the job's own record (`jobs/`). Its answer has a `plan_id` (`sync plan` has one too; `tidy run
   --dry-run` with no files named lists the files and makes none). Then run the same line with `--plan <id>` instead of
   `--dry-run`: the run does the plan. The words that say what to run stay on the line: the songs again for `aiff …`
-  and `upgrade apply`; a `playlist` change with its own `--files` answer; `sync run --plan <id>` with `--how-many N`
-  or action ids (`sync run --dry-run` itself takes none of them); `tidy run --plan <id>` with no `--all` (file ids
+  and `upgrade apply` (an `aiff …` dry run prints that line whole, in `data.plan.run.command`); a `playlist` change
+  with its own `--files` answer; `sync run --plan <id>` with `--how-many N` or action ids
+  (`sync run --dry-run` itself takes none of them); `tidy run --plan <id>` with no `--all` (file ids
   beside it name a subset). What the engine refuses in `sync run`, the `playlist` changes, `tidy run`, `batch undo
   moves:N` and `playlist add-liked` (no read yet, an id or plan that is no good, a version that is not the file's, a
   missing choice, a setting that is off) is answered before any job starts: no job record, no worker, no plan stored

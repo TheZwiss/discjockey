@@ -1592,12 +1592,10 @@ def aiff_plan_words(plan: Mapping, origin: str = "library", only: str | None = N
         outcomes.append(("kept", words.aiff_keeps_text(total)))
     if converts and plan["superseded_bytes"]:  # a Rename keeps its file
         outcomes.append(("file", words.aiff_originals_text(converts, plan["superseded_bytes"])))
-    # a plan of Rename alone says nothing of the files that need a Convert, so it can't call them clean AIFFs
-    empty = words.NOTHING_TO_CHANGE if only else words.aiff_empty_text(scope["kind"])
     return {**plan,
             "title_text": words.aiff_plan_title(scope, waiting, total, origin),
             "sub_text": words.aiff_plan_sub(scope, total),
-            "empty_text": None if total or left else empty,
+            "empty_text": None if total or left else words.aiff_empty_text(scope["kind"], only),
             "left_text": words.aiff_left_title(left),
             "format_text": words.aiff_format_text(converts),
             "outcomes": [{"tone": tone, "text": text} for tone, text in outcomes],

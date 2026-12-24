@@ -1,0 +1,47 @@
+1 file would be made AIFF, 1 given its clean name.
+
+Plan id  plan:<id>
+
+Plan
+Format  Every file becomes a 16-bit/44.1 kHz AIFF, the format every CDJ plays and every download has; your original stays in Superseded/.
+Lossy   1 of these is lossy: an AIFF made from it sounds the same and takes 5–10 times the space.
+
+Plan › Scope
+Label  Selection
+
+Plan › Items
+Track      Name             Kind             From                      Path                    New path                                     Superseded
+t0aaaaaaa  Artist – Song 0  MP3 → AIFF       MP3 · 44.1 kHz · 64 kbps  Library/A/Old 0.mp3     Library/A/not_lossless/Artist - Song 0.aiff  Superseded/A/Old 0.mp3
+t2aaaaaaa  Artist – Song 2  Clean name only  AIFF · 16-bit · 44.1 kHz  Library/A/Messy 2.aiff  Library/A/Artist - Song 2.aiff               none
+2 of 2 shown
+
+Plan › Skipped
+Track      Name             Message
+t4aaaaaaa  Artist – Song 4  A clean AIFF with its clean name already.
+1 of 1 shown
+
+Plan › Kinds
+Kind             N
+Clean name only  1
+MP3 → AIFF       1
+2 of 2 shown
+
+Plan › Space
+Room                    Free
+Needs 5 MB on this Mac  200.0 GB free
+1 of 1 shown
+
+Plan › Rekordbox
+State         ready
+Running       no
+Needs closed  yes
+
+Plan › Outcomes
+Text
+Your tracks keep their cues, playlists and history
+Your original (1 MB) goes to Superseded/ on the same drive.
+2 of 2 shown
+
+Plan › Run
+Action   Make 2 files AIFF
+Command  aiff convert t0aaaaaaa t2aaaaaaa t4aaaaaaa --plan plan:<id>

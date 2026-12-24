@@ -653,7 +653,7 @@
               "type": "null"
             }
           ],
-          "description": "The plan has no file to change and none left out: \"Every lossless file here is a clean AIFF already.\"; null otherwise.",
+          "description": "The plan has no file to change and none left out: \"Every lossless file here is a clean AIFF already.\", of a Rename \"Nothing to rename: …\"; null otherwise.",
           "x-shown": false
         },
         "format_text": {
@@ -828,7 +828,7 @@
     },
     "AiffPlanDryRun": {
       "additionalProperties": false,
-      "description": "`aiff convert --dry-run` and `aiff rename --dry-run`: the plan, and the id `--plan` runs it by.",
+      "description": "`aiff convert --dry-run` and `aiff rename --dry-run`: the plan, and the id `--plan` runs it by. Here `plan.run.command` names the plan too (`--plan <id>`), so the line runs exactly these files.",
       "properties": {
         "plan": {
           "$ref": "#/$defs/AiffPlan",

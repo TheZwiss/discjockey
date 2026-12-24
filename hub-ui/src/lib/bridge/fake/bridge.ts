@@ -56,7 +56,7 @@ import {
   counted, saveCount, saveHeadline, saveResult, tidyPreview, tidyRow, tidyWaiting, trackOfId, undoPreview, validMoves, validSaveFiles, filledFiles, saveItems, moveBatches, outOfPlace, REKORDBOX, UNDO_NOTE,
   type MoveRun,
 } from './tidy';
-import { NONE_CHANGEABLE, NOTHING_TO_CHANGE, aiffCard, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
+import { AIFF_NONE_NOW, NONE_CHANGEABLE, aiffCard, applyItem, cdjAiff, cdjMembers, fileAnswer, heldInRekordbox,
   planOf, undoneWords } from './convert';
 import { SERVICES, NAMES, RECOMMENDED, serviceOf, limits as limitsOf, whatIf as whatIfOf, gate, syncSplit, cards } from './limits';
 import {
@@ -589,7 +589,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   /** `convert`, `rename` and `make_aiff` after the plan: a batch of its items, or a refusal that still carries the songs
    *  it left out (a job that ends `refused` with `batch` null). `only` "rename": Rename's answer alone. */
   function aiffJob(again: Action, scope: AiffScope, only: 'rename' | undefined, started_by: 'user' | 'make_aiff' | 'cdj_all',
-    batchScope: string, nothing: string | null): JobStart {
+    batchScope: string): JobStart {
     const r = planOf(s, scope, only);
     if ('refused' in r) return fail('refused', r.refused);
     const plan = r.plan;
@@ -599,7 +599,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const left: AiffItemResult[] = plan.skipped.map((l) => ({ track: l.track, action: 'convert', state: 'skipped', reason: l.reason,
       message: l.message, path: null, rekordbox: null }));
     if (!plan.items.length) {
-      const words = nothing ?? (left.length === 1 ? left[0].message! : NONE_CHANGEABLE);
+      // a selection says why its songs can't go; a view or the CDJ group what its panel says (`words.aiff_none_text`)
+      const words = selected ? (left.length === 1 ? left[0].message! : NONE_CHANGEABLE) : plan.empty_text ?? AIFF_NONE_NOW;
       return startJob('aiff_batch', track_id, (finish) => setTimeout(() => finish(false,
         batchBody(endSong, again, null, 'done', null, [], left, { kind: 'refused', message: words }), 'refused', words),
         200 / speed), 'convert', again);
@@ -1685,23 +1686,23 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       if (!ids) return fail('refused', 'No tracks were chosen.');
       if (origin !== 'library' && origin !== 'todo') return fail('refused', 'origin must be one of library, todo');
       return aiffJob(againButton('convert', 'aiff convert', ...ids), { kind: 'tracks', tracks: ids }, undefined, 'user',
-        `${origin}:selection`, null);
+        `${origin}:selection`);
     },
     async rename(track_ids: string[]) {
       const ids = listOf(track_ids);
       if (!ids) return fail('refused', 'No tracks were chosen.');
       return aiffJob(againButton('rename', 'aiff rename', ...ids), { kind: 'tracks', tracks: ids }, 'rename', 'user',
-        'library:selection', null);
+        'library:selection');
     },
     async make_aiff(scope: Extract<AiffScope, { kind: 'lossless' | 'cdj' }>) {
       if (!scope || (scope.kind !== 'lossless' && scope.kind !== 'cdj')) return fail('refused', 'scope kind must be one of lossless, cdj');
       if (scope.kind === 'cdj') {
         return aiffJob(againButton('make_aiff', 'aiff convert', '--all', '--todo', 'cdj'), scope, undefined, 'cdj_all',
-          'todo:cdj', NOTHING_TO_CHANGE);
+          'todo:cdj');
       }
       const where = [scope.view, scope.key].filter(Boolean).join(':');
       return aiffJob(againButton('make_aiff', 'aiff convert', '--all', ...inView(scope.view, scope.key ?? null)), scope,
-        undefined, 'make_aiff', `library:${where}`, NOTHING_TO_CHANGE);
+        undefined, 'make_aiff', `library:${where}`);
     },
     async batch_resume(batch_id: number) {
       const b = aiff.find((x) => x.id === batch_id);

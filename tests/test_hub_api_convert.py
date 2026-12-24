@@ -24,7 +24,6 @@ pytestmark = needs_ffmpeg
 # make_own_lib's songs, by index: 0 mp3 (in rekordbox), 1 mp3_free, 2 clean (a messy name, in rekordbox), 3 clean_free,
 # 4 named (a clean AIFF at its clean name), 5 chain (an AIFF 24/96 at its clean name, in rekordbox)
 KINDS = ["mp3", "mp3_free", "clean", "clean_free", "named", "chain"]
-NOTHING = "Nothing to change: these are clean AIFFs already."
 
 
 class Box:
@@ -278,9 +277,9 @@ def test_make_aiff_runs_the_views_lossless_files_and_names_where_it_started(hub)
     assert (row.kind, row.started_by, row.scope) == ("convert", "make_aiff", "library:all")
     assert lib.entry(0)["path"].endswith(".mp3")
     f = wait_job(api, rec, api.make_aiff({"kind": "lossless", "view": "all"}))
-    assert (f.ok, f.problem, f.message) == (False, "refused", NOTHING)
+    assert (f.ok, f.problem, f.message) == (False, "refused", words.EMPTY_VIEW)
     assert f.result["batch"] is None and f.result["results"] == []
-    assert listed(f.result["end"]) == ended(note_text=NOTHING, note_tone="warn")
+    assert listed(f.result["end"]) == ended(note_text=words.EMPTY_VIEW, note_tone="warn")
 
 
 @pytest.mark.parametrize("how", ["stopped", "crashed", "rekordbox_open"])

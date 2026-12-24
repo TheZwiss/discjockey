@@ -75,12 +75,11 @@ ITEM_REPEATS = frozenset({"item_key", "name", "sub", "badge"})
 # a row's away mark says its `file_state` again (a Library row, a To-do item; a count of rekordbox's `away` tracks does
 # not stand beside a `file_state`)
 AWAY_REPEATS = frozenset({"away"})
-# an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the empty plan's line
-# is the dry run's message, as is its lossy line, the originals' line says their size, and the tone is the window's
-# colour of the button's reason
+# an AIFF plan (`AiffPlan`): the lines its panel puts over it say the scope and the totals again, the dry run's message
+# says how many files and why none, the originals' line says their size, and the tone is the window's colour of the
+# button's reason. Its empty lines (no format for clean names, no room needed) are not printed
 AIFF_PLAN_KEYS = frozenset(AiffPlan.__annotations__)
-AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone", "lossy_text",
-                               "superseded_bytes"})
+AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone", "superseded_bytes", "total"})
 # a drive's room (`AiffPlanSpace`): its words name the drive and the bytes, and a drive that is too full blocks the run
 # with its own words
 AIFF_SPACE_KEYS = frozenset(AiffPlanSpace.__annotations__)
@@ -278,8 +277,12 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
     """The scalar fields of `payload` as rows, in payload order; short lists of plain values too."""
     out = []
     repeated = _repeats(payload, verbose)
+    button = not verbose and frozenset(payload) == BUTTON_KEYS  # one button: as a row of a table of buttons
+    plan = not verbose and frozenset(payload) == AIFF_PLAN_KEYS
     for key, value in payload.items():
         if key in skip or key in repeated or _hidden(key, verbose):
+            continue
+        if (button and (key in BUTTON_DRAWING or value is None)) or (plan and value in (None, [])):
             continue
         if _one_row(value, verbose):
             out.append(Row(value["label"], value["url"]))
@@ -291,7 +294,8 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
         if not verbose and key in REPEATS_MESSAGE and value and value == payload.get("message"):
             continue
         twin = key.endswith(TEXT) and key[:-len(TEXT)] in payload and not verbose
-        out.append(Row(label(key[:-len(TEXT)]) if twin else label(key), _cell_of(payload, key, verbose)))
+        said = BUTTON_HEADERS.get(key) if button else None
+        out.append(Row(said or (label(key[:-len(TEXT)]) if twin else label(key)), _cell_of(payload, key, verbose)))
     return out
 
 
@@ -300,9 +304,24 @@ def _one_row(value: object, verbose: bool) -> bool:
     return not verbose and isinstance(value, Mapping) and frozenset(value) == LINK_KEYS
 
 
+def _plan_parts(plan: Mapping) -> dict:
+    """An AIFF plan with its nested parts as its page prints them: of the scope the label (its songs are the items and
+    the files left out, its view is the label); of a file the kind's words, not the action, and no bytes (the room per
+    drive says them); of a file left out or waiting the words of its reason, not the key. A column no file fills (nothing
+    goes to Superseded/, nothing the CDJs refuse) is left out."""
+    def without(rows: Sequence[Mapping], keys: Collection[str]) -> list[dict]:
+        return [{k: v for k, v in row.items() if k not in keys} for row in rows]
+
+    unused = {"action", "bytes", *(k for k in ("superseded", "cdj") if all(i[k] is None for i in plan["items"]))}
+    return {**plan, "scope": {"label": plan["scope"]["label"]}, "items": without(plan["items"], unused),
+            "skipped": without(plan["skipped"], {"reason"}), "waiting": without(plan["waiting"], {"reason"})}
+
+
 def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verbose: bool, limit: int,
               offset: int) -> list[Section]:
     """The scalar rows under `heading`, then a section per nested object and a table per list of objects."""
+    if not verbose and frozenset(payload) == AIFF_PLAN_KEYS:
+        payload = _plan_parts(payload)
     out = []
     rows = _rows(payload, skip, verbose)
     if rows:

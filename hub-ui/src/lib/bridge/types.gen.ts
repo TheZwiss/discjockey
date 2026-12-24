@@ -6157,8 +6157,8 @@ export type AiffPlan = {
    */
   sub_text: string;
   /**
-   * The plan has no file to change and none left out: "Every lossless file here is a clean AIFF already.";
-   * null otherwise.
+   * The plan has no file to change and none left out: "Every lossless file here is a clean AIFF already.", of
+   * a Rename "Nothing to rename: …"; null otherwise.
    */
   empty_text: string | null;
   /**
@@ -6841,7 +6841,10 @@ export type AutoUpgradeRunResult = {
   /** A run with `--plan`: the songs that are new since the plan, left out. */
   new_since_plan?: string[];
 };
-/** `aiff convert --dry-run` and `aiff rename --dry-run`: the plan, and the id `--plan` runs it by. */
+/**
+ * `aiff convert --dry-run` and `aiff rename --dry-run`: the plan, and the id `--plan` runs it by. Here
+ * `plan.run.command` names the plan too (`--plan <id>`), so the line runs exactly these files.
+ */
 export type AiffPlanDryRun = AiffPlanAnswer & {
   /** The id the plan is stored under; `--plan <id>` runs it. Missing when the plan lists nothing to run. */
   plan_id?: string;

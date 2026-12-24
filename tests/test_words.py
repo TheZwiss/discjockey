@@ -541,6 +541,29 @@ def test_what_a_plan_promises_counts_with_a_thousands_separator_and_says_one_as_
     assert words.aiff_keeps_text(2).startswith("Your tracks keep their ")
 
 
+@pytest.mark.parametrize("actions, line", [
+    (["convert", "convert"], "2 files would be made AIFF."),
+    (["convert"], "1 file would be made AIFF."),
+    (["rename"], "1 file would be given its clean name."),
+    (["rename"] * 3, "3 files would be given their clean names."),
+    (["convert", "rename", "convert"], "2 files would be made AIFF, 1 given its clean name."),
+    (["convert", "rename", "rename"], "1 file would be made AIFF, 2 given their clean names."),
+    (["convert"] * 1200, "1,200 files would be made AIFF."),
+])
+def test_the_line_over_the_dry_run_of_a_plan_says_what_would_happen(actions, line):
+    plan = {"total": len(actions), "empty_text": None, "items": [{"action": a} for a in actions]}
+    assert words.aiff_plan_line(plan) == line
+
+
+def test_the_line_of_a_plan_with_no_file_to_change_is_its_empty_words_or_says_that_some_are_left():
+    empty = {"total": 0, "items": [], "empty_text": words.aiff_empty_text("lossless", "rename")}
+    assert words.aiff_plan_line(empty) == "Nothing to rename: every clean AIFF here has its clean name."
+    assert words.aiff_plan_line({**empty, "empty_text": None}) == "Nothing can be changed now."
+    assert words.aiff_none_text("cdj", None, False) == words.NOTHING_TO_CHANGE
+    assert words.aiff_none_text("lossless", None, False) == words.EMPTY_VIEW
+    assert words.aiff_none_text("lossless", "rename", True) == words.AIFF_NONE_NOW
+
+
 @pytest.mark.parametrize("row, note, said", [
     ({"state": "skipped", "message": "Analyse it again."}, "rekordbox is open.", "Analyse it again."),
     ({"state": "failed", "message": "Disk full."}, None, "Disk full."),

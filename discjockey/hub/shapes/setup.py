@@ -1415,7 +1415,8 @@ class AiffPlan(TypedDict):
     sub_text: Annotated[str, F("The line under it, how many can change or where: \"2 can become clean AIFF\", "
                                "\"Convert all · 2\", \"in Hard Bounce\", \"Nothing to change\".", shown=False)]
     empty_text: Annotated[str | None, F("The plan has no file to change and none left out: \"Every lossless file "
-                                        "here is a clean AIFF already.\"; null otherwise.", shown=False)]
+                                        "here is a clean AIFF already.\", of a Rename \"Nothing to rename: …\"; null "
+                                        "otherwise.", shown=False)]
     run: Annotated[Action | None, F("The button that runs the plan (Convert, Rename, Make AIFF) with the command that "
                                     "does the same; null with no file to change. Blocked for a drive that is too full "
                                     "or for rekordbox being open while it holds a file of the plan.")]

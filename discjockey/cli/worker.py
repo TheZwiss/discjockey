@@ -263,10 +263,19 @@ def _read_job(files: registry.JobFiles, command: str, method: str, args: dict, a
         # the read is a command's `--dry-run` (`aiff_plan`): its plan is saved like any dry run's (call._dry_run)
         if (plan_id := api.save_plan(command, answer, command)) is not None:
             env["data"]["plan_id"] = plan_id
+            _name_plan(env["data"], plan_id)
         words = api.result_words(method, answer)
         env["message"] = words.get("message") if words.get("ok") else None
         env["next"] += [n for n in api.scan_next(planned="plan_id" in env["data"]) if n not in env["next"]]
     return envelope.noted(env, method, dry=entry is not None and entry.dry_run == method)
+
+
+def _name_plan(data: dict, plan_id: str) -> None:
+    """Puts `--plan` on the command of an AIFF dry run's Run button (`data.plan.run`), so the printed line runs exactly
+    the files listed, or says which of them changed. The plan's id is only known once the plan is saved, so the
+    bridge's own answer has none."""
+    if run := data.get("plan", {}).get("run"):
+        data["plan"] = {**data["plan"], "run": {**run, "command": f"{run['command']} --plan {plan_id}"}}
 
 
 def _run(files: registry.JobFiles) -> int:

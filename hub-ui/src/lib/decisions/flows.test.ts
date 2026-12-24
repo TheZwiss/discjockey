@@ -652,7 +652,7 @@ describe('AiffBatchFlow (Make all lossless files AIFF, a selection\'s Convert, t
     setup('library:aiff-view-empty', 1000);
     const flow = new AiffBatchFlow();
     await flow.start(VIEW, [], false);
-    expect(flow.view).toMatchObject({ phase: 'ended', end: { kind: 'refused', message: 'Nothing to change: these are clean AIFFs already.' } });
+    expect(flow.view).toMatchObject({ phase: 'ended', end: { kind: 'refused', message: 'Every lossless file here is a clean AIFF already.' } });
   });
 
   it('Stop ends it between files with Resume · k left, and Resume runs the stopped batch', async () => {

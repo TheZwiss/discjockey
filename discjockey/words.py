@@ -2548,6 +2548,8 @@ def aiff_space_text(size: int) -> str:
 NOTHING_TO_CHANGE = "Nothing to change: these are clean AIFFs already."
 EMPTY_VIEW = "Every lossless file here is a clean AIFF already."
 NOTHING_SHORT = "Nothing to change"
+NOTHING_TO_RENAME = "Nothing to rename: every clean AIFF here has its clean name."
+AIFF_NONE_NOW = "Nothing can be changed now."  # no file to change, but some are left out
 
 
 def aiff_plan_title(scope: Mapping, waiting: int, total: int, origin: str) -> str:
@@ -2571,9 +2573,28 @@ def aiff_plan_sub(scope: Mapping, total: int) -> str:
     return convert_all_label(total) if scope["kind"] == "cdj" else f"{count(total)} can become clean AIFF"
 
 
-def aiff_empty_text(kind: str) -> str:
-    """A plan of the scope `kind` with no file to change and none left out."""
+def aiff_empty_text(kind: str, only: str | None = None) -> str:
+    """A plan of the scope `kind` with no file to change and none left out. A plan of Rename alone (`only` "rename")
+    says nothing of the files that need a Convert, so it can't call them clean AIFFs."""
+    if only == "rename":
+        return NOTHING_TO_RENAME
     return EMPTY_VIEW if kind == "lossless" else NOTHING_TO_CHANGE
+
+
+def aiff_none_text(kind: str, only: str | None, left: bool) -> str:
+    """A run, or "all" of Rename, that finds no file to change in a scope: `left` when files are left out."""
+    return AIFF_NONE_NOW if left else aiff_empty_text(kind, only)
+
+
+def aiff_plan_line(plan: Mapping) -> str:
+    """The one line over the dry run of `plan` (an `AiffPlan`): its `empty_text`, else what would happen ("2 files would
+    be made AIFF, 1 given its clean name."); with files left out only, that nothing can be changed now."""
+    total = plan["total"]
+    if not total:
+        return plan["empty_text"] or AIFF_NONE_NOW
+    made = sum(i["action"] == "convert" for i in plan["items"])
+    (first, said), *rest = [(n, _done_after(kind, n)) for kind, n in (("convert", made), ("rename", total - made)) if n]
+    return ", ".join([f"{files_count(first)} would be {said}", *(f"{count(n)} {words}" for n, words in rest)]) + "."
 
 
 def aiff_run_label(kinds: Sequence[Mapping], total: int, cdj: bool) -> str:
@@ -3441,15 +3462,17 @@ def batch_done_words(results: Sequence[Mapping]) -> tuple[str, str]:
     unit = units.pop() if len(units) == 1 else "track"  # files with a Same track or a placement among them: tracks
     unit += "" if total == 1 else "s"
 
-    def after(kind: str, n: int) -> str:
-        said = BATCH_ACTIONS[kind]
-        return said.after[n != 1] if said.after else said.done
-
     if len(kinds) > 1:
-        each = [f"{count(done[k])} {after(k, done[k])}" for k in BATCH_ACTIONS if done[k]]
+        each = [f"{count(done[k])} {_done_after(k, done[k])}" for k in BATCH_ACTIONS if done[k]]
         return unit, ", ".join(each) or _MIXED.done
     (kind,) = kinds
-    return unit, (total and BATCH_ACTIONS[kind].alone) or after(kind, total)
+    return unit, (total and BATCH_ACTIONS[kind].alone) or _done_after(kind, total)
+
+
+def _done_after(kind: str, n: int) -> str:
+    """What `n` songs got by the action `kind`, said behind their number: "made AIFF", "given their clean names"."""
+    said = BATCH_ACTIONS[kind]
+    return said.after[n != 1] if said.after else said.done
 
 
 def _of_files(results: Sequence[Mapping]) -> bool:
