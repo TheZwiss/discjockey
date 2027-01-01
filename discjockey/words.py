@@ -622,7 +622,12 @@ def auto_plan_line(n: int) -> str:
 def waiting_line(n: int) -> str:
     """What the phase says when it meets rekordbox open at the end of a sync (the same words as the summary line's
     clause for n = 0): nothing was upgraded, `n` upgrades wait."""
-    return f"{n} upgrade{' waits' if n == 1 else 's wait'} for rekordbox to be closed."
+    return f"{count(n)} upgrade{' waits' if n == 1 else 's wait'} for rekordbox to be closed."
+
+
+def upgrading_line(n: int) -> str:
+    """What the phase says as it starts its upgrades (`placing_line`'s sibling)."""
+    return f"Upgrading {count(n)} track{'s' if n != 1 else ''} at the end of the sync..."
 
 
 def place_plan_line(n: int, waits: bool = False, name: str | None = None) -> str:
@@ -633,7 +638,7 @@ def place_plan_line(n: int, waits: bool = False, name: str | None = None) -> str
     if n == 1 and name:
         songs = f"{name} gets its better version"
     else:
-        songs = "1 missing song gets its better version" if n == 1 else f"{n} missing songs get their better version"
+        songs = "1 missing song gets its better version" if n == 1 else f"{count(n)} missing songs get their better version"
     return f"{songs} at the end of the sync{', once rekordbox is closed' if waits else ''}."
 
 
@@ -813,12 +818,12 @@ def new_version_failed(adding: bool, song: str) -> str:
 
 def placing_line(n: int) -> str:
     """What the phase says as it starts the placements."""
-    return f"Putting in the better version of {n} missing song{'s' if n != 1 else ''} at the end of the sync..."
+    return f"Putting in the better version of {count(n)} missing song{'s' if n != 1 else ''} at the end of the sync..."
 
 
 def place_waiting_line(n: int) -> str:
     """What the phase says when it meets rekordbox open for the placements (`waiting_line`'s sibling)."""
-    return (f"{n} missing song{' waits' if n == 1 else 's wait'} for rekordbox to be closed to get "
+    return (f"{count(n)} missing song{' waits' if n == 1 else 's wait'} for rekordbox to be closed to get "
             f"{'its' if n == 1 else 'their'} better version.")
 
 

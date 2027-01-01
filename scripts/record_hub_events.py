@@ -1,11 +1,15 @@
 """Records what the hub window receives during a sync (the JSON passed to `dj.onEvent`), for the window's tests.
 
-    uv run python scripts/record_hub_events.py            # writes tests/fixtures/hub_events_*.jsonl and the schema
+    uv run python scripts/record_hub_events.py      # writes tests/fixtures/hub_events_*.jsonl, run_facts.json, the schema
 
 The run uses the real engine and the real hub (HubApi, jobs, run.prepare/execute, Acquirer, make_ready with ffmpeg,
 the real SharedPacer with its countdowns) in a throw-away folder. Only the outside world is faked: Spotify answers from a
 list, Qobuz and YouTube "download" files made here with ffmpeg, and the pauses don't really wait. No network.
-Needs ffmpeg. Two recordings: a whole sync, and one stopped by "Stop safely" during the third action.
+Needs ffmpeg. Three recordings: a whole sync, one stopped by "Stop safely" during the third action (both real runs), and
+a sync that ends with an Auto-upgrade, made from a list of events (`upgrading_events`).
+
+`run_facts.json` says what a run has after each line of the three, by the engine's `ProgressReducer`: both reducers of a
+run, Python's and the window's, are tested against it (`run_facts` has the rule).
 
 Any ffmpeg version records the same events (only the report's file name has the time in it): what an encoder happens to
 write never reaches a number in them (`SENT_BYTES`, `STREAM_SAMPLES`).
@@ -34,13 +38,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 
 from mutagen.flac import FLAC  # noqa: E402
 
-from discjockey import events as ev, execute, run  # noqa: E402
+from discjockey import events as ev, execute, run, words  # noqa: E402
 from discjockey.sources import spotify  # noqa: E402
 from discjockey.sources.base import LoginState  # noqa: E402
 from discjockey.hub import ids, jobs, registry  # noqa: E402
 from discjockey.hub.api import HubApi, Services  # noqa: E402
+from discjockey.hub.registry import ProgressReducer  # noqa: E402
 from discjockey.library import Paths, empty_state, save_state  # noqa: E402
-from discjockey.models import Candidate, FetchedPlaylist, PlaylistInfo, SourceTrack  # noqa: E402
+from discjockey.models import Action, Candidate, FetchedPlaylist, PlaylistInfo, SourceTrack  # noqa: E402
 from discjockey.pacing import SharedPacer  # noqa: E402
 from discjockey.planner import ENTRY_KEYS  # noqa: E402
 from discjockey.settings import Settings, save_settings  # noqa: E402
@@ -56,6 +61,9 @@ SENT_BYTES = {"112233": 1_400_000, "445566": 3_500_000, "nZ3pT0rB3n1": 400_000}
 # The AAC stream ends on a whole frame (1024 samples) and its edit list counts in samples, so every ffmpeg converts the
 # same number of them: versions differ in whether they cut a last frame's padding off
 STREAM_SAMPLES = math.ceil(SECONDS * 44100 / 1024) * 1024
+UPGRADING = "hub_events_upgrading.jsonl"
+SYNC_RECORDINGS = ("hub_events_sync.jsonl", "hub_events_stopped.jsonl", UPGRADING)  # the ones `run_facts.json` is of
+RUN_FACTS = ("done", "total", "item", "step_text", "from_text", "position_text", "left_text", "message")
 
 
 def t(tid, artist, title, seconds=SECONDS, isrc=None):
@@ -270,6 +278,122 @@ def _wait(api, answer):
         time.sleep(0.02)
 
 
+# --- a sync that ends with an Auto-upgrade, from a list of events ---
+
+def upgrading_events() -> list[object]:
+    """A sync of one song that ends with an Auto-upgrade of three, as a real run sends it (`jobs.sync_work`,
+    `run.execute`, `auto_upgrade.run_phase`, `batches.run`): the engine's own events, their words its own. The song's
+    waits and download progress are left out (they change no fact of the run). No run, no file, no ffmpeg."""
+    job = ids.fmt("job", "00000001")
+    report = f"{SHOWN_ROOT}/.discjockey/reports/2026-10-16_214700.md"
+    action = Action("acquire", GIMME.id, "Hard_Bounce", GIMME, (0, 0), reason="new")
+    result = ev.Result("new_lossless", action.folder, GIMME.first_artist, GIMME.title, GIMME.id,
+                       "Qobuz FLAC · verified lossless", status="lossless", source="qobuz",
+                       path=f"Library/{action.folder}/{GIMME.first_artist} - {GIMME.title}.aiff")
+    upgrades = (WEEKEND, NAUGHTY, NONSTOP)
+
+    def batch(done: int) -> ev.BatchProgress:
+        """Before the item after the `done` ones, or after the last one."""
+        track = upgrades[done] if done < len(upgrades) else None
+        name = track and words.song_name({"artist": track.first_artist, "title": track.title})
+        return ev.BatchProgress(1, done, len(upgrades), track and track.id, name,
+                                *words.batch_progress({"same_track"}, done, len(upgrades)))
+
+    return [
+        jobs.JobStarted(job, "sync", None),
+        ev.Message("info", f"{words.READING}..."),
+        ev.ReadingPlaylist(1, 1, action.folder),
+        ev.AccountUsage("qobuz", 0, 80),
+        ev.RunStarted(1, (ev.PlannedAction(action.kind, GIMME.id, GIMME.title, GIMME.first_artist),)),
+        ev.ActionStarted(1, 1, action, downloads_left=1),
+        ev.StepChanged(GIMME.id, "search"),
+        ev.SourceChosen(GIMME.id, "qobuz", "isrc", GIMME.title, SECONDS),
+        ev.StepChanged(GIMME.id, "download"),
+        ev.AccountUsage("qobuz", 1, 80),
+        ev.StepChanged(GIMME.id, "check"),
+        ev.Checked(GIMME.id, float(SECONDS), float(SECONDS), "flac", True),
+        ev.StepChanged(GIMME.id, "convert"),
+        ev.StepChanged(GIMME.id, "analyse"),
+        ev.ActionFinished(action, result, share=words.done_share(1, 1)),
+        ev.Message("info", words.upgrading_line(len(upgrades))),
+        *(batch(done) for done in range(len(upgrades) + 1)),
+        ev.RunFinished(0, report),
+        jobs.JobFinished(job, "sync", True, None, "",
+                         {"exit_code": 0, "report": report, "actions": 1, "new_since_plan": []}),
+    ]
+
+
+def upgrading_lines() -> list[str]:
+    return [jobs.event_json(event) for event in upgrading_events()]
+
+
+# --- the facts a run has, line by line ---
+
+class _NoFiles:
+    """The `JobFiles` of a reducer that only reduces: its fields are read from it."""
+
+    def update(self, **fields) -> None:
+        pass
+
+
+def event_of(line: dict) -> object:
+    """A recorded line as the event the reducer reads: its class, and the fields as the line holds them. Nothing is
+    computed again (no constructor runs), so a changed line changes the facts."""
+    event = object.__new__({cls.__name__: cls for cls in jobs.EVENT_TYPES}[line["type"]])
+    for name, value in line.items():
+        if name != "type":
+            object.__setattr__(event, name, value)
+    return event
+
+
+def facts_of(progress: dict) -> dict:
+    """The run's facts in `progress`: `RUN_FACTS`, about its songs. While the playlists are read `progress` counts
+    playlists and names one, and a run has no song yet: `done`, `total` and `item` are unknown."""
+    facts = {name: progress[name] for name in RUN_FACTS}
+    if progress["step"] == words.READING_STEP:
+        facts.update(done=None, total=None, item=None)
+    return facts
+
+
+def run_facts(lines: list[str]) -> dict:
+    """What a sync's run has after each line of a recording, as `run_facts.json` holds it for each of `SYNC_RECORDINGS`:
+    `{"first_line", "last_line", "changes"}`. Lines count from 1. `first_line` is the sync's `JobStarted` (the playlists
+    read before it is no run), `last_line` the line before `RunFinished` (after it nothing is in work). At `first_line`
+    every fact is null. `changes` has an entry for each line that changes a fact: `line`, and every fact of `RUN_FACTS`
+    as it stands after it, so that after line n the facts are those of the newest entry up to n.
+
+    The facts are those of `progress` (`ProgressReducer`), by its names (`facts_of`): `done` of `total` songs finished (in
+    the Auto-upgrade at the end, of the batch), `item` the song in work, `step_text` what is done with it, `from_text`
+    where it comes from, `position_text` and `left_text` where the run is and how long it still takes, `message` the one
+    thing the run said last that still stands. A fact that is not known is null."""
+    reducer = ProgressReducer(_NoFiles())
+    facts = facts_of(reducer.fields)
+    first = last = None
+    changes = []
+    for number, text in enumerate(lines, 1):
+        line = json.loads(text)
+        if first is None:
+            first = number if (line["type"], line.get("kind")) == ("JobStarted", "sync") else None
+            continue
+        if line["type"] == "RunFinished":
+            break
+        reducer(event_of(line))
+        last = number
+        if (now := facts_of(reducer.fields)) != facts:
+            facts = now
+            changes.append({"line": number, **facts})
+    return {"first_line": first, "last_line": last, "changes": changes}
+
+
+def facts_text(runs: dict[str, dict]) -> str:
+    """`run_facts.json`: one change a line, so that a difference reads as one."""
+    def one(name: str, run: dict) -> str:
+        changes = ",\n".join(f"    {json.dumps(change, ensure_ascii=False)}" for change in run["changes"])
+        return (f'  {json.dumps(name)}: {{"first_line": {run["first_line"]}, "last_line": {run["last_line"]}, '
+                f'"changes": [\n{changes}\n  ]}}')
+    return "{\n" + ",\n".join(one(name, run) for name, run in runs.items()) + "\n}\n"
+
+
 # --- the JSON schema of every event (the window's tests check the fields against it) ---
 
 def _schema_of(tp, defs: dict) -> dict:
@@ -315,6 +439,11 @@ def event_schema() -> dict:
             "oneOf": [{"$ref": f"#/$defs/{name}"} for name in variants], "$defs": {**variants, **defs}}
 
 
+def _write_recording(name: str, lines: list[str]) -> None:
+    (FIXTURES / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{name}: {len(lines)} events")
+
+
 def main() -> int:
     if shutil.which("ffmpeg") is None:
         print("This needs ffmpeg.")
@@ -326,8 +455,11 @@ def main() -> int:
             (Path(tmp) / "rekordbox").mkdir()
             os.environ.update(DISCJOCKEY_REKORDBOX=str(Path(tmp) / "rekordbox"), DISCJOCKEY_SUPPORT=str(Path(tmp) / "support"))
             lines = record(Path(tmp), stop_at)
-        (FIXTURES / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"{name}: {len(lines)} events")
+        _write_recording(name, lines)
+    _write_recording(UPGRADING, upgrading_lines())
+    runs = {name: run_facts((FIXTURES / name).read_text(encoding="utf-8").splitlines()) for name in SYNC_RECORDINGS}
+    (FIXTURES / "run_facts.json").write_text(facts_text(runs), encoding="utf-8")
+    print("run_facts.json written")
     (FIXTURES / "hub_events.schema.json").write_text(json.dumps(event_schema(), indent=2) + "\n", encoding="utf-8")
     print("hub_events.schema.json written")
     return 0

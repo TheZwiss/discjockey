@@ -5,6 +5,7 @@ itself with its batch, results and records. Libraries and the fixture rekordbox 
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 from pathlib import Path
 
@@ -12,11 +13,11 @@ import pytest
 
 from batch_helpers import DIFFERENT, PowerOff, make_lib, needs_ffmpeg
 from convert_helpers import EXACT, NOW
-from discjockey import auto_upgrade, batches, convert, db, library, rbstep, report, upgrades
+from discjockey import auto_upgrade, batches, convert, db, library, rbstep, report, upgrades, words
 from discjockey.align import Alignment
 from discjockey.auto_upgrade import Outcome, Planned, free_now, plan, refusal_holds, run_phase, stamps
 from discjockey.events import BatchProgress, CancelToken, Message
-from discjockey.hub import views
+from discjockey.hub import jobs, views
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox import backup as rbbackup
 from discjockey.report import RunLog
@@ -499,6 +500,24 @@ def test_the_phase_upgrades_exactly_the_set_as_one_auto_batch_with_one_backup(tm
     assert isinstance(events[1], BatchProgress) and isinstance(events[-1], BatchProgress) and events[-1].done == 3
 
 
+def _said(event: dict) -> dict:
+    """An event of the phase as another library's would say it: only which song it is differs."""
+    return {k: v is not None if k in ("track_id", "name") else v for k, v in event.items()}
+
+
+@needs_ffmpeg
+def test_the_upgrading_recording_says_what_the_phase_sends_for_three_songs(tmp_path, monkeypatch):
+    """`hub_events_upgrading.jsonl` is made from a list of events (scripts/record_hub_events.py); what it has between the
+    last song and the run's end must be what the phase itself sends."""
+    lib = make_lib(tmp_path, monkeypatch, ["aiff"] * 3)
+    *_, events = phase(lib)
+    log = Path(__file__).parent / "fixtures" / "hub_events_upgrading.jsonl"
+    recorded = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    kinds = [e["type"] for e in recorded]
+    batch = recorded[kinds.index("ActionFinished") + 1:kinds.index("RunFinished")]
+    assert [_said(e) for e in batch] == [_said(jobs.event_dict(e)) for e in events]
+
+
 @needs_ffmpeg
 def test_one_track_is_said_in_the_singular(tmp_path, monkeypatch):
     lib = make_lib(tmp_path, monkeypatch, ["aiff"])
@@ -653,6 +672,11 @@ def test_at_the_end_of_a_sync_the_words_say_what_happened_not_what_to_do_before_
     assert auto_upgrade.waiting_line(1) == "1 upgrade waits for rekordbox to be closed."
     assert auto_upgrade.waiting_line(4) == "4 upgrades wait for rekordbox to be closed."
     assert "before you start" not in auto_upgrade.waiting_line(2)
+    assert words.waiting_line(1240) == "1,240 upgrades wait for rekordbox to be closed."
+    assert words.upgrading_line(1240) == "Upgrading 1,240 tracks at the end of the sync..."
+    assert words.placing_line(1240) == "Putting in the better version of 1,240 missing songs at the end of the sync..."
+    assert words.place_waiting_line(1240).startswith("1,240 missing songs wait for rekordbox")
+    assert words.place_plan_line(1240).startswith("1,240 missing songs get their better version")
 
 
 def test_the_before_start_line_in_the_singular():

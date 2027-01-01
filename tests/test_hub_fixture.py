@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from audio_helpers import needs_ffmpeg
 
-from discjockey import events as events_module
+from discjockey import events as events_module, words
 from discjockey.hub import jobs, views
 from discjockey.hub.registry import ProgressReducer, Registry
 
@@ -17,6 +17,7 @@ script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(script)
 FIXTURES = ROOT / "tests" / "fixtures"
 SCHEMA = json.loads((FIXTURES / "hub_events.schema.json").read_text())
+RUN_FACTS = json.loads((FIXTURES / "run_facts.json").read_text(encoding="utf-8"))
 
 
 def lines(name):
@@ -51,7 +52,7 @@ def test_the_schema_is_up_to_date():
     assert script.event_schema() == SCHEMA  # a renamed field breaks this (rerun the script and update the UI)
 
 
-@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl", "hub_events_moves.jsonl", "hub_events_import.jsonl"])
+@pytest.mark.parametrize("name", [*script.SYNC_RECORDINGS, "hub_events_moves.jsonl", "hub_events_import.jsonl"])
 def test_every_recorded_event_fits_the_schema(name):
     for event in lines(name):
         assert valid(event, SCHEMA, SCHEMA["$defs"]), event
@@ -119,7 +120,7 @@ def still_standing(events):
                        for later in events[i + 1:])}
 
 
-@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl"])
+@pytest.mark.parametrize("name", script.SYNC_RECORDINGS)
 def test_after_every_recorded_line_the_snapshot_holds_only_what_still_stands(name):
     events = lines(name)
     last = {}
@@ -137,7 +138,7 @@ def test_a_recorded_sync_starts_from_qobuzs_count_and_the_first_download_adds_on
         i for i, e in enumerate(run) if e["type"] == "RunStarted")
 
 
-@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl"])
+@pytest.mark.parametrize("name", script.SYNC_RECORDINGS)
 def test_every_recorded_finished_song_has_the_badge_of_its_result(name):
     finished = [e for e in lines(name) if e["type"] == "ActionFinished"]
     assert finished and all(e["badge"] == views.result_badge(e["result"]) for e in finished)
@@ -147,6 +148,33 @@ def test_the_stopped_sync_ends_with_130():
     events = lines("hub_events_stopped.jsonl")
     assert [e["exit_code"] for e in events if e["type"] == "RunFinished"] == [130]
     assert events[-1]["type"] == "JobFinished" and events[-1]["result"]["exit_code"] == 130
+
+
+def test_the_upgrading_log_is_what_the_script_makes_of_its_list():
+    assert (FIXTURES / script.UPGRADING).read_text(encoding="utf-8").splitlines() == script.upgrading_lines()
+
+
+def test_the_run_facts_are_what_the_engines_reducer_makes_of_the_recordings():
+    """The window's run store is tested against the same file: a change of the reducer, of a recording or of the file
+    alone fails here (rerun the script and read what changed)."""
+    made = {name: script.run_facts((FIXTURES / name).read_text(encoding="utf-8").splitlines())
+            for name in script.SYNC_RECORDINGS}
+    assert (FIXTURES / "run_facts.json").read_text(encoding="utf-8") == script.facts_text(made)
+
+
+def test_the_run_facts_show_every_fact_known_and_unknown():
+    changes = [change for run in RUN_FACTS.values() for change in run["changes"]]
+    for fact in script.RUN_FACTS:
+        assert {change[fact] is None for change in changes} == {True, False}, fact
+
+
+def test_the_run_facts_count_songs_never_playlists():
+    reading = [change for run in RUN_FACTS.values() for change in run["changes"]
+               if str(change["message"]).startswith(words.READING + " · ")]
+    assert reading
+    for change in reading:
+        assert change["item"] is None, change
+    assert any(change["done"] is None and change["total"] is None for change in reading)
 
 
 def collapse(events):

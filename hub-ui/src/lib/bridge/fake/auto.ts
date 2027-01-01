@@ -3,6 +3,7 @@
 // hub/api.py (set_auto_upgrade, rekordbox_status, _auto_upgrade_ready), hub/views.py (upgrade_detail, auto_refused_view).
 // The switch lives in `s.setup.auto_upgrade` (setup_status answers it as it is); rekordbox's state in
 // `s.rekordbox_state` / `s.rekordbox_running` (the dev toolbar's "rekordbox open" sets the latter).
+import { count } from '../../format';
 import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, StartNote,
   StartNotes, SyncPreview } from '../types';
@@ -185,14 +186,14 @@ export const placedWords = (name: string, repointed = true, aligned = true): str
   !aligned ? `Its better version is in, at ${name}; check its cues in rekordbox.`
     : `Its better version is in, at ${name}${repointed ? "; rekordbox's track plays it with its cues." : '.'}`;
 const CHANGED_WORDS = 'Your rekordbox track changed while Discjockey was working on it, so nothing was changed. Try again.';
-/** auto_upgrade.waiting_line: what the phase says when it meets rekordbox open at the end of a sync. */
-export const autoWaitingLine = (n: number): string => `${n} upgrade${n === 1 ? ' waits' : 's wait'} for rekordbox to be closed.`;
-export const autoUpgradingLine = (n: number): string => `Upgrading ${n} track${n === 1 ? '' : 's'} at the end of the sync...`;
+/** words.waiting_line: what the phase says when it meets rekordbox open at the end of a sync. */
+export const autoWaitingLine = (n: number): string => `${count(n)} upgrade${n === 1 ? ' waits' : 's wait'} for rekordbox to be closed.`;
+export const autoUpgradingLine = (n: number): string => `Upgrading ${count(n)} track${n === 1 ? '' : 's'} at the end of the sync...`;
 /** words.placing_line / words.place_waiting_line / words.place_plan_line */
-export const placingLine = (n: number): string => `Putting in the better version of ${n} missing song${n === 1 ? '' : 's'} at the end of the sync...`;
-export const placeWaitingLine = (n: number): string => `${n} missing song${n === 1 ? ' waits' : 's wait'} for rekordbox to be closed to get ${n === 1 ? 'its' : 'their'} better version.`;
+export const placingLine = (n: number): string => `Putting in the better version of ${count(n)} missing song${n === 1 ? '' : 's'} at the end of the sync...`;
+export const placeWaitingLine = (n: number): string => `${count(n)} missing song${n === 1 ? ' waits' : 's wait'} for rekordbox to be closed to get ${n === 1 ? 'its' : 'their'} better version.`;
 export const placePlanLine = (n: number, waits = false, name?: string): string =>
-  `${n === 1 ? `${name ?? '1 missing song'} gets its better version` : `${n} missing songs get their better version`} at the end of the sync${waits ? ', once rekordbox is closed' : ''}.`;
+  `${n === 1 ? `${name ?? '1 missing song'} gets its better version` : `${count(n)} missing songs get their better version`} at the end of the sync${waits ? ', once rekordbox is closed' : ''}.`;
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** report.auto_upgrade_line: the run's one-line account of its phase; null when nothing happened. The placements (rows
@@ -293,9 +294,9 @@ export function stopRows(plan: PhasePlan, handled: number): AutoUpgradeResult[] 
 
 /** The run's block (the report's `.json` key `auto_upgrade`, with `line`). `backup` is the id of the copy of rekordbox's library. */
 export function autoBlock(plan: PhasePlan, rows: AutoUpgradeResult[], stopped: boolean, backup: string | null): NonNullable<RunSummary['auto_upgrade']> {
-  const count = (state: AutoUpgradeResult['state']) => rows.filter((r) => r.state === state).length;
-  const block: AutoUpgradeBlock = { batch: plan.batch, backup: plan.batch === null ? null : backup, done: count('done'),
-    waiting: count('waiting'), refused: count('refused'), failed: count('failed'), stopped, dry_run: false, results: rows };
+  const tally = (state: AutoUpgradeResult['state']) => rows.filter((r) => r.state === state).length;
+  const block: AutoUpgradeBlock = { batch: plan.batch, backup: plan.batch === null ? null : backup, done: tally('done'),
+    waiting: tally('waiting'), refused: tally('refused'), failed: tally('failed'), stopped, dry_run: false, results: rows };
   return { ...block, line: autoLine(block) };
 }
 

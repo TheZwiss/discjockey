@@ -456,7 +456,7 @@ def run_phase(paths, state: dict, held: Collection[str], settings: Settings, log
     elif planned.run:
         places = sum(1 for k in planned.run if k in planned.place)
         if (n := len(planned.run) - places):
-            emit(Message("info", f"Upgrading {n} track{'s' if n != 1 else ''} at the end of the sync..."))
+            emit(Message("info", words.upgrading_line(n)))
         if places:
             emit(Message("info", words.placing_line(places)))
         items = [(k, "place" if k in planned.place else "same_track") for k in planned.run]  # placements first
