@@ -18,7 +18,7 @@
   import { Panel } from '$lib/frames';
   import { writeBlockedReason } from '$lib/stores/hub';
   import { focusAfterDrop } from './decisionModel';
-  import { refocus } from './focus';
+  import { refocus } from '$lib/focus';
   import type { MissingFlow } from './flows.svelte';
   import { missingRowWords, missingSelectedTitle } from './missingModel';
 

@@ -3,6 +3,11 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 64. "Allow downloads" in a details panel leaves the focus on nothing once it has run (found by issue 39 phase 6, fix part FX3-W2b1, 2027-01-01)
+The button under To-do's and the Library's details (`lib/decisions/AllowDownloads.svelte`) goes when the engine stops offering it; a keyboard user is
+then back at the top of the page. The "Wrong song?" dialog hands the focus on to "None of these"; a panel has no such control, so it needs its
+own target, passed as its `then` (To-do: the selected row; Library: the selected row or the panel's head).
+
 ## 63. Opening a report or a web page drops the engine's refusal (found by issue 39 phase 6, fix part FX3-W2a1, 2027-01-01)
 
 - `open_report` (`pages/sync/EndScreen.svelte`, `lib/components/ProblemCard.svelte`) and `open_external` (`ExternalLink`,

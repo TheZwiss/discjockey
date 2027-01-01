@@ -1,19 +1,25 @@
 <script lang="ts">
-  // Esc and the backdrop close it (unless busy); focus goes to the first field; the body scrolls inside.
+  // Esc and the backdrop close it (unless busy); focus goes to the first field; the body scrolls inside. When it goes,
+  // closed or removed while open, the focus goes back to what had it when it opened.
   import type { Snippet } from 'svelte';
+  import { focusLost } from '$lib/focus';
   let { open = $bindable(false), title, width = 560, onclose, busy = false, children, footer }:
     { open?: boolean; title: string; width?: 560 | 760; onclose?: () => void; busy?: boolean; children?: Snippet;
       footer?: Snippet } = $props();
   let el: HTMLDialogElement | undefined = $state();
 
   $effect(() => {
-    if (!el) return;
-    if (open && !el.open) {
-      el.showModal();
-      const first = el.querySelector<HTMLElement>('input, textarea, select, [data-autofocus]')
-        ?? el.querySelector<HTMLElement>('.foot button:not([aria-disabled="true"])');
-      first?.focus();
-    } else if (!open && el.open) el.close();
+    const d = el;
+    if (!d || !open) return;
+    const back = document.activeElement as HTMLElement | null;
+    d.showModal();
+    (d.querySelector<HTMLElement>('input, textarea, select, [data-autofocus]')
+      ?? d.querySelector<HTMLElement>('.foot button:not([aria-disabled="true"])'))?.focus();
+    // a removed dialog is gone before close() could give the focus back, so it is given back here
+    return () => {
+      d.close();
+      if (back?.isConnected && focusLost()) back.focus();
+    };
   });
   function close() {
     if (busy) return;

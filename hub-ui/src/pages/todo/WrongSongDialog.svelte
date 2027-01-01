@@ -32,6 +32,9 @@
   });
   $effect(() => () => flow.leave());
 
+  let root = $state<HTMLElement>();
+  const noneOfThese = () => root?.querySelector<HTMLElement>('[data-test="none-of-these"]');
+
   function close() { flow.hush(); onclose(); }
   /** A download or decision that ended well closes the dialog. */
   async function closeAfter(ended: Promise<boolean>) {
@@ -41,7 +44,7 @@
 
 <Dialog bind:open title="Pick another version: {artistTitle(song.artist, song.title)}" width={760}
   busy={flow.job !== null} onclose={close}>
-  <div class="body" data-test="wrong-song-dialog" data-track={song.track_id}>
+  <div class="body" bind:this={root} data-test="wrong-song-dialog" data-track={song.track_id}>
     <p class="sub">This song: {duration(flow.res?.track_duration_s ?? song.duration_s)} · sorted by how well they match · ▶
       plays a 20-second preview</p>
 
@@ -59,31 +62,36 @@
       {:else}
         <div class="table" data-test="candidates" role="table" aria-label="Versions">
           <div class="row head" role="row">
-            <span></span><span>Candidate</span><span>Source</span><span>Length</span><span>Match</span><span></span>
+            <span role="columnheader" aria-label="Preview"></span><span role="columnheader">Candidate</span>
+            <span role="columnheader">Source</span><span role="columnheader">Length</span>
+            <span role="columnheader">Match</span><span role="columnheader" aria-label="Use"></span>
           </div>
           {#each flow.shown as c (c.key)}
+            {@const playing = flow.playingKey === c.key}
             <div class="row" class:cur={c.current} class:rejected={c.rejected} role="row" data-test="candidate"
               data-key={c.key}>
-              <span class="play">
+              <span class="play" role="cell">
                 {#if c.can_preview}
-                  <button type="button" class="pbtn" aria-label="Play a 20-second preview of {c.title}"
-                    disabled={blocked || flow.job !== null} onclick={() => flow.preview(c)} data-test="preview">
-                    {#if flow.previewKey === c.key}<Spinner size={10} />{:else if flow.playingKey === c.key}❚❚{:else}▶{/if}
+                  <button type="button" class="pbtn"
+                    aria-label="{playing ? 'Stop the preview' : 'Play a 20-second preview'} of {c.title} from {c.source_name}"
+                    disabled={(blocked && !playing) || flow.job !== null}
+                    onclick={() => flow.preview(c)} data-test="preview">
+                    {#if flow.previewKey === c.key}<Spinner size={10} />{:else if playing}❚❚{:else}▶{/if}
                   </button>
                 {:else if c.no_preview_text}
-                  <span class="pbtn off" title={c.no_preview_text} aria-label={c.no_preview_text}>▶</span>
+                  <span class="pbtn off" role="img" title={c.no_preview_text} aria-label={c.no_preview_text}>▶</span>
                 {/if}
               </span>
-              <span class="cand">
+              <span class="cand" role="cell">
                 <span class="title">{c.title}</span>
                 <span class="second">{c.line_text}</span>
               </span>
-              <span class="src">{c.source_name}</span>
-              <span class="fact tone-{c.length_tone}">{lengthText(c)}</span>
-              <span class="fact tone-{c.match_tone}">{#if c.match_tone}{c.score} %{:else}–{/if}</span>
-              <span class="use">
+              <span class="src" role="cell">{c.source_name}</span>
+              <span class="fact tone-{c.length_tone}" role="cell">{lengthText(c)}</span>
+              <span class="fact tone-{c.match_tone}" role="cell">{#if c.match_tone}{c.score} %{:else}–{/if}</span>
+              <span class="use" role="cell">
                 {#if c.can_use}
-                  <WriteButton size="sm" busy={flow.usingKey === c.key}
+                  <WriteButton size="sm" busy={flow.usingKey === c.key} aria-label="Use this: {c.title} from {c.source_name}"
                     disabled={blocked || (flow.job !== null && flow.usingKey !== c.key)}
                     onclick={() => closeAfter(flow.use(c))} data-test="use-candidate">Use this</WriteButton>
                 {/if}
@@ -121,7 +129,7 @@
             {#if a.blocked_text}
               <div class="why">
                 <Hint id="none-why" text={a.blocked_text} wrap data-test="none-why" />
-                <AllowDownloads track_id={song.track_id} actions={song.actions} compact />
+                <AllowDownloads track_id={song.track_id} actions={song.actions} compact then={noneOfThese} />
               </div>
             {/if}
           {/if}
@@ -135,7 +143,9 @@
 </Dialog>
 
 <style>
-  .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+  /* it shrinks to the dialog's room, and the table takes what is left and scrolls: the link row never goes under the
+     foot (F2-5) */
+  .body { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; min-height: 0; }
   .sub, .muted { color: var(--text-muted); font-size: var(--fs-small); margin: 0; }
   .loading, .note, .empty { display: flex; align-items: center; gap: var(--s-2); color: var(--text-muted); margin: 0; }
   .table { display: flex; flex-direction: column; max-height: 360px; overflow-y: auto; }

@@ -129,6 +129,37 @@ describe('a version draws what the engine sent', () => {
   });
 });
 
+describe('a screen reader meets the versions', () => {
+  /** The opening tags with this role, in order. */
+  const withRole = (html: string, role: string) => html.match(new RegExp(`<[a-z]+[^>]*role="${role}"[^>]*>`, 'g')) ?? [];
+  it('a table with named column heads and a cell for every column of every row', async () => {
+    const t = await song();
+    const flow = await searched(t);
+    const html = draw(t, flow);
+    expect(withRole(html, 'columnheader')).toHaveLength(6);
+    expect(withRole(html, 'columnheader')[0]).toContain('aria-label="Preview"');
+    expect(withRole(html, 'columnheader')[5]).toContain('aria-label="Use"');
+    expect(withRole(html, 'cell')).toHaveLength(6 * flow.shown.length);
+  });
+  it('▶ and "Use this" name the version and its source, and ▶ says Stop while it plays', async () => {
+    const t = await song();
+    const flow = await searched(t);
+    const c = flow.shown.find((x) => x.can_preview && x.can_use)!;
+    const named = `${c.title} from ${c.source_name}`;
+    const label = (html: string, test: string) => tag(row(html, c.key), test)!.match(/aria-label="([^"]*)"/)![1];
+    expect(label(draw(t, flow), 'preview')).toBe(`Play a 20-second preview of ${named}`);
+    expect(label(draw(t, flow), 'use-candidate')).toBe(`Use this: ${named}`);
+    flow.playingKey = c.key;
+    expect(label(draw(t, flow), 'preview')).toBe(`Stop the preview of ${named}`);
+  });
+  it('a greyed ▶ is an image with the reason as its name', async () => {
+    const t = await song();
+    const flow = await searched(t);
+    flow.res = { ...flow.res!, candidates: [{ ...flow.shown[0], can_preview: false, no_preview_text: 'Sent reason.' }] };
+    expect(draw(t, flow)).toMatch(/<span[^>]*role="img"[^>]*aria-label="Sent reason\."/);
+  });
+});
+
 describe('"None of these"', () => {
   it('is there for a song with a file before the search answers, while it runs, after it failed and during a sync', async () => {
     const t = await song();
@@ -333,6 +364,16 @@ describe('a sync that starts while the dialog is open', () => {
     expect(html).toContain('data-test="search-blocked"');
     expect(tag(html, 'preview')).toMatch(/\sdisabled\b/);
     expect(tag(html, 'use-candidate')).toContain('aria-disabled="true"');
+  });
+  it('a clip that plays can still be stopped, and no other can be started', async () => {
+    const t = await song();
+    const flow = await searched(t);
+    const [a, b] = flow.shown.filter((c) => c.can_preview);
+    flow.playingKey = a.key;
+    sync(true);
+    const html = draw(t, flow);
+    expect(tag(row(html, a.key), 'preview')).not.toMatch(/\sdisabled\b/);
+    expect(tag(row(html, b.key), 'preview')).toMatch(/\sdisabled\b/);
   });
   it('the search runs by itself when it ends, only if none has answered', async () => {
     const t = await song();

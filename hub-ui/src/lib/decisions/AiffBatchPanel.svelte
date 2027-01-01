@@ -32,7 +32,7 @@
     spaceRows, type AiffOrigin, type LeftRow,
   } from './aiffBatchModel';
   import { endGroups, endNoteSaysCount, panelFocus, resumeLabel, runUnit, type RunRow } from './decisionModel';
-  import { refocus } from './focus';
+  import { refocus } from '$lib/focus';
   import { aiffBatch, type AiffBatchFlow } from './flows.svelte';
 
   let { scope, origin = 'library', label = null, known, oncancel, ondone, onact, flow = aiffBatch }: {

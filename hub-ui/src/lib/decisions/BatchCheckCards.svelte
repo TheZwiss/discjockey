@@ -23,7 +23,7 @@
   import {
     batchCheckCard, checkRow, checksTitle, focusAfterRowGone, isAutoBatch, localDay, sinceText, tracksSummary, type CheckRow,
   } from './decisionModel';
-  import { refocus } from './focus';
+  import { refocus } from '$lib/focus';
   import type { ChecksFlow } from './flows.svelte';
 
   let { tracks, batch = null, selected = tracks.length, nameOf, flow }: {

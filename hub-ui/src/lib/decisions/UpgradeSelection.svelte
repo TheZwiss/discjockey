@@ -23,7 +23,7 @@
     endGroups, endNote, endNoteSaysCount, endWords, focusAfterDrop, leftTitle, notDoneTitle, panelFocus, resumeLabel,
     runLabel, runUnit, selectedTitle, tracksSummary, upgradeRowWords, type RunRow, type Way,
   } from './decisionModel';
-  import { refocus } from './focus';
+  import { refocus } from '$lib/focus';
   import { pickedWay, upgradeBatch, type UpgradeBatchFlow } from './flows.svelte';
   import UpgradeWaysCard from './UpgradeWaysCard.svelte';
 

@@ -4933,13 +4933,6 @@
   },
   {
    "file": "src/pages/todo/Page.svelte",
-   "at": "focusSelected",
-   "count": 1,
-   "reason": "selection",
-   "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/todo/Page.svelte",
    "at": "keydown",
    "count": 2,
    "reason": "selection",
@@ -5004,6 +4997,13 @@
   {
    "file": "src/pages/todo/Page.svelte",
    "at": "selected",
+   "count": 1,
+   "reason": "selection",
+   "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/pages/todo/Page.svelte",
+   "at": "selectedRow",
    "count": 1,
    "reason": "selection",
    "why": "T selection/hold/deep-link helpers of the To-do page (plan v2 §8.2, stays)"

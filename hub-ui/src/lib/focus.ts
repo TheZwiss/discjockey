@@ -3,10 +3,11 @@
 // the list, a dialog or a field the user moved to.
 import { tick } from 'svelte';
 
-/** Focus is on the page (or on an element that left the document). */
+/** Focus is nowhere: on the page, on an element that left the document, or on a dialog itself (where WebKit leaves it
+ *  after a press with the mouse, and no key does anything for the control that was pressed). */
 export function focusLost(): boolean {
   const a = document.activeElement;
-  return !a || a === document.body || !a.isConnected;
+  return !a || a === document.body || !a.isConnected || a.tagName === 'DIALOG';
 }
 /** After the DOM has caught up: focus `find()`'s element when focus was lost. */
 export async function refocus(find: () => HTMLElement | null | undefined): Promise<void> {

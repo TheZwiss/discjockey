@@ -27,6 +27,7 @@
   import type { AiffScope, Fail, Todo, TodoFilter, TodoGroup, TodoGroupKey, TodoItem, TrackDetail } from '$lib/bridge/types';
   import { filesVersion } from '$lib/stores/hub';
   import { dropTarget } from '$lib/stores/drag';
+  import { refocus } from '$lib/focus';
   import {
     NO_SELECTION, clickSelect, dropSelected, escapeSelection, isSelected, keepSelected, moveSelected, onlySelected,
     selectAll, selectOne, type Selection,
@@ -185,11 +186,13 @@
   // After an answer, Keep or Move to Superseded the selection moves on and the button that was pressed is gone, so
   // focus would fall to the page. It goes to the row now selected, so the arrow keys and Tab carry on from there.
   // Only when focus was lost (on the page, or in the old panel): never out of a dialog, a field or the list itself.
+  const selectedRow = () =>
+    sel.anchor ? document.querySelector<HTMLElement>(`[data-key="${CSS.escape(sel.anchor)}"] button.main`) : null;
   async function focusSelected() {
     await tick();
     const a = document.activeElement;
     if (a && a !== document.body && !a.closest('[data-panel]')) return;
-    if (sel.anchor) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(sel.anchor)}"] button.main`)?.focus();
+    selectedRow()?.focus();
   }
 
   async function load() {
@@ -396,6 +399,11 @@
   // Part B: the "Wrong song?" / "Find a version" dialog opens for this track.
   let versionsFor = $state<TrackDetail | null>(null);
   function openVersions(t: TrackDetail) { versionsFor = t; }
+  /** The dialog gives the focus back to the button that opened it; when that is gone, the selected row takes it. */
+  function closeVersions() {
+    versionsFor = null;
+    void refocus(selectedRow);
+  }
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -489,7 +497,7 @@
 
 {#if versionsFor}
   {#key versionsFor.track_id}
-    <WrongSongDialog track={versionsFor} onclose={() => (versionsFor = null)} />
+    <WrongSongDialog track={versionsFor} onclose={closeVersions} />
   {/key}
 {/if}
 
