@@ -41,7 +41,7 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
-import { doneShare, fromText, lengthCheckText, progressText, secondsLeftText, songStart, stepWords,
+import { doneShare, fromText, lengthCheckText, progressText, resultBadge, secondsLeftText, songStart, stepWords,
   usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
@@ -98,6 +98,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   progress_text: progressText,
   done_share: doneShare,
   seconds_left_text: secondsLeftText,
+  // a finished song's badge, line and picture (V6.7/V6.8, E7c4a)
+  result_badge: resultBadge,
   // a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
   last_events: lastEvents,
   up_to_date_line: upToDateLine,

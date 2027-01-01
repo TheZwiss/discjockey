@@ -1,13 +1,13 @@
 // Fake mode only: what the engine says of a run at work (`ActionStarted`, `StepChanged`, `ActionFinished.steps`,
 // `SourceChosen`, `Checked`, `AccountUsage`, `Progress`, `BatchProgress.share`), as discjockey/words.py makes it (parity
-// cases `song_*`, `step_*`, `from_*`, `length_*`, `usage_*`, `progress_*`, `share_*`, `left_*`). A replayed event brings
-// its own words from the recorded log.
+// cases `song_*`, `step_*`, `from_*`, `length_*`, `usage_*`, `progress_*`, `share_*`, `left_*`), and the badge of a
+// finished song (`badge_*`). A replayed event brings its own words from the recorded log.
 import { sourceHowWords } from '../../copy';
 import { artistTitle, duration } from '../../format';
 import type { HubEvent, Step } from '../events';
-import type { SourceHow } from '../types';
+import type { Quality, Result, ResultBadge, SourceHow } from '../types';
 import { SERVICE_TITLES } from './accountWords';
-import { SOURCE_FULL } from './data';
+import { PROBLEM_SECTIONS, qualityLabel, qualityOf, SOURCE_FULL, type FakeTrack } from './data';
 
 /** `words.STEP_WORDS`: the name of each step and what it says while it runs; keys in `events.STEPS`' order. */
 export const STEP_WORDS: Record<Step, { name: string; doing: string }> = {
@@ -83,6 +83,43 @@ export function songStart(kind: string, artists: string[], title: string, index:
 /** The two words a `StepChanged` carries, from its step. */
 export const stepWords = (step: Step): { text: string; number: number } =>
   ({ text: STEP_WORDS[step].doing, number: Object.keys(STEP_WORDS).indexOf(step) + 1 });
+
+/** `views.FILE_SECTIONS`: the sections whose line has a file to picture. */
+const FILE_SECTIONS = new Set(['new_lossless', 'new_not_lossless', 'fake', 'upgrade_ready', 'swapped', 'placed_missing',
+  'added_new', 'upgraded', 'converted', 'renamed', 'bought', 'replaced', 'redownloaded', 'adopted']);
+
+const PROBLEM_BADGES: Record<string, string> = { network: 'NO INTERNET', qobuz: 'QOBUZ PROBLEM' };
+
+const RESULT_LINES: Record<Quality, string | null> = { lossless: 'full spectrum up to 22 kHz',
+  good_lossy: 'lossy, hard to hear', weak: 'audibly lossy', fake: 'not really lossless', missing: null };
+
+/** `views.result_badge`: a finished song's badge, the words beside it and the file its picture is of. */
+export function resultBadge(res: Pick<Result, 'section'> & Partial<Result>): ResultBadge {
+  const { section, status, error_kind: errorKind } = res;
+  const upgrade = section === 'upgrade_ready';
+  const problem = PROBLEM_SECTIONS.includes(section);
+  let quality: Quality | null = null;
+  let text = section.replace(/_/g, ' ').toUpperCase();
+  if (section === 'moved') text = `MOVED → ${res.folder}`;
+  else if (upgrade) {
+    // the found file's quality; a report from before `found_status`: a Qobuz find is lossless
+    const found = res.found_status ?? (res.source === 'qobuz' ? 'lossless' : 'not_lossless');
+    quality = qualityOf({ status: found, cutoff_hz: null } as FakeTrack);
+    text = 'UPGRADE READY';
+  } else if (problem) {
+    quality = 'missing';
+    text = section === 'missing' ? 'NOT FOUND' : (PROBLEM_BADGES[errorKind ?? ''] ?? 'PROBLEM');
+  } else if (status && status !== 'missing') {
+    const checked = { status, cutoff_hz: res.cutoff_hz ?? null } as FakeTrack;
+    quality = qualityOf(checked);
+    text = qualityLabel(checked);
+  }
+  let line = quality ? RESULT_LINES[quality] : null;
+  if (upgrade) line = 'a better version waits for you';
+  else if (problem) line = section !== 'missing' && errorKind === 'network' ? 'tried again next run' : null;
+  return { tone: quality ?? (section === 'moved' ? 'other' : 'muted'), quality, text, line_text: line,
+    picture: res.track_id && FILE_SECTIONS.has(section) ? (upgrade ? 'upgrade' : 'current') : null };
+}
 
 /** An event the fake makes by hand, with the words the engine's own event would fill. */
 export function withWords(event: HubEvent): HubEvent {

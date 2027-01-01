@@ -46,7 +46,7 @@ import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyPar
 import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords, shortPath }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
-import { secondsLeftText, withWords } from './runWords';
+import { resultBadge, secondsLeftText, withWords } from './runWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -1134,11 +1134,11 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const stamp = run_id.startsWith('report:') ? run_id.slice('report:'.length) : run_id;
       const r = stamp === 'last' ? [...s.runs].sort((x, y) => (x.run_id < y.run_id ? 1 : -1))[0] : s.runs.find((x) => x.run_id === stamp);
       if (!r) return fail('refused', stamp === 'last' ? 'There is no run report yet.' : 'That run report is not there any more.');
-      // like the hub: each row shown one by one gets its cover; the playlist folders in their order
-      const withCover = (x: Result) => x.track_id && x.section !== 'queued'
-        ? { ...x, cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
-      const sections = Object.fromEntries(Object.entries(r.sections).map(([k, v]) => [k, v.map(withCover)]));
-      return ok({ run: { ...r, when_text: runWhenNow(r.started), sections, needs_you: r.needs_you.map(withCover),
+      // like the hub: each row shown one by one gets its badge and cover; the playlist folders in their order
+      const shown = (x: Result) => x.track_id && x.section !== 'queued'
+        ? { ...x, badge: resultBadge(x), cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
+      const sections = Object.fromEntries(Object.entries(r.sections).map(([k, v]) => [k, v.map(shown)]));
+      return ok({ run: { ...r, when_text: runWhenNow(r.started), sections, needs_you: r.needs_you.map(shown),
         queued: r.sections.queued?.length ?? 0, folder_order: folderList(s).map((f) => f.folder) } });
     },
     async spectrum(track_id: string, which: Which) {

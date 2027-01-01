@@ -10,8 +10,8 @@ import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow } from '../types';
-import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress } from '../../../pages/sync/cardState';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result } from '../types';
+import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress, verdict } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
@@ -225,7 +225,10 @@ const ENGINE_ONLY_IDS = new Set([
   'blocks_terminal_sync', 'blocks_terminal_tidy', 'blocks_other_window_sync', 'blocks_unnamed',
   // the window words a length it does not know as 0:00, and prints a day's numbers without their thousands (V6.7/V6.8,
   // E7c2a)
-  'length_unknown', 'usage_thousands']);
+  'length_unknown', 'usage_thousands',
+  // the window writes "FAKE · —" for a fake file without a cutoff, and its list of the lines with a file lacks the
+  // Auto-upgrade's sections, which its card never shows (V6.7/V6.8, E7c4a)
+  'badge_fake_no_cutoff', 'badge_upgraded']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -264,6 +267,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   done_share: (done: number, total: number) => upgradeProgress({ done, total, name: null }).share,
   usage_text: (service: string, used: number, allowance: number) =>
     liveUsage(null, { [service]: { used, allowance } })[0],
+  // a finished song's badge (V6.7/V6.8, E7c4a): the card's `verdict`. The card fetches the current file's picture for
+  // every line with a file, the engine names the parked one for a better version found, so that picture is not compared
+  result_badge: (result: Result) => {
+    const v = verdict(result);
+    return { tone: v.tone, quality: v.quality, text: v.label, line_text: v.line || null,
+      ...(result.section === 'upgrade_ready' ? {} : { picture: v.hasFile ? 'current' : null }) };
+  },
   // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
   // holds the library and why Start is off, which `startNote` also says, are other fields of the engine
   start_notes: (on: boolean, ready: number, placeNotes: { closed: string; open: string } | null) => {

@@ -100,6 +100,8 @@ describe('fake sync: the Auto-upgrade phase', () => {
     expect(bp).toHaveLength(10);                        // the batch reached 10 tracks; rekordbox opened before the 11th
     expect(bp[3]).toMatchObject({ done: 3, total: 13 });
     expect(bp.every((e) => e.batch_id === bp[0].batch_id)).toBe(true);
+    // like the hub: each row shown one by one comes with its badge
+    expect(run.sections.upgraded[0].badge).toMatchObject({ text: 'LOSSLESS', picture: 'current' });
     const a = run.auto_upgrade!;
     expect(a).toMatchObject({ batch: bp[0].batch_id, done: 9, waiting: 3, refused: 1, failed: 0, stopped: false, dry_run: false });
     expect(a.backup).toMatch(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ$/);

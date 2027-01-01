@@ -231,6 +231,22 @@ class AwayMark(TypedDict):
 
 
 @shape
+class ResultBadge(TypedDict):
+    """A finished song's badge, the few words beside it and which file's picture is its own (`views.result_badge`): what
+    a finished song's card and a run's row say."""
+    tone: Annotated[Literal["lossless", "good_lossy", "weak", "fake", "missing", "other", "muted"], F(
+        "The badge's colour: a quality's, `other` for a moved file, `muted` for any other line without a quality.",
+        shown=False)]
+    quality: Annotated[Quality | None, F("The quality the badge speaks of, or null when it speaks of none (moved, "
+                                         "dropped, …).", shown=False)]
+    text: Annotated[str, F("The badge's words (\"LOSSLESS\", \"FAKE · 16.0 kHz\", \"UPGRADE READY\").")]
+    line_text: Annotated[str | None, F("The few words beside it (\"audibly lossy\"), or null.")]
+    picture: Annotated[Which | None, F("Which file's spectrum belongs to the line (`spectrum`'s `which`): the parked "
+                                       "version's for a better version found, the song's own for every other line with "
+                                       "a file, else null.", shown=False)]
+
+
+@shape
 class Result(TypedDict):
     """One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
     `events.Result`."""
@@ -253,6 +269,8 @@ class Result(TypedDict):
         "lossless). Missing in runs saved before it.")]]
     cover_url: NotRequired[Annotated[str | None, F("`run(run_id)` only: the cover of rows shown one by one.",
                                                    shown=False)]]
+    badge: NotRequired[Annotated[ResultBadge, F("`run(run_id)` only: the badge of the rows shown one by one. Made when "
+                                                "the run is read, never stored in its report.")]]
 
 
 @shape

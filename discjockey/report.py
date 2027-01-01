@@ -44,6 +44,8 @@ SECTIONS = [
     ("recovered", "Finished from an interrupted run"),
     ("errors", "Errors (tried again next run)"),
 ]
+# The sections of the songs something stands in the way of: the end screen's "need you", a red badge
+PROBLEM_SECTIONS = ("missing", "errors", "conflicts", "ambiguous")
 # The sections whose results mean the sync got something done (the command line's `partial` outcome: a run with errors
 # and one of these is `partial`, with only errors it is `failed`)
 DONE_SECTIONS = frozenset({"new_lossless", "new_not_lossless", "swapped", "placed_missing", "added_new", "upgraded",

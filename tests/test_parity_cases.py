@@ -307,6 +307,8 @@ REGISTRY = {
     "progress_text": words.progress_text,
     "done_share": words.done_share,
     "seconds_left_text": words.seconds_left_text,
+    # a finished song's badge, line and picture (V6.7/V6.8, E7c4a)
+    "result_badge": views.result_badge,
     # a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
     "last_events": jobs.last_events,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)

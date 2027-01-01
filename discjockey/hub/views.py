@@ -27,7 +27,8 @@ from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as 
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
-from ..report import PART_LABELS, PLAN_LABELS, SECTIONS, auto_upgrade_line, check_text, result_folder
+from ..report import (DONE_SECTIONS, PART_LABELS, PLAN_LABELS, PROBLEM_SECTIONS, SECTIONS, auto_upgrade_line,
+                      check_text, result_folder)
 from ..settings import MAX_EXTRA, SCOPE_KINDS, Settings
 from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF,
                      BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
@@ -79,9 +80,11 @@ SHORT_OWN = "own file"  # SHORT_SOURCE["manual"] for a file the import found
 LOSSLESS_SECTIONS = ("new_lossless", "redownloaded", "bought", "replaced", "swapped", "added_new", "upgraded",
                      "placed_missing")
 LOSSY_SECTIONS = ("new_not_lossless", "fake")
-PROBLEM_SECTIONS = ("missing", "errors", "conflicts", "ambiguous")
 MOVED_SECTIONS = ("moved", "adopted")
 NEW_FILE_SECTIONS = ("new_lossless", "new_not_lossless", "fake", "redownloaded", "bought", "replaced", "added_new")
+# the sections whose line has a file to picture: what got something done, a fake lossless download, a found better
+# version, and `adopted` (past runs only)
+FILE_SECTIONS = DONE_SECTIONS | {"fake", "upgrade_ready", "adopted"}
 STOPPED_NOTE = "stopped before this track was done"
 LAST_RUNS = 30  # on the dashboard; the panel scrolls, "All runs" has the whole history by month
 
@@ -120,6 +123,29 @@ def quality_label(e: dict) -> str:
     if q == "fake":
         return f"FAKE · {khz(e.get('cutoff_hz'))}" if e.get("cutoff_hz") else "FAKE"
     return khz(e.get("cutoff_hz")) or "LOSSY"
+
+
+def result_badge(result: Mapping) -> dict:
+    """A finished song's badge, the few words beside it and the file its picture is of, from its result (a `Result` as
+    a dict, also one from a report of any earlier version): the one place that turns a result into a quality. A line
+    that speaks of no sound check (dropped, moved, …) has no quality."""
+    section, status, error_kind = result.get("section") or "", result.get("status"), result.get("error_kind")
+    quality = label = None
+    if section == "upgrade_ready":  # the found file's quality; `status` is still the current file's
+        # a report from before `found_status`: a Qobuz find is lossless, any other is the lossy stream
+        found = result.get("found_status") or ("lossless" if result.get("source") == "qobuz" else "not_lossless")
+        quality = quality_class({"status": found})
+    elif section in PROBLEM_SECTIONS:
+        quality = "missing"
+    elif section != "moved" and status in ("lossless", "not_lossless", "fake_lossless"):
+        checked = {"status": status, "cutoff_hz": result.get("cutoff_hz")}
+        quality, label = quality_class(checked), quality_label(checked)
+    picture = None
+    if result.get("track_id") and section in FILE_SECTIONS:
+        picture = "upgrade" if section == "upgrade_ready" else "current"
+    return {"tone": quality or ("other" if section == "moved" else "muted"), "quality": quality,
+            "text": words.result_badge_text(section, label, error_kind, result.get("folder") or ""),
+            "line_text": words.result_line_text(section, quality, error_kind), "picture": picture}
 
 
 def sound_checked(e: dict) -> bool:
@@ -420,15 +446,20 @@ def runs(reports: list[tuple[str, dict]], today: date) -> list[dict]:
 
 def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | None = None,
                folder_order: list[str] | None = None) -> dict:
-    """The end screen of a run: totals, what needs the user, what changed for rekordbox, upgrades waiting. With
-    `cover`, every row that is shown one by one gets its `cover_url` (not the tracks still waiting); `folder_order`: the
-    playlist folders in playlists.txt order, for the groups. `section_labels`: the report's own title of every section
-    (`report.SECTIONS`) and `part_labels` the titles of the Auto-upgrade parts that hold more than one section
-    (`report.PART_LABELS`), so the window prints the engine's words."""
-    results = data.get("results") or []
-    if cover is not None:
-        results = [{**r, "cover_url": cover(r["track_id"], state["tracks"].get(r["track_id"]))}
-                   if r.get("track_id") and r.get("section") != "queued" else r for r in results]
+    """The end screen of a run: totals, what needs the user, what changed for rekordbox, upgrades waiting. Every row
+    that is shown one by one (not the tracks still waiting) gets its `badge`, and its `cover_url` with `cover`;
+    `folder_order`: the playlist folders in playlists.txt order, for the groups. `section_labels`: the report's own title
+    of every section (`report.SECTIONS`) and `part_labels` the titles of the Auto-upgrade parts that hold more than one
+    section (`report.PART_LABELS`), so the window prints the engine's words."""
+    def shown(r: dict) -> dict:
+        if not r.get("track_id") or r.get("section") == "queued":
+            return r
+        row = {**r, "badge": result_badge(r)}
+        if cover is not None:
+            row["cover_url"] = cover(r["track_id"], state["tracks"].get(r["track_id"]))
+        return row
+
+    results = [shown(r) for r in data.get("results") or []]
     sections: dict[str, list] = {}
     for r in results:
         sections.setdefault(r.get("section"), []).append(r)

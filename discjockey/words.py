@@ -761,6 +761,37 @@ def after_this_text(left: int) -> str:
     return f"after that {count(left)} more" if left else "last one"
 
 
+# A finished song's badge and the few words beside it (`views.result_badge`).
+PROBLEM_BADGES = {"network": "NO INTERNET", "qobuz": "QOBUZ PROBLEM"}  # by `error_kind`; any other says "PROBLEM"
+RESULT_LINES = {"lossless": "full spectrum up to 22 kHz", "good_lossy": "lossy, hard to hear",
+                "weak": "audibly lossy", "fake": "not really lossless"}  # by the quality the badge speaks of
+
+
+def result_badge_text(section: str, quality_label: str | None, error_kind: str | None, folder: str) -> str:
+    """The words of the badge of a result in `section`: what happened where that says more than a quality, else
+    `quality_label`, the badge of the quality it speaks of; a line that speaks of none says its section. `folder` is
+    where a moved file went."""
+    if section == "moved":
+        return f"MOVED → {folder}"
+    if section == "upgrade_ready":
+        return "UPGRADE READY"
+    if section == "missing":
+        return "NOT FOUND"
+    if section in report.PROBLEM_SECTIONS:
+        return PROBLEM_BADGES.get(error_kind, "PROBLEM")
+    return quality_label or section.replace("_", " ").upper()
+
+
+def result_line_text(section: str, quality: str | None, error_kind: str | None) -> str | None:
+    """The few words beside a finished song's badge; None when the badge says it all. `quality` is the one the badge
+    speaks of."""
+    if section == "upgrade_ready":
+        return "a better version waits for you"
+    if section in report.PROBLEM_SECTIONS:
+        return "tried again next run" if section != "missing" and error_kind == "network" else None
+    return RESULT_LINES.get(quality)
+
+
 # the badge of a batch whose tracks differ in quality
 MIXED = "MIXED"
 

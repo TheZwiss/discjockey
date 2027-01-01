@@ -1,3 +1,4 @@
+import copy
 import unicodedata
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -441,6 +442,30 @@ def test_run_detail_gives_each_row_its_cover_and_the_playlist_order():
     assert d["needs_you"][0]["cover_url"] == "cover/t5"
     assert "t7" not in asked and "t8" not in asked  # the tracks still waiting get no cover (not shown one by one)
     assert d["queued"] == 2 and d["folder_order"] == ["B", "A"]
+
+
+def test_run_detail_gives_each_row_shown_one_by_one_its_badge_and_leaves_the_report_as_it_is():
+    data = {**REPORT, "results": REPORT["results"] + [{"section": "queued", "track_id": "t7", "note": ""}]}
+    stored = copy.deepcopy(data)
+    d = views.run_detail("x", data, state(), TODAY)
+    assert d["sections"]["new_lossless"][0]["badge"] == {
+        "tone": "lossless", "quality": "lossless", "text": "LOSSLESS", "line_text": "full spectrum up to 22 kHz",
+        "picture": "current"}
+    assert [r["badge"]["text"] for r in d["needs_you"]] == ["NOT FOUND", "NO INTERNET"]
+    assert "badge" not in d["sections"]["queued"][0] and "badge" not in d["sections"]["recovered"][0]
+    assert data == stored
+
+
+def test_every_report_section_gives_a_badge_with_a_text():
+    badges = {key: views.result_badge({"section": key, "folder": "A", "track_id": "t1"}) for key, _ in report.SECTIONS}
+    assert all(b["text"] for b in badges.values())
+    # the lines that, without a sound check, say their section's key, so that a new section is a choice (the first three
+    # always come with a status and then say its quality; `upgrade_ready`'s own words happen to be its key's)
+    assert {key for key, b in badges.items() if b["text"] == key.replace("_", " ").upper()} == {
+        "new_lossless", "new_not_lossless", "fake", "swapped", "placed_missing", "added_new", "upgraded",
+        "upgrade_ready",
+        "upgrade_waits", "converted", "renamed", "discarded", "checked", "bought", "replaced", "rejected", "hidden",
+        "unhidden", "redownloaded", "dropped", "queued", "skipped", "rekordbox_check", "recovered"}
 
 
 def test_dashboard():

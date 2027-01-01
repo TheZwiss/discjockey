@@ -301,7 +301,7 @@ export function qualityLabel(t: FakeTrack): string {
   const q = qualityOf(t);
   if (q === 'lossless') return 'LOSSLESS';
   if (q === 'missing') return 'NOT FOUND';
-  if (q === 'fake') return `FAKE · ${khz(t.cutoff_hz ?? 16000)}`;
+  if (q === 'fake') return t.cutoff_hz ? `FAKE · ${khz(t.cutoff_hz)}` : 'FAKE';
   return t.cutoff_hz ? khz(t.cutoff_hz) : 'LOSSY';
 }
 /** views.CUTOFF_FORMATS: the lossless containers a fake lossless file's card names, by its path's extension. */
@@ -849,7 +849,7 @@ export function result(section: string, t: { folder: string; artist: string; tit
 }
 const NEW_FILE_SECTIONS = ['new_lossless', 'new_not_lossless', 'fake', 'swapped', 'added_new', 'bought', 'replaced',
   'moved', 'redownloaded'];
-const PROBLEM_SECTIONS = ['missing', 'errors', 'conflicts', 'ambiguous'];
+export const PROBLEM_SECTIONS = ['missing', 'errors', 'conflicts', 'ambiguous'];
 /** report.SECTIONS (the titles the window reads) and report.PART_LABELS: fake/auto.test.ts pins them against report.py */
 export const SECTION_LABELS: Record<string, string> = {
   upgraded: 'Upgraded (your cues stayed)', upgrade_waits: 'Upgrades still waiting',

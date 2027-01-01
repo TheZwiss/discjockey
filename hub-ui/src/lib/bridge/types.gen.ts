@@ -384,6 +384,27 @@ export type AwayMark = {
   tip_text: string;
 };
 /**
+ * A finished song's badge, the few words beside it and which file's picture is its own (`views.result_badge`):
+ * what a finished song's card and a run's row say.
+ */
+export type ResultBadge = {
+  /**
+   * The badge's colour: a quality's, `other` for a moved file, `muted` for any other line without a quality.
+   */
+  tone: 'lossless' | 'good_lossy' | 'weak' | 'fake' | 'missing' | 'other' | 'muted';
+  /** The quality the badge speaks of, or null when it speaks of none (moved, dropped, …). */
+  quality: Quality | null;
+  /** The badge's words ("LOSSLESS", "FAKE · 16.0 kHz", "UPGRADE READY"). */
+  text: string;
+  /** The few words beside it ("audibly lossy"), or null. */
+  line_text: string | null;
+  /**
+   * Which file's spectrum belongs to the line (`spectrum`'s `which`): the parked version's for a better
+   * version found, the song's own for every other line with a file, else null.
+   */
+  picture: Which | null;
+};
+/**
  * One report line (also `ActionFinished.result`, run sections and op results): the payload copy of
  * `events.Result`.
  */
@@ -423,6 +444,11 @@ export type Result = {
   found_status?: Status | null;
   /** `run(run_id)` only: the cover of rows shown one by one. */
   cover_url?: string | null;
+  /**
+   * `run(run_id)` only: the badge of the rows shown one by one. Made when the run is read, never stored in its
+   * report.
+   */
+  badge?: ResultBadge;
 };
 /** The one way on from a problem. */
 export type ProblemAction = {

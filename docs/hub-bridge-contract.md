@@ -493,7 +493,10 @@ Shape: `WhatIf` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey he
 
 `runs(since?)` → `Runs` (`{"runs": [RunSummary, newest first]}`); `since` (an ISO time, the command line's `--since` after it resolved the word) keeps the runs that started at or after it, a run with no readable time is kept; the window sends none. `run(run_id)` (the command line also says `report:<id>` or `last`, the newest report) → `RunAnswer` (`{"run": RunDetail}`), the end screen.
 Shape: `RunAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
-Every row with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null).
+Every row with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null) and
+`badge` (`ResultBadge`, `views.result_badge`: `tone` and `quality` for the colour, `text`, `line_text`, and `picture`,
+the `which` of `spectrum` for the line's file, null without one); both are made when the run is read, the report holds
+neither.
 `section_labels` are the report's own title of every section (`report.SECTIONS`; the end screen's part of the placements
 reads `placed_missing`) and `part_labels` the titles of the Auto-upgrade parts that hold rows of more than one section
 (`report.PART_LABELS`: `upgraded`, `waiting`, `refused`); the window prints them as they are.

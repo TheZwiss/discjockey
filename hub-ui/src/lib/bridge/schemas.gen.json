@@ -16165,6 +16165,11 @@
           "type": "string",
           "x-shown": true
         },
+        "badge": {
+          "$ref": "#/$defs/ResultBadge",
+          "description": "`run(run_id)` only: the badge of the rows shown one by one. Made when the run is read, never stored in its report.",
+          "x-shown": true
+        },
         "cover_url": {
           "anyOf": [
             {
@@ -16294,6 +16299,74 @@
         "cutoff_hz",
         "path",
         "error_kind"
+      ],
+      "type": "object"
+    },
+    "ResultBadge": {
+      "additionalProperties": false,
+      "description": "A finished song's badge, the few words beside it and which file's picture is its own (`views.result_badge`): what a finished song's card and a run's row say.",
+      "properties": {
+        "line_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The few words beside it (\"audibly lossy\"), or null.",
+          "x-shown": true
+        },
+        "picture": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Which"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which file's spectrum belongs to the line (`spectrum`'s `which`): the parked version's for a better version found, the song's own for every other line with a file, else null.",
+          "x-shown": false
+        },
+        "quality": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Quality"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quality the badge speaks of, or null when it speaks of none (moved, dropped, …).",
+          "x-shown": false
+        },
+        "text": {
+          "description": "The badge's words (\"LOSSLESS\", \"FAKE · 16.0 kHz\", \"UPGRADE READY\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "tone": {
+          "description": "The badge's colour: a quality's, `other` for a moved file, `muted` for any other line without a quality.",
+          "enum": [
+            "lossless",
+            "good_lossy",
+            "weak",
+            "fake",
+            "missing",
+            "other",
+            "muted"
+          ],
+          "x-shown": false
+        }
+      },
+      "required": [
+        "tone",
+        "quality",
+        "text",
+        "line_text",
+        "picture"
       ],
       "type": "object"
     },
