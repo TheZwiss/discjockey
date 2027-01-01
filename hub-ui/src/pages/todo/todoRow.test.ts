@@ -53,6 +53,13 @@ describe('a to-do row draws what the engine sent', () => {
     expect(attr(draw({ ...item, dim: true, dim_text: 'Sent reason' }), 'title')).toBe('Sent name\nSent reason');
   });
 
+  it('VoiceOver hears why a row is dimmed after its second line', async () => {
+    const item = sent(await KINDS[0][1]());
+    expect(draw({ ...item, dim: true, dim_text: 'Sent reason' }))
+      .toMatch(/sent second line(<!--[^>]*-->)*<span class="sr-only[^"]*">, Sent reason<\/span>/);
+    expect(draw(item)).not.toContain('sr-only');
+  });
+
   it('a batch\'s tooltip is the engine\'s list of its tracks', async () => {
     const item = sent(await KINDS[3][1]());
     if (!isBatch(item)) throw new Error('not a batch');

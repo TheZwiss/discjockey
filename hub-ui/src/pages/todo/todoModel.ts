@@ -1,4 +1,4 @@
-// To-do page logic (Task 67, spec §5.3; design system mockup design-system/todo.html): navigation order, selection
+// To-do page logic (Task 67, spec §5.3; design system mockup design-system/todo.html): the list's order, selection
 // across re-fetches, the filter asked for, the list's sections and what a pick of several rows stands for.
 import type {
   Action, FileSide, Todo, TodoFilter,
@@ -211,14 +211,6 @@ export function withHeldItem(view: Todo, item: TodoItem, before: Todo | null, wa
   // a group the answer no longer lists has no head button, and the answer lists none of its items
   const made = { key, label: home.label, hint: home.hint, multi: home.multi, items: [item], head_action: null, n: 0 };
   return { ...view, groups: putAt(view.groups, made, next < 0 ? view.groups.length : next), empty: null };
-}
-
-/** ↑ (-1) / ↓ (+1); stays at the ends. */
-export function moveSelection(items: TodoItem[], key: string | null, delta: number): string | null {
-  if (!items.length) return null;
-  const pos = items.findIndex((i) => i.item_key === key);
-  if (pos < 0) return items[0].item_key;
-  return items[Math.max(0, Math.min(items.length - 1, pos + delta))].item_key;
 }
 
 /** `?track=`: the first item of that track; `file:<id>` (a file of the import's items, playing in the foot: its

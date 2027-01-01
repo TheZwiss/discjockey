@@ -8,7 +8,7 @@ import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   canRetryAdd,
   dropDecision,
-  FILTER_ORDER, isFilter, filterFrom, flatten, keepSelection, moveSelection,
+  FILTER_ORDER, isFilter, filterFrom, flatten, keepSelection,
   selectAfterHide, selectFromTrack, detailStep, NO_DETAILS,
   queueRows,
   findHeld, ghostOf, holdApplies, withHeldItem, allSelection, type TodoHold,
@@ -18,6 +18,7 @@ import {
   checkCard, fileName, fileQueue, fileState, localDay, replacedCard, sinceText,
 } from '$lib/decisions/decisionModel';
 import type { RekordboxCheckView } from '$lib/bridge/types';
+import { CASES } from '$lib/bridge/fake/parityCases';
 import { stepChoice } from '$lib/components/choiceModel';
 
 function item(id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem {
@@ -60,6 +61,10 @@ describe('flatten', () => {
   });
 });
 
+/** ↑ / ↓ as the page does it: the selection moves over the list's keys (`selectionModel`). */
+const arrow = (items: TodoItem[], key: string, delta: number): string | null =>
+  only(move(single(key), items.map((i) => i.item_key), delta));
+
 // the engine names every row (`item_key`): a key no rule of the window's could make shows that none is made here
 const keyed = (id: string, group: TodoGroupKey, extra: Partial<TodoItem> = {}): TodoItem =>
   ({ ...item(id, group, extra), item_key: `sent:${group}:${id}` });
@@ -72,7 +77,7 @@ describe('rows are known by the sent key', () => {
   it('the selection, the arrows, the deep link and the picks all use it', () => {
     expect(keepSelection(null, [], list)).toBe('sent:upgrade_ready:t1');
     expect(keepSelection('sent:upgrade_ready:t2', list, list)).toBe('sent:upgrade_ready:t2');
-    expect(moveSelection(list, 'sent:upgrade_ready:t1', 1)).toBe('sent:upgrade_ready:t2');
+    expect(arrow(list, 'sent:upgrade_ready:t1', 1)).toBe('sent:upgrade_ready:t2');
     expect(selectFromTrack(list, 't3')).toBe('sent:weak:t3');
     expect(selectAfterHide(list, 'sent:upgrade_ready:t2', 't2')).toEqual({ to: 'sent:weak:t3' });
     expect(multiScope(groupsOf(list))('sent:upgrade_ready:t2')).toBe('upgrade_ready');
@@ -131,12 +136,6 @@ describe('keepSelection after a re-fetch', () => {
 
 describe('selection helpers', () => {
   const flat = flatten(todo([['rekordbox_check', ['t5']], ['weak', ['t4', 't5']]]));
-  it('moves with ↑/↓ and stops at the ends', () => {
-    expect(moveSelection(flat, 'rekordbox_check/t5', 1)).toBe('weak/t4');
-    expect(moveSelection(flat, 'weak/t5', 1)).toBe('weak/t5');
-    expect(moveSelection(flat, 'rekordbox_check/t5', -1)).toBe('rekordbox_check/t5');
-    expect(moveSelection(flat, null, 1)).toBe('rekordbox_check/t5');
-  });
   it('selects from ?track= (first item of that track)', () => {
     expect(selectFromTrack(flat, 't5')).toBe('rekordbox_check/t5');
     expect(selectFromTrack(flat, 'nope')).toBeNull();
@@ -235,6 +234,10 @@ describe('the import groups on the strip and in navigation', () => {
     expect(isFilter('missing_file')).toBe(true);
     expect(filterFrom('same_song', 'all')).toBe('same_song');
     expect(filterFrom(null, 'duplicate')).toBe('duplicate');
+  });
+  it('FILTER_ORDER is the engine\'s order, as the case both sides run has it', () => {
+    const order = CASES.find((c) => c.id === 'filters_order')!.expect as { key: string }[];
+    expect(FILTER_ORDER).toEqual(order.map((f) => f.key));
   });
   it('go on to the next question after an answer, never after the song into another group', () => {
     const before = flatOf(question('q1', 101), question('q2', 102), item('t9', 'weak'));
@@ -491,8 +494,8 @@ describe('the item just acted on (the hold)', () => {
     const out = withHeldItem(todo([['upgrade_ready', ['t1', 't3']]]), item('t2', 'rekordbox_check'),
       todo([['upgrade_ready', ['t1', 't2', 't3']]]), 'upgrade_ready/t2');
     const flat = flatten(out);
-    expect(moveSelection(flat, 'rekordbox_check/t2', 1)).toBe('upgrade_ready/t3');
-    expect(moveSelection(flat, 'rekordbox_check/t2', -1)).toBe('upgrade_ready/t1');
+    expect(arrow(flat, 'rekordbox_check/t2', 1)).toBe('upgrade_ready/t3');
+    expect(arrow(flat, 'rekordbox_check/t2', -1)).toBe('upgrade_ready/t1');
   });
 
   it('a ghost is the row as it was, without what only a to-do has: its second line says the folder alone', () => {
@@ -528,7 +531,7 @@ describe('the item just acted on (the hold)', () => {
 
 // ---------- multi-select (issue 33 stage B §6.1) and the U1 states in fake mode (§6.5) ----------
 import { multiScope } from './todoModel';
-import { click, keep, selectScope, single } from '$lib/components/selectionModel';
+import { click, keep, move, only, selectScope, single } from '$lib/components/selectionModel';
 import type { AiffBatchResult } from '$lib/bridge/types';
 import type { HubEvent } from '$lib/bridge/events';
 

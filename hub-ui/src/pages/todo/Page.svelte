@@ -17,7 +17,7 @@
   // BatchCheckCards: the steps for all, a row per track, Done and Undo all); two or more checks selected show the
   // same panel for the selection ("4 checks selected", Done for all, Undo n).
   // Missing files (issue 43 §7.1, §7.4): selectable like Upgrade ready; its head carries "Select all · n" (the engine's
-  // count of the songs whose action can run now; selects the group's songs that are not hidden), no Resume (there is no
+  // count of the songs that are not hidden, and it selects those; a song that can't act now too), no Resume (there is no
   // batch). Two or more selected show the selection panel (lib/decisions MissingSelection: one job per press, Download
   // again or Don't want it), kept with the job's words until the next pick (`missingPinned`).
   import { tick, untrack } from 'svelte';
@@ -38,7 +38,7 @@
   import { getPref, setPref } from '$lib/prefs';
   import { markReady } from '$lib/ready';
   import {
-    Button, EmptyState, PageHeader, ProblemCard, Skeleton, Surface, WriteButton,
+    Button, EmptyState, PageHeader, ProblemCard, Skeleton, Surface,
   } from '$lib/components';
   import { ListPanelFrame, Panel } from '$lib/frames';
   import { artistTitle } from '$lib/format';
@@ -47,9 +47,10 @@
     batchListStep, checksPanelShows, coalesce, groupOf, headOf, heldChecks, keepPinned,
     multiScope, pickedGroup, queueRows,
     selectAfterHide, selectFromTrack, wholeGroup, withHeldItem, detailStep, NO_DETAILS,
-    type CheckHold, type DetailRead, type GroupHead, type TodoHold,
+    type CheckHold, type DetailRead, type TodoHold,
   } from './todoModel';
   import Details from './Details.svelte';
+  import HeadButton from './HeadButton.svelte';
   import TodoList from './TodoList.svelte';
   import QuestionDetails from './QuestionDetails.svelte';
   import DuplicateDetails from './DuplicateDetails.svelte';
@@ -399,25 +400,19 @@
 
 <svelte:window onkeydown={keydown} />
 
-<!-- a group head's button (`headOf`): off with the write block's reason (WriteButton), else its own tip -->
-{#snippet headButton(head: GroupHead, onclick: () => void, test: string)}
-  <WriteButton variant="link" size="sm" disabled={head.off}
-    title={head.action.blocked_text ?? head.action.tip_text ?? undefined} {onclick} data-test={test}>{head.action.label}</WriteButton>
-{/snippet}
-
 {#snippet upgradeAction()}
   {#if upHead}
     {@const batch = upHead.resumes}
-    {#if batch === null}{@render headButton(upHead, () => pickAll(upGroup), 'todo-upgrade-all')}
-    {:else}{@render headButton(upHead, () => resume(batch), 'todo-resume')}{/if}
+    {#if batch === null}<HeadButton head={upHead} onclick={() => pickAll(upGroup)} test="todo-upgrade-all" />
+    {:else}<HeadButton head={upHead} onclick={() => resume(batch)} test="todo-resume" />{/if}
   {/if}
 {/snippet}
 
 {#snippet cdjAction()}
   {#if cdjHead}
     {@const batch = cdjHead.resumes}
-    {#if batch === null}{@render headButton(cdjHead, () => pickAll(cdjG), 'todo-convert-all')}
-    {:else}{@render headButton(cdjHead, () => resumeCdj(batch), 'todo-cdj-resume')}{/if}
+    {#if batch === null}<HeadButton head={cdjHead} onclick={() => pickAll(cdjG)} test="todo-convert-all" />
+    {:else}<HeadButton head={cdjHead} onclick={() => resumeCdj(batch)} test="todo-cdj-resume" />{/if}
   {/if}
 {/snippet}
 

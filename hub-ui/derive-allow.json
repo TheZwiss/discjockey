@@ -5133,8 +5133,8 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "headOf",
    "count": 2,
-   "reason": "layout",
-   "why": "§9.1 layout: the head leaves out a Resume the panel itself offers, and a Resume waits while the window's own batch runs"
+   "reason": "loading",
+   "why": "§9.1 loading: a Resume waits between the window's own start and the job's snapshot; the head leaves out a Resume the panel itself offers (open panel)"
   },
   {
    "file": "src/pages/todo/todoModel.ts",
@@ -5168,13 +5168,6 @@
    "file": "src/pages/todo/todoModel.ts",
    "at": "keepSelection",
    "count": 10,
-   "reason": "selection",
-   "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
-  },
-  {
-   "file": "src/pages/todo/todoModel.ts",
-   "at": "moveSelection",
-   "count": 3,
    "reason": "selection",
    "why": "T keepSelection and the selection/hold helpers (plan v2 §8.2, stays)"
   },
