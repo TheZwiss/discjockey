@@ -46,7 +46,7 @@ import { setupDone, setupProgress, setupSetUp, setupSpotifyCard, setupSpotifyPar
 import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, toolsBack, toolsChanged, toolsFixText, toolsTone, toolsWaiting, updateWords, shortPath }
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
-import { withWords } from './runWords';
+import { secondsLeftText, withWords } from './runWords';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -564,8 +564,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const next = () => {
         const item = left()[0];
         if (!item) {
-          emit({ type: 'BatchProgress', batch_id: b.id, done: total, total, track_id: null, name: null,
-            ...batchProgress(b.items.map((i) => i.action), total, total) } as HubEvent);
+          emit(withWords({ type: 'BatchProgress', batch_id: b.id, done: total, total, track_id: null, name: null,
+            ...batchProgress(b.items.map((i) => i.action), total, total) }));
           if (b.items.every((i) => i.state === 'skipped')) {
             // one track: the item's own words (as the engine's Refused), else the general sentence
             const only = total === 1 ? b.items[0] : null;
@@ -592,8 +592,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           if (quick && done === 0) Object.assign(item, { state: 'skipped', reason: 'rekordbox_open', message: open });
           return end(quick && done === 0 ? 'done' : 'stopped', quick && done === 0 ? null : 'rekordbox_open', 'rekordbox_open', open);
         }
-        emit({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} \u2013 ${t.title}` : item.track,
-          ...batchProgress(b.items.map((i) => i.action), done, total) } as HubEvent);
+        emit(withWords({ type: 'BatchProgress', batch_id: b.id, done, total, track_id: item.track, name: t ? `${t.artist} \u2013 ${t.title}` : item.track,
+          ...batchProgress(b.items.map((i) => i.action), done, total) }));
         setTimeout(() => {
           const late = s.batchSkip?.[item.track];
           if (converting) {
@@ -706,8 +706,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const evs: HubEvent[] = [
       { type: 'SourceChosen', track_id: t.track_id, source, query_kind: 'chosen', title, duration_s: t.duration_s },
       { type: 'StepChanged', track_id: t.track_id, step: 'download' },
+      // the tick is 700 ms of the fake's clock: the rest of the parts takes that long each, said from the second on
       ...[1, 2, 3, 4].map((k) => ({ type: 'Progress', track_id: t.track_id, step: 'download', done: (total * k) / 4,
-        total, unit: 'bytes' }) as HubEvent),
+        total, unit: 'bytes', left_text: k === 1 || k === 4 ? null : secondsLeftText((4 - k) * 0.7) }) as HubEvent),
       { type: 'StepChanged', track_id: t.track_id, step: 'check' },
       { type: 'Checked', track_id: t.track_id, file_duration_s: t.duration_s, track_duration_s: t.duration_s,
         codec: source === 'qobuz' ? 'flac' : 'aac', ok: true },
@@ -1710,16 +1711,16 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           }
           if (n >= ids.length) {
             batchStop = null;
-            emit({ type: 'BatchProgress', batch_id: 0, done: ids.length, total: ids.length, track_id: null, name: null,
-              ...batchProgress([mode], ids.length, ids.length) } as HubEvent);
+            emit(withWords({ type: 'BatchProgress', batch_id: 0, done: ids.length, total: ids.length, track_id: null, name: null,
+              ...batchProgress([mode], ids.length, ids.length) }));
             return finish(true, batchBody(endSong, again, null, 'done', null, results));
           }
           const t = track(ids[n++]);
           if (!t?.upgrade) results.push({ track: ids[n - 1], action: mode, state: 'skipped', reason: 'no_upgrade', message: itemText('no_upgrade', mode),
             path: null, rekordbox: null });
           else {
-            emit({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`,
-              ...batchProgress([mode], n - 1, ids.length) } as HubEvent);
+            emit(withWords({ type: 'BatchProgress', batch_id: 0, done: n - 1, total: ids.length, track_id: t.track_id, name: `${t.artist} \u2013 ${t.title}`,
+              ...batchProgress([mode], n - 1, ids.length) }));
             if (mode === 'discard') { t.upgrade = null; results.push(itemOf(t, mode, 'upgrade discarded')); }
             else { apply(t, 'add_new', null); results.push(itemOf(t, mode, 'added as a new file, the old one is in Superseded')); }
           }

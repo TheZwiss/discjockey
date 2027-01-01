@@ -303,6 +303,10 @@ REGISTRY = {
     "from_text": words.from_text,
     "length_check_text": words.length_check_text,
     "usage_text": words.usage_text,
+    # how far the download or the batch is (V6.7/V6.8, E7c3)
+    "progress_text": words.progress_text,
+    "done_share": words.done_share,
+    "seconds_left_text": words.seconds_left_text,
     # a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
     "last_events": jobs.last_events,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)

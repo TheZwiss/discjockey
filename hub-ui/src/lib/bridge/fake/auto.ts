@@ -7,6 +7,7 @@ import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, StartNote,
   StartNotes, SyncPreview } from '../types';
 import { batchProgress, CARD_PLACED, cardSummary, dayText } from './checks';
+import { withWords } from './runWords';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
@@ -270,9 +271,9 @@ export function phaseEvents(plan: PhasePlan): HubEvent[] {
   if (n - places) out.push(message(autoUpgradingLine(n - places)));
   if (places) out.push(message(placingLine(places)));
   for (let i = 0; i < reached; i++) {
-    out.push({ type: 'BatchProgress', batch_id: plan.batch, done: i, total: n, track_id: plan.rows[i].track, name: plan.rows[i].name, ...words(i) });
+    out.push(withWords({ type: 'BatchProgress', batch_id: plan.batch, done: i, total: n, track_id: plan.rows[i].track, name: plan.rows[i].name, ...words(i) }));
   }
-  if (reached === n) out.push({ type: 'BatchProgress', batch_id: plan.batch, done: n, total: n, track_id: null, name: null, ...words(n) });
+  if (reached === n) out.push(withWords({ type: 'BatchProgress', batch_id: plan.batch, done: n, total: n, track_id: null, name: null, ...words(n) }));
   return out;
 }
 /** The recorded stream with the phase before its (last) RunFinished; `at` is the 0-based index of the phase's first event. */

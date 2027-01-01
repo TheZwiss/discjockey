@@ -5,6 +5,7 @@ import type { Confirm, FolderCheck, ImportPhase, ImportStatus, MusicStatus, Remo
   WatchedFolders } from '../types';
 import { FILE_STATE_WORDS } from './data';
 import { fold } from './names';
+import { doneShare } from './runWords';
 import { shortPath } from './settingsWords';
 
 /** A watched folder's row when the folder isn't found (moved, renamed or deleted; the row keeps its ×). */
@@ -77,8 +78,7 @@ const PHASE_LINES: Record<ImportPhase, (done: string, total: string) => string> 
 export const phaseLine = (phase: ImportPhase, done: number, total: number): string => PHASE_LINES[phase](count(done), count(total));
 /** How far the phase got, 0..1; null while there is nothing to count (`ImportProgress.share`). */
 export function phaseShare(phase: ImportPhase, done: number, total: number): number | null {
-  if (phase === 'scan' || phase === 'link' || total <= 0) return null;
-  return Math.max(0, Math.min(1, done / total));
+  return phase === 'scan' || phase === 'link' ? null : doneShare(done, total);
 }
 /** Under a watched folder's own list of crates (Library, Settings' switches), when the sidebar lists none of the
  *  (too many) crates (words.crates_too_many_note). */

@@ -44,9 +44,21 @@ def test_progress_and_pauses_overwrite_one_line():
     p(Waiting("between", "Protection pause", 34, 40))
     p(Waiting("between", "Protection pause", 0, 40))
     text = out.getvalue()
-    assert "\r    Downloading..." in text and "\r    Downloading 19.8 MB of 31.0 MB" in text
+    assert "\r    Downloading..." in text and "\r    Downloading · 19.8 of 31.0 MB" in text
     assert "\r    Protection pause: 34 s" in text
     assert "\n" not in text  # nothing scrolls while waiting
+
+
+def test_a_download_says_the_time_left_and_a_conversion_how_far_through_the_song():
+    p, out = printer()
+    p(Progress("t1", "download", 3_200_000, 41_000_000, "bytes", "12 s left"))
+    assert out.getvalue() == "\r    Downloading · 3.2 of 41.0 MB · 12 s left"
+    p, out = printer()
+    p(Progress("t1", "convert", 5.0, 192.0, "seconds"))
+    assert out.getvalue() == "\r    Converting · 0:05 of 3:12"
+    p, out = printer()
+    p(Progress("t1", "download", 3_200_000, None, "bytes"))
+    assert out.getvalue() == "\r    Downloading · 3.2 MB"
 
 
 def test_debug_messages_only_when_verbose():
@@ -94,9 +106,9 @@ def test_a_song_of_the_users_own_is_labelled_your_music():
 
 def test_the_upgrade_phase_prints_one_line_per_track_and_none_for_the_end():
     p, out = printer()
-    p(BatchProgress(3, 0, 12, "t1", "Artist - Title"))
-    p(BatchProgress(3, 11, 12, "t12", "Other - Song"))
-    p(BatchProgress(3, 12, 12, None, None))
+    p(BatchProgress(3, 0, 12, "t1", "Artist - Title", "Upgrading", "0 of 12 upgraded"))
+    p(BatchProgress(3, 11, 12, "t12", "Other - Song", "Upgrading", "11 of 12 upgraded"))
+    p(BatchProgress(3, 12, 12, None, None, "Upgrading", "12 of 12 upgraded"))
     assert out.getvalue() == "Upgrading 1 of 12: Artist - Title\nUpgrading 12 of 12: Other - Song\n"
 
 

@@ -16,10 +16,6 @@ SHORT = {"new_lossless": "lossless", "new_not_lossless": "not lossless", "fake":
          "queued": "waiting for the next run", "errors": "error"}
 
 
-def _size(n: float) -> str:
-    return f"{n / 1_000_000:.1f} MB"
-
-
 class ConsolePrinter:
     """Call it with every event. Progress and pauses share one line that is overwritten in place; what the window's card
     keeps beside them (where a file comes from, what its length check found, today's count) stays as lines."""
@@ -92,8 +88,8 @@ class ConsolePrinter:
         elif isinstance(event, AccountUsage):  # the count a sync starts from, then each counted download's new one
             self._say(event.text)
         elif isinstance(event, BatchProgress):  # one line per track, in the batch's own words
-            if event.track_id:  # `lead` is "" only in a job's log from before every batch had words (`job follow`)
-                self._line(f"{event.lead or 'Upgrading'} {event.done + 1} of {event.total}: {event.name}")
+            if event.track_id:
+                self._line(f"{event.lead} {event.done + 1} of {event.total}: {event.name}")
         elif isinstance(event, Message):
             if event.level == "info":
                 self._line(event.text)
@@ -106,13 +102,9 @@ class ConsolePrinter:
     def _show_progress(self, event: object) -> None:
         if isinstance(event, StepChanged):
             self._status(f"    {event.text}...")
-        elif isinstance(event, Progress):
-            if event.unit == "bytes":
-                total = f" of {_size(event.total)}" if event.total else ""
-                self._status(f"    {step_doing(event.step)} {_size(event.done)}{total}")
-            else:
-                total = f" of {event.total:.0f} s" if event.total else ""
-                self._status(f"    {step_doing(event.step)} {event.done:.0f} s{total}")
+        elif isinstance(event, Progress):  # "Downloading · 3.2 of 41.0 MB · 12 s left"
+            parts = (step_doing(event.step), event.text, event.left_text)
+            self._status("    " + " · ".join(part for part in parts if part))
         elif isinstance(event, Waiting):
             self._status(f"    {event.label}: {event.remaining:.0f} s")
         elif isinstance(event, ActionFinished):

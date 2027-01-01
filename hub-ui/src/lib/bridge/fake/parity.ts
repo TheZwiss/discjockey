@@ -41,7 +41,8 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
-import { fromText, lengthCheckText, songStart, stepWords, usageText } from './runWords';
+import { doneShare, fromText, lengthCheckText, progressText, secondsLeftText, songStart, stepWords,
+  usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
@@ -93,6 +94,10 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   from_text: fromText,
   length_check_text: lengthCheckText,
   usage_text: usageText,
+  // how far the download or the batch is (V6.7/V6.8, E7c3)
+  progress_text: progressText,
+  done_share: doneShare,
+  seconds_left_text: secondsLeftText,
   // a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
   last_events: lastEvents,
   up_to_date_line: upToDateLine,

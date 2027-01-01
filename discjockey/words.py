@@ -15,6 +15,7 @@ the step's `id` is the card's, its `say` the card's sentence with its note. The 
 <key>` is the next command (a batch: `check done --batch aiff:<n>`)."""
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -2298,12 +2299,37 @@ def import_phase(phase: str, done: int, total: int) -> str:
     return IMPORT_PHASE_LINES[phase].format(done=count(done), total=count(total))
 
 
+def done_share(done: float, total: float | None) -> float | None:
+    """How much of `total` is done, 0..1, for a bar and its percentage; None while there is no total to measure against
+    (none, or 0)."""
+    if total is None or total <= 0:
+        return None
+    return max(0.0, min(1.0, done / total))
+
+
+def progress_text(done: float, total: float | None, unit: str) -> str:
+    """How much of how much: "3.2 of 41.0 MB" for a download (`unit` "bytes", MB as Finder counts them), "0:05 of 3:12"
+    for a conversion ("seconds"); the amount done alone while the size is unknown. A `total` that `done` has passed was
+    too small (an estimate): the total is said as done, as the bar is full (`done_share`)."""
+    known = total is not None and total > 0
+    done = min(done, total) if known else done
+    if unit == "bytes":
+        return f"{done / 1e6:,.1f} of {total / 1e6:,.1f} MB" if known else f"{done / 1e6:,.1f} MB"
+    return f"{song_length(done)} of {song_length(total)}" if known else song_length(done)
+
+
+def seconds_left_text(seconds: float | None) -> str | None:
+    """"12 s left", in whole seconds rounded up (a thousandth over is measuring noise); None when it isn't known or
+    nothing is left, so no line says "0 s left"."""
+    if seconds is None or seconds <= 0:
+        return None
+    return f"{count(max(1, math.ceil(round(seconds, 3))))} s left"
+
+
 def import_share(phase: str, done: int, total: int) -> float | None:
     """How far the phase got, 0..1, for the card's bar; None while there is nothing to count (looking for files, linking,
     a phase with no files)."""
-    if phase in ("scan", "link") or total <= 0:
-        return None
-    return max(0.0, min(1.0, done / total))
+    return None if phase in ("scan", "link") else done_share(done, total)
 
 
 def import_stopped(left: int) -> str:

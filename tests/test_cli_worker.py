@@ -316,7 +316,7 @@ def test_progress_says_what_the_song_in_work_is_doing_until_the_songs_are_over(t
     assert now(ev.StepChanged("t1", "analyse")) == ("analyse", "Analysing")
     # the next song has its own start: the last step of the one before is not its step
     assert now(ev.ActionStarted(2, 2, Action("adopt_bought", "t2", "A", track, (0, 1)))) == (None, "Adding the bought file")
-    assert now(ev.BatchProgress(3, 0, 1, "t1", "Artist – T")) == (None, None)  # Auto-upgrade's batch has no steps
+    assert now(ev.BatchProgress(3, 0, 1, "t1", "Artist – T", "Upgrading", "0 of 1 upgraded")) == (None, None)  # Auto-upgrade's batch has no steps
     now(ev.StepChanged("t1", "convert"))
     assert now(ev.RunFinished(0, "/r.md")) == (None, None)
 
@@ -338,7 +338,7 @@ def test_progress_says_where_the_song_in_work_comes_from_once_its_source_is_chos
     assert now(ev.SourceChosen("t1", "youtube_music", "upload", "T", None)) == "YouTube Music · the playlist's own upload"
     assert now(ev.ActionStarted(2, 2, action)) is None  # the next song's source is not chosen yet
     now(qobuz)
-    assert now(ev.BatchProgress(3, 0, 1, "t1", "Artist – T")) is None
+    assert now(ev.BatchProgress(3, 0, 1, "t1", "Artist – T", "Upgrading", "0 of 1 upgraded")) is None
     now(qobuz)
     assert now(ev.RunFinished(0, "/r.md")) is None
 

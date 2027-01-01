@@ -6,7 +6,9 @@ An event that says something in words fills it itself: a field the emitter never
 `__post_init__` from the event's own fields by a function of `words`. So every emitter keeps its call, no event goes
 out without its words, and no front end words it again. A log written before such a field still reads: the schema
 does not require it (`may_be_absent`). `__post_init__` runs on the thread that emits, a download's too, so it only
-words what it was given: no I/O, no lock.
+words what it was given: no I/O, no lock. The one word an emitter passes is `Progress.left_text`: how long a download
+still takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one
+amount.
 """
 from __future__ import annotations
 
@@ -180,11 +182,23 @@ class StepChanged:
 
 @dataclass(frozen=True)
 class Progress:
+    """How far the step in work is: `done` of `total` (None while the size is unknown) in `unit` ("bytes" of a download,
+    "seconds" of a conversion). `text`: the amount in words (`words.progress_text`); `share`: 0..1 for the bar and the
+    percentage, None while the size is unknown; `left_text`: "12 s left" of a download, None while it can't be said (a
+    conversion, no size, before two samples, at the end). The `Tracker` gives `left_text` (module docstring)."""
     track_id: str
     step: str
     done: float
     total: float | None
     unit: str  # "bytes" | "seconds"
+    text: str = _own("")
+    share: float | None = _own(None)
+    left_text: str | None = field(default=None, metadata={"may_be_absent": True})
+
+    def __post_init__(self) -> None:
+        words = _words()
+        object.__setattr__(self, "text", words.progress_text(self.done, self.total, self.unit))
+        object.__setattr__(self, "share", words.done_share(self.done, self.total))
 
 
 @dataclass(frozen=True)
@@ -294,15 +308,19 @@ class BatchProgress:
     """How far a running batch is (an AIFF batch, the sync's last phase, a New track or Discard list, a batch's undo,
     Move to Trash): `done` of `total` items handled (done, skipped or failed; earlier runs of a resumed batch count);
     `track_id` / `name` the item now in work, both None after the last one. `lead` / `count`: what is going on and how
-    far it is, in the batch's own word ("Making AIFF", "3 of 5 made AIFF"), made by `words.batch_progress`; never
-    empty as sent (the defaults read a line written before every batch had words)."""
+    far it is, in the batch's own word ("Making AIFF", "3 of 5 made AIFF"), made by `words.batch_progress`, never
+    empty. `share`: 0..1 for the bar, None for an empty batch."""
     batch_id: int
     done: int
     total: int
     track_id: str | None
     name: str | None
-    lead: str = ""
-    count: str = ""
+    lead: str
+    count: str
+    share: float | None = _own(None)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "share", _words().done_share(self.done, self.total))
 
 
 ImportPhase = Literal["scan", "facts", "tags", "sound", "link"]
@@ -356,6 +374,9 @@ def no_emit(event: object) -> None:
     pass
 
 
+RATE_NEWEST_WEIGHT = 0.3  # of a download's newest rate sample; the rest is the rate measured before
+
+
 class Tracker:
     """Per-track step and progress reporting; also the place where downloads and conversions notice a stop."""
 
@@ -365,20 +386,41 @@ class Tracker:
         self.min_interval, self.clock = min_interval, clock
         self.current = ""
         self._last = float("-inf")
+        self._forget_rate()
 
     def step(self, name: str) -> None:
         self.token.check()
         self.current = name
+        self._forget_rate()  # what comes next is another download (or none)
         self.emit(StepChanged(self.track_id, name))
 
     def progress(self, done: float, total: float | None, unit: str) -> None:
         self.token.check()
         now = self.clock()
-        finished = total is not None and done >= total
+        finished = bool(total) and done >= total  # a total of 0 is a size nobody knows, not an end
         if not finished and now - self._last < self.min_interval:
             return
         self._last = now
-        self.emit(Progress(self.track_id, self.current, done, total, unit))
+        left = None if finished or unit != "bytes" else self._seconds_left(now, done, total)
+        self.emit(Progress(self.track_id, self.current, done, total, unit, _words().seconds_left_text(left)))
+
+    def _forget_rate(self) -> None:
+        self._sample: tuple[float, float] | None = None  # when the rate was last measured, and what was done then
+        self._rate: float | None = None  # bytes a second, smoothed
+
+    def _seconds_left(self, now: float, done: float, total: float | None) -> float | None:
+        """Takes this sample into the download's rate and says how long the rest takes; None before two samples and
+        without a size. Less done than before is a download that started over, with a rate of its own."""
+        if self._sample is not None:
+            then, before = self._sample
+            if done < before:
+                self._rate = None
+            elif now > then:
+                newest = (done - before) / (now - then)
+                self._rate = (newest if self._rate is None
+                              else RATE_NEWEST_WEIGHT * newest + (1 - RATE_NEWEST_WEIGHT) * self._rate)
+        self._sample = (now, done)
+        return (total - done) / self._rate if total and self._rate else None
 
 
 def null_tracker() -> Tracker:

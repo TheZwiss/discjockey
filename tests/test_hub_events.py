@@ -27,7 +27,7 @@ SAMPLES = [
     events.Message("info", "Reading your playlists..."),
     events.ReadingPlaylist(2, 7, "Powertrance"),
     events.MovesProgress(4, 2, 9, 5, 12, "skipped"),
-    events.BatchProgress(7, 1, 3, "t1", "Vatoz Locoz - Gimme Gimme"),
+    events.BatchProgress(7, 1, 3, "t1", "Vatoz Locoz - Gimme Gimme", "Upgrading", "1 of 3 upgraded"),
     events.ImportProgress("tags", 120, 4000, 2, "Reading tags · 120 of 4,000", 0.03),
     jobs.JobStarted("job:00000007", "sync", None),
     jobs.JobFinished("job:00000007", "sync", True, None, "", {"exit_code": 0}),

@@ -23,7 +23,10 @@ export type HubEvent =
   /** `text`: what the step does, without the "…"; `number`: its place among the song's `steps`, from 1 (a log written
    *  before them lacks both) */
   | { type: 'StepChanged'; track_id: string; step: Step; text?: string; number?: number }
-  | { type: 'Progress'; track_id: string; step: Step; done: number; total: number | null; unit: 'bytes' | 'seconds' }
+  /** `text`: "3.2 of 41.0 MB", "0:05 of 3:12"; `share`: 0..1, null without a size; `left_text`: "12 s left" of a
+   *  download, null while it can't be said (a log written before them lacks all three) */
+  | { type: 'Progress'; track_id: string; step: Step; done: number; total: number | null; unit: 'bytes' | 'seconds';
+      text?: string; share?: number | null; left_text?: string | null }
   | { type: 'Waiting'; kind: 'search' | 'between' | 'break' | 'fallback'; label: string; remaining: number;
       total: number; service: string }
   | { type: 'SourceChosen'; track_id: string; source: string; query_kind: 'exact' | 'isrc' | 'name' | 'fallback' | 'chosen' | 'upload';
@@ -50,7 +53,9 @@ export type HubEvent =
   /** a running batch (AIFF, the sync's last phase, a New track / Discard list, a batch's undo, Move to Trash): `done` of `total` handled; `track_id`/`name` the one in work (null after the last); `batch_id` 0 where there is no batch record (New track, Discard, Trash) */
   | { type: 'BatchProgress'; batch_id: number; done: number; total: number; track_id: string | null; name: string | null;
       /** what is going on and how far it is, in the batch's own word (words.batch_progress): "Making AIFF" / "3 of 5 made AIFF", "Discarding" / "3 of 5 discarded"; never empty */
-      lead: string; count: string }
+      lead: string; count: string;
+      /** 0..1, null for an empty batch (a log written before it lacks it) */
+      share?: number | null }
   | { type: 'ImportProgress'; phase: 'scan' | 'facts' | 'tags' | 'sound' | 'link'; done: number; total: number; unreadable: number; text: string; share: number | null }
   | { type: 'JobStarted'; job_id: string; kind: string; track_id: string | null; batch_kind: 'upgrade' | 'convert' | 'mixed' | null }
   | { type: 'JobFinished'; job_id: string; kind: string; ok: boolean; problem: ProblemKind | null; message: string;
@@ -83,7 +88,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   RunStarted: ['type', 'total', 'actions'],
   ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text'],
   StepChanged: ['type', 'track_id', 'step', 'text', 'number'],
-  Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit'],
+  Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit', 'text', 'share', 'left_text'],
   Waiting: ['type', 'kind', 'label', 'remaining', 'total', 'service'],
   SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s', 'source_name', 'from_text'],
   Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok', 'text'],
@@ -93,7 +98,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],
   MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total', 'outcome'],
-  BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count'],
+  BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count', 'share'],
   ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable', 'text', 'share'],
   JobStarted: ['type', 'job_id', 'kind', 'track_id', 'batch_kind'],
   JobFinished: ['type', 'job_id', 'kind', 'ok', 'problem', 'message', 'result', 'service', 'said'],

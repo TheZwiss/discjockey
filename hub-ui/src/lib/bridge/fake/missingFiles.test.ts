@@ -148,7 +148,7 @@ describe('the scenario missing_files', () => {
     expect((await detail(set.parked)).missing!.hint).toBe(HINT_PLACE);
     expect((await detail(set.parked)).missing!.hint_library).toBe(HINT_PLACE_LIBRARY);
     expect((await detail(set.plain)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY);
-    expect((await detail(set.plain)).missing!.line).toMatch(/^Missing since \d+ \w{3}\. It was in /);
+    expect((await detail(set.plain)).missing!.line).toMatch(/^Missing since \d+ \w{3}( \d{4})?\. It was in /);  // the day has its year once that is last year
     // hidden: To-do lists it only under Show hidden, which the hint names
     expect((await detail(set.hidden)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY_HIDDEN);
   });

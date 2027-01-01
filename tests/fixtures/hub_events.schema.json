@@ -185,6 +185,21 @@
         },
         "unit": {
           "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "left_text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -498,6 +513,12 @@
         },
         "count": {
           "type": "string"
+        },
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [

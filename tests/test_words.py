@@ -325,6 +325,7 @@ def test_the_import_card_says_each_phase_with_counts_where_it_counts():
     assert words.import_share("scan", 0, 0) is None and words.import_share("link", 0, 0) is None
     assert words.import_share("tags", 0, 0) is None  # no files in the phase: nothing to fill
     assert words.import_share("sound", 1600, 1500) == 1.0  # a phase never fills past the bar
+    assert words.done_share(-1, 10) == 0.0 and words.done_share(3, -1) is None
 
 
 def test_a_stopped_or_finished_import_counts_its_files_in_the_singular_and_with_thousands():

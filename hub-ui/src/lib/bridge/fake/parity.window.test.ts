@@ -11,7 +11,7 @@ import { readBlockIn } from '../../stores/hub';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow } from '../types';
-import { fromLine, lengthLine, liveUsage, stepsFor } from '../../../pages/sync/cardState';
+import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
 import { artistTitle, duration } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
@@ -154,6 +154,8 @@ const ENGINE_ONLY_FNS = new Set([
   // a running batch's words (V6.5/V6.6): the window's `runLabel` / `aiffRunLabel` say the lead alone and count in the
   // panels' templates
   'batch_progress',
+  // the download's amount and time left in words (V6.7/V6.8, E7c3): SyncCard.svelte and cardState build them inline
+  'progress_text', 'seconds_left_text',
   // the one line a command prints over a finished batch: the window shows the number and words of `end`
   'batch_line',
   // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`
@@ -259,6 +261,7 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   from_text: (source: string, how: SourceHow | null) => fromLine(source, how)?.text ?? null,
   length_check_text: (file_duration_s: number, track_duration_s: number, ok: boolean) =>
     lengthLine({ file_duration_s, track_duration_s, ok }),
+  done_share: (done: number, total: number) => upgradeProgress({ done, total, name: null }).share,
   usage_text: (service: string, used: number, allowance: number) =>
     liveUsage(null, { [service]: { used, allowance } })[0],
   // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
