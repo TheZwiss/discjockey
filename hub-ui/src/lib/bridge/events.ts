@@ -1,5 +1,5 @@
 // Engine and hub events, exactly as tests/fixtures/hub_events.schema.json (spec §6.4, contract "Events").
-import type { AppUpdate, Blocks, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result } from './types';
+import type { AppUpdate, Blocks, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result, ResultBadge } from './types';
 
 export type SourceTrack = { id: string; title: string; artists: string[]; album: string; image_url: string | null;
   duration_ms: number; isrc: string | null; service: string; link: string | null; streamable: boolean;
@@ -40,8 +40,9 @@ export type HubEvent =
       text?: string | null }
   /** `text`: "Qobuz 12 of 60 today" (a log written before it lacks it) */
   | { type: 'AccountUsage'; service: string; used: number; allowance: number; text?: string }
-  /** `steps`: as at the song's start (a log written before it lacks it) */
-  | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[] }
+  /** `steps`: as at the song's start; `badge`: what the finished song's card says of the result, as `run()`'s rows
+   *  carry it (a log written before them lacks both) */
+  | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[]; badge?: ResultBadge }
   | { type: 'RunFinished'; exit_code: number; report_path: string }
   | { type: 'Message'; level: 'info' | 'warning' | 'debug'; text: string }
   | { type: 'ReadingPlaylist'; index: number; total: number; folder: string }
@@ -93,7 +94,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s', 'source_name', 'from_text'],
   Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok', 'text'],
   AccountUsage: ['type', 'service', 'used', 'allowance', 'text'],
-  ActionFinished: ['type', 'action', 'result', 'steps'],
+  ActionFinished: ['type', 'action', 'result', 'steps', 'badge'],
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],

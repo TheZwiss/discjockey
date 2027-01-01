@@ -1,11 +1,14 @@
 import dataclasses
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from discjockey import events
-from discjockey.hub import jobs, shapes
+from discjockey.cli import follow
+from discjockey.hub import jobs, shapes, views
 from discjockey.models import Action, SourceTrack
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -70,6 +73,32 @@ def test_a_song_s_events_carry_their_words():
     assert (started.text, started.after_text) == ("Searching", "after that 2 more")
     assert events.ActionFinished(ACTION, RESULT).steps == started.steps
     assert json.loads(jobs.event_json(started))["steps"] == list(started.steps)
+
+
+def test_a_finished_song_carries_its_badge_and_a_followed_job_gets_the_same_one():
+    finished = events.ActionFinished(ACTION, RESULT)
+    assert finished.badge == views.result_badge(dataclasses.asdict(RESULT))
+    assert shapes.validate(finished.badge, "ResultBadge") == []
+    line = json.loads(jobs.event_json(finished))
+    assert line["badge"] == finished.badge and "badge" not in line["result"]  # a report stores the result alone
+    assert follow.revive(line) == finished
+    del line["badge"]  # a log written before the field
+    assert follow.revive(line).badge == finished.badge
+
+
+def test_the_events_import_alone_and_load_the_views_only_for_a_finished_song():
+    """`views` takes most of a second and most of the engine: neither `events` nor `execute` may load it at import, and
+    a fresh process must be able to make the event that does (an import circle would show here)."""
+    code = """
+import sys
+from discjockey import events, execute
+from discjockey.models import Action, SourceTrack
+assert "discjockey.hub.views" not in sys.modules
+action = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("X",), "", None, 0, None), (0, 0))
+print(events.ActionFinished(action, events.Result("missing", "A", "X", "T", "t1")).badge["text"])
+"""
+    done = subprocess.run([sys.executable, "-c", code], cwd=FIXTURES.parents[1], capture_output=True, text=True)
+    assert (done.returncode, done.stdout) == (0, "NOT FOUND\n"), done.stderr
 
 
 def test_a_step_carries_its_words():

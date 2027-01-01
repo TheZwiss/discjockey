@@ -9,11 +9,12 @@ from .report import folder_label
 from .words import step_doing
 
 VERBS = {"adopt_bought": "Adding bought file", "acquire": "Downloading", "upgrade": "Looking for a better version"}
-SHORT = {"new_lossless": "lossless", "new_not_lossless": "not lossless", "fake": "fake lossless",
-         "upgrade_ready": "better version found, waiting for you", "checked": "no better version yet",
-         "bought": "bought file added",
-         "redownloaded": "downloaded again", "missing": "not found",
-         "queued": "waiting for the next run", "errors": "error"}
+# What happened to a finished song, where its badge doesn't say it: these sections' badges name a quality, or (a queued
+# song's) nothing but the section
+HAPPENED = {"checked": "no better version yet", "bought": "bought file added", "redownloaded": "downloaded again",
+            "queued": "waiting for the next run"}
+# The sections whose note adds to those words: where a file is from, why a song waits or failed
+NOTED = ("errors", "queued", "fake", "new_not_lossless", "new_lossless", "upgrade_ready")
 
 
 class ConsolePrinter:
@@ -107,9 +108,9 @@ class ConsolePrinter:
             self._status("    " + " · ".join(part for part in parts if part))
         elif isinstance(event, Waiting):
             self._status(f"    {event.label}: {event.remaining:.0f} s")
-        elif isinstance(event, ActionFinished):
-            r = event.result
-            note = f" ({r.note})" if r.note and r.section in ("errors", "queued", "fake",
-                                                                 "new_not_lossless", "new_lossless",
-                                                                 "upgrade_ready") else ""
-            self._line(f"    -> {SHORT.get(r.section, r.section)}{note}")
+        elif isinstance(event, ActionFinished):  # what the window's card says: the badge and the words beside it
+            r, badge, happened = event.result, event.badge, HAPPENED.get(event.result.section)
+            # a badge that speaks of no quality only names its section, so what happened stands in for it
+            said = (happened, badge["text"], badge["line_text"]) if badge["quality"] else (happened or badge["text"],)
+            note = f" ({r.note})" if r.note and r.section in NOTED else ""
+            self._line(f"    -> {' · '.join(words for words in said if words)}{note}")

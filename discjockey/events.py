@@ -3,18 +3,18 @@
 The core never prints. It calls `emit(event)` with one of the records below; a front end decides how to show it.
 
 An event that says something in words fills it itself: a field the emitter never passes (`_own`), set in
-`__post_init__` from the event's own fields by a function of `words`. So every emitter keeps its call, no event goes
-out without its words, and no front end words it again. A log written before such a field still reads: the schema
-does not require it (`may_be_absent`). `__post_init__` runs on the thread that emits, a download's too, so it only
-words what it was given: no I/O, no lock. The one word an emitter passes is `Progress.left_text`: how long a download
-still takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one
-amount.
+`__post_init__` from the event's own fields by a function of `words` (a finished song's badge by `hub.views`, which
+words it through `words`). So every emitter keeps its call, no event goes out without its words, and no front end
+words it again. A log written before such a field still reads: the schema does not require it (`may_be_absent`).
+`__post_init__` runs on the thread that emits, a download's too, so it only words what it was given: no I/O, no lock.
+The one word an emitter passes is `Progress.left_text`: how long a download still takes comes from its rate, which the
+`Tracker` measures where the bytes arrive, and one event holds only one amount.
 """
 from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -33,6 +33,13 @@ def _words():
     imports this module. A process that emits has `words` loaded long before its first event, so this is a lookup."""
     from . import words
     return words
+
+
+def _views():
+    """`hub.views`, for the event that carries a badge. Imported at the call like `words`: `views` imports most of the
+    engine, which imports this module, and a process that only reads events needs none of it."""
+    from .hub import views
+    return views
 
 
 class Cancelled(BaseException):
@@ -260,13 +267,17 @@ class AccountUsage:
 
 @dataclass(frozen=True)
 class ActionFinished:
-    """A song is done. `steps`: as at its start, so that its finished bar can stand once the next song has begun."""
+    """A song is done. `steps`: as at its start, so that its finished bar can stand once the next song has begun.
+    `badge`: what its card says of the result (`views.result_badge`, the `ResultBadge` shape), the same a run's row gets
+    when the run is read; it belongs to the event, not to the `Result` a report stores."""
     action: Action
     result: Result
     steps: tuple[str, ...] = _own(())
+    badge: dict = _own(None)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", _words().step_names(self.action.kind))
+        object.__setattr__(self, "badge", _views().result_badge(asdict(self.result)))
 
 
 @dataclass(frozen=True)

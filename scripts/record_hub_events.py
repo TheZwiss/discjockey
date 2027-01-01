@@ -6,6 +6,9 @@ The run uses the real engine and the real hub (HubApi, jobs, run.prepare/execute
 the real SharedPacer with its countdowns) in a throw-away folder. Only the outside world is faked: Spotify answers from a
 list, Qobuz and YouTube "download" files made here with ffmpeg, and the pauses don't really wait. No network.
 Needs ffmpeg. Two recordings: a whole sync, and one stopped by "Stop safely" during the third action.
+
+Any ffmpeg version records the same events (only the report's file name has the time in it): what an encoder happens to
+write never reaches a number in them (`SENT_BYTES`, `STREAM_SAMPLES`).
 """
 from __future__ import annotations
 
@@ -13,9 +16,11 @@ import dataclasses
 import functools
 import itertools
 import json
+import math
 import os
 import random
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,6 +31,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+
+from mutagen.flac import FLAC  # noqa: E402
 
 from discjockey import events as ev, execute, run  # noqa: E402
 from discjockey.sources import spotify  # noqa: E402
@@ -43,6 +50,12 @@ FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 SHOWN_ROOT = "/Users/you/Music/Discjockey"
 ID1, ID2 = "0DiscjockeyExampleList", "3DiscjockeyExampleList"
 SECONDS = 12  # every track is this long (31 for the one with a weekly check: alignment needs 30 s)
+# What the fake services send, in bytes: each file is padded to its size, so the download's numbers and the stream's
+# bitrate don't follow the encoder (its version decides how much it writes)
+SENT_BYTES = {"112233": 1_400_000, "445566": 3_500_000, "nZ3pT0rB3n1": 400_000}
+# The AAC stream ends on a whole frame (1024 samples) and its edit list counts in samples, so every ffmpeg converts the
+# same number of them: versions differ in whether they cut a last frame's padding off
+STREAM_SAMPLES = math.ceil(SECONDS * 44100 / 1024) * 1024
 
 
 def t(tid, artist, title, seconds=SECONDS, isrc=None):
@@ -155,14 +168,32 @@ def build(root: Path, audio: Path) -> Paths:
     return paths
 
 
+def pad(path: Path, size: int) -> None:
+    """Makes a FLAC or M4A file exactly `size` bytes long, its audio as it was: a longer FLAC padding block, or a `free`
+    box at the end of the M4A."""
+    if path.suffix == ".flac":
+        FLAC(path).save(padding=lambda info: 0)
+    spare = size - path.stat().st_size
+    if spare < 8:
+        raise ValueError(f"{path.name} is {path.stat().st_size:,} bytes, too long to pad to {size:,}: raise SENT_BYTES")
+    if path.suffix == ".flac":
+        FLAC(path).save(padding=lambda info: spare)
+    else:
+        with open(path, "ab") as f:
+            f.write(struct.pack(">I4s", spare, b"free") + bytes(spare - 8))
+
+
 def make_audio(folder: Path) -> dict[str, Path]:
     folder.mkdir()
     flac = ["-c:a", "flac"]
     aac = ["-af", "lowpass=f=16000", "-c:a", "aac", "-b:a", "128k"]
+    stream = ["-af", f"lowpass=f=19800,atrim=end_sample={STREAM_SAMPLES}", "-c:a", "aac", "-b:a", "256k",
+              "-movie_timescale", "44100"]
     files = {"112233": noise(folder / "gimme.flac", SECONDS, 1, flac),
              "445566": noise(folder / "naughty.flac", 31, 2, flac),
-             "nZ3pT0rB3n1": noise(folder / "nonstop.m4a", SECONDS, 3, ["-af", "lowpass=f=19800", "-c:a", "aac",
-                                                                       "-b:a", "256k"])}
+             "nZ3pT0rB3n1": noise(folder / "nonstop.m4a", SECONDS + 1, 3, stream)}  # a second more than `atrim` keeps
+    for sent_id, path in files.items():
+        pad(path, SENT_BYTES[sent_id])
     noise(folder / "weekend.aiff", SECONDS, 4, ["-c:a", "pcm_s16be"])
     lossy = noise(folder / "naughty.m4a", 31, 2, aac)
     ffmpeg("-i", str(lossy), "-c:a", "pcm_s16be", str(folder / "naughty_lossy.aiff"))

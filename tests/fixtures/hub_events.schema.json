@@ -367,6 +367,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "badge": {
+          "type": "object"
         }
       },
       "required": [

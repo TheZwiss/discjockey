@@ -81,8 +81,8 @@ describe('cardState with the recorded sync', () => {
   it('downloads with percent and MB strings', () => {
     const d = [dl1, dl1 + 1, dl1 + 2, dl1 + 3].map((l) => L(l).card);
     expect(d.map((c) => c.kind === 'downloading' && c.percent)).toEqual([25, 50, 75, 100]);
-    expect(d.map((c) => c.kind === 'downloading' && c.doneMB)).toEqual(['0.3', '0.7', '1.0', '1.3']);
-    expect(d.every((c) => c.kind === 'downloading' && c.totalMB === '1.3' && c.source === 'qobuz')).toBe(true);
+    expect(d.map((c) => c.kind === 'downloading' && c.doneMB)).toEqual(['0.3', '0.7', '1.1', '1.4']);
+    expect(d.every((c) => c.kind === 'downloading' && c.totalMB === '1.4' && c.source === 'qobuz')).toBe(true);
     expect(d[0].kind === 'downloading' && d[0].secondsLeft).toBeNull();   // rate unknown on the first sample
     expect(d[1].kind === 'downloading' && d[1].secondsLeft).toBe(2);
     expect(stepIndex(d[0])).toBe(1);

@@ -1,7 +1,8 @@
 // Fake mode only: what the engine says of a run at work (`ActionStarted`, `StepChanged`, `ActionFinished.steps`,
 // `SourceChosen`, `Checked`, `AccountUsage`, `Progress`, `BatchProgress.share`), as discjockey/words.py makes it (parity
 // cases `song_*`, `step_*`, `from_*`, `length_*`, `usage_*`, `progress_*`, `share_*`, `left_*`), and the badge of a
-// finished song (`badge_*`). A replayed event brings its own words from the recorded log.
+// finished song (`ActionFinished.badge`, a run's rows; `badge_*`). A replayed event brings its own words from the
+// recorded log.
 import { sourceHowWords } from '../../copy';
 import { artistTitle, duration } from '../../format';
 import type { HubEvent, Step } from '../events';
@@ -124,6 +125,8 @@ export function resultBadge(res: Pick<Result, 'section'> & Partial<Result>): Res
 /** An event the fake makes by hand, with the words the engine's own event would fill. */
 export function withWords(event: HubEvent): HubEvent {
   switch (event.type) {
+    case 'ActionFinished':
+      return { ...event, badge: resultBadge(event.result) };
     case 'StepChanged':
       return { ...event, ...stepWords(event.step) };
     case 'SourceChosen':

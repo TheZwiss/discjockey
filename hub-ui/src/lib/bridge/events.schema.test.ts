@@ -7,6 +7,7 @@ import movesRaw from '$fixtures/hub_events_moves.jsonl?raw';
 import importRaw from '$fixtures/hub_events_import.jsonl?raw';
 import { ACTION_FIELDS, EVENT_FIELDS, EVENT_TYPES, RESULT_FIELDS, TRACK_FIELDS } from './events';
 import { phaseLine, phaseShare } from './fake/importWords';
+import { withWords } from './fake/runWords';
 
 const lines = (raw: string) => raw.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
 const streams = { sync: lines(syncRaw), stopped: lines(stoppedRaw), moves: lines(movesRaw), import: lines(importRaw) };
@@ -43,6 +44,13 @@ describe('event schema', () => {
       if (e.action) for (const k of Object.keys(e.action)) expect(ACTION_FIELDS as readonly string[]).toContain(k);
       if (e.action?.track) for (const k of Object.keys(e.action.track)) expect(TRACK_FIELDS as readonly string[]).toContain(k);
       if (e.type === 'ActionFinished') for (const k of Object.keys(e.result)) expect(RESULT_FIELDS as readonly string[]).toContain(k);
+    }
+  });
+  it("the fake gives a finished song the badge the engine recorded", () => {
+    const finished = [...streams.sync, ...streams.stopped].filter((e) => e.type === 'ActionFinished');
+    expect(finished.length).toBeGreaterThan(0);
+    for (const { badge, ...e } of finished) {
+      expect(withWords(e), e.result.title).toEqual({ ...e, badge });
     }
   });
   it("the fake says an import's phase as the engine recorded it", () => {

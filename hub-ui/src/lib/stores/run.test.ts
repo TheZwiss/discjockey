@@ -75,15 +75,17 @@ describe('reduceRun with the recorded sync', () => {
     expect(other).toBe(at);
   });
   it('smooths the download rate from the last two Progress events', () => {
-    // "non stop" downloads 90173 bytes a sample; its first sample is at sync[i]
-    const i = lineOf(sync, (e) => e.type === 'Progress' && e.step === 'download' && e.done === 90173) - 1;
+    // the download of "non stop" comes in four equal parts, a Progress each; its first is sync[i]
+    const id = planned.find((a) => a.title === 'non stop')!.track_id;
+    const i = lineOf(sync, (e) => e.type === 'Progress' && e.step === 'download' && e.track_id === id) - 1;
+    const part = (sync[i] as Extract<HubEvent, { type: 'Progress' }>).done;
     let s2 = feed(sync.slice(0, i));
     s2 = reduceRun(s2, sync[i], 1000);
     expect(s2.progress?.rate).toBeNull();
     s2 = reduceRun(s2, sync[i + 1], 2000);
-    expect(s2.progress?.rate).toBeCloseTo(90173, 0);
+    expect(s2.progress?.rate).toBeCloseTo(part, 0);                 // a part in a second
     s2 = reduceRun(s2, sync[i + 2], 2500);
-    expect(s2.progress?.rate).toBeCloseTo(0.3 * 180346 + 0.7 * 90173, 0);
+    expect(s2.progress?.rate).toBeCloseTo(0.3 * 2 * part + 0.7 * part, 0);   // then a part in half a second
   });
   it('events of another job are ignored', () => {
     const fin = reduceRun(feed(sync.slice(0, 66)), { type: 'JobFinished', job_id: 'job:00000063', kind: 'hide', ok: true,

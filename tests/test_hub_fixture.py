@@ -1,13 +1,14 @@
 """The recorded event streams the window's tests replay, and the JSON schema of every event."""
 import importlib.util
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
 from audio_helpers import needs_ffmpeg
 
 from discjockey import events as events_module
-from discjockey.hub import jobs
+from discjockey.hub import jobs, views
 from discjockey.hub.registry import ProgressReducer, Registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -131,6 +132,12 @@ def test_a_recorded_sync_starts_from_qobuzs_count_and_the_first_download_adds_on
         i for i, e in enumerate(run) if e["type"] == "RunStarted")
 
 
+@pytest.mark.parametrize("name", ["hub_events_sync.jsonl", "hub_events_stopped.jsonl"])
+def test_every_recorded_finished_song_has_the_badge_of_its_result(name):
+    finished = [e for e in lines(name) if e["type"] == "ActionFinished"]
+    assert finished and all(e["badge"] == views.result_badge(e["result"]) for e in finished)
+
+
 def test_the_stopped_sync_ends_with_130():
     events = lines("hub_events_stopped.jsonl")
     assert [e["exit_code"] for e in events if e["type"] == "RunFinished"] == [130]
@@ -150,3 +157,10 @@ def collapse(events):
 def test_the_fixture_comes_from_the_current_code(tmp_path):
     fresh = [json.loads(line) for line in script.record(tmp_path)]
     assert collapse(fresh) == collapse(lines("hub_events_sync.jsonl"))
+    # the run as it was stored: its rows hold no badge, and reading it gives each song the one its event had
+    [report] = (tmp_path / "Music" / ".discjockey" / "reports").glob("*.json")
+    stored = json.loads(report.read_text(encoding="utf-8"))
+    assert all("badge" not in row for row in stored["results"])
+    detail = views.run_detail(report.stem, stored, {"tracks": {}}, date(2026, 10, 16))
+    rows = {row["track_id"]: row["badge"] for section in detail["sections"].values() for row in section}
+    assert rows == {e["result"]["track_id"]: e["badge"] for e in fresh if e["type"] == "ActionFinished"}

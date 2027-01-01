@@ -1,5 +1,7 @@
 import io
 
+import pytest
+
 from discjockey.console import ConsolePrinter
 from discjockey.events import (
     AccountUsage, ActionFinished, ActionStarted, BatchProgress, Checked, Message, Progress, Result, SourceChosen,
@@ -18,10 +20,29 @@ def printer(verbose=False):
 def test_action_lines():
     p, out = printer()
     p(ActionStarted(3, 12, A))
-    p(ActionFinished(A, Result("new_lossless", "Hard_Bounce", "Artist", "Song", "t1", "Qobuz FLAC · verified lossless")))
+    p(ActionFinished(A, Result("new_lossless", "Hard_Bounce", "Artist", "Song", "t1", "Qobuz FLAC · verified lossless",
+                               "lossless")))
     text = out.getvalue()
     assert "[3/12] Downloading [Hard_Bounce] Artist - Song\n" in text
-    assert "-> lossless (Qobuz FLAC · verified lossless)\n" in text
+    assert "-> LOSSLESS · full spectrum up to 22 kHz (Qobuz FLAC · verified lossless)\n" in text
+
+
+@pytest.mark.parametrize("result, said", [
+    # the badge and the words beside it, as the window's card says them
+    (dict(section="new_not_lossless", status="not_lossless", cutoff_hz=16000), "16.0 kHz · audibly lossy"),
+    (dict(section="errors", error_kind="network"), "NO INTERNET · tried again next run"),
+    (dict(section="missing", status="missing", error_kind="not_found"), "NOT FOUND"),
+    # and what happened, where the badge only speaks of the quality
+    (dict(section="bought", status="lossless"), "bought file added · LOSSLESS · full spectrum up to 22 kHz"),
+    (dict(section="redownloaded", status="not_lossless", cutoff_hz=19500),
+     "downloaded again · 19.5 kHz · lossy, hard to hear"),
+    (dict(section="checked", status="not_lossless", cutoff_hz=16000),
+     "no better version yet · 16.0 kHz · audibly lossy"),
+])
+def test_a_finished_song_says_what_its_card_says(result, said):
+    p, out = printer()
+    p(ActionFinished(A, Result(folder="Hard_Bounce", artist="Artist", title="Song", track_id="t1", **result)))
+    assert out.getvalue() == f"    -> {said}\n"
 
 
 def test_upgrade_lines_say_better_version_since_it_can_be_a_256_kbps_stream():
@@ -33,8 +54,8 @@ def test_upgrade_lines_say_better_version_since_it_can_be_a_256_kbps_stream():
     p(ActionFinished(u, Result("checked", "Hard_Bounce", "Artist", "Song", "t1", "")))
     text = out.getvalue()
     assert "[1/2] Looking for a better version [Hard_Bounce] Artist - Song\n" in text
-    assert "-> better version found, waiting for you (lines up)\n" in text
-    assert "-> no better version yet" in text and "lossless" not in text
+    assert "-> UPGRADE READY · a better version waits for you (lines up)\n" in text
+    assert "-> no better version yet\n" in text and "lossless" not in text
 
 
 def test_progress_and_pauses_overwrite_one_line():
@@ -127,11 +148,12 @@ def test_a_song_keeps_its_source_its_length_check_and_the_count_as_lines():
     p(StepChanged("t1", "download"))
     p(AccountUsage("qobuz", 13, 60))
     p(Checked("t1", 192.0, 192.0, "flac", True))
-    p(ActionFinished(A, Result("new_lossless", "Hard_Bounce", "Artist", "Song", "t1", "")))
+    p(ActionFinished(A, Result("new_lossless", "Hard_Bounce", "Artist", "Song", "t1", "", "lossless")))
     lines = [line.split("\r")[-1] for line in out.getvalue().split("\n")]
     assert lines == ["Qobuz 12 of 60 today", "[1/1] Downloading [Hard_Bounce] Artist - Song",
                      "    Qobuz · exact Qobuz track", "    Qobuz 13 of 60 today",
-                     "    Length matches (3:12 = playlist 3:12)", "    -> lossless", ""]
+                     "    Length matches (3:12 = playlist 3:12)",
+                     "    -> LOSSLESS · full spectrum up to 22 kHz", ""]
 
 
 def test_a_length_that_differs_is_a_warning_and_an_unknown_one_prints_nothing():
