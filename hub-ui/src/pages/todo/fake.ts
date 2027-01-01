@@ -206,6 +206,9 @@ const fake: PageFake = {
     // t2, a song with a file, is on Never download: Allow downloads under the foot's other buttons. Open with
     // #/todo?track=t2.
     'never-with-file'(s) { s.never.push('t2'); },
+    // t17, a song with a file and a "Wrong song?" button, is on Never download: the dialog's "None of these" is blocked,
+    // with Allow downloads beside the reason. Open with #/todo?track=t17.
+    'wrong-song-never'(s) { s.never.push('t17'); },
     // t2 (Armin Hermann – Get Naughty) has an upgrade that doesn't match: no Swap, "Add as new file" is primary.
     // Open with #/todo?track=t2.
     'upgrade-mismatch'(s) {

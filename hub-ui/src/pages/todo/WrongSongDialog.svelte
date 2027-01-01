@@ -1,11 +1,13 @@
 <script lang="ts">
   // "Wrong song?" / "Find a version" dialog (Task 67 part B, spec §6.6): candidates with ▶ preview, Use this,
-  // Use link, None of these; the download's progress while a use job runs (the dialog can't be closed then).
-  import { onDestroy, untrack } from 'svelte';
+  // Use link, None of these; the download's progress while a use job runs (the dialog can't be closed then). It follows
+  // its song: a change to the library reads it again, so its buttons and what they send are never yesterday's.
+  import { untrack } from 'svelte';
   import type { TrackDetail } from '$lib/bridge/types';
-  import { Button, Dialog, ProblemCard, ProgressBar, Spinner, TextField, WriteButton } from '$lib/components';
+  import { Button, Dialog, Hint, ProblemCard, ProgressBar, Spinner, TextField, WriteButton } from '$lib/components';
+  import AllowDownloads from '$lib/decisions/AllowDownloads.svelte';
   import { artistTitle, duration } from '$lib/format';
-  import { networkReadsAllowed } from '$lib/stores/hub';
+  import { filesVersion, networkReadsAllowed } from '$lib/stores/hub';
   import { run } from '$lib/stores/run';
   import { NOTHING_FOUND, SEARCHING, SEARCH_BLOCKED, lengthText, progressText, progressValue } from './candidates';
   import { VersionsFlow } from './versionsFlow.svelte';
@@ -14,16 +16,21 @@
     { track: TrackDetail; onclose: () => void; flow?: VersionsFlow } = $props();
 
   let open = $state(true);
+  const song = $derived(flow.song);
   const blocked = $derived(!$networkReadsAllowed);
   const mine = $derived(flow.job === 'use' || flow.job === 'link'
-    ? $run.job_track_id === track.track_id && ($run.job_kind === 'use_candidate' || $run.job_kind === 'use_link')
+    ? $run.job_track_id === song.track_id && ($run.job_kind === 'use_candidate' || $run.job_kind === 'use_link')
     : false);
 
   $effect(() => {
     const allowed = $networkReadsAllowed;
     untrack(() => flow.searchWhen(allowed));
   });
-  onDestroy(() => flow.hush());
+  $effect(() => {
+    const version = $filesVersion;
+    untrack(() => flow.rereadWhenChanged(version));
+  });
+  $effect(() => () => flow.leave());
 
   function close() { flow.hush(); onclose(); }
   /** A download or decision that ended well closes the dialog. */
@@ -32,10 +39,10 @@
   }
 </script>
 
-<Dialog bind:open title="Pick another version: {artistTitle(track.artist, track.title)}" width={760}
+<Dialog bind:open title="Pick another version: {artistTitle(song.artist, song.title)}" width={760}
   busy={flow.job !== null} onclose={close}>
-  <div class="body" data-test="wrong-song-dialog" data-track={track.track_id}>
-    <p class="sub">This song: {duration(flow.res?.track_duration_s ?? track.duration_s)} · sorted by how well they match · ▶
+  <div class="body" data-test="wrong-song-dialog" data-track={song.track_id}>
+    <p class="sub">This song: {duration(flow.res?.track_duration_s ?? song.duration_s)} · sorted by how well they match · ▶
       plays a 20-second preview</p>
 
     {#if blocked && !flow.res}
@@ -104,12 +111,19 @@
         <WriteButton size="sm" busy={flow.job === 'link'}
           disabled={!flow.link.trim() || (flow.job !== null && flow.job !== 'link')}
           onclick={() => closeAfter(flow.useLink())} data-test="use-link">Use link</WriteButton>
-        <!-- the song's "None of these", when the engine offers it: blocked while its file is away -->
-        {#each track.actions as a (a.id)}
+        <!-- the song's "None of these", when the engine offers it; blocked, it says why under the row, and beside that
+             stands the way out of Never download, which the reason names -->
+        {#each song.actions as a (a.id)}
           {#if a.id === 'reject_current'}
             <WriteButton size="sm" variant="secondary" busy={flow.job === 'none'} disabled={flow.noneOff(a)}
-              title={a.blocked_text ?? undefined} onclick={() => closeAfter(flow.none())}
+              aria-describedby={a.blocked_text ? 'none-why' : undefined} onclick={() => closeAfter(flow.none())}
               data-test="none-of-these">{a.label}</WriteButton>
+            {#if a.blocked_text}
+              <div class="why">
+                <Hint id="none-why" text={a.blocked_text} wrap data-test="none-why" />
+                <AllowDownloads track_id={song.track_id} actions={song.actions} compact />
+              </div>
+            {/if}
           {/if}
         {/each}
       </div>
@@ -146,6 +160,7 @@
   .progress { display: flex; flex-direction: column; gap: var(--s-1); }
   .msg { color: var(--q-weak); margin: 0; }
   .link { display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--s-2); }
-  .linkrow { display: flex; gap: var(--s-2); align-items: center; }
-  .linkrow :global(:first-child) { flex: 1; min-width: 0; }
+  .linkrow { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+  .linkrow > :global(:first-child) { flex: 1; min-width: 0; }
+  .why { flex-basis: 100%; display: flex; gap: var(--s-3); align-items: center; justify-content: space-between; }
 </style>

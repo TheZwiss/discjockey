@@ -11,7 +11,6 @@ import type { PlaylistService, ReadStatus, TrackAiff } from '../types';
 import { artistTitle, duration } from '../../format';
 import { saveHeadline } from '../../../pages/playlists/tidyModel';
 import { aiffBlocked } from '../../decisions/aiffModel';
-import { NONE_CONFIRM } from '../../../pages/todo/candidates';
 import {
   sameTrackWhy,
 } from '../../decisions/decisionModel';
@@ -71,6 +70,8 @@ const ENGINE_ONLY_FNS = new Set([
   'row_wait', 'crate_labels', 'bought_name', 'bought_name_text',
   // what a To-do group's "all" button selects (V6.2, window W1b1b): the page selects the sent `all.ids`
   'group_all_ids',
+  // the question of "None of these" (V6.4): the dialog shows `reject_preview`'s `confirm`
+  'reject_confirm',
   // To-do's filter strip and a row's away mark (V6.3/V6.4, window W3b1b): the strip takes `filters`, `AwayTag` takes the
   // row's sent `away`
   'todo_filters', 'away_mark', 'todo_row_state',
@@ -151,10 +152,6 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   source_how_text: sourceHowWords,
   // "None of these"'s question (FX3-E3b): the window's fixed words never knew of a waiting version, so with one their body
   // is not the window's to say
-  reject_confirm: (parked: string | null) => {
-    const { body, ...rest } = NONE_CONFIRM;
-    return parked ? rest : { ...rest, body };
-  },
   song_length: duration,
   same_track_short: sameTrackWhy,
   // the save question's heading counts the rows its list shows while the person switches renames: the sentence stays the window's

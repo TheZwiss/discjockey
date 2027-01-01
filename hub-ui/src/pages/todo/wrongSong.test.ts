@@ -1,17 +1,19 @@
 // "Wrong song?" (WrongSongDialog and the VersionsFlow it draws), rendered on the server over the fake backend: the rows
-// draw what the engine sent, "None of these" is the song's own action, a running sync and a protected upload take the
-// offers away, and a preview nobody waits for never starts.
+// draw what the engine sent, "None of these" is the song's own action with the engine's question and its reason, the
+// dialog follows its song when the library changes, a running sync and a protected upload take the offers away, and a
+// preview nobody waits for never starts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import WrongSongDialog from './WrongSongDialog.svelte';
-import { NONE_CONFIRM } from './candidates';
 import { VersionsFlow } from './versionsFlow.svelte';
 import { _resetBridge, api, installBridge } from '$lib/bridge/client';
 import { dispatch } from '$lib/bridge/events';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
 import { failed } from '$lib/bridge/fake/problemWords';
-import type { Candidate, PreviewAnswer, Res, TrackDetail } from '$lib/bridge/types';
-import { answerConfirm, confirmRequest } from '$lib/components/confirm';
+import { SEARCH_GAP } from '$lib/bridge/fake/questions';
+import type { Candidate, JobStart, PreviewAnswer, RejectPreview, Res, TrackDetail, TrackAnswer } from '$lib/bridge/types';
+import { answerConfirm, confirmRequest, type ConfirmOptions } from '$lib/components/confirm';
+import { AllowFlow } from '$lib/decisions/flows.svelte';
 import { _resetJobs } from '$lib/stores/jobs';
 import { toasts } from '$lib/stores/toasts';
 
@@ -56,14 +58,25 @@ const row = (html: string, key: string) =>
 /** The opening tag of the element with `data-test`, or null. */
 const tag = (html: string, test: string) => html.match(new RegExp(`<button[^>]*data-test="${test}"[^>]*>`))?.[0] ?? null;
 const press = (yes: boolean) => {
-  const asked: string[] = [];
+  const asked: ConfirmOptions[] = [];
   const stop = confirmRequest.subscribe((p) => {
     if (!p) return;
-    asked.push(p.title);
+    asked.push(p);
     queueMicrotask(() => { stop(); answerConfirm(yes); });
   });
   return asked;
 };
+/** Answers a call of `name` when the test says so, in the order asked. */
+function held<A>(name: 'track' | 'reject_preview') {
+  const answers: ((r: A) => void)[] = [];
+  vi.spyOn(api, name).mockImplementation(() => new Promise<never>((resolve) => answers.push(resolve as never)));
+  return answers;
+}
+/** A song as the engine answers a read of it. */
+const read = (t: TrackDetail): Res<TrackAnswer> => ({ ok: true, track: t });
+/** The song with "None of these" blocked, and why. */
+const blockedBy = (t: TrackDetail, why: string): TrackDetail => ({ ...t, actions: t.actions.map((a) => (
+  a.id === 'reject_current' ? { ...a, blocked: true, blocked_text: why } : a)) });
 
 describe('a version draws what the engine sent', () => {
   // facts that no rule of the window's could read these words from
@@ -139,25 +152,172 @@ describe('"None of these"', () => {
     expect(fileless.path).toBeFalsy();
     expect(tag(draw(fileless, new VersionsFlow(() => fileless)), 'none-of-these')).toBeNull();
   });
-  it('is off with the sent reason while the action is blocked', async () => {
-    const t = await song();
-    const blocked = { ...t, actions: t.actions.map((a) => (a.id === 'reject_current'
-      ? { ...a, blocked: true, blocked_text: 'Sent away reason.' } : a)) };
-    const button = tag(draw(blocked, new VersionsFlow(() => blocked)), 'none-of-these')!;
+  it('is off with the sent reason in the dialog while the action is blocked, and says it is why', async () => {
+    const blocked = blockedBy(await song(), 'Sent away reason.');
+    const html = draw(blocked, new VersionsFlow(() => blocked));
+    const button = tag(html, 'none-of-these')!;
     expect(button).toContain('aria-disabled="true"');
-    expect(button).toContain('title="Sent away reason."');
+    expect(button).toContain('aria-describedby="none-why"');
+    expect(html).toMatch(/<p[^>]*id="none-why"[^>]*>(<!--[^>]*-->)*Sent away reason\./);
+    expect(words(html)).toContain('Sent away reason.');
+    expect(tag(html, 'allow-downloads')).toBeNull();     // nothing to allow: the song is not on Never download
   });
-  it('asks first: Cancel runs nothing, yes runs it and the dialog may close', async () => {
+  it('shows no reason while it is free', async () => {
     const t = await song();
+    const html = draw(t, new VersionsFlow(() => t));
+    expect(html).not.toContain('data-test="none-why"');
+    expect(tag(html, 'none-of-these')).not.toContain('aria-describedby');
+  });
+  it('on Never download it says why with "Allow downloads" beside it, and that turns it on in the open dialog', async () => {
+    await api.never_download(['t17'], true);
+    await vi.waitFor(async () => expect((await song()).actions.map((a) => a.id)).toContain('never_download'));
+    const t = await song();
+    const flow = await searched(t);
+    const off = draw(t, flow);
+    expect(tag(off, 'none-of-these')).toContain('aria-disabled="true"');
+    expect(words(off)).toContain(SEARCH_GAP.never);
+    const allow = tag(off, 'allow-downloads')!;
+    expect(allow).toBeDefined();
+    expect(allow).not.toContain('data-stretch');        // the dialog's small form, not a foot's wide one
+    expect(off).not.toContain('data-primary');
+    await new AllowFlow().run('t17');
+    await flow.reread();
+    const on = draw(t, flow);
+    expect(tag(on, 'none-of-these')).not.toContain('aria-disabled');
+    expect(tag(on, 'allow-downloads')).toBeNull();
+    expect(on).not.toContain('data-test="none-why"');
+  });
+  it("asks the engine's question: Cancel runs nothing, yes runs it and the dialog may close", async () => {
+    const t = await song();
+    const q = await api.reject_preview('t17');
+    if (!q.ok) throw new Error(q.message);
     const reject = vi.spyOn(api, 'reject_current');
     const flow = new VersionsFlow(() => t);
     const asked = press(false);
     expect(await flow.none()).toBe(false);
-    expect(asked).toEqual([NONE_CONFIRM.title]);
+    expect(asked).toMatchObject([q.confirm]);
     expect(reject).not.toHaveBeenCalled();
+    expect(flow.asking).toBe(false);
     press(true);
     expect(await flow.none()).toBe(true);
-    expect(reject).toHaveBeenCalledWith('t17', t.rev);
+    expect(reject).toHaveBeenCalledWith('t17', q.rev);
+  });
+  it('a refusal of the dry run is said in the dialog, and nothing is asked', async () => {
+    const t = await song();
+    const asked = press(true);
+    const reject = vi.spyOn(api, 'reject_current');
+    vi.spyOn(api, 'reject_preview').mockResolvedValue(failed('refused', 'Sent refusal.'));
+    const flow = new VersionsFlow(() => t);
+    expect(await flow.none()).toBe(false);
+    expect(flow).toMatchObject({ message: 'Sent refusal.', asking: false, job: null });
+    expect(asked).toEqual([]);
+    expect(reject).not.toHaveBeenCalled();
+  });
+  it('asks no second question while one is being fetched, and its button is off', async () => {
+    const t = await song();
+    const q = await api.reject_preview('t17');
+    const answers = held<Res<RejectPreview>>('reject_preview');
+    const flow = new VersionsFlow(() => t);
+    const first = flow.none();
+    expect(flow.asking).toBe(true);
+    expect(flow.noneOff(t.actions.find((a) => a.id === 'reject_current')!)).toBe(true);
+    expect(await flow.none()).toBe(false);
+    expect(answers).toHaveLength(1);
+    const asked = press(false);
+    answers[0](q);
+    await first;
+    expect(asked).toHaveLength(1);
+    expect(flow.asking).toBe(false);
+  });
+  it('asks nothing once the dialog is gone, or once a download of its own runs', async () => {
+    const t = await song();
+    const q = await api.reject_preview('t17');
+    const reject = vi.spyOn(api, 'reject_current');
+    const asked = press(true);
+    for (const leave of [(f: VersionsFlow) => f.leave(), (f: VersionsFlow) => { f.job = 'use'; }]) {
+      const answers = held<Res<RejectPreview>>('reject_preview');
+      const flow = new VersionsFlow(() => t);
+      const done = flow.none();
+      leave(flow);
+      answers[0](q);
+      expect(await done).toBe(false);
+      expect(flow.message).toBeNull();
+    }
+    expect(asked).toEqual([]);
+    expect(reject).not.toHaveBeenCalled();
+  });
+});
+
+describe('the song changes while the dialog is open', () => {
+  it('its buttons and the rev they send follow it', async () => {
+    const t = await song();
+    const flow = new VersionsFlow(() => t);
+    const changed = { ...blockedBy(t, 'Sent changed reason.'), rev: 'rev-2', title: 'Renamed Song', duration_s: 100 };
+    vi.spyOn(api, 'track').mockResolvedValue(read(changed));
+    const sent = vi.spyOn(api, 'use_candidate').mockResolvedValue(failed('refused', 'no') as unknown as Res<JobStart>);
+    const linked = vi.spyOn(api, 'use_link').mockResolvedValue(failed('refused', 'no') as unknown as Res<JobStart>);
+    await flow.reread();
+    const html = draw(t, flow);
+    expect(tag(html, 'none-of-these')).toContain('aria-disabled="true"');
+    expect(words(html)).toContain('Renamed Song');
+    expect(words(html)).toContain('This song: 1:40 ·');
+    await flow.search();
+    const candidate = flow.res!.candidates.find((c) => c.can_use)!;
+    await flow.use(candidate);
+    expect(sent).toHaveBeenCalledWith('t17', candidate, 'rev-2');
+    flow.link = ' https://youtu.be/x ';
+    await flow.useLink();
+    expect(linked).toHaveBeenCalledWith('t17', 'https://youtu.be/x', 'rev-2');
+  });
+  it('the library changing reads it again; the version it opened at does not', async () => {
+    const t = await song();
+    const reads = vi.spyOn(api, 'track');
+    const flow = new VersionsFlow(() => t);
+    flow.rereadWhenChanged(3);
+    flow.rereadWhenChanged(3);
+    expect(reads).not.toHaveBeenCalled();
+    flow.rereadWhenChanged(4);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(reads).toHaveBeenCalledWith('t17');
+  });
+  it('a failed read keeps the song as it was', async () => {
+    const t = await song();
+    const flow = new VersionsFlow(() => t);
+    const reads = vi.spyOn(api, 'track').mockResolvedValue(read({ ...t, rev: 'rev-2' }));
+    await flow.reread();
+    reads.mockResolvedValue(failed('changed', 'Gone.') as unknown as Res<TrackAnswer>);
+    await flow.reread();
+    expect(flow.song.rev).toBe('rev-2');
+  });
+  it('only the newest read counts, and none once the dialog is gone', async () => {
+    const t = await song();
+    const flow = new VersionsFlow(() => t);
+    const answers = held<Res<TrackAnswer>>('track');
+    const first = flow.reread();
+    const second = flow.reread();
+    answers[1](read({ ...t, rev: 'newer' }));
+    await second;
+    answers[0](read({ ...t, rev: 'older' }));
+    await first;
+    expect(flow.song.rev).toBe('newer');
+    const last = flow.reread();
+    flow.leave();
+    answers[2](read({ ...t, rev: 'after' }));
+    await last;
+    expect(flow.song.rev).toBe('newer');
+  });
+  it('a read that changes the rev does not disturb the download the dialog runs', async () => {
+    const t = await song();
+    const flow = await searched(t);
+    const sent = vi.spyOn(api, 'use_candidate');
+    const candidate = flow.res!.candidates.find((c) => c.can_use)!;
+    const done = flow.use(candidate);
+    vi.spyOn(api, 'track').mockResolvedValue(read({ ...t, rev: 'mid-job' }));
+    await flow.reread();
+    expect(flow).toMatchObject({ job: 'use', usingKey: candidate.key });
+    expect(await done).toBe(true);
+    expect(sent).toHaveBeenCalledWith('t17', candidate, t.rev);
+    expect(flow).toMatchObject({ job: null, usingKey: null, message: null });
   });
 });
 

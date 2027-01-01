@@ -15,7 +15,7 @@ vi.mock('$lib/stores/hub', async (original) => {
 
 const allow: Action = { id: 'never_download', label: 'Label, says the engine', tip_text: null, primary: false,
   blocked: false, blocked_text: null, command: '' };
-const draw = (actions: Action[]) => render(AllowDownloads, { props: { track_id: 't1', actions } }).body;
+const draw = (actions: Action[], compact = false) => render(AllowDownloads, { props: { track_id: 't1', actions, compact } }).body;
 
 describe('AllowDownloads', () => {
   it('draws the sent button, quiet, and nothing when it is not offered', () => {
@@ -26,6 +26,13 @@ describe('AllowDownloads', () => {
     expect(body).not.toContain('data-primary');
     expect(body).not.toContain('aria-disabled');
     expect(draw([{ ...allow, id: 'hide' }])).not.toContain('<button');
+  });
+  it('is a panel foot\'s wide button, or small at its own width beside a reason line', () => {
+    busy.on = false;
+    expect(draw([allow])).toContain('data-stretch');
+    const compact = draw([allow], true);
+    expect(compact).not.toContain('data-stretch');
+    expect(compact).toMatch(/class="[^"]*\bsm\b/);
   });
   it('waits while another change runs, and says why', () => {
     busy.on = true;

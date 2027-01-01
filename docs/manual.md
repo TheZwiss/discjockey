@@ -617,7 +617,7 @@ your own and bought files, show no second line.
   - **Never download** for a playlist song that has no file yet. It asks nothing; undo it on the Sync page. A song that
     has its file can be on Never download too (`track never` in the Terminal): it isn't downloaded again if that file is
     rejected or lost. The Sync page doesn't list it, so its details, in the Library and on the To-do page, have
-    **Allow downloads**.
+    **Allow downloads**. The **Wrong song?** dialog has it too, beside the reason why **None of these** is off.
 
   In the Terminal: `track trash <track>… --yes` (with `--dry-run` first to see the files and the rekordbox note),
   and `missing dont-want`.

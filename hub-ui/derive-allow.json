@@ -5048,7 +5048,7 @@
    "at": "template",
    "count": 4,
    "reason": "player",
-   "why": "§9.3 SA players: which row's clip loads or plays, and which row's button is busy"
+   "why": "§9.3 SA players: which row's clip loads or plays; §9.1 loading: which row's download runs, and \"Use this\" waits for it or for a sync"
   },
   {
    "file": "src/pages/todo/candidates.ts",

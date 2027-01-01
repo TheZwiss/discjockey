@@ -1,11 +1,11 @@
-// What "Wrong song?" / "Find a version" holds while it is open: the search's answer, the preview clip that loads or
-// plays, and the download the dialog started. The dialog draws it; what a version says and offers is the engine's.
+// What "Wrong song?" / "Find a version" holds while it is open: the song as it is now, the search's answer, the preview
+// clip that loads or plays, and the question or download the dialog started. The dialog draws it; what a song or a
+// version says and offers is the engine's.
 import { api, runJob, type JobOutcome } from '$lib/bridge/client';
 import type { Action, Candidate, Candidates, Fail, TrackDetail } from '$lib/bridge/types';
 import { confirm } from '$lib/components/confirm';
 import { latestOnly } from '$lib/latest';
 import { CANT_PLAY, claimSound, releaseSound } from '$lib/stores/player';
-import { NONE_CONFIRM } from './candidates';
 
 /** A preview stops here, whatever the length of the file it is cut from. */
 const CLIP_S = 20;
@@ -15,12 +15,17 @@ export class VersionsFlow {
   problem = $state<Fail | null>(null);
   searching = $state(false);
   job = $state<'use' | 'link' | 'none' | null>(null);
+  asking = $state(false);                       // "None of these" is fetching or showing its question
   usingKey = $state<string | null>(null);
   message = $state<string | null>(null);
   link = $state('');
   previewKey = $state<string | null>(null);     // preview being fetched
   playingKey = $state<string | null>(null);     // preview playing now
   private gone = $state.raw(new Set<string>()); // DRM-protected: taken off the list (the backend remembers them)
+  private live = $state.raw<TrackDetail | null>(null);  // the song as last read again, null until a change asked for it
+  private seen: number | null = null;           // the library's version the song is known at
+  private rereads = latestOnly();
+  private left = false;                         // the dialog is gone
 
   // The clips have their own element, not the player's: a clip pauses a queue (claimSound) and the queue's track
   // keeps its place, which swapping the shared element's src would lose.
@@ -28,8 +33,29 @@ export class VersionsFlow {
   private clip: HTMLAudioElement | null = null;
   private asked = latestOnly();                 // the preview whose answer may still start playing
 
-  /** `track`: the song the dialog is for (the page keys the dialog by it, so it never becomes another song). */
-  constructor(private readonly track: () => TrackDetail) {}
+  /** `opened`: the song the dialog was opened for (the page keys the dialog by it, so it never becomes another song). */
+  constructor(private readonly opened: () => TrackDetail) {}
+
+  /** The song as it is now: as the dialog was opened, until a change to the library had it read again. */
+  get song(): TrackDetail {
+    return this.live ?? this.opened();
+  }
+
+  /** Called with the library's version whenever it changes, the first time included (which is the version the song was
+   *  opened at): a later one means the song may have changed, so it is read again. Reads the flow's state, so call it
+   *  untracked. */
+  rereadWhenChanged(version: number): void {
+    if (this.seen !== null && version !== this.seen) void this.reread();
+    this.seen = version;
+  }
+
+  /** The song's buttons and the `rev` they send are then today's. A failed read keeps the song as it was, and only the
+   *  newest read's answer counts, as long as the dialog is still there. */
+  async reread(): Promise<void> {
+    const ticket = this.rereads.next();
+    const r = await api.track(this.song.track_id);
+    if (r.ok && this.rereads.isLatest(ticket) && !this.left) this.live = r.track;
+  }
 
   get shown(): Candidate[] {
     return this.res ? this.res.candidates.filter((c) => !this.gone.has(c.key)) : [];
@@ -40,15 +66,16 @@ export class VersionsFlow {
     return !this.shown.length;
   }
 
-  /** Whether "None of these" (the song's `reject_current`) is off: the engine blocks it, or a download runs. */
+  /** Whether "None of these" (the song's `reject_current`) is off: the engine blocks it, its question is on the way,
+   *  or a download runs. */
   noneOff(a: Action): boolean {
-    return a.blocked || (this.job !== null && this.job !== 'none');
+    return a.blocked || this.asking || (this.job !== null && this.job !== 'none');
   }
 
   async search(): Promise<void> {
     this.searching = true;
     this.problem = null;
-    const r = await api.search_candidates(this.track().track_id);
+    const r = await api.search_candidates(this.song.track_id);
     this.searching = false;
     if (r.ok) this.res = r; else this.problem = r;
   }
@@ -74,6 +101,12 @@ export class VersionsFlow {
     this.stopPreview();
   }
 
+  /** The dialog is gone: silence, and an answer still on its way neither asks nor changes anything. */
+  leave(): void {
+    this.left = true;
+    this.hush();
+  }
+
   private clipElement(): HTMLAudioElement {
     if (this.clip) return this.clip;
     const el = new Audio();
@@ -92,7 +125,7 @@ export class VersionsFlow {
     this.message = null;
     this.previewKey = c.key;
     const ticket = this.asked.next();
-    const r = await api.preview(this.track().track_id, c);
+    const r = await api.preview(this.song.track_id, c);
     if (!r.ok && r.kind === 'protected') this.drop(c.key);   // whether or not anybody still waits for it
     if (!this.asked.isLatest(ticket)) return;
     this.previewKey = null;
@@ -124,22 +157,34 @@ export class VersionsFlow {
   async use(c: Candidate): Promise<boolean> {
     this.begin('use');
     this.usingKey = c.key;
-    const t = this.track();
-    return this.after(await runJob(api.use_candidate(t.track_id, c, t.rev), { quiet: true }));
+    const s = this.song;
+    return this.after(await runJob(api.use_candidate(s.track_id, c, s.rev), { quiet: true }));
   }
 
   async useLink(): Promise<boolean> {
     if (!this.link.trim()) return false;
     this.begin('link');
-    const t = this.track();
-    return this.after(await runJob(api.use_link(t.track_id, this.link.trim(), t.rev), { quiet: true }));
+    const s = this.song;
+    return this.after(await runJob(api.use_link(s.track_id, this.link.trim(), s.rev), { quiet: true }));
   }
 
-  /** "None of these": asks first. */
+  /** "None of these": the engine's question first, its refusal said in the dialog instead. Nothing is asked once the
+   *  dialog is gone or while a download of its own runs. The change runs on the song the question was asked about (the
+   *  dry run's `rev`), never on a later one. */
   async none(): Promise<boolean> {
-    if (!(await confirm(NONE_CONFIRM))) return false;
+    if (this.asking) return false;
+    this.asking = true;
+    this.message = null;
+    const id = this.song.track_id;
+    const p = await api.reject_preview(id);
+    let rev: string | null = null;              // set by a yes to the question about that state of the song
+    if (!this.left && this.job === null) {
+      if (!p.ok) this.message = p.message;
+      else if (await confirm(p.confirm)) rev = p.rev;
+    }
+    this.asking = false;
+    if (rev === null) return false;
     this.begin('none');
-    const t = this.track();
-    return this.after(await runJob(api.reject_current(t.track_id, t.rev), { quiet: true }));
+    return this.after(await runJob(api.reject_current(id, rev), { quiet: true }));
   }
 }

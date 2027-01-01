@@ -7,10 +7,6 @@ import { duration } from '$lib/format';
 export const SEARCHING = 'Searching Qobuz, YouTube Music, SoundCloud and YouTube…';
 export const SEARCH_BLOCKED = "Searching isn't possible while a sync runs.";
 export const NOTHING_FOUND = 'Nothing found. Paste a link if you know one.';
-export const NONE_CONFIRM = {
-  title: 'None of these?', confirm_label: 'None of these', tone: 'danger' as const,
-  body: 'The current file moves to Superseded, and the next sync searches again. Your playlists stay as they are.',
-};
 
 export function lengthText(c: Pick<Candidate, 'duration_s'>): string {
   return c.duration_s === null ? '–' : duration(c.duration_s);
