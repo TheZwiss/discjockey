@@ -162,3 +162,14 @@ def test_a_length_that_differs_is_a_warning_and_an_unknown_one_prints_nothing():
     assert out.getvalue() == ""
     p(Checked("t1", 192.0, 268.0, "flac", False))
     assert out.getvalue() == "  ! Length differs (3:12, playlist 4:28)\n"
+
+
+def test_a_song_s_header_says_the_run_s_time_left_while_downloads_are_left():
+    p, out = printer()
+    p(ActionStarted(1, 2, A, downloads_left=22))
+    p(StepChanged("t1", "download"))
+    p(ActionStarted(2, 2, A))
+    p(StepChanged("t1", "download"))
+    lines = [line.split("\r")[-1] for line in out.getvalue().split("\n")]
+    assert "[1/2] Downloading [Hard_Bounce] Artist - Song · ~25 min left" in lines
+    assert "[2/2] Downloading [Hard_Bounce] Artist - Song" in lines

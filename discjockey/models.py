@@ -272,7 +272,7 @@ class Candidate:
 
 @dataclass(frozen=True)
 class Action:
-    kind: str  # move | adopt | adopt_bought | acquire | upgrade
+    kind: str  # adopt_bought | acquire | upgrade
     track_id: str  # state key
     folder: str  # desired folder
     track: SourceTrack

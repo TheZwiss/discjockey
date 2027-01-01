@@ -3,13 +3,15 @@
 The core never prints. It calls `emit(event)` with one of the records below; a front end decides how to show it.
 
 An event that says something in words fills it itself: a field the emitter never passes (`_own`), set in
-`__post_init__` from the event's own fields by a function of `words` (a finished song's badge by `hub.views`, which
-words it through `words`). So every emitter keeps its call, no event goes out without its words, and no front end
-words it again. A log written before such a field still reads: the schema does not require it (`may_be_absent`).
+`__post_init__` from the event's own fields by a function of `words` (a finished song's badge and the minutes downloads
+take by `hub.views`, the rules' home). So every emitter keeps its call, no event goes out without its words, and no
+front end words it again. A log written before such a field still reads: the schema does not require it
+(`may_be_absent`).
 `__post_init__` runs on the thread that emits, a download's too, so it only words what it was given: no I/O, no lock.
-Two fields an event cannot know from itself, so its emitter gives them: `Progress.left_text` (how long a download still
-takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one amount) and
-`ActionFinished.share` (how far the run is comes from the run, which the `Executor` counts).
+Three fields an event cannot know from itself, so its emitter gives them: `Progress.left_text` (how long a download
+still takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one
+amount), `ActionStarted.downloads_left` and `ActionFinished.share` (how much is still to do and how far the run is come
+from the run, which the `Executor` counts).
 """
 from __future__ import annotations
 
@@ -37,8 +39,9 @@ def _words():
 
 
 def _views():
-    """`hub.views`, for the event that carries a badge. Imported at the call like `words`: `views` imports most of the
-    engine, which imports this module, and a process that only reads events needs none of it."""
+    """`hub.views`, for an event that needs one of its rules (a finished song's badge, the minutes downloads take).
+    Imported at the call like `words`: `views` imports most of the engine, which imports this module, and a process that
+    only reads events needs none of it."""
     from .hub import views
     return views
 
@@ -137,7 +140,7 @@ class Result:
 @dataclass(frozen=True)
 class PlannedAction:
     """One action of a run, in the order the run does them."""
-    kind: str  # move | adopt | adopt_bought | acquire | upgrade
+    kind: str  # adopt_bought | acquire | upgrade
     track_id: str
     title: str
     artist: str
@@ -156,7 +159,9 @@ class ActionStarted:
     goes through, in order (none: a bought file is only added); `text`: what it is doing until its first step says so;
     `after_text`: how many songs come after it ("after that 3 more", "last one"); `position_text`: which song of the run
     it is ("4 of 6"), what every place that says where the run stands reads; `share`: 0..1 of the run behind when this
-    song starts, for a bar and a ring."""
+    song starts, for a bar and a ring; `downloads_left`: how many downloads still run today, this song's included (the
+    `Executor` gives it: module docstring); `left_text`: how long those take ("~25 min left"), None when none is
+    left."""
     index: int  # 1-based
     total: int
     action: Action
@@ -166,6 +171,8 @@ class ActionStarted:
     after_text: str = _own("")
     position_text: str = _own("")
     share: float | None = _own(None)
+    downloads_left: int = field(default=0, metadata={"may_be_absent": True})
+    left_text: str | None = _own(None)
 
     def __post_init__(self) -> None:
         words, track = _words(), self.action.track
@@ -175,7 +182,8 @@ class ActionStarted:
                 ("text", words.song_start_text(self.action.kind)),
                 ("after_text", words.after_this_text(self.total - self.index)),
                 ("position_text", words.position_text(self.index, self.total)),
-                ("share", words.done_share(self.index - 1, self.total))):
+                ("share", words.done_share(self.index - 1, self.total)),
+                ("left_text", words.run_left_text(_views().run_minutes(self.downloads_left)))):
             object.__setattr__(self, field_name, value)
 
 

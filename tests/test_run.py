@@ -13,11 +13,13 @@ from audio_helpers import music, write_aiff
 from batch_helpers import Lib, make_lib, needs_ffmpeg, prepared, services
 
 from discjockey import auto_upgrade, batches, db, library, run
+from discjockey.hub import views
+from discjockey.pacing import Budget
 from discjockey.sources import spotify
 from discjockey.acquire import AcquireResult, Ready
 from discjockey.events import (
-    AccountUsage, ActionFinished, BatchProgress, Cancelled, CancelToken, Message, ReadingPlaylist, Result, RunFinished,
-    RunStarted,
+    AccountUsage, ActionFinished, ActionStarted, BatchProgress, Cancelled, CancelToken, Message, ReadingPlaylist, Result,
+    RunFinished, RunStarted,
 )
 from discjockey.library import Paths, empty_state, save_state
 from discjockey.pacing import SharedPacer
@@ -192,6 +194,64 @@ def test_a_sync_says_todays_qobuz_count_before_it_downloads(paths, monkeypatch, 
     quiet = []
     run.finish_quietly(run.prepare(paths), emit=quiet.append)
     assert usages(quiet) == expected
+
+
+def test_a_run_starts_with_the_time_the_plan_said_and_counts_down_by_the_download(paths, monkeypatch):
+    """One state through both: the plan's outlook before the start and the run's first song say the same downloads and
+    the same time, those of what fits today (20 of 30), not of the songs that will wait. Each download counts against
+    today's limit and leaves the song's `acquire` behind, so the count falls by one a song and ends at none."""
+    tracks = [SourceTrack(f"t{i}", f"Song {i}", ("Artist",), "Al", None, 180000, None) for i in range(1, 31)]
+    monkeypatch.setattr(spotify, "fetch_playlist", lambda s, line: FetchedPlaylist(line, tracks, []))
+    save_settings(paths.settings_file, Settings(auto_upgrade=False))
+    today = date.today()
+    state = library.open_state(paths)
+    state["qobuz_usage"] = {"days": {(today - timedelta(days=1)).isoformat(): 60, today.isoformat(): 40},
+                            "signals": []}
+    library.save_state(paths, state)
+
+    class Counting(FakeAcquirer):
+        def __init__(self, budget):
+            super().__init__()
+            self.budget = budget
+
+        def acquire(self, track, rejected, workdir, *args, **kwargs):
+            if self.budget.exhausted():
+                return AcquireResult("queued", note=self.budget.why_exhausted())
+            self.budget.count()
+            return super().acquire(track, rejected, workdir, *args, **kwargs)
+
+    monkeypatch.setattr(run, "Acquirer", lambda qobuz, fallback, budget, *a, **k: Counting(budget))
+    prep = run.prepare(paths)
+    rows = [{"id": a.track_id, "kind": a.kind, "run": n, "section": "Hard_Bounce", "left_out": None}
+            for n, a in enumerate(prep.plan.actions)]
+    plan = views.sync_outlook(rows, [r["id"] for r in rows], views.moneys(prep.state, prep.settings, today),
+                              ["Hard_Bounce"])
+    events = []
+    run.execute(prep, None, emit=events.append)
+    started = [e for e in events if isinstance(e, ActionStarted)]
+    assert plan["today"] == started[0].downloads_left == 20
+    assert f"{plan['time_value_text']} {plan['time_unit_text']} left" == started[0].left_text == "~25 min left"
+    assert [e.downloads_left for e in started] == [max(0, 20 - n) for n in range(30)]
+    assert started[-1].left_text is None
+
+
+def test_todays_room_is_the_plans_rule_over_the_records_and_the_day_as_they_are_when_asked(paths):
+    day = [date(2027, 1, 1)]
+    state = empty_state()
+    state["qobuz_usage"] = {"days": {"2027-01-01": 80}, "signals": []}
+
+    def room(**settings):
+        budget = Budget(state, lambda: None, Settings(**settings), today=lambda: day[0])
+        return run.downloads_room(budget), budget
+
+    assert room()[0] == 0  # 60 a day and 20 carried over, all used
+    asked = room()[1]
+    day[0] = date(2027, 1, 2)  # past midnight, the run still going
+    assert run.downloads_room(asked) == 60
+    asked.stopped = True  # paused after failed requests: Qobuz's songs wait for the next run, whatever is left
+    assert run.downloads_room(asked) == 0
+    assert room(qobuz_skipped=True)[0] is None  # only the free sources
+    assert room(qobuz_skipped=True, accounts={"youtube": Account("chrome", 30)})[0] == 40  # 30 and 10 carried over
 
 
 def test_finish_quietly_without_actions(paths, monkeypatch):
@@ -1228,7 +1288,7 @@ class FakeExecutor:
     """Stands in for the plan's actions: one finished download, then whatever `after` does (Stop, a crash)."""
     after = None
 
-    def __init__(self, paths, state, log, acquirer, inspect, *, emit, token, limit=None, where=None):
+    def __init__(self, paths, state, log, acquirer, inspect, *, emit, token, limit=None, where=None, room=None):
         self.emit, self.token, self.log = emit, token, log
 
     def run(self, actions):

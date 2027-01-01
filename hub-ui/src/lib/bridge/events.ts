@@ -18,9 +18,11 @@ export type HubEvent =
   /** A song's turn. The words are the engine's (a log written before them lacks them): `name` "Artist, Artist – Title";
    *  `steps` the names of its steps in order (none: a bought file); `text` what it is doing until its first step;
    *  `after_text` how many come after it; `position_text` which one of the run it is ("4 of 6"); `share` 0..1 of the
-   *  run behind when it starts */
+   *  run behind when it starts; `downloads_left` how many downloads still run today, this one's included; `left_text`
+   *  how long those take ("~25 min left", null when none is left) */
   | { type: 'ActionStarted'; index: number; total: number; action: Action; name?: string; steps?: string[];
-      text?: string; after_text?: string; position_text?: string; share?: number | null }
+      text?: string; after_text?: string; position_text?: string; share?: number | null; downloads_left?: number;
+      left_text?: string | null }
   /** `text`: what the step does, without the "…"; `number`: its place among the song's `steps`, from 1 (a log written
    *  before them lacks both) */
   | { type: 'StepChanged'; track_id: string; step: Step; text?: string; number?: number }
@@ -89,7 +91,8 @@ export const EVENT_TYPES = ['RunStarted', 'ActionStarted', 'StepChanged', 'Progr
 /** Runtime copy of the field names above, so a renamed field breaks a test (spec §9). */
 export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>)[] } = {
   RunStarted: ['type', 'total', 'actions'],
-  ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text', 'position_text', 'share'],
+  ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text', 'position_text', 'share',
+    'downloads_left', 'left_text'],
   StepChanged: ['type', 'track_id', 'step', 'text', 'number'],
   Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit', 'text', 'share', 'left_text'],
   Waiting: ['type', 'kind', 'label', 'remaining', 'total', 'service'],

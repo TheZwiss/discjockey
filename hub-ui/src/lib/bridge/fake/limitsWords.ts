@@ -78,7 +78,7 @@ export function minutesEstimate(minutes: number | null): [string, string] {
   if (t < 120) return [`~${t}`, 'min'];
   return [`~${Math.round(t / 30) / 2}`, 'h'];
 }
-const estimateText = (minutes: number | null): string => minutesEstimate(minutes).filter(Boolean).join(' ');
+export const estimateText = (minutes: number | null): string => minutesEstimate(minutes).filter(Boolean).join(' ');
 const daysCount = (n: number): string => plural(n, '1 day', '{n} days');
 export const downloadsCount = (n: number): string => plural(n, '1 download', '{n} downloads');
 const dayOf = (iso: string): Date => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);

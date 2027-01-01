@@ -39,6 +39,8 @@ class Executor:
     limit: int | None = None
     align_files: Callable[[Path, Path], Alignment] = compare_files  # (current file, new file)
     where: Callable[[str], str] | None = None  # a file's path -> its folder's name (views.Sites.place), for own songs
+    # what today's limits still allow (`run.downloads_room`), asked as each song starts; None: no daily limit
+    room: Callable[[], int | None] | None = None
     downloads: int = field(default=0, init=False)
 
     def __post_init__(self) -> None:
@@ -51,7 +53,7 @@ class Executor:
         for i, a in enumerate(actions, 1):
             try:
                 self.token.check()
-                self.emit(ActionStarted(i, len(actions), a))
+                self.emit(ActionStarted(i, len(actions), a, downloads_left=self._downloads_left(actions[i - 1:])))
                 result = getattr(self, f"_{a.kind}")(a)
             except (Cancelled, KeyboardInterrupt):
                 self._mark_stopped(actions[i - 1:])
@@ -87,6 +89,19 @@ class Executor:
     def _choose_for(self, dest_dir: str, name: str, track_id: str) -> str:
         stem, ext = split_name(strip_id_suffix(name, track_id))
         return self.names.choose(dest_dir, stem, ext, track_id)
+
+    def _downloads_left(self, rest: list[Action]) -> int:
+        """How many downloads still run today, the song that is about to start (`rest`'s first) included: the downloads
+        among `rest`, as far as today's limits (`room`) and `limit` allow. Asked before that song has counted against
+        either, so it counts once, also when it turns out to need no download."""
+        from .hub import views  # at the call: `views` imports most of the engine, and importing this module needs none
+        caps = [views.downloads_in(rest)]
+        today = self.room() if self.room else None
+        if today is not None:
+            caps.append(today)
+        if self.limit is not None:
+            caps.append(self.limit - self.downloads)
+        return max(0, min(caps))
 
     def _limit_reached(self) -> bool:
         if self.limit is not None and self.downloads >= self.limit:

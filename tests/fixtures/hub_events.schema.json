@@ -135,6 +135,15 @@
             "number",
             "null"
           ]
+        },
+        "downloads_left": {
+          "type": "integer"
+        },
+        "left_text": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [

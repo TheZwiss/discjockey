@@ -34,11 +34,11 @@ def _song_start(kind: str, artists: list[str], title: str, index: int, total: in
     return {"name": said.name, "steps": said.steps, "text": said.text, "after_text": said.after_text}
 
 
-def _run_position(index: int, total: int) -> dict:
+def _run_position(index: int, total: int, downloads_left: int) -> dict:
     """Where the run stands as `ActionStarted` says it, filled by the event itself."""
     track = SourceTrack("t", "T", ("A",), "", None, 0, None)
-    said = events.ActionStarted(index, total, Action("acquire", "t", "", track, (0, 0)))
-    return {"position_text": said.position_text, "share": said.share}
+    said = events.ActionStarted(index, total, Action("acquire", "t", "", track, (0, 0)), downloads_left=downloads_left)
+    return {"position_text": said.position_text, "share": said.share, "left_text": said.left_text}
 
 
 def _step_words(step: str) -> dict:

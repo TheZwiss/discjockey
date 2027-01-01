@@ -614,6 +614,32 @@ def test_each_song_s_events_say_where_the_run_stands(env):
     assert [e.share for e in events if isinstance(e, ActionFinished)] == [1 / 3, 2 / 3, 1]
 
 
+@pytest.mark.parametrize("limit, room, left", [
+    (None, None, [3, 3, 2, 1]),  # no executor room at all, no --limit: every download from the song on
+    (None, lambda: None, [3, 3, 2, 1]),  # only the free sources: no daily limit
+    (1, None, [1, 1, 0, 0]),  # --limit: what it still allows, the song in work not yet counted against it
+    (None, lambda: 1, [1, 1, 1, 1]),  # today's limits allow one of the three planned
+    (None, lambda: 0, [0, 0, 0, 0]),
+])
+def test_each_song_says_how_many_downloads_still_run_today(env, limit, room, left):
+    """The song's own included. A bought file is no download, an upgrade check is one; the count falls by one a download,
+    also for one that turns out to find nothing or to wait."""
+    paths, state, make = env
+    touch(paths, "Library/A/Artist - Bought.wav", b"bought")
+    touch(paths, "Library/A/Artist - Old.aiff")
+    state["tracks"]["t1aaaaaaa"] = entry(None, status="missing", source=None, source_id=None, title="Bought")
+    state["tracks"]["t2bbbbbbb"] = entry("Library/A/Artist - Old.aiff", status="not_lossless", source="soundcloud")
+    events = []
+    ex, _ = make(AcquireResult("missing"), AcquireResult("missing"), AcquireResult("queued"), limit=limit)
+    ex.room, ex.emit = room, events.append
+    ex.run([act("adopt_bought", src="Library/A/Artist - Bought.wav"), act("upgrade", tid="t2bbbbbbb"),
+            act("acquire", tid="t3ccccccc", title="New", reason="new"),
+            act("acquire", tid="t4ddddddd", title="Newer", reason="new")])
+    started = [e for e in events if isinstance(e, ActionStarted)]
+    assert [e.downloads_left for e in started] == left
+    assert [e.left_text for e in started] == ["~5 min left" if n else None for n in left]
+
+
 def test_queued_by_daily_limit_changes_nothing(env):
     paths, state, make = env
     ex, _ = make(AcquireResult("queued"))

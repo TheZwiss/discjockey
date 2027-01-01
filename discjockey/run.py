@@ -10,6 +10,7 @@ execute() is safe to run in a worker thread; it never touches signals or the ter
 from __future__ import annotations
 
 import copy
+import functools
 import logging
 import sqlite3
 from collections.abc import Collection, Mapping
@@ -483,6 +484,18 @@ def say_qobuz_today(budget: Budget, emit: Emit) -> None:
         emit(AccountUsage("qobuz", budget.used_today(), budget.allowance()))
 
 
+def downloads_room(qobuz: Budget) -> int | None:
+    """How many downloads today still allows a run, asked as each of its songs starts (`Executor.room`). The plan's own
+    rule (`views.gate`), so the first song says what the plan said before the start, over the records as they are now
+    and today's date: past midnight the new day counts. None without a daily limit (only the free sources). Nothing once
+    Qobuz is paused after failed requests: its songs wait for the next run. `qobuz`: the run's Qobuz budget (its
+    records, settings, clock and pause)."""
+    if qobuz.stopped:
+        return 0
+    gate = views.gate(views.moneys(qobuz.state, qobuz.settings, qobuz.today()))
+    return None if gate is None else gate["remaining"]
+
+
 def budget_text(prep: Prepared) -> str:
     lines = [] if prep.settings.qobuz_skipped else [Budget(prep.state, lambda: None, prep.settings).describe()]
     lines += [b.describe() for b in account_budgets(prep.state, lambda: None, prep.settings).values()]
@@ -714,7 +727,7 @@ def execute(prep: Prepared, qobuz, *, emit: Emit = no_emit, token: CancelToken |
     acquirer = Acquirer(qobuz, fallback, budget, pacer or SharedPacer(paths.support, emit, token), make_ready,
                         emit=emit, accounts=accounts)
     executor = Executor(paths, state, prep.log, acquirer, quality.inspect, emit=tracking, token=token, limit=limit,
-                        where=where)
+                        where=where, room=functools.partial(downloads_room, budget))
     code, crash = 0, None
     try:
         say_qobuz_today(budget, emit)

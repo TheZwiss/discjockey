@@ -413,7 +413,7 @@ def test_the_dry_run_lists_a_would_row_with_the_action_and_says_it_with_the_swit
 class _NoDownloads:
     """Stands in for the plan's actions: nothing to download."""
 
-    def __init__(self, paths, state, log, acquirer, inspect, *, emit, token, limit=None, where=None):
+    def __init__(self, paths, state, log, acquirer, inspect, *, emit, token, limit=None, where=None, room=None):
         pass
 
     def run(self, actions):

@@ -64,6 +64,11 @@ def test_job_line_says_the_count_then_the_message(fields, said):
     assert words.job_line(fields) == said
 
 
+@pytest.mark.parametrize("minutes, said", [(5, "~5 min left"), (25, "~25 min left"), (180, "~3 h left"), (0, None)])
+def test_the_time_a_run_has_left_is_said_as_a_plan_says_a_time(minutes, said):
+    assert words.run_left_text(minutes) == said
+
+
 def test_a_position_in_a_long_run_has_its_thousands_separator():
     assert words.position_text(1001, 1500) == "1,001 of 1,500"
 

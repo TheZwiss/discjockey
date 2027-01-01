@@ -1292,6 +1292,12 @@ def position_text(index: int, total: int) -> str:
     return f"{count(index)} of {count(total)}"
 
 
+def run_left_text(minutes: int) -> str | None:
+    """How long the downloads still to come today take, "~25 min left", in the steps a plan says it in before a start
+    (`views.run_minutes`); None when none is left (its 0)."""
+    return f"{estimate_text(minutes)} left" if minutes > 0 else None
+
+
 def job_line(fields: dict) -> str | None:
     """The one line a running job's progress is said in (`state.json`'s `progress.line`, what another process's banner
     shows of the job): while a sync has a song in work, which one (`position_text`, "4 of 6"); everything else that

@@ -86,19 +86,20 @@ def test_a_finished_song_carries_its_badge_and_a_followed_job_gets_the_same_one(
     assert follow.revive(line).badge == finished.badge
 
 
-def test_the_events_import_alone_and_load_the_views_only_for_a_finished_song():
+def test_the_events_import_alone_and_load_the_views_only_for_the_events_that_need_their_rules():
     """`views` takes most of a second and most of the engine: neither `events` nor `execute` may load it at import, and
-    a fresh process must be able to make the event that does (an import circle would show here)."""
+    a fresh process must be able to make the events that do (an import circle would show here)."""
     code = """
 import sys
 from discjockey import events, execute
 from discjockey.models import Action, SourceTrack
 assert "discjockey.hub.views" not in sys.modules
 action = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("X",), "", None, 0, None), (0, 0))
+print(events.ActionStarted(1, 1, action, downloads_left=1).left_text)
 print(events.ActionFinished(action, events.Result("missing", "A", "X", "T", "t1")).badge["text"])
 """
     done = subprocess.run([sys.executable, "-c", code], cwd=FIXTURES.parents[1], capture_output=True, text=True)
-    assert (done.returncode, done.stdout) == (0, "NOT FOUND\n"), done.stderr
+    assert (done.returncode, done.stdout) == (0, "~5 min left\nNOT FOUND\n"), done.stderr
 
 
 def test_a_step_carries_its_words():
@@ -118,14 +119,17 @@ def test_a_download_s_events_carry_their_words():
 
 
 def test_a_followed_job_says_the_same_place_in_the_run():
-    started = events.ActionStarted(4, 6, ACTION)
+    started = events.ActionStarted(4, 6, ACTION, downloads_left=3)
     finished = events.ActionFinished(ACTION, RESULT, share=4 / 6)
-    assert (started.position_text, started.share) == ("4 of 6", 0.5)
+    assert (started.position_text, started.share, started.left_text) == ("4 of 6", 0.5, "~5 min left")
     for event in (started, finished):
         line = json.loads(jobs.event_json(event))
         assert follow.revive(line) == event
     del line["share"]  # a log written before the field: nobody counts the run again
     assert follow.revive(line).share is None
+    older = json.loads(jobs.event_json(started))
+    del older["downloads_left"], older["left_text"]  # a log written before them says no time
+    assert (follow.revive(older).downloads_left, follow.revive(older).left_text) == (0, None)
 
 
 def test_a_log_written_before_a_song_s_words_still_reads():

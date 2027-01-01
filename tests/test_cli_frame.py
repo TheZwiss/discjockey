@@ -875,8 +875,21 @@ def test_the_sync_plan_page_says_a_rows_section_only_where_it_is_not_its_folder(
 
 def test_a_job_s_progress_page_labels_the_words_that_stand_for_no_other_field():
     from discjockey.cli.render import generic, layout
-    plain = layout.render(generic.page({"progress": {"from_text": "Qobuz · found by ISRC", "position_text": "4 of 6"}}))
-    assert "From" in plain and "Position" in plain and not any(w in plain for w in ("From text", "Position text"))
+    progress = {"from_text": "Qobuz · found by ISRC", "position_text": "4 of 6", "left_text": "~25 min left"}
+    plain = layout.render(generic.page({"progress": progress}))
+    assert all(label in plain for label in ("From", "Position", "Time left"))
+    assert not any(w in plain for w in ("From text", "Position text", "Left text"))
+    assert "~25 min left" in plain
+
+
+def test_an_aiff_plan_s_title_over_the_files_left_is_no_time():
+    from discjockey.cli.render import generic, layout
+    plan = dict.fromkeys(generic.AIFF_PLAN_KEYS)
+    plan.update(scope={"label": "All"}, items=[], skipped=[], waiting=[])
+    plan["left_text"] = "3 left as they are"
+    assert "left as they are" not in layout.render(generic.page(plan))  # the songs are listed and counted below
+    verbose = layout.render(generic.page(plan, verbose=True))
+    assert "Left text" in verbose and "Time left" not in verbose
 
 
 def test_the_sync_plan_page_prints_the_notes_and_not_the_windows_lines_about_its_own_switches():

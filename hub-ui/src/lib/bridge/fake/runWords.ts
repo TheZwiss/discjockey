@@ -9,6 +9,8 @@ import type { HubEvent, Step } from '../events';
 import type { Quality, Result, ResultBadge, SourceHow } from '../types';
 import { SERVICE_TITLES } from './accountWords';
 import { PROBLEM_SECTIONS, qualityLabel, qualityOf, SOURCE_FULL, type FakeTrack } from './data';
+import { estimateText } from './limitsWords';
+import { runMinutes } from './minutes';
 
 /** `words.STEP_WORDS`: the name of each step and what it says while it runs; keys in `events.STEPS`' order. */
 export const STEP_WORDS: Record<Step, { name: string; doing: string }> = {
@@ -84,9 +86,15 @@ export function songStart(kind: string, artists: string[], title: string, index:
 /** `words.position_text`: which song of the run is in work, "4 of 6". */
 const positionText = (index: number, total: number): string => `${count(index)} of ${count(total)}`;
 
-/** Where the run stands as an `ActionStarted` carries it: the position, and the share of the run behind the song. */
-export const runPosition = (index: number, total: number): { position_text: string; share: number | null } =>
-  ({ position_text: positionText(index, total), share: doneShare(index - 1, total) });
+/** `words.run_left_text`: how long the downloads still to come take, "~25 min left"; null when none is. */
+const runLeftText = (minutes: number): string | null => (minutes > 0 ? `${estimateText(minutes)} left` : null);
+
+/** Where the run stands as an `ActionStarted` carries it: the position, the share of the run behind the song, and the
+ *  time the downloads left today (this song's included) take. */
+export const runPosition = (index: number, total: number, downloadsLeft: number):
+  { position_text: string; share: number | null; left_text: string | null } =>
+  ({ position_text: positionText(index, total), share: doneShare(index - 1, total),
+    left_text: runLeftText(runMinutes(downloadsLeft)) });
 
 /** `words.job_line`: the one line a job's progress is said in (`ConsoleBusy.line`). */
 export function jobLine(f: { done?: number | null; total?: number | null; position_text?: string | null;
@@ -140,9 +148,11 @@ export function resultBadge(res: Pick<Result, 'section'> & Partial<Result>): Res
 /** An event the fake makes by hand, with the words the engine's own event would fill. */
 export function withWords(event: HubEvent): HubEvent {
   switch (event.type) {
-    case 'ActionStarted':
+    case 'ActionStarted': {   // `downloads_left` comes from the run, so it is the maker's (the Executor), 0 without one
+      const downloads_left = event.downloads_left ?? 0;
       return { ...event, ...songStart(event.action.kind, event.action.track.artists, event.action.track.title,
-        event.index, event.total), ...runPosition(event.index, event.total) };
+        event.index, event.total), downloads_left, ...runPosition(event.index, event.total, downloads_left) };
+    }
     case 'ActionFinished':   // `share` comes from the run, so it is the maker's (the engine's Executor), null without one
       return { ...event, badge: resultBadge(event.result), share: event.share ?? null };
     case 'StepChanged':

@@ -27,9 +27,9 @@ from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
-# words for a fact no other field carries, labelled by the fact: where a run's file comes from ("From") and which song of
-# a sync is in work ("Position")
-FACTLESS_TEXTS = frozenset({"from_text", "position_text"})
+# words for a fact no other field carries, and the label each takes: where a run's file comes from, which song of a sync
+# is in work, and how long a download or a run still takes
+FACTLESS_TEXTS = {"from_text": "From", "position_text": "Position", "left_text": "Time left"}
 # fields only `--verbose` prints: a record's revision; what a command prints already (a problem's `said` and
 # `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence, a collection row's `favourite`
 # beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
@@ -53,8 +53,6 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           "ids", "none_text", "why_text", "n_skipped",
                           # an undo's line for the songs that did not go back: the rows say each
                           "not_undone_text",
-                          # the title a page puts over a plan's left files: `skipped` or `waiting` count them here
-                          "left_text",
                           # how a batch ended, as a page says it (`BatchEnd`): the message and the rows say it here
                           "end",
                           # the window's own cue to start its automatic read: no command reads by itself
@@ -123,7 +121,11 @@ PLAN_KIND_HEADERS = {"label": "Kind", "off": "Switched off"}
 # says how many files and why none, the originals' line says their size, and the tone is the window's colour of the
 # button's reason. Its empty lines (no format for clean names, no room needed) are not printed
 AIFF_PLAN_KEYS = frozenset(AiffPlan.__annotations__)
-AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone", "superseded_bytes", "total"})
+# (and `left_text` there is the title a page puts over the files left, which `skipped` or `waiting` count: no time, so
+# `--verbose` keeps its own name)
+AIFF_PLAN_REPEATS = frozenset({"title_text", "sub_text", "empty_text", "blocked_tone", "superseded_bytes", "total",
+                               "left_text"})
+AIFF_PLAN_HEADERS = {"left_text": "Left text"}
 # a drive's room (`AiffPlanSpace`): its words name the drive and the bytes, and a drive that is too full blocks the run
 # with its own words
 AIFF_SPACE_KEYS = frozenset(AiffPlanSpace.__annotations__)
@@ -172,10 +174,11 @@ def label(key: str) -> str:
 
 def _header(key: str, keys: Collection[str], verbose: bool) -> str:
     """The label of the field `key` of an object with these keys. A `<fact>_text` that stands for its fact takes the
-    fact's label; so does one of `FACTLESS_TEXTS` where no field of its fact stands beside it."""
+    fact's label; one of `FACTLESS_TEXTS`, where no field of its fact stands beside it, the label listed there."""
     fact = key.removesuffix(TEXT)
-    stands_for = fact != key and (fact in keys and not verbose or key in FACTLESS_TEXTS and fact not in keys)
-    return label(fact if stands_for else key)
+    if key in FACTLESS_TEXTS and fact not in keys:
+        return FACTLESS_TEXTS[key]
+    return label(fact if fact != key and fact in keys and not verbose else key)
 
 
 def button_words(words: str) -> str:
@@ -356,7 +359,8 @@ def _rows(payload: Mapping, skip: Collection[str], verbose: bool) -> list[Row]:
             continue  # its words stand for it
         if not verbose and key in REPEATS_MESSAGE and value and value == payload.get("message"):
             continue
-        said = BUTTON_HEADERS.get(key) if button else None
+        by_shape = BUTTON_HEADERS if button else AIFF_PLAN_HEADERS if frozenset(payload) == AIFF_PLAN_KEYS else {}
+        said = by_shape.get(key)
         out.append(Row(said or _header(key, payload, verbose), _cell_of(payload, key, verbose)))
     return out
 
