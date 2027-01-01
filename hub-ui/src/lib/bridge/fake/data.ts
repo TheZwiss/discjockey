@@ -385,6 +385,9 @@ const TODO_SUB_WORDS = {
   cdj: ["1 file won't play well on CDJs", "{n} files won't play well on CDJs"],
   missing: ['1 song is missing its file', '{n} songs are missing their file'],
 } as const;
+/** words.LIBRARY_NO_TRACKS: a library with no file, said by the Library and by To-do. */
+export const LIBRARY_NO_TRACKS = 'No tracks yet. Run a sync to fill your library.';
+
 /** words.todo_sub: the To-do page's second line as parts in order of importance. Every number counts tracks: "not
  *  lossless yet" sums the chips of the groups below lossless (not `all`, which counts a track once however many groups it
  *  is in), the checks are `check_tracks` (`rekordbox_check` counts items), the CDJ files and the songs whose file is

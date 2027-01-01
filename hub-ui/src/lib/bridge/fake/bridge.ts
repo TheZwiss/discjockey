@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, rowsText,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { groupAction, libraryActions, searchGap, trackActions } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, songCollections, inTodo, trackDecision, trackPlace, trackWords, unreadNames, MULTI_GROUPS, round4 } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, songCollections, inTodo, trackDecision, trackPlace, trackWords, unreadNames, filesOf, MULTI_GROUPS, round4 } from './library';
 import { batchWords, progressWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, sameTrackFormatOk, presentOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -22,7 +22,7 @@ import { fold } from './names';
 import { discardButton, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeReason, withWays,
   type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { batchTipText, groupAllIds, itemOrder, songName, withRow } from './todoRows';
+import { batchTipText, groupAllIds, itemOrder, songName, todoEmpty, withRow } from './todoRows';
 import { SEARCH_GAP, discardConfirm, discardSkipped, dryParked, rejectConfirm, skippedWhy, undoAway, undoFacts,
   upgradeUndoConfirm } from './questions';
 import { LIKED_FOLDER, LIKED_LINK, LIKED_NEEDS_LOGIN, LIKED_OFF, LIKED_SETTING, isLikedLink, likedOn,
@@ -2138,19 +2138,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           head_action: groupAction(k, bulk?.all.n ?? 0, bulk?.stopped), ...bulk,
           ...(k === 'missing_file' ? missingAll(items[k]) : {}) };
       }) as Todo['groups'];
-    const TODO_EMPTY: Record<string, string | undefined> = { all_lossless: 'Everything is lossless.',
-      all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };  // words.TODO_EMPTY
-    const TODO_GROUP_EMPTY: Record<string, string> = { rekordbox_check: 'No checks are open in rekordbox.',
-      missing_file: 'No files are missing.', same_song: 'No questions are waiting.', duplicate: 'No duplicates to look at.',
-      upgrade_ready: 'No upgrades are ready.', cdj: 'No files that CDJs play badly.', not_found: 'No songs are without a version.',
-      weak: 'No weak tracks.', good_lossy: 'No good lossy tracks.', fake: 'No fake lossless tracks.',
-      other: 'Nothing else is in the way.' };  // words.TODO_GROUP_EMPTY: a listing of one group with nothing in it
-    const empty = groups.length ? null : chips.all
-      ? 'nothing_here' as const : hidden_count ? 'all_hidden' as const : 'all_lossless' as const;
     const check_tracks = s.tracks.filter((t) => t.rekordbox_check).length;
-    return { chips, filters: todoFilters(chips, wanted), check_tracks, sub: todoSub(chips, check_tracks), hidden_count, show_hidden, groups, empty,
-      empty_text: !groups.length && wanted.length === 1 && TODO_GROUP_EMPTY[wanted[0]]
-        ? (hiddenIn[wanted[0]] ? TODO_EMPTY.all_hidden! : TODO_GROUP_EMPTY[wanted[0]]) : empty ? TODO_EMPTY[empty] ?? null : null };
+    return { chips, filters: todoFilters(chips, wanted), check_tracks, sub: todoSub(chips, check_tracks), hidden_count, show_hidden, groups,
+      ...todoEmpty(groups.length > 0, chips.all, hidden_count, filesOf(s).length > 0, wanted, hiddenIn) };
   }
 
   function linesProblem(lines: PlaylistLine[]): string | null {

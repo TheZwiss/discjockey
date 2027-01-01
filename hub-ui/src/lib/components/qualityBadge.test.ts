@@ -19,11 +19,21 @@ function draw(props: Record<string, unknown>) {
   return { html, arrow: given[1] };
 }
 
+// what VoiceOver reads beside the ↑, which alone is "up arrow": the ↑'s Tip describes it only while it is open, and the
+// badge takes no focus
+const HIDDEN_WORDS = '<span class="sr-only">Upgrade ready</span>';
+
 describe('QualityBadge with a better version waiting', () => {
   it('draws two badges straight in the pair\'s row, the ↑ with the Tip "Upgrade ready"', () => {
     const { html, arrow } = draw({ upgrade: true });
-    expect(html).toMatch(/^<span class="qb[^"]*"><i><\/i><i><\/i><\/span>$/);
+    expect(html).toMatch(/^<span class="qb[^"]*"><i><\/i><i><\/i><span class="sr-only">Upgrade ready<\/span><\/span>$/);
     expect(arrow).toMatchObject({ text: '↑', tip: 'Upgrade ready' });
+  });
+  it('names the ↑ in words for VoiceOver, with its Tip or without', () => {
+    for (const titled of [true, false]) expect(draw({ upgrade: true, titled }).html).toContain(HIDDEN_WORDS);
+  });
+  it('says nothing of an upgrade where there is none', () => {
+    expect(draw({}).html).not.toContain('Upgrade ready');
   });
   it('gives the ↑ no Tip where `titled` is false (a Tip already says it)', () => {
     expect(draw({ upgrade: true, titled: false }).arrow.tip).toBeNull();

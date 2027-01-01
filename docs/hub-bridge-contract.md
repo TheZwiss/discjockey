@@ -394,7 +394,10 @@ missing their file" (`chips.missing_file`), each with its own singular ("1 track
 your files", "1 track to check in rekordbox", "1 file won't play well on CDJs", "1 song is missing its file") and only
 when its number is above 0; `["Nothing to do"]` when none. The page shows the parts and drops whole ones where they don't
 fit; the command line prints them joined by " · " on a "Summary" row of `todo list`.
-`empty_text` is `empty`'s words for the command line (`all_lossless` "Everything is lossless.", `all_hidden` "Only hidden
+`empty` says why no group is listed, null otherwise: `nothing_here` (items are listed under another filter), then
+`all_hidden`, then `empty_library` (no file in the whole library, the Library's rule), then `all_lossless`. `empty_text`
+is `empty`'s words for the command line (`empty_library` "No tracks yet. Run a sync to fill your library.",
+`all_lossless` "Everything is lossless.", `all_hidden` "Only hidden
 tracks are left.", `nothing_here` "Nothing here."), null when `empty` is null; a listing of ONE group with nothing in it
 (`question list`, `duplicate list`, `missing list`, `todo list --group G`) says that group's own words instead
 (`words.TODO_GROUP_EMPTY`: "No questions are waiting.", "No duplicates to look at.", "No files are missing."), or

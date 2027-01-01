@@ -245,6 +245,8 @@ REGISTRY = {
     "question_lines": views.question_lines,
     "song_length": words.song_length,
     # the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
+    # why a To-do list holds nothing, and its words (FX3-E7)
+    "todo_empty": views.todo_empty,
     "todo_filters": views.todo_filters,
     "free_hint": words.free_hint,
     "todo_sub": words.todo_sub,

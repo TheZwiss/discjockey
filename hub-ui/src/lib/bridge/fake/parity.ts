@@ -34,7 +34,7 @@ import { fold, searchFold } from './names';
 import { sourceHowWords } from '../../copy';
 import { duration } from '../../format';
 import { compareLines, recommend } from './folders';
-import { awayMark, batchTipText, groupAllIds, todoRow, todoRowState, type RowSource } from './todoRows';
+import { awayMark, batchTipText, groupAllIds, todoEmpty, todoRow, todoRowState, type RowSource } from './todoRows';
 import { problemDetail, problemWords, readWords, sentence } from './problemWords';
 
 /** What the cutoff card reads of a song's record, as the fake's track has it. */
@@ -84,6 +84,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   candidate_words: candidateWords,
   // the filter strip, the free downloads' line and the header's second line (V6.3/V6.4, E3c3)
   todo_filters: todoFilters,
+  // why a To-do list holds nothing, and its words (FX3-E7)
+  todo_empty: todoEmpty,
   free_hint: freeHint,
   todo_sub: todoSub,
   // the Library's row fields (V6.1, E1a1)

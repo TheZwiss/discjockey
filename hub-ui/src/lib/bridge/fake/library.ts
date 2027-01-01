@@ -18,7 +18,7 @@ import { dayMonth } from './limitsWords';
 import { tooManyText } from './importWords';
 import {
   FILE_STATE_WORDS, fileStateText, SERVICE_NAME, byQuality, dateOnly, isoLocal, hasFileInPlace, pathOf, playlistRef, serviceOfLink, stateGroup, qualityOf, inMissingGroup, trackRow, todoListed,
-  type FakeState, type FakeTrack,
+  LIBRARY_NO_TRACKS, type FakeState, type FakeTrack,
 } from './data';
 
 /** When Qobuz is looked at again, `days` from the fake's today, or the next sync (null days: never looked yet; one
@@ -591,7 +591,6 @@ export function trackDecision(items: TodoItem[], track: Pick<TrackDetail, 'track
 export const MULTI_GROUPS: TodoGroupKey[] = ['upgrade_ready', 'rekordbox_check', 'cdj', 'missing_file'];
 
 // ---------- the view's state and its empty words (views.library_state, library_empty_words; words.also_text) ----------
-const LIBRARY_NO_TRACKS = 'No tracks yet. Run a sync to fill your library.';   // words.LIBRARY_NO_TRACKS
 const NOT_IN_LAST_READ = "This playlist wasn't in the last read.";             // words.NOT_IN_LAST_READ
 const NEVER_READ_BODY = "It was added since, or it couldn't be opened. Read your playlists to see its songs.";
 const LIBRARY_GONE: Record<string, string> = { playlist: "This playlist isn't in your list any more.",

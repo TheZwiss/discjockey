@@ -213,6 +213,8 @@ const fake: PageFake = {
     'all-hidden'(s) { for (const t of s.tracks) { t.rekordbox_check = null; t.hidden = true; } },
     // Nothing to do at all ("Everything is lossless."): no track lands in a group.
     'all-lossless'(s) { for (const t of s.tracks) { t.rekordbox_check = null; t.in_playlists = false; } },
+    // Set up, before the first sync: no song, so no file ("No tracks yet. Run a sync to fill your library.").
+    'empty-library'(s) { s.tracks = []; s.imp.questions = []; s.imp.duplicates = []; },
     // The weak files left every playlist, so Weak has nothing: opened with #/todo?filter=weak, the strip keeps the
     // chosen "Weak 0" (no dot: a 0 signals nothing) beside the groups that still have to-dos.
     'no-weak'(s) {

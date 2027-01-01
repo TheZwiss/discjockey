@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { parse } from 'svelte/compiler';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { run } from '../logic.mjs';
 import { dumpFiles } from './dump.mjs';
 import { HUB_UI, LogicError, inScope, loadProgram, templateSites } from './program.mjs';
 
@@ -542,17 +543,25 @@ describe('logic.mjs', () => {
   const script = join(HUB_UI, 'scripts', 'logic.mjs');
   const cli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: HUB_UI, encoding: 'utf8' });
 
-  it('a usage error exits 2 with the message and the usage, no stack, before the program loads', () => {
-    for (const args of [['--only', 'nosuch'], ['--nonsense'], ['--dump', '--only', 'x'], ['stray']]) {
-      const t0 = Date.now();
+  const USAGE_ERRORS = [['--only', 'nosuch'], ['--nonsense'], ['--dump', '--only', 'x'], ['stray']];
+
+  it('a usage error exits 2 with the message and the usage, no stack', () => {
+    for (const args of USAGE_ERRORS) {
       const r = cli(...args);
       expect(r.status, args.join(' ')).toBe(2);
       expect(r.stderr).toMatch(/^logic: .+\nusage: node scripts\/logic\.mjs/);
       expect(r.stderr).not.toMatch(/\n\s+at /);
-      expect(Date.now() - t0, args.join(' ')).toBeLessThan(1500);
     }
     expect(cli('--only', 'nosuch').stderr.split('\n')[0]).toBe('logic: unknown rule nosuch (rules: derive, flows)');
   }, 60_000);
+
+  it('a usage error is found before the program loads: an app that cannot be loaded changes nothing about it', async () => {
+    const root = join(FIXTURES, 'no-such-app');
+    await expect(run(['--dump'], () => {}, { root })).rejects.toThrow(/no-such-app/);   // loading it fails, naming it
+    for (const args of USAGE_ERRORS) {
+      await expect(run(args, () => {}, { root }), args.join(' ')).rejects.not.toThrow(/no-such-app/);
+    }
+  });
 
   it('a path outside the program exits 2', () => {
     const r = cli('--dump', 'src/nothing/here.ts');

@@ -274,5 +274,14 @@
   {"id": "short_day_this_year", "fn": "short_day", "args": ["2026-11-12", "2026-11-18"], "expect": "12 Nov"},
   {"id": "short_day_another_year", "fn": "short_day", "args": ["2025-11-12", "2026-11-18"], "expect": "12 Nov 2025"},
   {"id": "recommend_fake_lossless_by_its_cutoff", "fn": "recommend", "args": [[{"file_id": 1, "path": "/a/x.aiff", "quality": "fake", "quality_label": "FAKE · 19.0 kHz", "sound_checked": true}, {"file_id": 2, "path": "/b/x.mp3", "quality": "weak", "quality_label": "16.0 kHz", "sound_checked": true}]], "expect": {"recommended": 1, "recommended_why": "Recommended: best quality"}},
-  {"id": "recommend_aiff_breaks_a_tie", "fn": "recommend", "args": [[{"file_id": 1, "path": "/a/x.flac", "quality": "lossless", "quality_label": "LOSSLESS", "sound_checked": true}, {"file_id": 2, "path": "/b/x.aiff", "quality": "lossless", "quality_label": "LOSSLESS", "sound_checked": true}]], "expect": {"recommended": 2, "recommended_why": "Recommended: AIFF keeps tags"}}
+  {"id": "recommend_aiff_breaks_a_tie", "fn": "recommend", "args": [[{"file_id": 1, "path": "/a/x.flac", "quality": "lossless", "quality_label": "LOSSLESS", "sound_checked": true}, {"file_id": 2, "path": "/b/x.aiff", "quality": "lossless", "quality_label": "LOSSLESS", "sound_checked": true}]], "expect": {"recommended": 2, "recommended_why": "Recommended: AIFF keeps tags"}},
+  {"id": "todo_empty_a_listed_group_says_nothing", "fn": "todo_empty", "args": [true, 3, 0, true, null, {}], "expect": {"empty": null, "empty_text": null}},
+  {"id": "todo_empty_hidden_rows_shown_are_listed_without_a_file", "fn": "todo_empty", "args": [true, 0, 1, false, null, {"not_found": 1}], "expect": {"empty": null, "empty_text": null}},
+  {"id": "todo_empty_the_filter_holds_nothing", "fn": "todo_empty", "args": [false, 2, 0, true, ["weak", "fake"], {}], "expect": {"empty": "nothing_here", "empty_text": "Nothing here."}},
+  {"id": "todo_empty_listed_elsewhere_beats_an_empty_library", "fn": "todo_empty", "args": [false, 2, 0, false, ["weak", "fake"], {}], "expect": {"empty": "nothing_here", "empty_text": "Nothing here."}},
+  {"id": "todo_empty_only_hidden_beats_an_empty_library", "fn": "todo_empty", "args": [false, 0, 1, false, null, {"not_found": 1}], "expect": {"empty": "all_hidden", "empty_text": "Only hidden tracks are left."}},
+  {"id": "todo_empty_library_without_a_file", "fn": "todo_empty", "args": [false, 0, 0, false, null, {}], "expect": {"empty": "empty_library", "empty_text": "No tracks yet. Run a sync to fill your library."}},
+  {"id": "todo_empty_library_all_lossless", "fn": "todo_empty", "args": [false, 0, 0, true, null, {}], "expect": {"empty": "all_lossless", "empty_text": "Everything is lossless."}},
+  {"id": "todo_empty_one_group_keeps_its_words_on_an_empty_library", "fn": "todo_empty", "args": [false, 0, 0, false, ["missing_file"], {}], "expect": {"empty": "empty_library", "empty_text": "No files are missing."}},
+  {"id": "todo_empty_one_group_with_only_hidden_items", "fn": "todo_empty", "args": [false, 0, 1, true, ["not_found"], {"not_found": 1}], "expect": {"empty": "all_hidden", "empty_text": "Only hidden tracks are left."}}
 ]}

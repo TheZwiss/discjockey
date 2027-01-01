@@ -482,8 +482,9 @@
     body="When a better version arrives or two files are the same song, you choose here." /></div>
 {/snippet}
 
-<!-- with no to-do left the panel says when it will have something, never blank (mockup todo-decisions) -->
-<ListPanelFrame {main} panel={selected || selPanel || panelChecks || aiffScope || missingRun || several === 'missing_file' ? panel : data?.empty === 'all_lossless' || data?.empty === 'all_hidden' ? nothing : null}
+<!-- with no to-do at all (an empty library too) the panel says when it will have something, never blank (mockup
+     todo-decisions); under `nothing_here` only the filter is empty, so it keeps asking for a pick -->
+<ListPanelFrame {main} panel={selected || selPanel || panelChecks || aiffScope || missingRun || several === 'missing_file' ? panel : data?.empty && data.empty !== 'nothing_here' ? nothing : null}
   emptyPanel="Pick a track to see what you can do." />
 
 {#if versionsFor}

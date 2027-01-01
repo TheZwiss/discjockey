@@ -1,8 +1,8 @@
 // Fake mode only: a To-do item's row words, marks and place in its group as discjockey says them (views.todo_row,
 // todo_row_state, away_mark, _item_order; words.song_name, row_sub, batch_tip_text and row_dim_text).
-import type { TodoGroupKey, TodoItem } from '../types';
+import type { Todo, TodoFilter, TodoGroupKey, TodoItem } from '../types';
 import { artistTitle } from '../../format';
-import { FILE_STATE_WORDS } from './data';
+import { FILE_STATE_WORDS, LIBRARY_NO_TRACKS } from './data';
 import { aiffBlockedText } from './actions';
 import { fold } from './names';
 
@@ -125,4 +125,23 @@ type Rekordbox = { state: string; running: boolean };
 export function withRow<T extends RowSource>(item: T, words?: { name: string; sub: string },
   rekordbox: Rekordbox = { state: 'ready', running: false }): T & Pick<TodoItem, RowFields | StateFields> {
   return { ...item, ...todoRow(item, words), ...todoRowState(item, rekordbox.state, rekordbox.running) };
+}
+
+/** words.TODO_GROUP_EMPTY: what a listing of one group with nothing in it says. */
+const TODO_GROUP_EMPTY: Record<string, string> = { rekordbox_check: 'No checks are open in rekordbox.',
+  missing_file: 'No files are missing.', same_song: 'No questions are waiting.', duplicate: 'No duplicates to look at.',
+  upgrade_ready: 'No upgrades are ready.', cdj: 'No files that CDJs play badly.', not_found: 'No songs are without a version.',
+  weak: 'No weak tracks.', good_lossy: 'No good lossy tracks.', fake: 'No fake lossless tracks.',
+  other: 'Nothing else is in the way.' };
+
+/** views.todo_empty: why a To-do list holds nothing and its words, both null when a group is listed. */
+export function todoEmpty(listed: boolean, counted: number, hidden: number, hasFile: boolean, filt: readonly TodoFilter[] | null,
+  hiddenIn: Record<string, number>): Pick<Todo, 'empty' | 'empty_text'> {
+  if (listed) return { empty: null, empty_text: null };
+  const words = { empty_library: LIBRARY_NO_TRACKS, all_lossless: 'Everything is lossless.',  // words.TODO_EMPTY
+    all_hidden: 'Only hidden tracks are left.', nothing_here: 'Nothing here.' };
+  const empty = counted ? 'nothing_here' : hidden ? 'all_hidden' : hasFile ? 'all_lossless' : 'empty_library';
+  const group = filt?.length === 1 ? filt[0] : null;
+  if (group === null || !(group in TODO_GROUP_EMPTY)) return { empty, empty_text: words[empty] };
+  return { empty, empty_text: hiddenIn[group] ? words.all_hidden : TODO_GROUP_EMPTY[group] };
 }

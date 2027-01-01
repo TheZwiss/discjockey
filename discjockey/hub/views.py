@@ -3635,24 +3635,32 @@ def todo(state: dict, filt: Collection[str] | None, show_hidden: bool, others: d
         groups.append({"key": g, "label": label, "hint": hint, "multi": g in MULTI_GROUPS, "items": items[g],
                        "n": len(items[g]), **more,
                        "head_action": actions.group_action(g, more.get("all", {}).get("n", 0), more.get("stopped"))})
-    empty = None
-    if not groups:  # a list of only hidden songs, shown, counts nothing and still has rows
-        empty = "nothing_here" if chips["all"] else "all_hidden" if hidden else "all_lossless"
     # the page header's count of checks is tracks (a batch is one item in `chips` but holds `size` tracks)
     check_tracks = sum(1 for e in state["tracks"].values() if e.get("rekordbox_check"))
     return {"chips": chips, "check_tracks": check_tracks, "sub": words.todo_sub(chips, check_tracks),
             "filters": todo_filters(chips, filt or ()),
-            "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups, "empty": empty,
-            "empty_text": _todo_empty_text(empty, filt, hidden_in, groups)}
+            "hidden_count": hidden, "show_hidden": show_hidden, "groups": groups,
+            **todo_empty(bool(groups), chips["all"], hidden, bool(files_with_file(state)), filt, hidden_in)}
 
 
-def _todo_empty_text(empty: str | None, filt: Collection[str] | None, hidden_in: Mapping[str, int], groups: Sequence) -> str | None:
-    """`empty`'s words for the command line. A listing of one group that holds nothing says so of that group: the
-    page's "Everything is lossless." would be false for `question list` while songs wait to be upgraded. A group with
-    only hidden items says what the page says of hidden ones. Every other state keeps the page's words."""
-    if not groups and filt is not None and len(filt) == 1 and (group := next(iter(filt))) in TODO_GROUP_EMPTY:
-        return TODO_EMPTY["all_hidden"] if hidden_in.get(group) else TODO_GROUP_EMPTY[group]
-    return TODO_EMPTY.get(empty)
+def todo_empty(listed: bool, counted: int, hidden: int, has_file: bool, filt: Collection[str] | None,
+               hidden_in: Mapping[str, int]) -> dict:
+    """Why a To-do list holds nothing and its words: `{empty, empty_text}`, both None when a group is `listed` (hidden
+    rows, shown, count nothing and are rows too). In this order: "nothing_here" (`counted`: items the filter leaves
+    out), "all_hidden" (`hidden` items), "empty_library" (no file in the whole library, `has_file` from
+    `files_with_file`: the Library's rule), "all_lossless".
+
+    The words are the page's, except that a listing of ONE group (`filt`) with nothing in it says so of that group:
+    "Everything is lossless." would be false for `question list` while songs wait to be upgraded. A group with only
+    hidden items (`hidden_in`) says what the page says of hidden ones."""
+    if listed:
+        return {"empty": None, "empty_text": None}
+    empty = ("nothing_here" if counted else "all_hidden" if hidden else "all_lossless" if has_file
+             else "empty_library")
+    group = next(iter(filt)) if filt is not None and len(filt) == 1 else None
+    if group not in TODO_GROUP_EMPTY:
+        return {"empty": empty, "empty_text": TODO_EMPTY[empty]}
+    return {"empty": empty, "empty_text": TODO_EMPTY["all_hidden"] if hidden_in.get(group) else TODO_GROUP_EMPTY[group]}
 
 
 def todo_others(prep, last_report: dict | None) -> dict[str, str]:

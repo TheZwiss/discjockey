@@ -332,9 +332,12 @@
   /* `relative`: the cell holds its `.sr-only` line, which would otherwise be placed against the page and stretch it
      for a row far down the list */
   .title { position: relative; display: flex; align-items: center; gap: var(--s-2); }
-  .nm { display: flex; align-items: baseline; gap: var(--s-2); flex: 1; min-width: 0; }
+  /* the title and its note on one line, exactly one high: a note left with less than 5em beside a long title goes to a
+     second line, which is cut off (a clipped letter or two says nothing; the row's tooltip keeps the words) */
+  .nm { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s-2); flex: 1; min-width: 0;
+    line-height: 1.35; height: 1.35em; overflow: hidden; }
   .nm .name { flex: none; max-width: 100%; }
-  .note { flex: 0 1 auto; min-width: 0; color: var(--text-label); font-size: var(--fs-small); }
+  .note { flex: 1 1 5em; min-width: 0; color: var(--text-label); font-size: var(--fs-small); }
   .cov { display: flex; flex: none; transition: opacity var(--t-state) var(--ease); }
   .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { color: var(--text-muted); font-size: var(--fs-small); }

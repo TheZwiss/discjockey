@@ -109,6 +109,8 @@ const ENGINE_ONLY_FNS = new Set([
   'todo_row', 'batch_tip_text',
   // the header's second line: the window shows the engine's `sub`
   'todo_sub',
+  // why a To-do list holds nothing (FX3-E7): the window reads `empty` and `empty_text`
+  'todo_empty',
   // the card, the head line and Discard's question of several selected upgrades (V6.3/V6.4, W3a2a): the window reads the
   // dry run's `ways`, `before_text` and `confirm`
   'selection_ways', 'selection_before', 'selection_items', 'discard_confirm',

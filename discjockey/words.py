@@ -779,10 +779,12 @@ def person_steps(track_id: str, check: dict | None, new_path: str | None = None)
     return [{**person_step(name, tracks=track_id), "say": say}]
 
 
-# The To-do page's words for an empty list (`HubApi.todo`'s `empty_text`, from its `empty`); the window keeps its own copy
-# (hub-ui copy.ts `EMPTY`) until phase 6
-TODO_EMPTY = {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
-              "nothing_here": "Nothing here."}
+# A library with no file at all: the Library says it for all its files, To-do for its list (the window keeps its own
+# copy for To-do and the Dashboard, hub-ui copy.ts `EMPTY`, until phase 6)
+LIBRARY_NO_TRACKS = "No tracks yet. Run a sync to fill your library."
+# The To-do page's words for an empty list (`HubApi.todo`'s `empty_text`, from its `empty`)
+TODO_EMPTY = {"empty_library": LIBRARY_NO_TRACKS, "all_lossless": "Everything is lossless.",
+              "all_hidden": "Only hidden tracks are left.", "nothing_here": "Nothing here."}
 # What a listing of ONE To-do group (`question list`, `duplicate list`, `missing list`, `upgrade list`, `check list`,
 # `todo list --group G`) says when that group has nothing: the page's sentence ("Everything is lossless.") would be
 # wrong for it, other groups may hold items. A group whose items are all hidden says `TODO_EMPTY["all_hidden"]`.
@@ -2261,8 +2263,7 @@ def short_url(url: str | None) -> str | None:
     return f"{host}{rest[:SHORT_URL_REST]}…" if len(rest) > SHORT_URL_REST else f"{host}{rest}"
 
 
-# The empty states of a Library view (the window keeps its own copy of the first one, copy.ts `EMPTY`, until phase 6)
-LIBRARY_NO_TRACKS = "No tracks yet. Run a sync to fill your library."
+# The empty states of a Library view (the whole library's is `LIBRARY_NO_TRACKS`, above)
 LIBRARY_GONE = {"playlist": "This playlist isn't in your list any more.",
                 "folder": "This folder isn't in your library any more."}
 # a playlist added since the last read, or one that read couldn't open (the header's "read 2 min ago" may stand beside it)

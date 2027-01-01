@@ -1222,6 +1222,7 @@ def test_todo_a_collection_of_groups_keeps_only_those_groups_in_the_pages_order(
 
 def test_todo_empty_states():
     assert views.todo(state(a=e()), None, False, {}, TODAY)["empty"] == "all_lossless"
+    assert views.todo(state(), None, False, {}, TODAY)["empty"] == "empty_library"
     assert views.todo(state(a=e("missing", hidden=True)), None, False, {}, TODAY)["empty"] == "all_hidden"
     assert views.todo(state(a=e("missing")), ("fake",), False, {}, TODAY)["empty"] == "nothing_here"
     for filt, tracks in ((None, state(a=e())), (None, state(a=e("missing", hidden=True))), (("fake", "weak"), state(a=e("missing")))):
@@ -1229,6 +1230,21 @@ def test_todo_empty_states():
         assert out["empty_text"] == {"all_lossless": "Everything is lossless.", "all_hidden": "Only hidden tracks are left.",
                                      "nothing_here": "Nothing here."}[out["empty"]]
     assert views.todo(state(a=e("missing")), None, False, {}, TODAY)["empty_text"] is None
+
+
+def test_todo_and_the_library_call_the_same_library_empty():
+    """Issue 62: no file in the whole library is an empty library on both pages, whether it holds no song at all or only
+    songs that never had a file and that no group lists."""
+    for lib in (state(), state(a=e("missing", hidden=True)), state(a=e("missing")), state(a=e())):
+        never = {**lib, "never": dict.fromkeys(lib["tracks"], "2026-10-01")}  # Never download: no group lists the song
+        for s in (lib, never):
+            page = views.library(s, "all", None, "", "all", "artist", today=TODAY, lines=[])
+            todo = views.todo(s, None, False, {}, TODAY)
+            if not todo["groups"] and todo["empty"] != "all_hidden":
+                assert (todo["empty"] == "empty_library") == (page["empty"] == "empty_library")
+                if todo["empty"] == "empty_library":
+                    assert todo["empty_text"] == page["empty_text"]
+    assert views.todo(state(), None, False, {}, TODAY)["empty_text"] == "No tracks yet. Run a sync to fill your library."
 
 
 def test_a_listing_of_one_group_says_its_own_empty_words():
@@ -1242,9 +1258,9 @@ def test_a_listing_of_one_group_says_its_own_empty_words():
         for tracks in (state(), state(a=e("missing"))):  # nothing at all, and a song in another group
             out = views.todo(tracks, (key,), False, {}, TODAY)
             assert out["groups"] == [] and out["empty_text"] == say
-    assert views.todo(state(), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Everything is lossless."
+    assert views.todo(state(a=e()), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Everything is lossless."
     assert views.todo(state(a=e("missing")), ("weak", "fake"), False, {}, TODAY)["empty_text"] == "Nothing here."
-    assert views.todo(state(), None, False, {}, TODAY)["empty_text"] == "Everything is lossless."
+    assert views.todo(state(a=e()), None, False, {}, TODAY)["empty_text"] == "Everything is lossless."
     # a group whose items are all hidden: the hidden words, and with them shown the group is listed (no empty words)
     hidden = state(a=e("missing", hidden=True))
     assert views.todo(hidden, ("not_found",), False, {}, TODAY)["empty_text"] == "Only hidden tracks are left."
@@ -2608,7 +2624,7 @@ def test_a_question_holds_its_song_back_from_not_found_and_a_song_without_an_ent
 
 def test_a_question_whose_own_song_is_gone_is_left_out():
     out = views.todo(state(), None, False, {}, TODAY, None, [question()])
-    assert out["groups"] == [] and out["chips"]["same_song"] == 0 and out["empty"] == "all_lossless"
+    assert out["groups"] == [] and out["chips"]["same_song"] == 0 and out["empty"] == "empty_library"  # no file at all
 
 
 def test_own_songs_are_on_the_todo_only_as_upgrade_ready():
