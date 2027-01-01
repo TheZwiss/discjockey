@@ -26,7 +26,8 @@ import {
 import { aiffBlockedText, groupAction, libraryActions, searchGap, trackActions } from './actions';
 import { editWords, sameTrackShort, selectionBefore, selectionItems, selectionWays, upgradeWays } from './upgradeWays';
 import { discardConfirm, rejectConfirm, skippedWhy, upgradeUndoConfirm } from './questions';
-import { missingDim, noneLine, reasonWords, whyNot } from './missingFiles';
+import { confirmFor, itemDetail, missingDetail, missingDim, noneLine, previewMissing, reasonWords, selectAllLabel, shortDay,
+  summary, whyNot } from './missingFiles';
 import { fileFormat, keepAllWords, keepFileText, noWinnerHintText } from './duplicateWords';
 import { candidateWords } from './candidateWords';
 import { fold, searchFold } from './names';
@@ -47,6 +48,24 @@ type SongRecord = { status: FakeTrack['status']; cutoff_hz: number | null; in_pl
 const fakeTrackOf = (id: string, e: SongRecord) => ({ track_id: id, status: e.status, cutoff_hz: e.cutoff_hz, in_playlists: e.in_playlists,
   hidden: !!e.hidden, upgrade: e.upgrade ?? null, other: null, own: id.startsWith('local:'), unchecked: unchecked(e.import_state),
   missing: e.missing_since ? { since: e.missing_since } : undefined, fileGone: !!e.file_gone }) as unknown as FakeTrack;
+
+/** A song as the `missing_*` cases describe it (tests/test_parity_cases.py `_missing_state` builds the engine's): a
+ *  playlist song in "Techno 2019" whose file waits as missing, unless its case says otherwise. */
+type MissingSong = { key?: string; folder?: string; since?: string; in_playlists?: boolean; never?: boolean; hidden?: boolean;
+  missing?: boolean; has_file?: boolean; waiting?: boolean; refused?: string; asked?: boolean; check?: boolean;
+  away?: 'offline' | 'folder_missing'; found?: string[] };
+function missingState(songs: MissingSong[]): FakeState {
+  const tracks = songs.map(({ key = 't1', folder = 'Techno 2019', since = '2026-11-12', ...c }) => ({
+    track_id: key, artist: 'Artist', title: 'Song', folder, in_playlists: c.in_playlists ?? true, hidden: !!c.hidden,
+    status: c.has_file === false ? 'missing' : 'lossless',
+    missing: c.has_file === false || c.missing === false ? undefined
+      : { since, found: c.found?.map((f) => `Library/${f}/Artist - Song.aiff`) },
+    away: c.away, fileGone: !!c.asked, rekordbox_check: c.check ? { reason: 'renamed', since } : null,
+    upgrade: c.waiting || c.refused ? { auto_refused: c.refused ? { message: c.refused } : undefined } : null,
+  }));
+  const never = songs.filter((c) => c.never).map((c) => c.key ?? 't1');
+  return { now: new Date(2026, 10, 18, 12), never, tracks, playlists: [], imp: { folders: [] } } as unknown as FakeState;
+}
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const PARITY: Record<string, (...args: any[]) => unknown> = {
@@ -267,18 +286,18 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // which file of a duplicate group the panel picks, and the line when it picks none (V6.3/V6.4, FX3-E1b)
   recommend,
   no_winner_hint_text: noWinnerHintText,
-  // why an action can't run for a song whose file is not missing: it is back, or the song never had one (FX3-E3b)
-  not_missing: (hasFile: boolean) => {
-    const song = { track_id: 't1', status: hasFile ? 'lossless' : 'missing', artist: 'A', title: 'T', folder: 'F' } as unknown as FakeTrack;
-    const reason = whyNot({ never: [] } as unknown as FakeState, song, 'dont_want');
-    return reason && [reason, reasonWords(reason, 'dont_want', song)];
-  },
   // "None of these"'s question (FX3-E3b)
   reject_confirm: rejectConfirm,
-  // a missing song whose drive or folder is away now (FX3-E1b): the engine's `why_not` with the folder looked up
-  missing_away: (away: 'offline' | 'folder_missing', action: MissingAction) => {
-    const song = { track_id: 't1', in_playlists: true, away, missing: { since: '2026-11-12' } } as unknown as FakeTrack;
-    const reason = whyNot({ never: [] } as unknown as FakeState, song, action);
-    return reason && [reason, reasonWords(reason, action, song)];
+  // the missing files (V6.3/V6.4, FX3-Cb2): one song's line and details, the two actions' dry run, the words of a reason,
+  // Don't want it's question, the one line of a run, the head link and a day
+  missing_song: (song: MissingSong) => {
+    const state = missingState([song]);
+    return { detail: itemDetail(state, state.tracks[0]), missing: missingDetail(state, state.tracks[0]) };
   },
+  missing_preview: (songs: MissingSong[], ids: string[], action: MissingAction) => previewMissing(missingState(songs), ids, action),
+  missing_reason_words: reasonWords,
+  confirm_for: confirmFor,
+  missing_summary: summary,
+  select_all_label: selectAllLabel,
+  short_day: (iso: string, today: string) => shortDay(iso, new Date(`${today}T12:00:00`)),
 };

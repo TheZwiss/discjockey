@@ -348,12 +348,17 @@ export function recordRev(status: string, path: string | null, upgradeFile: stri
   for (const c of JSON.stringify([upgradeFile, path, status])) h2 = Math.imul(h2 ^ c.charCodeAt(0), 0x01000193) >>> 0;
   return (h.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).slice(0, 10);
 }
+/** views.is_own_file: a file of the user's own that the import found, until a download replaces it (the fake's `own` stays:
+ *  it says where the song came from, which `todoListed` and `ownRow` ask of the key in the engine). */
+const isOwnFile = (t: FakeTrack): boolean => !!t.own && t.source === 'manual';
+/** The row's short word for where a file came from (views.SHORT_OWN / SHORT_SOURCE); null without a source. */
+const sourceShort = (t: FakeTrack): string | null => (!t.source ? null : isOwnFile(t) ? OWN_SHORT : SOURCE_NAMES[t.source]);
 export function trackRow(t: FakeTrack): TrackRow {
   return {
     track_id: t.track_id, artist: t.artist, title: t.title, folder: t.folder, duration_s: t.duration_s,
     status: t.status, quality: qualityOf(t), quality_label: qualityLabel(t), sound_checked: !t.unchecked, cutoff_hz: t.cutoff_hz,
-    source: t.source, source_name: t.own ? OWN_SHORT : t.source ? SOURCE_NAMES[t.source] : null, in_playlists: t.in_playlists,
-    own: !!t.own, hidden: t.hidden, upgrade_ready: !!t.upgrade, path: pathOf(t), added: t.added, cover_url: coverUri(t.cover),
+    source: t.source, source_name: sourceShort(t), in_playlists: t.in_playlists,
+    own: isOwnFile(t), hidden: t.hidden, upgrade_ready: !!t.upgrade, path: pathOf(t), added: t.added, cover_url: coverUri(t.cover),
     rev: recordRev(t.status, pathOf(t), t.upgrade?.file ?? null),
   };
 }
@@ -361,7 +366,7 @@ export function qualityLine(t: FakeTrack): string {
   const q = qualityOf(t);
   const src = t.source ? SOURCE_NAMES[t.source] : '';
   if (q === 'missing') return 'No file yet';
-  if (t.own) return `Your own file (PCM) · ${t.unchecked ? 'sound not checked yet' : 'verified lossless'}`;
+  if (isOwnFile(t)) return `Your own file (PCM) · ${t.unchecked ? 'sound not checked yet' : 'verified lossless'}`;
   if (q === 'lossless') return t.source === 'manual' ? 'bought file · lossless' : `${src} FLAC · verified lossless`;
   if (q === 'fake') return `${src} FLAC · fake lossless, cutoff ${khz(t.cutoff_hz ?? 16000)}`;
   const kbps = t.kbps ? ` ${t.kbps} kbps` : '';
@@ -445,13 +450,13 @@ export function todoDetail(t: FakeTrack, g: Exclude<TodoGroupKey, 'upgrade_ready
   if (g === 'other') return t.other ?? '';
   // as views._detail: the badge says the kHz
   const kbps = t.kbps && t.status === 'not_lossless' ? `${t.kbps} kbps` : '';
-  return [t.source ? SOURCE_NAMES[t.source] : '', kbps].filter(Boolean).join(' · ');
+  return [sourceShort(t) ?? '', kbps].filter(Boolean).join(' · ');
 }
 /** As SOURCE_NAMES in models.py: the details panel's "from YouTube Music". */
 export const SOURCE_FULL: Record<Source, string> = { qobuz: 'Qobuz', youtube_music: 'YouTube Music',
   soundcloud: 'SoundCloud', youtube: 'YouTube', manual: 'bought' };
 /** The details panel's "from …": an own file reads "your own file" instead of "bought". */
-export const sourceFull = (t: FakeTrack): string | null => !t.source ? null : t.own ? OWN_FULL : SOURCE_FULL[t.source];
+export const sourceFull = (t: FakeTrack): string | null => !t.source ? null : isOwnFile(t) ? OWN_FULL : SOURCE_FULL[t.source];
 /** As views.FREE_GROUPS: the row's FREE tag. */
 export function todoFree(t: FakeTrack, g: TodoGroupKey): boolean {
   return ['not_found', 'weak', 'good_lossy', 'fake'].includes(g) && !!t.free_downloads?.length;

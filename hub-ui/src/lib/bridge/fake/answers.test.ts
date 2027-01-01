@@ -93,6 +93,18 @@ describe('another version replaces the file (`ops.use_candidate`)', () => {
     expect(await run(f.reject_current('qobuz:112358'))).toMatchObject({ ok: false, problem: 'refused', message: NOT_THERE });
   });
 
+  it('a download that replaces a file of yours is a download, not your own file any more, and is still not dimmed', async () => {
+    const { f, s, run } = setup('normal');
+    const own = s.tracks.find((t) => t.own && t.status === 'lossless' && !t.away)!;
+    expect(await run(f.use_link(own.track_id, 'https://open.qobuz.com/track/1'))).toMatchObject({ ok: true });
+    const r = await f.track(own.track_id);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.track).toMatchObject({ own: false, source_name: 'Qobuz', source_full: 'Qobuz', quality_line: 'Qobuz FLAC · verified lossless' });
+    const lib = await f.library('all', null, '', 'all', null);
+    if (!lib.ok) throw new Error(lib.message);
+    expect(lib.rows.find((x) => x.track_id === own.track_id)).toMatchObject({ own: false, dim: false });
+  });
+
   it('a file that is not there is not replaced', async () => {
     const { f, run, track } = setup('todo:upgrade-group');
     const away = track('qobuz:112358');

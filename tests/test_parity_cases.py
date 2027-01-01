@@ -40,19 +40,55 @@ def _recommend(files: list) -> dict:
     return {"recommended": keep, "recommended_why": why}
 
 
-def _missing_away(where: str, action: str) -> list | None:
-    """A missing playlist song whose drive (`offline`) or watched folder (`folder_missing`) is away now."""
-    song = {"path": "/Volumes/Example/Music/x.aiff", "missing_since": "2026-11-12T09:30:00", "in_playlists": True}
-    away = {"/Volumes/Example/Music": "unmounted" if where == "offline" else "missing"}
-    reason = missing.why_not("t1", song, {}, action, away)
-    return reason and [reason, missing.reason_words(reason, action, song)]
+TODAY = date(2026, 11, 18)
 
 
-def _not_missing(has_file: bool) -> list:
-    """A song whose file is not missing: it has its file, or it never had one."""
-    song = {"path": "/Volumes/Example/Music/x.aiff" if has_file else None}
-    reason = missing.why_not("t1", song, {}, "dont_want")
-    return [reason, missing.reason_words(reason, "dont_want", song)]
+def _missing_state(songs: list) -> tuple[dict, dict]:
+    """(library state, away roots) of songs as the `missing_*` cases describe them (`fake/parity.ts` `missingState` builds
+    the fake's): each is a playlist song in "Techno 2019" whose file waits as missing, unless its case says otherwise.
+    `found`: the folders it is in now; `missing` false: its file is back; `has_file` false: it never had one."""
+    tracks, never, ambiguous, away = {}, {}, {}, {}
+    for song in songs:
+        s = {"key": "t1", "folder": "Techno 2019", "since": "2026-11-12", "in_playlists": True, **song}
+        key = s["key"]
+        name = f"Artist - Song ({key}).aiff"  # a path of its own, so one song can be away alone
+        path = f"Library/{s['folder']}/{name}"
+        e = {"artist": "Artist", "title": "Song", "in_playlists": s["in_playlists"], "hidden": s.get("hidden", False),
+             "path": path if s.get("has_file", True) else None, "file_gone": s.get("asked", False)}
+        if e["path"] and s.get("missing", True):
+            e["missing_since"] = f"{s['since']}T09:30:00"
+        if s.get("waiting") or s.get("refused"):
+            e["upgrade"] = {"file": "parked.aiff"}
+            if s.get("refused"):
+                e["upgrade"]["auto_refused"] = {"message": s["refused"]}
+        if s.get("check"):
+            e["rekordbox_check"] = {"reason": "renamed", "since": s["since"]}
+        if s.get("away"):
+            away[path] = "unmounted" if s["away"] == "offline" else "missing"  # the file's own path as its root
+        if s.get("never"):
+            never[key] = {}
+        if s.get("found"):
+            ambiguous[key] = [f"Library/{folder}/{name}" for folder in s["found"]]
+        tracks[key] = e
+    return {"tracks": tracks, "never": never, "ambiguous": ambiguous}, away
+
+
+def _place(path: str) -> str:
+    """The place words of the paths `_missing_state` makes (`views.Sites.place` for a Library file): the folder."""
+    return path.split("/")[1]
+
+
+def _missing_song(song: dict) -> dict:
+    """One missing song as To-do's item line and the track's details say it."""
+    state, away = _missing_state([song])
+    ((key, e),) = state["tracks"].items()
+    return {"detail": missing.item_detail(key, e, state, _place, TODAY),
+            "missing": missing.detail_view(key, e, state, _place, TODAY, away)}
+
+
+def _missing_preview(songs: list, keys: list, action: str) -> dict:
+    state, away = _missing_state(songs)
+    return missing.preview(state, keys, action, _place, TODAY, away)
 
 
 REGISTRY = {
@@ -268,12 +304,18 @@ REGISTRY = {
     "keep_all": lambda n: {"keep_all_text": words.keep_all_text(n), "keep_all_hint_text": words.keep_all_hint_text(n)},
     # what a version of "Wrong song?" offers and says (V6.3/V6.4, E3c4)
     "candidate_words": views.candidate_words,
-    # which file of a duplicate group the panel picks, the line when it picks none, and a missing song whose drive or
-    # folder is away now (V6.3/V6.4, FX3-E1b)
+    # which file of a duplicate group the panel picks, and the line when it picks none (V6.3/V6.4, FX3-E1b)
     "recommend": _recommend,
     "no_winner_hint_text": words.no_winner_hint_text,
-    "missing_away": _missing_away,
-    "not_missing": _not_missing,
+    # the missing files (V6.3/V6.4, FX3-Cb2): one song's line and details, the two actions' dry run, the words of a
+    # reason, Don't want it's question, the one line of a run, the head link and a day
+    "missing_song": _missing_song,
+    "missing_preview": _missing_preview,
+    "missing_reason_words": missing.reason_words,
+    "confirm_for": missing.confirm_for,
+    "missing_summary": lambda action, counts, done=False: missing.summary(action, done=done, **counts),
+    "select_all_label": missing.select_all_label,
+    "short_day": lambda iso, today: words.short_day(date.fromisoformat(iso), date.fromisoformat(today)),
     "reject_confirm": views.reject_confirm,
 }
 

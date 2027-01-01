@@ -1,113 +1,19 @@
 // Issue 43, group E3a2: the fake's missing files answer as the engine does (discjockey/missing.py, hub/views.py) and
-// the scenario `missing_files` shows every state the plan's shots need.
+// the scenario `missing_files` shows every state the plan's shots need. The engine's words and rules themselves are the
+// `missing_*`, `confirm_for`, `select_all_label` and `short_day` parity cases (tests/fixtures/parity/todo.json).
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { createFakeBridge } from './bridge';
 import {
-  ACTION_WORDS, COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_DOWNLOAD_LIBRARY_HIDDEN, HINT_PLACE_LIBRARY_HIDDEN, HINT_PLACE,
+  COMES_BACK, FORGETS_MANY, FORGETS_ONE, NEVER_ALL, NEVER_ONE, OWN_MANY, OWN_ONE, HINT_DOWNLOAD, HINT_DOWNLOAD_LIBRARY, HINT_DOWNLOAD_LIBRARY_HIDDEN, HINT_PLACE,
   HINT_PLACE_LIBRARY, HINT_DONT_WANT, HINT_DONT_WANT_LIBRARY, HINT_DONT_WANT_PARKED, HINT_TWICE, REASON_WORDS, WILL, neverSome,
-  missingSet, missingView, reasonWords, runMissing, shortDay, summary, whyNot, NO_SONG,
+  missingSet, missingView, reasonWords, runMissing, shortDay, whyNot, NO_SONG,
 } from './missingFiles';
 import { AUTO_REFUSED_WORDS, markRefused } from './auto';
 import { todoGroup, todoSub } from './data';
 import type { HubEvent } from '../events';
 import type { Fail, Library, LibraryRow, MissingPreview, MissingResult, Todo, TodoItem, TrackDetail } from '../types';
 
-const py = readFileSync(fileURLToPath(new URL('../../../../../discjockey/missing.py', import.meta.url)), 'utf8');
-const words = readFileSync(fileURLToPath(new URL('../../../../../discjockey/words.py', import.meta.url)), 'utf8');
-
 const val = <T>(r: T | Fail): T => { if ((r as Fail).ok === false) throw new Error(`refused: ${(r as Fail).message}`); return r as T; };
-const strings = (src: string) => [...src.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, '$1'));
-/** The value of a top-level constant of missing.py: its string literals, joined (an implicit concatenation too). */
-function constant(name: string): string {
-  const m = new RegExp(`^${name} = ([\\s\\S]*?)(?=\\n\\S)`, 'm').exec(py);
-  if (!m) throw new Error(`${name} is not in missing.py`);
-  return strings(m[1]).join('');
-}
-/** The `"key": "value"` pairs of a top-level dict of missing.py. */
-function table(name: string): Record<string, string> {
-  const m = new RegExp(`^${name} = \\{([\\s\\S]*?)\\n\\}`, 'm').exec(py);
-  if (!m) throw new Error(`${name} is not in missing.py`);
-  return Object.fromEntries([...m[1].matchAll(/"(\w+)": "((?:[^"\\]|\\.)*)"/g)].map((x) => [x[1], x[2]]));
-}
-/** The quoted keys of the dict a function returns, between its `def` and the next `def`. */
-function keysOf(fn: string): string[] {
-  const body = py.slice(py.indexOf(`def ${fn}(`)).split(/\ndef /)[0];
-  return [...body.matchAll(/"(\w+)":/g)].map((x) => x[1]);
-}
-
-describe('the fake speaks the engine\'s words (missing.py)', () => {
-  it('the reasons, the will words and the buttons', () => {
-    // `found_twice` is the hint's one sentence (HINT_TWICE), so missing.py names the constant, not a second literal
-    expect(py).toContain('"found_twice": HINT_TWICE,');
-    expect(REASON_WORDS).toEqual({ ...table('REASONS'), found_twice: constant('HINT_TWICE') });
-    expect(WILL).toEqual(table('WILL'));
-    const m = /^ACTION_WORDS = \{(.*?)\}/m.exec(py)!;
-    expect(Object.values(ACTION_WORDS)).toEqual(strings(m[1]));
-  });
-  it('the selection panel\'s button, Don\'t want it\'s question and the head link', () => {
-    expect(FORGETS_ONE).toBe(constant('FORGETS_ONE'));
-    expect(FORGETS_MANY).toBe(constant('FORGETS_MANY'));
-    expect(OWN_ONE).toBe(constant('OWN_ONE'));
-    expect(OWN_MANY).toBe(constant('OWN_MANY'));
-    // the sentences about the playlist songs are built from one tail in missing.py
-    const back = (one: string) => constant('NEVER_BACK').replace('{one}', one);
-    expect(NEVER_ONE).toBe(`It is in your playlists and is never downloaded again: ${back('it')}`);
-    expect(NEVER_ALL).toBe(`They are in your playlists and are never downloaded again: ${back('one')}`);
-    expect(neverSome(2)).toBe(`2 of them are in your playlists and never downloaded again: ${back('one')}`);
-    expect(neverSome(1)).toBe(`1 of them is in your playlists and never downloaded again: ${back('one')}`);
-    expect(py).toContain('NEVER_ONE = f"It is in your playlists and is never downloaded again: {NEVER_BACK.format(one=\'it\')}"');
-    expect(py).toContain('NEVER_ALL = f"They are in your playlists and are never downloaded again: {NEVER_BACK.format(one=\'one\')}"');
-    expect(py).toContain('NEVER_SOME = "{k} of them {is_are} in your playlists and never downloaded again: "');
-    expect(py).toContain('f"{ACTION_WORDS[action]} · {n}" + ("…" if action == DONT_WANT else "")');
-    expect(py).toContain('"title": "Don\'t want this song?" if n == 1 else f"Don\'t want these {n} songs?"');
-    expect(py).toContain('f"Select all · {k}" if k >= 2 else None');
-    expect(keysOf('preview').slice(-4)).toEqual(['button', 'none_text', 'why_text', 'confirm']);
-    expect(py).toContain('"confirm_label": "Don\'t want it", "tone": "danger"');
-  });
-  it('the hints', () => {
-    const comes = constant('COMES_BACK');
-    expect(COMES_BACK).toBe(comes);
-    const built = (name: string) => constant(name).replace('{COMES_BACK}', comes);
-    expect(HINT_DOWNLOAD).toBe(built('HINT_DOWNLOAD'));
-    expect(HINT_PLACE).toBe(built('HINT_PLACE'));
-    expect(HINT_DONT_WANT).toBe(built('HINT_DONT_WANT'));
-    expect(HINT_DOWNLOAD_LIBRARY).toBe(built('HINT_DOWNLOAD_LIBRARY'));
-    expect(HINT_PLACE_LIBRARY).toBe(built('HINT_PLACE_LIBRARY'));
-    expect(HINT_DONT_WANT_LIBRARY).toBe(built('HINT_DONT_WANT_LIBRARY'));
-    const hidden = (name: string) => constant(name).replace('{HIDDEN_DOWNLOAD}', built('HIDDEN_DOWNLOAD'));
-    expect(HINT_DOWNLOAD_LIBRARY_HIDDEN).toBe(hidden('HINT_DOWNLOAD_LIBRARY_HIDDEN'));
-    expect(HINT_PLACE_LIBRARY_HIDDEN).toBe(hidden('HINT_PLACE_LIBRARY_HIDDEN'));
-    expect(HINT_DONT_WANT_PARKED).toBe(constant('HINT_DONT_WANT_PARKED'));
-    expect(HINT_TWICE).toBe(constant('HINT_TWICE'));
-  });
-  it('the hints follow why_not (M3) and the asked song says it happens at the next sync (W3)', () => {
-    expect(py).toContain('return f"{COMES_BACK} {REASONS[\'asked\']}"');
-    expect(py).toContain('elif reason in ("away", "folder_missing"):\n        return REASONS[reason]');
-    expect(py).toContain('elif reason in ("check_open", "place_refused"):\n        return COMES_BACK');
-    expect(py).toContain('SAID_BY_HINT = ("found_twice", "away", "folder_missing")');
-    expect(py).toContain('"tone": "danger" if action == DONT_WANT else "filled"');
-    expect(py).toContain('return ACTION_WORDS[action] + ("…" if action == DONT_WANT else "")');
-  });
-  it('the fields of the item\'s missing and of the track\'s details', () => {
-    const view = ['since', 'place', 'also', 'upgrade_waiting', 'in_missing_files', 'dim'];
-    expect(keysOf('view')).toEqual(view);
-    expect(keysOf('_button')).toEqual(['action', 'label', 'tone', 'why_not', 'words', 'foot_note', 'will']);
-    expect(keysOf('detail_view')).toEqual(['line', 'hint', 'hint_library']);
-  });
-  it('the sentences of the item and the details line', () => {
-    // the fake writes them in missingFiles.ts (itemDetail, line); each template is still in missing.py
-    for (const t of ['f"In {len(found)} places now · keep one and it links again"', 'f"Missing since {since} · was in {where}"',
-      'f"Missing since {since}"', 'f"Missing since {since}. It was in {where}."', 'f"Missing since {since}."',
-      'f"Found in {len(found)} places: {names}."']) expect(py).toContain(t);
-  });
-  it('the day words', () => {
-    expect(words).toContain('day = f"{d.day} {MONTHS[d.month - 1]}"');
-    expect(shortDay('2026-11-12', new Date(2026, 10, 18))).toBe('12 Nov');
-    expect(shortDay('2025-11-12', new Date(2026, 10, 18))).toBe('12 Nov 2025');
-  });
-});
 
 async function setup(scenario = 'missing_files') {
   const f = createFakeBridge(scenario, { speed: 100, emit: () => {} });
@@ -148,7 +54,7 @@ describe('the scenario missing_files', () => {
     expect((await detail(set.parked)).missing!.hint).toBe(HINT_PLACE);
     expect((await detail(set.parked)).missing!.hint_library).toBe(HINT_PLACE_LIBRARY);
     expect((await detail(set.plain)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY);
-    expect((await detail(set.plain)).missing!.line).toMatch(/^Missing since \d+ \w{3}\. It was in /);
+    expect((await detail(set.plain)).missing!.line).toMatch(/^Missing since \d+ \w{3}( \d{4})?\. It was in /);  // the day has its year once that is last year
     // hidden: To-do lists it only under Show hidden, which the hint names
     expect((await detail(set.hidden)).missing!.hint_library).toBe(HINT_DOWNLOAD_LIBRARY_HIDDEN);
   });
@@ -352,36 +258,6 @@ async function acting() {
   return { f, s, set, run, preview, todoIds, evs };
 }
 
-describe('the summary line, as missing.summary (tests/test_missing_actions.py pins the same sentences)', () => {
-  it.each([
-    ['download_again', 1, 0, 0, '1 song downloads again at your next sync.'],
-    ['download_again', 2, 0, 1, '2 songs download again at your next sync; 1 is skipped.'],
-    ['download_again', 0, 1, 0, '1 song gets the better version already waiting for it at your next sync; nothing is downloaded.'],
-    ['download_again', 0, 2, 0, '2 songs get the better version already waiting for them at your next sync; nothing is downloaded.'],
-    ['download_again', 1, 1, 0, '1 song downloads again and 1 gets the better version already waiting for it, at your next sync.'],
-    ['download_again', 2, 2, 0, '2 songs download again and 2 get the better version already waiting for them, at your next sync.'],
-    ['download_again', 0, 0, 3, 'Nothing to do: 3 songs are skipped.'],
-  ] as const)('%s plain %i placed %i skipped %i', (action, plain, placed, skipped, line) => {
-    expect(summary(action, { plain, placed, skipped })).toBe(line);
-  });
-  it.each([
-    [1, 0, 0, 'Forgets 1 song.'],
-    [3, 0, 2, 'Forgets 3 songs; 2 are skipped.'],
-    [3, 2, 0, 'Forgets 3 songs; 2 of them are never downloaded again.'],
-    [2, 1, 1, 'Forgets 2 songs; 1 of them is never downloaded again; 1 is skipped.'],
-    [0, 0, 1, 'Nothing to forget: 1 song is skipped.'],
-  ])('dont_want: forgotten %i, never %i, skipped %i', (forgotten, never, skipped, line) => {
-    expect(summary('dont_want', { forgotten, never, skipped })).toBe(line);
-  });
-  it('says "Forgot" once the run is over, and names the same fragments as missing.py', () => {
-    expect(summary('dont_want', { forgotten: 2, never: 1 }, true)).toBe('Forgot 2 songs; 1 of them is never downloaded again.');
-    for (const t of ['Nothing to forget: ', 'Nothing to do: ', "'Forgot' if done else 'Forgets'", 'of them ', ' never downloaded again',
-      'again and ', 'the better version already waiting for ', 'at your next sync; nothing is downloaded', "'is' if skipped == 1 else 'are'"]) {
-      expect(py).toContain(t);
-    }
-  });
-});
-
 describe('missing_files_preview', () => {
   it('says per song what would happen, in the order asked, and one line for all', async () => {
     const { preview, set } = await acting();
@@ -422,6 +298,11 @@ describe('missing_files_preview', () => {
     expect([none.n, none.button, none.confirm]).toEqual([0, null, null]);
     expect(await todoIds()).toEqual(before);
     expect(s.tracks.some((t: { track_id: string }) => t.track_id === set.own)).toBe(true);
+  });
+  it('a song that will not run goes on no list: never is false for it, though it is a playlist song', async () => {
+    const { preview, set, s } = await acting();
+    s.tracks.find((t: { track_id: string }) => t.track_id === set.plain).rekordbox_check = { reason: 'renamed', since: '2026-11-01' };
+    expect((await preview([set.plain], 'dont_want')).items[0]).toMatchObject({ will: false, reason: 'check_open', never: false });
   });
   it('refuses an unknown action and no songs', async () => {
     const { f, set } = await acting();

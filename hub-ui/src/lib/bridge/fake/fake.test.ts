@@ -180,8 +180,8 @@ describe('fake backend', () => {
     expect(cdj).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'No files that CDJs play badly.' });  // one group: its own words
     const two = await f.todo(['cdj', 'missing_file'], false);
     expect(two).toMatchObject({ ok: true, groups: [], empty: 'nothing_here', empty_text: 'Nothing here.' });
-    const first = await createFakeBridge('first_run').todo('all', false);  // the window's own state: the engine has no words for it
-    expect(first).toMatchObject({ ok: true, empty: 'empty_library', empty_text: null });
+    const first = await createFakeBridge('first_run').todo('all', false);  // no song at all: nothing is not lossless
+    expect(first).toMatchObject({ ok: true, groups: [], empty: 'all_lossless', empty_text: 'Everything is lossless.' });
   });
   it('"Show hidden" raises no count, and a hidden song\'s open check stays in All (views.todo)', async () => {
     const evs: HubEvent[] = [];

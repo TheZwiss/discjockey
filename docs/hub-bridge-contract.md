@@ -1184,21 +1184,20 @@ song or downloads a playlist song again. This section is the read side (E3a) and
   The window shows it as it is.
 - **`track()`** gains `missing` (`MissingDetail`: the item's `MissingView` plus `line`, `hint` and `hint_library`; null
   when the song's file isn't marked missing). `line` is "Missing since 12 Nov. It was in Techno 2019." (in several
-  places "Found in 2 places: Techno 2019 and Old crates."). `hint` is what can be done, by
-  action; with `upgrade_waiting` the placement's or Don't want it's variant; amended at FC: by `why_not` first, so it never
-  advises what the disabled button under it refuses: `check_open` and `place_refused` say the first sentence
-  only ("Put the file back in any watched folder and it links again with everything it had."), `away` and `folder_missing` say their reason's
-  words ("Its drive isn't connected; plug it in to decide." / "Its folder isn't found; put it back to decide."), `asked` the first sentence and "You asked for it already:
-  it happens at your next sync."; in several places "Delete or move away the copies
-  you don't want; the one left links again.") and `hint_library` (the same first sentence, for the Library, whose foot
-  has no such buttons and only opens To-do: "... Or open it in To-do to download it again, or right-click it and choose
-  Don't want it." / with `upgrade_waiting` "... Or open it in To-do to download it again: the better version already
-  waiting for it goes in, and nothing is downloaded. Or right-click it and choose Don't want it." / "... Or right-click
-  it and choose Don't want it." (Don't want it's parked-version sentence follows as in `hint`); a hidden song's two
-  download-again hints say "You hid it from To-do: show hidden tracks there to download it again" in place of "Or open
-  it in To-do ...", since To-do lists it only there; the several-places hint is the same in both; amended at FC: for a song already asked for (`asked`, which
-  To-do doesn't list) it is the same as `hint`, the first sentence and "You asked for it already: it happens at your next
-  sync.", never "open it in To-do"). A file gone since the last scan shows `file_state: "file_missing"` from the
+  places "Found in 2 places: Techno 2019 and Old crates."). `hint` is what can be done, by action, and `hint_library`
+  the same for the Library, whose foot has no such buttons and only opens To-do. Both go by the song's `why_not` first,
+  so neither advises what a disabled button refuses, and both then say the same: `check_open` (also when it holds only
+  Don't want it, beside a Download again that runs) and `place_refused` the first sentence only ("Put the file back in
+  any watched folder and it links again with everything it had."), `away` and `folder_missing` their reason's words
+  ("Its drive isn't connected; plug it in to decide." / "Its folder isn't found; put it back to decide."), `asked` (which
+  To-do doesn't list) the first sentence and "You asked for it already: it happens at your next sync.", and in several
+  places "Delete or move away the copies you don't want; the one left links again.". Otherwise the first sentence is followed by the action's advice: `hint` with To-do's buttons (with
+  `upgrade_waiting` the placement's or Don't want it's variant), `hint_library` with "... Or open it in To-do to
+  download it again, or right-click it and choose Don't want it." / with `upgrade_waiting` "... Or open it in To-do to
+  download it again: the better version already waiting for it goes in, and nothing is downloaded. Or right-click it and
+  choose Don't want it." / "... Or right-click it and choose Don't want it." (Don't want it's parked-version sentence
+  follows as in `hint`); a hidden song's two download-again hints say "You hid it from To-do: show hidden tracks there
+  to download it again" in place of "Or open it in To-do ...", since To-do lists it only there. A file gone since the last scan shows `file_state: "file_missing"` from the
   live check, without `missing`. `next_qobuz_check` is `"next_sync"` for a song whose Download again was asked.
 - **`library()`**: a row's `file_state` may be `file_missing` (the stored mark; `LibraryRow.file_state` is `FileState |
   "no_file"`); every row carries `in_missing_files` (amended at FC: true only for a row whose file waits as missing and

@@ -70,9 +70,10 @@ export function awayMark(file_state: TodoItem['file_state']): TodoItem['away'] {
 const ROW_DIM_TEXT = 'Not in any playlist any more';   // words.ROW_DIM_TEXT
 const AIFF_NO_NAME = "This song has no artist or title yet, so Discjockey can't give its file a clean name."; // words.AIFF_NO_NAME
 
-/** views._own_row: the user's own, never dimmed for being in no playlist: a song of theirs (`local:`), also after a
- *  download replaced its file, or a file of theirs that is the file of a playlist song (`own`). */
-export const ownRow = (r: { own?: boolean; track_id?: string }): boolean => !!r.own || !!r.track_id?.startsWith('local:');
+/** views._own_row: the user's own, never dimmed for being in no playlist: a song of theirs (`local:`; the fake's
+ *  generated own songs are `own:`), also after a download replaced its file, or a file of theirs that is the file of a
+ *  playlist song (`own`). */
+export const ownRow = (r: { own?: boolean; track_id?: string }): boolean => !!r.own || /^(local|own):/.test(r.track_id ?? '');
 
 /** words.row_dim_text: why a row whose file is here is dimmed: its song is in no playlist any more, or only in
  *  switched-off ones (`playlists`: how many hold it). */

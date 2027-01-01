@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from './bridge';
 import { itemOrder } from './todoRows';
+import type { FakeState } from './data';
 import type { Todo } from '../types';
 
 const item = (folder: string, artist: string, title: string, batch?: object) =>
@@ -37,4 +38,29 @@ describe('the fake To-do rows', () => {
         expect(keys, g.key).toEqual([...g.items].sort(itemOrder).map((i) => i.item_key));
       }
     });
+});
+
+describe('the fake To-do answer, as views.todo', () => {
+  const setup = () => {
+    const f = createFakeBridge('normal', { speed: 1000 });
+    const s = (f as unknown as { _ctx: { s: FakeState } })._ctx.s;
+    const todo = async () => await f.todo('all', false) as Todo & { ok: true };
+    return { s, todo };
+  };
+
+  it('counts a hidden song with an open check, which "Check in rekordbox" lists', async () => {
+    const { s, todo } = setup();
+    const before = (await todo()).chips.all;
+    const t = s.tracks.find((x) => x.status === 'lossless' && x.in_playlists && !x.rekordbox_check && !x.upgrade)!;
+    Object.assign(t, { hidden: true, rekordbox_check: { reason: 'swapped', since: '2026-11-01' } });
+    expect((await todo()).chips.all).toBe(before + 1);
+  });
+
+  it('calls a file of yours that is a playlist song\'s your own file, not a bought one', async () => {
+    const { s, todo } = setup();
+    const t = s.tracks.find((x) => x.own && x.status === 'lossless')!;
+    Object.assign(t, { in_playlists: true, status: 'not_lossless', cutoff_hz: 16000 });
+    const row = (await todo()).groups.find((g) => g.key === 'weak')!.items.find((i) => i.track_id === t.track_id)!;
+    expect([row.own, row.source_name, row.detail]).toEqual([true, 'own file', 'own file']);
+  });
 });

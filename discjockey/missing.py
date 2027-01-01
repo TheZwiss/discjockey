@@ -270,23 +270,23 @@ def _line(key: str, e: Mapping, state: Mapping, place: Callable[[str], str] | No
     return f"Missing since {since}. It was in {where}." if where else f"Missing since {since}."
 
 
-def _hint(key: str, e: Mapping, state: Mapping, action: str, reason: str | None, *, library: bool = False) -> str:
-    """What can be done, by action: the To-do panel's words (`library` False: its buttons, and they follow `reason`, the
-    song's `why_not`: a button that is disabled isn't advised) or the Library's (`library` True: its foot only opens
-    To-do; a song To-do doesn't list, `asked`, says it happens at the next sync instead)."""
-    if library:
-        if reason == "asked":
-            return f"{COMES_BACK} {REASONS['asked']}"
-        if _candidates(key, state):
-            return HINT_TWICE
-    elif reason == "found_twice":
+def _hint(e: Mapping, v: Mapping, *, library: bool = False) -> str:
+    """What can be done, by the action of the song's buttons `v` (`view`): the To-do panel's words (`library` False:
+    those buttons) or the Library's (`library` True: its foot only opens To-do, and the row's right-click has Don't want
+    it). Both follow the buttons' `why_not` first, so neither advises what a disabled one refuses (a drive or folder that
+    is away takes the right-click item with it too); an open rekordbox check that holds only the second button, Don't
+    want it, leaves the first sentence."""
+    action, reason = v["action"], v["why_not"]
+    if reason == "found_twice":
         return HINT_TWICE
-    elif reason in ("away", "folder_missing"):
+    if reason in ("away", "folder_missing"):
         return REASONS[reason]
-    elif reason in ("check_open", "place_refused"):
+    if reason in ("check_open", "place_refused"):
         return COMES_BACK
-    elif reason == "asked":
+    if reason == "asked":
         return f"{COMES_BACK} {REASONS['asked']}"
+    if v["also"] and v["also"]["why_not"] == "check_open":  # every other reason holds both buttons
+        return COMES_BACK
     waiting = bool(e.get("upgrade"))
     if action == DOWNLOAD_AGAIN:
         if not library:
@@ -301,12 +301,12 @@ def detail_view(key: str, e: Mapping, state: Mapping, place: Callable[[str], str
                 away: Mapping[str, str] | None = None) -> dict | None:
     """`track()`'s `missing` (plan §5.3): `view`'s fields plus `line` ("Missing since 12 Nov. It was in Techno 2019.";
     in several places: "Found in 2 places: Techno 2019 and Old crates.") `hint` (what can be done, by action) and `hint_library` (the same for the Library, whose foot has no such buttons: it
-    opens To-do; the ambiguous hint is the same)."""
+    opens To-do; a reason that holds one of the song's buttons back says the same in both)."""
     v = view(key, e, state, place, today, away)
     if v is None:
         return None
-    return {**v, "line": _line(key, e, state, place, today), "hint": _hint(key, e, state, v["action"], v["why_not"]),
-            "hint_library": _hint(key, e, state, v["action"], v["why_not"], library=True)}
+    return {**v, "line": _line(key, e, state, place, today), "hint": _hint(e, v),
+            "hint_library": _hint(e, v, library=True)}
 
 
 def place_keys(state: Mapping) -> list[str]:

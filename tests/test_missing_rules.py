@@ -242,6 +242,7 @@ def test_the_item_line_says_since_when_and_where_it_was():
     assert missing.item_detail("t1", gone(missing_since="2025-12-30T08:00:00"), state(), place, TODAY) == (
         "Missing since 30 Dec 2025 · was in Techno 2019")
     assert missing.item_detail("t1", gone(), state(), None, TODAY) == "Missing since 12 Nov"
+    assert missing.detail_view("t1", gone(), state(), None, TODAY)["line"] == "Missing since 12 Nov."
     twice = state({"ambiguous": {"t1": ["Library/A/x.aiff", "/Volumes/Example/y.aiff"]}})
     assert missing.item_detail("t1", gone(), twice, place, TODAY) == "In 2 places now · keep one and it links again"
 
@@ -291,19 +292,29 @@ def test_the_librarys_hint_of_a_hidden_song_says_where_to_find_it():
 
 
 def test_the_hint_does_not_advise_an_action_the_button_below_it_refuses():
-    # M3: To-do's hint follows why_not; the Library's (no buttons) stays as it was
+    # M3: both hints follow why_not. The Library's points at To-do's buttons and the row's right-click, so a reason that
+    # disables the one (and, for a drive or folder that is away, removes the other) is what it says too
     back = missing.COMES_BACK
     check = missing.detail_view("local:1", own(rekordbox_check={"reason": "swapped"}), state(), place, TODAY)
-    assert check["why_not"] == "check_open" and check["hint"] == back
+    assert check["why_not"] == "check_open" and check["hint"] == check["hint_library"] == back
+    # beside a Download again that runs, the open check holds only Don't want it: neither hint advises it
+    for entry in (gone(rekordbox_check={"reason": "swapped"}),
+                  gone(rekordbox_check={"reason": "swapped"}, upgrade=PARKED, hidden=True)):
+        beside = missing.detail_view("t1", entry, state(), place, TODAY)
+        assert (beside["why_not"], beside["also"]["why_not"]) == (None, "check_open")
+        assert beside["hint"] == beside["hint_library"] == back
     refused = {"reason": "space", "message": "No room.", "at": "2026-11-18T09:00:00"}
     held = missing.detail_view("t1", gone(file_gone="2026-11-18", upgrade={**PARKED, "auto_refused": refused}), state(),
                                place, TODAY)
-    assert held["why_not"] == "place_refused" and held["hint"] == back
+    assert held["why_not"] == "place_refused" and held["hint"] == held["hint_library"] == back
     for key, entry in (("t1", gone(online=False)), ("local:1", own(online=False))):  # "put it back" is wrong advice offline
         away = missing.detail_view(key, entry, state(), place, TODAY)
-        assert away["why_not"] == "away" and away["hint"] == missing.REASONS["away"]
+        assert away["why_not"] == "away" and away["hint"] == away["hint_library"] == missing.REASONS["away"]
     twice = state({"ambiguous": {"t1": ["Library/A/x.aiff", "/Volumes/Example/y.aiff"]}})
     assert missing.detail_view("t1", gone(), twice, place, TODAY)["hint"] == missing.HINT_TWICE
+    there = missing.detail_view("t1", gone(), state(), place, TODAY, {"Library": "missing"})  # the live look, not the row
+    assert there["why_not"] == "folder_missing"
+    assert there["hint"] == there["hint_library"] == missing.REASONS["folder_missing"]
 
 
 def test_a_song_asked_for_already_says_it_happens_at_the_next_sync_not_to_do_it_again():

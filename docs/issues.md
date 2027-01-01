@@ -3,6 +3,12 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 62. To-do says "Everything is lossless." for a library with no songs (found by issue 39 phase 6, fix part FX3-Cb2, 2027-01-01)
+
+- `views.todo` never sends `empty_library`, so a set-up library before its first sync reads "Everything is lossless."
+  Dashboard and Library send `empty_library` there ("No tracks yet. Run a sync to fill your library."). Recommended:
+  `todo` does the same, with its line in `words.TODO_EMPTY` and in the fake.
+
 ## 61. Never download and adding a bought file: what is still open (found by issue 39 phase 6, fix parts FX3-E3c and E3d, 2026-12-24)
 
 - **The window doesn't draw "Allow downloads" yet.** The song's details send the action (`never_download`, called with

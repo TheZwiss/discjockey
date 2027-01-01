@@ -2,7 +2,7 @@
 // docs/2026-12-08-issue51-dont-want-plan.md): the rules
 // and the words of discjockey/missing.py, the `missing` of a To-do item and of the track's details, the group's `all`,
 // and the scenario `missing_files` (open it with ?scenario=missing_files) that shows every state the plan's shots need.
-// The words are the engine's: fake/missingFiles.test.ts reads missing.py and pins each one.
+// The words are the engine's: the parity cases (`missing_*`, `confirm_for`, `select_all_label`, `short_day`) hold them.
 import type { FakeState, FakeTrack } from './data';
 import { asMp3, dateOnly, inMissingGroup, makeUpgrade, pathOf } from './data';
 import { placeAt, trackPlace } from './library';
@@ -151,17 +151,16 @@ function line(s: FakeState, t: FakeTrack): string {
   const where = wasIn(s, t);
   return where ? `Missing since ${since}. It was in ${where}.` : `Missing since ${since}.`;
 }
-/** missing._hint: what can be done, by action. To-do's (`library` false) follows `reason` (the song's `why_not`): a
- *  disabled button's action isn't advised; the Library's has no buttons, its foot opens To-do. A song already asked for
- *  (`asked`) says it happens at the next sync in both. */
-function hint(t: FakeTrack, action: MissingAction, reason: MissingReason | null, library = false): string {
-  if (library) {
-    if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
-    if (t.missing!.found?.length) return HINT_TWICE;
-  } else if (reason === 'found_twice') return HINT_TWICE;
-  else if (reason === 'away' || reason === 'folder_missing') return REASON_WORDS[reason];
-  else if (reason === 'check_open' || reason === 'place_refused') return COMES_BACK;
-  else if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
+/** missing._hint: what can be done, by the action of the song's buttons `v`: To-do's words (`library` false: those
+ *  buttons) or the Library's (its foot only opens To-do). Both follow the buttons' `why_not` first: a disabled button's
+ *  action isn't advised. */
+function hint(t: FakeTrack, v: MissingView, library = false): string {
+  const { action, why_not: reason } = v;
+  if (reason === 'found_twice') return HINT_TWICE;
+  if (reason === 'away' || reason === 'folder_missing') return REASON_WORDS[reason];
+  if (reason === 'check_open' || reason === 'place_refused') return COMES_BACK;
+  if (reason === 'asked') return `${COMES_BACK} ${REASON_WORDS.asked}`;
+  if (v.also?.why_not === 'check_open') return COMES_BACK;
   const waiting = !!t.upgrade;
   if (action === DOWNLOAD_AGAIN) {
     if (!library) return waiting ? HINT_PLACE : HINT_DOWNLOAD;
@@ -173,11 +172,11 @@ function hint(t: FakeTrack, action: MissingAction, reason: MissingReason | null,
 /** missing.detail_view: `track().missing`, the view plus its `line`, `hint` and `hint_library` */
 export function missingDetail(s: FakeState, t: FakeTrack): MissingDetail | null {
   const v = missingView(s, t);
-  return v ? { ...v, line: line(s, t), hint: hint(t, v.action, v.why_not), hint_library: hint(t, v.action, v.why_not, true) } : null;
+  return v ? { ...v, line: line(s, t), hint: hint(t, v), hint_library: hint(t, v, true) } : null;
 }
 
 /** missing.select_all_label: the head link's words, from two songs */
-const selectAllLabel = (k: number): string | null => (k >= 2 ? `Select all · ${k}` : null);
+export const selectAllLabel = (k: number): string | null => (k >= 2 ? `Select all · ${k}` : null);
 /** The group's `all`: the items not hidden whose main action or `also` button can run now, by action (what `--all` acts on), and the head link's
  *  `label` over every item not hidden (what Select all selects: a song that can't act too) */
 export function missingAll(items: TodoItem[]): { all: MissingAll } {
@@ -267,7 +266,7 @@ export function previewMissing(s: FakeState, ids: string[], action: MissingActio
     const t = s.tracks.find((x) => x.track_id === id);
     const reason = t ? whyNot(s, t, action) : 'not_missing';
     const waiting = !!t?.upgrade;
-    const never = action === DONT_WANT && !!t && goesOnNever(t);
+    const never = reason === null && action === DONT_WANT && !!t && goesOnNever(t);
     return { track_id: id, artist: t?.artist ?? '', title: t?.title ?? '', place: t ? wasIn(s, t) : '',
       since: t?.missing ? t.missing.since.slice(0, 10) : null, will: reason === null, reason,
       words: reason === null ? willWords(action, waiting, never) : reasonWords(reason, action, t), upgrade_waiting: waiting, never };
