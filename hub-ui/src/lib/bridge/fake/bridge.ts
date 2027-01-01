@@ -998,7 +998,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const [, msg] = STREAMS.sync;
       const folders = s.playlists.filter((p) => p.enabled).map((p) => p.folder);
       const reads = folders.map((folder, i) => setTimeout(() => {
-        if (refreshJob?.id === id) emit({ type: 'ReadingPlaylist', index: i + 1, total: folders.length, folder });
+        if (refreshJob?.id === id) emit(withWords({ type: 'ReadingPlaylist', index: i + 1, total: folders.length, folder }));
       }, (100 + (i * 2300) / Math.max(1, folders.length)) / speed));
       setTimeout(() => {
         emit({ type: 'JobStarted', job_id: id, kind: 'refresh', track_id: null, batch_kind: null });

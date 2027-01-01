@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 
 from .events import (AccountUsage, ActionFinished, ActionStarted, BatchProgress, Checked, Message, Progress,
-                     SourceChosen, StepChanged, Waiting)
+                     ReadingPlaylist, SourceChosen, StepChanged, Waiting)
 from .report import folder_label
 from .words import step_doing
 
@@ -92,6 +92,8 @@ class ConsolePrinter:
         elif isinstance(event, BatchProgress):  # one line per track, in the batch's own words
             if event.track_id:
                 self._line(f"{event.lead} {event.done + 1} of {event.total}: {event.name}")
+        elif isinstance(event, ReadingPlaylist):  # which one, as the window's card says it
+            self._line(event.text)
         elif isinstance(event, Message):
             if event.level == "info":
                 self._line(event.text)

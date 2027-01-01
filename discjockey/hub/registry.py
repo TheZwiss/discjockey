@@ -385,8 +385,9 @@ class ProgressReducer:
     song in work is doing, null when no song is), where that song's file comes from (`from_text`, null until its source
     is chosen), how many of how many are done, which song of a sync is in work
     (`position_text`, and `left_text`: how long the downloads still to come take, both `ActionStarted`'s; null when no
-    song is), the item in work, the last message and
-    `line`, the one line that says it (`words.job_line`). Only what changed is handed to `JobFiles.update`,
+    song is), the item in work, `message`: the newest thing the run said that still stands (an info or warning
+    `Message`, or the playlist being read; a song's start and end take it away, a debug message never comes in) and
+    `line`, the one line that says it all (`words.job_line`). Only what changed is handed to `JobFiles.update`,
     which rate-limits the write. The worker's job and the window's jobs both use it."""
 
     def __init__(self, files: "JobFiles"):
@@ -408,21 +409,21 @@ class ProgressReducer:
     def _take(self, event: object) -> None:
         f = self.fields
         if isinstance(event, ev.RunStarted):
-            f.update(done=0, total=event.total)
+            f.update(done=0, total=event.total, step=None, item=None)  # no playlist is read any more
         elif isinstance(event, ev.ActionStarted):
             f.update(step=None, step_text=event.text, from_text=None, done=event.index - 1, total=event.total,
-                     position_text=event.position_text, left_text=event.left_text, item=event.name)
+                     position_text=event.position_text, left_text=event.left_text, item=event.name, message=None)
         elif isinstance(event, ev.RunFinished):  # no song is in work: the line counts the finished ones
             f.update(step=None, step_text=None, from_text=None, position_text=None, left_text=None, item=None)
         elif isinstance(event, ev.ActionFinished):
-            f["done"] = (f["done"] or 0) + 1
+            f.update(done=(f["done"] or 0) + 1, message=None)
         elif isinstance(event, ev.StepChanged):
             f.update(step=event.step, step_text=event.text)
         elif isinstance(event, ev.SourceChosen):
             f["from_text"] = event.from_text
         elif isinstance(event, ev.ReadingPlaylist):
-            f.update(step="reading playlists", step_text=None, from_text=None, done=event.index - 1,
-                     total=event.total, position_text=None, left_text=None, item=event.folder)
+            f.update(step=words.READING_STEP, step_text=None, from_text=None, done=event.index - 1,
+                     total=event.total, position_text=None, left_text=None, item=event.folder, message=event.text)
         elif isinstance(event, ev.MovesProgress):  # the job's numbers: a save runs several batches
             f.update(done=event.job_done, total=event.job_total)
         elif isinstance(event, ev.BatchProgress):  # a batch has no steps: the last song's (Auto-upgrade) are over
@@ -430,7 +431,7 @@ class ProgressReducer:
                      position_text=None, left_text=None, item=event.name)
         elif isinstance(event, ev.ImportProgress):
             f.update(step=event.phase, done=event.done, total=event.total)
-        elif isinstance(event, ev.Message):
+        elif isinstance(event, ev.Message) and event.level != "debug":
             f["message"] = event.text
 
 

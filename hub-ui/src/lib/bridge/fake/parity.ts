@@ -41,8 +41,8 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
-import { doneShare, fromText, jobLine, lengthCheckText, progressText, resultBadge, runPosition, secondsLeftText,
-  songStart, stepWords, usageText } from './runWords';
+import { doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
+  secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
@@ -92,6 +92,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   song_start: songStart,
   run_position: runPosition,
   job_line: jobLine,
+  reading_text: readingText,
   step_words: stepWords,
   from_text: fromText,
   length_check_text: lengthCheckText,

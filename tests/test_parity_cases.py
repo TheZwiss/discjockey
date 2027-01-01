@@ -310,6 +310,8 @@ REGISTRY = {
     # where the run stands, and the one line a job's progress is said in (V6.7/V6.8, E7c5a)
     "run_position": _run_position,
     "job_line": words.job_line,
+    # the line while the playlists are read (V6.7/V6.8, E7c6a)
+    "reading_text": words.reading_text,
     "from_text": words.from_text,
     "length_check_text": words.length_check_text,
     "usage_text": words.usage_text,

@@ -60,15 +60,22 @@ export function freezeLine(raw: string | null): number | null {
   return Object.hasOwn(SYNC_LINES, raw) ? (SYNC_LINES as Record<string, number>)[raw] : null;
 }
 
-/** An event's type → the types it makes untrue (jobs.py ENDS); a `StepChanged` also ends the `Progress` of another step. */
+/** An event's type → the types it makes untrue (jobs.py ENDS); a `StepChanged` also ends the `Progress` of another step.
+ *  `Message` and `ReadingPlaylist` are the one thing the run says now. */
+const SAID = ['Message', 'ReadingPlaylist'];
 const ENDS: Record<string, string[]> = {
-  ActionStarted: ['StepChanged', 'Progress', 'Waiting', 'SourceChosen', 'Checked'],
+  ActionStarted: ['StepChanged', 'Progress', 'Waiting', 'SourceChosen', 'Checked', ...SAID],
+  ActionFinished: SAID,
   SourceChosen: ['Progress', 'Checked'],
   StepChanged: ['Waiting'],
+  Message: ['ReadingPlaylist'],
+  ReadingPlaylist: ['Message'],
 };
 
 /** `last` (type → the newest event of that type) after `e`, without what `e` made untrue (jobs.py last_events). */
-export function lastEvents(last: Record<string, any>, e: { type: string; step?: string }): Record<string, any> {
+export function lastEvents(last: Record<string, any>, e: { type: string; step?: string; level?: string }):
+  Record<string, any> {
+  if (e.type === 'Message' && e.level === 'debug') return { ...last };
   const over = new Set(ENDS[e.type] ?? []);
   if (e.type === 'StepChanged' && last.Progress?.step !== e.step) over.add('Progress');
   return { ...Object.fromEntries(Object.entries(last).filter(([type]) => !over.has(type))), [e.type]: e };

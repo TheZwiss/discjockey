@@ -457,6 +457,9 @@
         },
         "folder": {
           "type": "string"
+        },
+        "text": {
+          "type": "string"
         }
       },
       "required": [

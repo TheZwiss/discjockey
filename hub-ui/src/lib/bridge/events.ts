@@ -49,7 +49,8 @@ export type HubEvent =
       share?: number | null }
   | { type: 'RunFinished'; exit_code: number; report_path: string }
   | { type: 'Message'; level: 'info' | 'warning' | 'debug'; text: string }
-  | { type: 'ReadingPlaylist'; index: number; total: number; folder: string }
+  /** `text`: "Reading your playlists · 2 of 7 · Powertrance" (a log written before it lacks it) */
+  | { type: 'ReadingPlaylist'; index: number; total: number; folder: string; text?: string }
   | { type: 'MovesProgress'; batch_id: number; done: number; total: number;
       /** the same over the whole job, which may run several batches (a save: a batch per folder rename, then the files); the total is the moves asked, so it never shrinks between batches */
       job_done: number; job_total: number;
@@ -102,7 +103,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   ActionFinished: ['type', 'action', 'result', 'steps', 'badge', 'share'],
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],
-  ReadingPlaylist: ['type', 'index', 'total', 'folder'],
+  ReadingPlaylist: ['type', 'index', 'total', 'folder', 'text'],
   MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total', 'outcome'],
   BatchProgress: ['type', 'batch_id', 'done', 'total', 'track_id', 'name', 'lead', 'count', 'share'],
   ImportProgress: ['type', 'phase', 'done', 'total', 'unreadable', 'text', 'share'],

@@ -8,6 +8,7 @@ import { STEP_LABEL, sourceHowWords } from '../../copy';
 import { problemWords } from './problemWords';
 import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
+import { readingLine } from '../../stores/run';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result } from '../types';
@@ -256,6 +257,9 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the line while the playlists are read (V6.7/V6.8, E7c6a): the run store still makes it until W7c3 reads the
+  // event's `text`
+  reading_text: (index: number, total: number, folder: string) => readingLine({ index, total, folder }),
   // the song in work (V6.7/V6.8, E7c1a): the card's name (`who`) and the bar's steps, whose names StepBar keeps to
   // itself (its `NAME` is the step's id with a capital); what it is doing and how many follow are words of its markup
   song_start: (kind: string, artists: string[], title: string) => ({ name: artistTitle(artists.join(', '), title),

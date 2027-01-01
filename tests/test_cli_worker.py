@@ -406,6 +406,69 @@ def test_progress_fields_are_reduced_from_the_events(tmp_path):
     assert json.loads((files.dir / "state.json").read_text())["progress"]["done"] == 3
 
 
+def reducer_for(tmp_path):
+    files = Registry(tmp_path / "support").create("sync", "sync run", {}, "terminal",
+                                                  {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
+    return ProgressReducer(files)
+
+
+SONG = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("Artist",), "", None, 0, None), (0, 0))
+FINISHED = ev.ActionFinished(SONG, ev.Result("new_lossless", "A", "Artist", "T", "t1"))
+
+
+def test_progress_says_the_playlist_that_is_read(tmp_path):
+    reducer = reducer_for(tmp_path)
+    reducer(ev.Message("info", "Reading your playlists..."))
+    assert reducer.fields["line"] == "Reading your playlists..."
+    reducer(ev.ReadingPlaylist(2, 7, "Powertrance"))
+    said = "Reading your playlists · 2 of 7 · Powertrance"
+    assert (reducer.fields["line"], reducer.fields["message"]) == (said, said)
+    assert (reducer.fields["done"], reducer.fields["total"], reducer.fields["item"]) == (1, 7, "Powertrance")
+    reducer(ev.Message("warning", "Powertrance: slow down."))  # the warning stands, the line goes on saying the read
+    assert (reducer.fields["line"], reducer.fields["message"]) == (said, "Powertrance: slow down.")
+    reducer(ev.ReadingPlaylist(3, 7, "Bouncy"))
+    assert reducer.fields["message"] == "Reading your playlists · 3 of 7 · Bouncy"
+
+
+def test_the_last_playlists_name_does_not_stand_into_the_run(tmp_path):
+    reducer = reducer_for(tmp_path)
+    reducer(ev.ReadingPlaylist(7, 7, "Bouncy"))
+    reducer(ev.RunStarted(total=4))
+    assert (reducer.fields["step"], reducer.fields["item"], reducer.fields["line"]) == (None, None, "0 of 4")
+
+
+def test_a_song_takes_the_last_message_away(tmp_path):
+    reducer = reducer_for(tmp_path)
+    reducer(ev.RunStarted(total=2))
+    reducer(ev.Message("info", "Looking up the bitrate of 1 older download..."))
+    reducer(ev.ActionStarted(1, 2, SONG))
+    assert reducer.fields["message"] is None
+    reducer(ev.Message("warning", "Qobuz failed."))
+    assert reducer.fields["message"] == "Qobuz failed."
+    reducer(FINISHED)
+    assert reducer.fields["message"] is None
+    reducer(ev.Message("info", "Upgrading 3 tracks at the end of the sync..."))
+    assert reducer.fields["message"] == "Upgrading 3 tracks at the end of the sync..."
+
+
+def test_the_first_batch_progress_takes_the_songs_step_and_source(tmp_path):
+    reducer = reducer_for(tmp_path)
+    reducer(ev.ActionStarted(1, 1, SONG))
+    reducer(ev.SourceChosen("t1", "qobuz", "isrc", "T", None))
+    reducer(FINISHED)
+    reducer(ev.BatchProgress(3, 0, 2, "t1", "Artist – T", "Upgrading", "0 of 2 upgraded"))
+    assert (reducer.fields["step_text"], reducer.fields["from_text"]) == (None, None)
+
+
+def test_a_debug_message_is_never_progress(tmp_path):
+    reducer = reducer_for(tmp_path)
+    reducer(ev.Message("debug", "yt-dlp: searching"))
+    assert (reducer.fields["message"], reducer.fields["line"]) == (None, None)
+    reducer(ev.Message("info", "Half way."))
+    reducer(ev.Message("debug", "yt-dlp: searching"))
+    assert (reducer.fields["message"], reducer.fields["line"]) == ("Half way.", "Half way.")
+
+
 # --- the roots ---
 
 def test_the_worker_works_from_the_roots_of_state_json_not_its_environment(env, tmp_path, monkeypatch):

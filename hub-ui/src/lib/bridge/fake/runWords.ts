@@ -1,7 +1,7 @@
 // Fake mode only: what the engine says of a run at work (`ActionStarted`, `StepChanged`, `ActionFinished.steps`,
 // `SourceChosen`, `Checked`, `AccountUsage`, `Progress`, `BatchProgress.share`, a job's progress line), as
 // discjockey/words.py makes it (parity cases `song_*`, `position_*`, `line_*`, `step_*`, `from_*`, `length_*`,
-// `usage_*`, `progress_*`, `share_*`, `left_*`), and the badge of a finished song (`ActionFinished.badge`, a run's
+// `usage_*`, `progress_*`, `share_*`, `left_*`, `reading_*`), and the badge of a finished song (`ActionFinished.badge`, a run's
 // rows; `badge_*`). A replayed event brings its own words from the recorded log.
 import { sourceHowWords } from '../../copy';
 import { artistTitle, duration } from '../../format';
@@ -96,9 +96,14 @@ export const runPosition = (index: number, total: number, downloadsLeft: number)
   ({ position_text: positionText(index, total), share: doneShare(index - 1, total),
     left_text: runLeftText(runMinutes(downloadsLeft)) });
 
+/** `words.reading_text`: which playlist is read, among all of them, from 1 (`ReadingPlaylist.text`). */
+export const readingText = (index: number, total: number, folder: string): string =>
+  `Reading your playlists · ${count(index)} of ${count(total)} · ${folder}`;
+
 /** `words.job_line`: the one line a job's progress is said in (`ConsoleBusy.line`). */
-export function jobLine(f: { done?: number | null; total?: number | null; position_text?: string | null;
-  item?: string | null; message?: string | null }): string | null {
+export function jobLine(f: { step?: string | null; done?: number | null; total?: number | null;
+  position_text?: string | null; item?: string | null; message?: string | null }): string | null {
+  if (f.step === 'reading playlists') return readingText((f.done ?? 0) + 1, f.total!, f.item!);
   if (f.total === null || f.total === undefined) return f.message || null;
   const line = f.position_text || `${count(f.done ?? 0)} of ${count(f.total)}`;
   return f.item ? `${line} · ${f.item}` : line;
@@ -157,6 +162,8 @@ export function withWords(event: HubEvent): HubEvent {
       return { ...event, badge: resultBadge(event.result), share: event.share ?? null };
     case 'StepChanged':
       return { ...event, ...stepWords(event.step) };
+    case 'ReadingPlaylist':
+      return { ...event, text: readingText(event.index, event.total, event.folder) };
     case 'SourceChosen':
       return { ...event, source_name: sourceTitle(event.source), from_text: fromText(event.source, event.query_kind) };
     case 'Checked':

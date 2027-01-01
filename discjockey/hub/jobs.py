@@ -373,17 +373,25 @@ class JobContext:
 
 
 # `Job.last` keeps no event that a later one has made untrue: an event's type -> the types it ends. A `StepChanged` also
-# ends the `Progress` of another step (`last_events`).
+# ends the `Progress` of another step (`last_events`). `Message` and `ReadingPlaylist` are the one thing the run says
+# now: each ends the other, and a song's start and end take both.
+_SAID = ("Message", "ReadingPlaylist")
 ENDS: dict[str, tuple[str, ...]] = {
-    "ActionStarted": ("StepChanged", "Progress", "Waiting", "SourceChosen", "Checked"),
+    "ActionStarted": ("StepChanged", "Progress", "Waiting", "SourceChosen", "Checked", *_SAID),
+    "ActionFinished": _SAID,
     "SourceChosen": ("Progress", "Checked"),
     "StepChanged": ("Waiting",),
+    "Message": ("ReadingPlaylist",),
+    "ReadingPlaylist": ("Message",),
 }
 
 
 def last_events(last: Mapping[str, dict], event: Mapping) -> dict:
     """`last` (event type -> the newest event of that type, as JSON data) after `event`: a window that opens in the middle
-    of a job reads it, and gets the picture it would have had from watching since the start."""
+    of a job reads it, and gets the picture it would have had from watching since the start. A debug message is no part
+    of it."""
+    if event["type"] == "Message" and event["level"] == "debug":
+        return dict(last)
     over = set(ENDS.get(event["type"], ()))
     if event["type"] == "StepChanged" and last.get("Progress", {}).get("step") != event["step"]:
         over.add("Progress")

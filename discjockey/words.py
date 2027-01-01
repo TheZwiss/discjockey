@@ -1298,12 +1298,24 @@ def run_left_text(minutes: int) -> str | None:
     return f"{estimate_text(minutes)} left" if minutes > 0 else None
 
 
+READING = "Reading your playlists"
+READING_STEP = "reading playlists"  # `progress.step` while the playlists are read
+
+
+def reading_text(index: int, total: int, folder: str) -> str:
+    """Which playlist is read, among all of them, from 1: "Reading your playlists · 2 of 7 · Powertrance"."""
+    return f"{READING} · {count(index)} of {count(total)} · {folder}"
+
+
 def job_line(fields: dict) -> str | None:
     """The one line a running job's progress is said in (`state.json`'s `progress.line`, what another process's banner
-    shows of the job): while a sync has a song in work, which one (`position_text`, "4 of 6"); everything else that
-    counts says how many are done ("3 of 12"); both with " · <item>" when an item is in work. Without a total the last
-    message, else None. A data word (design §8.3): it counts and names, it explains nothing."""
+    shows of the job): while the playlists are read, which one (`reading_text`), whatever else was said meanwhile; while
+    a sync has a song in work, which one (`position_text`, "4 of 6"); everything else that counts says how many are done
+    ("3 of 12"); both with " · <item>" when an item is in work. Without a total the last message, else None. A data word
+    (design §8.3): it counts and names, it explains nothing."""
     total = fields.get("total")
+    if fields.get("step") == READING_STEP:
+        return reading_text((fields.get("done") or 0) + 1, total, fields["item"])
     if total is not None:
         line = fields.get("position_text") or f"{count(fields.get('done') or 0)} of {count(total)}"
         return f"{line} · {fields['item']}" if fields.get("item") else line

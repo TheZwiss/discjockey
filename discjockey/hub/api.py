@@ -1790,8 +1790,11 @@ class HubApi:
         for state in self._jobs.foreign_states():
             if state.get("kind") == "import" and state.get("status") in ("running", "stopping"):
                 step = state.get("progress") or {}
+                phase, done, total = step.get("step"), step.get("done") or 0, step.get("total") or 0
+                if phase == engine_words.READING_STEP:  # its link phase reads the playlists: those numbers count them
+                    phase, done, total = "link", 0, 0
                 return {**facts, "running": True, "job_id": state.get("id"), "stopping": state.get("status") == "stopping",
-                        "phase": step.get("step"), "done": step.get("done") or 0, "total": step.get("total") or 0}
+                        "phase": phase, "done": done, "total": total}
         fin = self._jobs.last_ended.get("import")
         if fin is not None:
             files = (fin.get("result") or {}).get("files", 0)

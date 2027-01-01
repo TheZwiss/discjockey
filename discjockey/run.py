@@ -23,6 +23,7 @@ from typing import Callable, TypeVar
 
 from . import (
     align, auto_upgrade, config, db, library, missing, pending_signs, planner, playlists_file, quality, report as rep, sources,
+    words,
 )
 from .accounts import ACCOUNTS
 from .acquire import Acquirer, make_ready
@@ -113,7 +114,7 @@ def prepare(paths: Paths, *, read_only: bool = False, emit: Emit = no_emit,
         raise SetupProblem(str(e), e.kind) from None
     except (StateError, SettingsError) as e:
         raise SetupProblem(str(e), "config_invalid") from None
-    emit(Message("info", "Reading your playlists..."))
+    emit(Message("info", f"{words.READING}..."))
     signs: list[tuple[str, str, str]] = []  # warning signs a login-using read met (Liked music), recorded below
     unread: list[PlaylistLine] = []  # lines not read because of a pause: like a failed read, their songs stay in
     read_started = datetime.now()

@@ -1431,6 +1431,12 @@ def test_an_import_another_process_runs_shows_as_running_with_its_progress(lib):
         assert (seen["state"], seen["phase"], seen["state_text"]) == ("running", "tags", "Reading tags · 340 of 1,500")
         assert round(seen["share"], 3) == 0.227 and seen["can_continue"] is False
         assert (seen["job_id"], seen["stopping"]) == (files.id, False)
+        files.update(progress={"step": "reading playlists", "done": 2, "total": 7,  # its link phase reads the playlists
+                               "line": "Reading your playlists · 3 of 7 · Bouncy"})
+        files.flush()
+        linking = api.import_status()
+        assert (linking["state"], linking["phase"], linking["share"]) == ("running", "link", None)
+        assert linking["state_text"] == api.import_status()["state_text"] and "playlists" in linking["state_text"]
         files.update(progress={"step": None, "done": None, "total": None, "line": None})  # no progress yet: it looks for files
         files.flush()
         assert api.import_status()["state_text"] == "Looking for music files"

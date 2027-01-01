@@ -241,7 +241,7 @@ export const overrides: PageFake['overrides'] = {
           readStarted = true;
           setTimeout(() => {
             ctx.emit({ type: 'JobStarted', job_id: 'job:00000384', kind: 'refresh', track_id: null, batch_kind: null });
-            ctx.emit({ type: 'ReadingPlaylist', index: 3, total: 7, folder: 'Bouncy' });
+            ctx.emit(withWords({ type: 'ReadingPlaylist', index: 3, total: 7, folder: 'Bouncy' }));
           }, 50);
         }
         return r.ok ? { ...r, refresh_running: true } : r;

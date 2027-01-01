@@ -4,7 +4,7 @@ import pytest
 
 from discjockey.console import ConsolePrinter
 from discjockey.events import (
-    AccountUsage, ActionFinished, ActionStarted, BatchProgress, Checked, Message, Progress, Result, SourceChosen,
+    AccountUsage, ActionFinished, ActionStarted, BatchProgress, Checked, Message, Progress, ReadingPlaylist, Result, SourceChosen,
     StepChanged, Waiting,
 )
 from discjockey.models import Action, SourceTrack
@@ -89,6 +89,16 @@ def test_debug_messages_only_when_verbose():
     p, out = printer(verbose=True)
     p(Message("debug", "Qobuz search by ISRC: X -> 3 results"))
     assert "Qobuz search by ISRC" in out.getvalue()
+
+
+def test_each_playlist_read_gets_its_line():
+    p, out = printer()
+    p(Message("info", "Reading your playlists..."))
+    p(ReadingPlaylist(1, 2, "Hard_Bounce"))
+    p(ReadingPlaylist(2, 2, "Bouncy"))
+    assert out.getvalue() == ("Reading your playlists...\n"
+                              "Reading your playlists · 1 of 2 · Hard_Bounce\n"
+                              "Reading your playlists · 2 of 2 · Bouncy\n")
 
 
 def test_info_and_warning_messages():

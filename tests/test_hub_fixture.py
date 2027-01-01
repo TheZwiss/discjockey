@@ -103,11 +103,15 @@ def test_the_import_log_says_each_phase_in_the_engines_words():
 # step other than its own)
 UNTRUE_AFTER = {"StepChanged": {"ActionStarted"}, "Progress": {"ActionStarted", "SourceChosen"},
                 "Waiting": {"ActionStarted", "StepChanged"}, "SourceChosen": {"ActionStarted"},
-                "Checked": {"ActionStarted", "SourceChosen"}}
+                "Checked": {"ActionStarted", "SourceChosen"},
+                "Message": {"ReadingPlaylist", "ActionStarted", "ActionFinished"},
+                "ReadingPlaylist": {"Message", "ActionStarted", "ActionFinished"}}
 
 
 def still_standing(events):
-    """The newest event of each type that no later event ended: what a snapshot after `events` must hold."""
+    """The newest event of each type that no later event ended: what a snapshot after `events` must hold. A debug
+    message is no part of it."""
+    events = [e for e in events if (e["type"], e.get("level")) != ("Message", "debug")]
     newest = {e["type"]: i for i, e in enumerate(events)}
     return {kind: events[i] for kind, i in newest.items()
             if not any(later["type"] in UNTRUE_AFTER.get(kind, ())
@@ -122,6 +126,7 @@ def test_after_every_recorded_line_the_snapshot_holds_only_what_still_stands(nam
     for n, event in enumerate(events, 1):
         last = jobs.last_events(last, event)
         assert last == still_standing(events[:n]), n
+        assert len({"Message", "ReadingPlaylist"} & set(last)) <= 1, n
 
 
 def test_a_recorded_sync_starts_from_qobuzs_count_and_the_first_download_adds_one():

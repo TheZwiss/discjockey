@@ -305,10 +305,15 @@ class RunFinished:
 
 @dataclass(frozen=True)
 class ReadingPlaylist:
-    """Before each playlist is read from Spotify: index counts from 1."""
+    """Before each playlist is read: index counts from 1. `text`: the line that says so ("Reading your playlists · 2 of
+    7 · Powertrance")."""
     index: int
     total: int
     folder: str
+    text: str = _own("")
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "text", _words().reading_text(self.index, self.total, self.folder))
 
 
 MoveOutcome = Literal["moved", "skipped", "failed"]
