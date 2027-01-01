@@ -126,6 +126,15 @@
         },
         "after_text": {
           "type": "string"
+        },
+        "position_text": {
+          "type": "string"
+        },
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [
@@ -370,6 +379,12 @@
         },
         "badge": {
           "type": "object"
+        },
+        "share": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "required": [

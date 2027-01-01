@@ -156,6 +156,9 @@ const ENGINE_ONLY_FNS = new Set([
   'batch_progress',
   // the download's amount and time left in words (V6.7/V6.8, E7c3): SyncCard.svelte and cardState build them inline
   'progress_text', 'seconds_left_text',
+  // where a run stands and a job's progress line (V6.7/V6.8, E7c5a): `activityText` and LiveView build the position
+  // inline with a share rule of their own, and no page says the line
+  'run_position', 'job_line',
   // the one line a command prints over a finished batch: the window shows the number and words of `end`
   'batch_line',
   // the panel's line when no action runs for several missing songs (V6.3/V6.4, W3a3b): the window reads `none_text`

@@ -42,6 +42,8 @@ function open(scenario: string, opts: { freeze?: number } = {}) {
 }
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const sync = STREAMS.sync.slice(SYNC_START_LINE - 1);
+/** A sync's progress line while a song is in work: which one, and its name */
+const SONG_LINE = /^\d+ of \d+ · .+ – .+$/;
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -54,8 +56,9 @@ describe('the Terminal sync a window can follow, in the fake backend', () => {
     expect(first).toMatchObject({ status: 'running', done: false });
     expect(first.events).toHaveLength(SYNC_LINES.searching - SYNC_START_LINE + 1);
     expect(first.events.at(-1)).toMatchObject({ type: 'StepChanged', step: 'search' });
-    expect(await f.holder()).toMatchObject({ line: '1 of 5' });
-    expect(f.sent.filter((e) => e.type === 'ConsoleBusy')).toEqual([expect.objectContaining({ line: '1 of 5' })]);
+    const line = '1 of 5 · Vatoz Locoz – Gimme Gimme';
+    expect(await f.holder()).toMatchObject({ line });
+    expect(f.sent.filter((e) => e.type === 'ConsoleBusy')).toEqual([expect.objectContaining({ line })]);
     await tick(60_000);
     expect((await f.read(first.next)).events).toEqual([]);
   });
@@ -79,8 +82,8 @@ describe('the Terminal sync a window can follow, in the fake backend', () => {
     const later = await f.read(0);
     expect(later.events.length).toBeGreaterThan(first.events.length);
     expect((await f.read(later.next)).events.length).toBeGreaterThanOrEqual(0);
-    expect(await f.holder()).toMatchObject({ line: expect.stringMatching(/^\d+ of \d+$/) });
-    expect(f.sent.some((e) => e.type === 'ConsoleBusy' && e.running && /^\d+ of \d+$/.test(e.line ?? ''))).toBe(true);
+    expect(await f.holder()).toMatchObject({ line: expect.stringMatching(SONG_LINE) });
+    expect(f.sent.some((e) => e.type === 'ConsoleBusy' && e.running && SONG_LINE.test(e.line ?? ''))).toBe(true);
     expect(f.sent.some((e) => e.type === 'JobFinished')).toBe(false);
 
     await tick(10 * 60_000);
@@ -131,7 +134,7 @@ describe('the Terminal sync a window can follow, in the fake backend', () => {
     expect(b.lines).toEqual(a.lines);
     expect(b.lines.at(-1)).toMatchObject({ type: 'Progress', track_id: 't5', step: 'download' });
     expect(b.lines.some((e) => e.type === 'ActionStarted')).toBe(true);
-    expect(await f.holder()).toMatchObject({ line: expect.stringMatching(/^\d+ of \d+$/) });
+    expect(await f.holder()).toMatchObject({ line: expect.stringMatching(SONG_LINE) });
   });
 
   it('console:sync-ended serves the whole file at once, and sends the end once it was loaded', async () => {

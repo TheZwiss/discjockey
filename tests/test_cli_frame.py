@@ -873,6 +873,12 @@ def test_the_sync_plan_page_says_a_rows_section_only_where_it_is_not_its_folder(
     assert "Section" in layout.render(generic.page(moved)) and "Other list" in layout.render(generic.page(moved))
 
 
+def test_a_job_s_progress_page_labels_the_words_that_stand_for_no_other_field():
+    from discjockey.cli.render import generic, layout
+    plain = layout.render(generic.page({"progress": {"from_text": "Qobuz · found by ISRC", "position_text": "4 of 6"}}))
+    assert "From" in plain and "Position" in plain and not any(w in plain for w in ("From text", "Position text"))
+
+
 def test_the_sync_plan_page_prints_the_notes_and_not_the_windows_lines_about_its_own_switches():
     from discjockey.cli.render import generic, layout
     payload = {"presets": [], "default_how_many": None, "sections": [], "notes": ["Two songs share a file."],

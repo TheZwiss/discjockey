@@ -296,7 +296,39 @@ def test_progress_names_the_song_in_work_as_its_event_does(tmp_path):
     files.update(status="running")
     progress = files.state()["progress"]
     assert progress["item"] == "Vatoz Locoz, Other – Gimme Gimme"
-    assert progress["line"] == "1 of 4 · Vatoz Locoz, Other – Gimme Gimme"
+    # the line says which song is in work, `done` how many are finished
+    assert (progress["position_text"], progress["done"]) == ("2 of 4", 1)
+    assert progress["line"] == "2 of 4 · Vatoz Locoz, Other – Gimme Gimme"
+
+
+def test_the_progress_line_says_the_song_in_work_until_the_next_one_or_the_run_s_end(tmp_path):
+    files = Registry(tmp_path / "support").create("sync", "sync run", {}, "terminal",
+                                                  {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
+    reducer = ProgressReducer(files)
+    action = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("Artist",), "", None, 0, None), (0, 0))
+    finished = ev.ActionFinished(action, ev.Result("new_lossless", "A", "Artist", "T", "t1"))
+
+    def now(event):
+        reducer(event)
+        return reducer.fields["line"], reducer.fields["position_text"]
+
+    assert now(ev.RunStarted(total=5)) == ("0 of 5", None)
+    assert now(ev.ActionStarted(4, 5, action)) == ("4 of 5 · Artist – T", "4 of 5")
+    assert now(ev.StepChanged("t1", "download")) == ("4 of 5 · Artist – T", "4 of 5")
+    assert now(finished) == ("4 of 5 · Artist – T", "4 of 5")  # until the next song starts
+    assert now(ev.ActionStarted(5, 5, action)) == ("5 of 5 · Artist – T", "5 of 5")
+    now(finished)
+    assert now(ev.RunFinished(0, "/r.md")) == ("5 of 5", None)  # no song is in work
+
+
+def test_a_batch_after_the_songs_counts_its_own_and_takes_the_song_s_position(tmp_path):
+    files = Registry(tmp_path / "support").create("sync", "sync run", {}, "terminal",
+                                                  {"music": None, "support": "/s", "rekordbox": None, "sandbox": None})
+    reducer = ProgressReducer(files)
+    action = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("Artist",), "", None, 0, None), (0, 0))
+    reducer(ev.ActionStarted(6, 6, action))
+    reducer(ev.BatchProgress(3, 2, 9, "t2", "Other – Song", "Upgrading", "2 of 9 upgraded"))
+    assert (reducer.fields["line"], reducer.fields["position_text"]) == ("2 of 9 · Other – Song", None)
 
 
 def test_progress_says_what_the_song_in_work_is_doing_until_the_songs_are_over(tmp_path):
@@ -354,7 +386,8 @@ def test_progress_fields_are_reduced_from_the_events(tmp_path):
     reducer(ev.Message("info", "Half way."))
     reducer(ev.MovesProgress(1, 1, 2, 3, 4, "moved"))  # the job's numbers, not the batch's
     assert files.state()["progress"] == {"step": "download", "step_text": "Downloading", "from_text": None, "done": 3,
-                                         "total": 4, "item": None, "message": "Half way.", "line": "3 of 4"}
+                                         "total": 4, "position_text": None, "item": None, "message": "Half way.",
+                                         "line": "3 of 4"}
     files.update(status="running")  # a status change writes at once, with the progress
     assert json.loads((files.dir / "state.json").read_text())["progress"]["done"] == 3
 

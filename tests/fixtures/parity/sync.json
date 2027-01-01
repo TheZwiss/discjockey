@@ -233,6 +233,14 @@
     {"id": "badge_upgraded", "fn": "result_badge", "args": [{"section": "upgraded", "folder": "Techno", "track_id": "t1", "status": "lossless", "cutoff_hz": null, "error_kind": null}], "expect": {"tone": "lossless", "quality": "lossless", "text": "LOSSLESS", "line_text": "full spectrum up to 22 kHz", "picture": "current"}},
     {"id": "badge_checked", "fn": "result_badge", "args": [{"section": "checked", "folder": "Techno", "track_id": "t1", "status": "not_lossless", "cutoff_hz": null, "error_kind": null}], "expect": {"tone": "good_lossy", "quality": "good_lossy", "text": "LOSSY", "line_text": "lossy, hard to hear", "picture": null}},
     {"id": "badge_rejected", "fn": "result_badge", "args": [{"section": "rejected", "folder": "Techno", "track_id": "t1", "status": "missing", "cutoff_hz": null, "error_kind": null}], "expect": {"tone": "muted", "quality": null, "text": "REJECTED", "line_text": null, "picture": null}},
-    {"id": "badge_dropped", "fn": "result_badge", "args": [{"section": "dropped", "folder": "Techno", "track_id": "t1", "status": null, "cutoff_hz": null, "error_kind": null}], "expect": {"tone": "muted", "quality": null, "text": "DROPPED", "line_text": null, "picture": null}}
+    {"id": "badge_dropped", "fn": "result_badge", "args": [{"section": "dropped", "folder": "Techno", "track_id": "t1", "status": null, "cutoff_hz": null, "error_kind": null}], "expect": {"tone": "muted", "quality": null, "text": "DROPPED", "line_text": null, "picture": null}},
+    {"id": "position_first", "fn": "run_position", "args": [1, 6], "expect": {"position_text": "1 of 6", "share": 0}},
+    {"id": "position_middle", "fn": "run_position", "args": [4, 6], "expect": {"position_text": "4 of 6", "share": 0.5}},
+    {"id": "position_one_song", "fn": "run_position", "args": [1, 1], "expect": {"position_text": "1 of 1", "share": 0}},
+    {"id": "line_song", "fn": "job_line", "args": [{"done": 3, "total": 6, "position_text": "4 of 6", "item": "Armin Hermann – Get Naughty", "message": null}], "expect": "4 of 6 · Armin Hermann – Get Naughty"},
+    {"id": "line_no_item", "fn": "job_line", "args": [{"done": 0, "total": 5, "position_text": null, "item": null, "message": null}], "expect": "0 of 5"},
+    {"id": "line_batch", "fn": "job_line", "args": [{"done": 2, "total": 9, "position_text": null, "item": "Artist – Title", "message": null}], "expect": "2 of 9 · Artist – Title"},
+    {"id": "line_moves", "fn": "job_line", "args": [{"done": 1200, "total": 1500, "position_text": null, "item": null, "message": "Half way."}], "expect": "1,200 of 1,500"},
+    {"id": "line_nothing", "fn": "job_line", "args": [{"done": null, "total": null, "position_text": null, "item": null, "message": null}], "expect": null}
   ]
 }

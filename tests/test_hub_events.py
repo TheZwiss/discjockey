@@ -117,6 +117,17 @@ def test_a_download_s_events_carry_their_words():
     assert json.loads(jobs.event_json(chosen))["from_text"] == chosen.from_text
 
 
+def test_a_followed_job_says_the_same_place_in_the_run():
+    started = events.ActionStarted(4, 6, ACTION)
+    finished = events.ActionFinished(ACTION, RESULT, share=4 / 6)
+    assert (started.position_text, started.share) == ("4 of 6", 0.5)
+    for event in (started, finished):
+        line = json.loads(jobs.event_json(event))
+        assert follow.revive(line) == event
+    del line["share"]  # a log written before the field: nobody counts the run again
+    assert follow.revive(line).share is None
+
+
 def test_a_log_written_before_a_song_s_words_still_reads():
     defs = json.loads((FIXTURES / "hub_events.schema.json").read_text(encoding="utf-8"))["$defs"]
     assert defs["ActionStarted"]["required"] == ["type", "index", "total", "action"]

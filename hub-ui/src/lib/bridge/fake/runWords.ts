@@ -1,8 +1,8 @@
 // Fake mode only: what the engine says of a run at work (`ActionStarted`, `StepChanged`, `ActionFinished.steps`,
-// `SourceChosen`, `Checked`, `AccountUsage`, `Progress`, `BatchProgress.share`), as discjockey/words.py makes it (parity
-// cases `song_*`, `step_*`, `from_*`, `length_*`, `usage_*`, `progress_*`, `share_*`, `left_*`), and the badge of a
-// finished song (`ActionFinished.badge`, a run's rows; `badge_*`). A replayed event brings its own words from the
-// recorded log.
+// `SourceChosen`, `Checked`, `AccountUsage`, `Progress`, `BatchProgress.share`, a job's progress line), as
+// discjockey/words.py makes it (parity cases `song_*`, `position_*`, `line_*`, `step_*`, `from_*`, `length_*`,
+// `usage_*`, `progress_*`, `share_*`, `left_*`), and the badge of a finished song (`ActionFinished.badge`, a run's
+// rows; `badge_*`). A replayed event brings its own words from the recorded log.
 import { sourceHowWords } from '../../copy';
 import { artistTitle, duration } from '../../format';
 import type { HubEvent, Step } from '../events';
@@ -81,6 +81,21 @@ export function songStart(kind: string, artists: string[], title: string, index:
     after_text: afterThisText(total - index) };
 }
 
+/** `words.position_text`: which song of the run is in work, "4 of 6". */
+const positionText = (index: number, total: number): string => `${count(index)} of ${count(total)}`;
+
+/** Where the run stands as an `ActionStarted` carries it: the position, and the share of the run behind the song. */
+export const runPosition = (index: number, total: number): { position_text: string; share: number | null } =>
+  ({ position_text: positionText(index, total), share: doneShare(index - 1, total) });
+
+/** `words.job_line`: the one line a job's progress is said in (`ConsoleBusy.line`). */
+export function jobLine(f: { done?: number | null; total?: number | null; position_text?: string | null;
+  item?: string | null; message?: string | null }): string | null {
+  if (f.total === null || f.total === undefined) return f.message || null;
+  const line = f.position_text || `${count(f.done ?? 0)} of ${count(f.total)}`;
+  return f.item ? `${line} · ${f.item}` : line;
+}
+
 /** The two words a `StepChanged` carries, from its step. */
 export const stepWords = (step: Step): { text: string; number: number } =>
   ({ text: STEP_WORDS[step].doing, number: Object.keys(STEP_WORDS).indexOf(step) + 1 });
@@ -125,8 +140,11 @@ export function resultBadge(res: Pick<Result, 'section'> & Partial<Result>): Res
 /** An event the fake makes by hand, with the words the engine's own event would fill. */
 export function withWords(event: HubEvent): HubEvent {
   switch (event.type) {
-    case 'ActionFinished':
-      return { ...event, badge: resultBadge(event.result) };
+    case 'ActionStarted':
+      return { ...event, ...songStart(event.action.kind, event.action.track.artists, event.action.track.title,
+        event.index, event.total), ...runPosition(event.index, event.total) };
+    case 'ActionFinished':   // `share` comes from the run, so it is the maker's (the engine's Executor), null without one
+      return { ...event, badge: resultBadge(event.result), share: event.share ?? null };
     case 'StepChanged':
       return { ...event, ...stepWords(event.step) };
     case 'SourceChosen':

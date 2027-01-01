@@ -1287,13 +1287,19 @@ def short_day(d: date, today: date) -> str:
     return day if d.year == today.year else f"{day} {d.year}"
 
 
+def position_text(index: int, total: int) -> str:
+    """The short form of where a sync's run stands: "4 of 6", the song in work among all of them, from 1."""
+    return f"{count(index)} of {count(total)}"
+
+
 def job_line(fields: dict) -> str | None:
-    """The one line a running job's progress is said in (`state.json`'s `progress.line`, what the window's foot shows):
-    "3 of 12" when the total is known, with " · <item>" when an item is in work; else the last message; else None. A
-    data word (design §8.3): it counts and names, it explains nothing."""
+    """The one line a running job's progress is said in (`state.json`'s `progress.line`, what another process's banner
+    shows of the job): while a sync has a song in work, which one (`position_text`, "4 of 6"); everything else that
+    counts says how many are done ("3 of 12"); both with " · <item>" when an item is in work. Without a total the last
+    message, else None. A data word (design §8.3): it counts and names, it explains nothing."""
     total = fields.get("total")
     if total is not None:
-        line = f"{fields.get('done') or 0} of {total}"
+        line = fields.get("position_text") or f"{count(fields.get('done') or 0)} of {count(total)}"
         return f"{line} · {fields['item']}" if fields.get("item") else line
     return fields.get("message") or None
 

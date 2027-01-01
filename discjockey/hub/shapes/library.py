@@ -857,7 +857,8 @@ class ConsoleHolder(TypedDict):
         "Where the holder runs: the Terminal or another window; null for a holder with no registry entry.")]
     kind: Annotated[str | None, F("The holder's job kind (`sync`, `tidy`, ...); null for a holder with no registry "
                                   "entry.")]
-    line: Annotated[str | None, F("How far the holder is (\"4 of 60\"); null before it says.")]
+    line: Annotated[str | None, F("Where the holder is: which song a sync has in work, else how many are done, each "
+                                  "of how many (\"4 of 60\"), with the item where there is one; null before it says.")]
     text: Annotated[str, F("What the window says while it holds the library: the job, where it runs, how far it is.")]
     sentence_text: Annotated[str, F("`text` as a sentence, for a banner that says more after it.")]
     where: Annotated[str | None, F(

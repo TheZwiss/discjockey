@@ -17,9 +17,10 @@ export type HubEvent =
   | { type: 'RunStarted'; total: number; actions: PlannedAction[] }
   /** A song's turn. The words are the engine's (a log written before them lacks them): `name` "Artist, Artist – Title";
    *  `steps` the names of its steps in order (none: a bought file); `text` what it is doing until its first step;
-   *  `after_text` how many come after it */
+   *  `after_text` how many come after it; `position_text` which one of the run it is ("4 of 6"); `share` 0..1 of the
+   *  run behind when it starts */
   | { type: 'ActionStarted'; index: number; total: number; action: Action; name?: string; steps?: string[];
-      text?: string; after_text?: string }
+      text?: string; after_text?: string; position_text?: string; share?: number | null }
   /** `text`: what the step does, without the "…"; `number`: its place among the song's `steps`, from 1 (a log written
    *  before them lacks both) */
   | { type: 'StepChanged'; track_id: string; step: Step; text?: string; number?: number }
@@ -41,8 +42,9 @@ export type HubEvent =
   /** `text`: "Qobuz 12 of 60 today" (a log written before it lacks it) */
   | { type: 'AccountUsage'; service: string; used: number; allowance: number; text?: string }
   /** `steps`: as at the song's start; `badge`: what the finished song's card says of the result, as `run()`'s rows
-   *  carry it (a log written before them lacks both) */
-  | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[]; badge?: ResultBadge }
+   *  carry it; `share`: 0..1 of the run behind with this song (a log written before them lacks all three) */
+  | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[]; badge?: ResultBadge;
+      share?: number | null }
   | { type: 'RunFinished'; exit_code: number; report_path: string }
   | { type: 'Message'; level: 'info' | 'warning' | 'debug'; text: string }
   | { type: 'ReadingPlaylist'; index: number; total: number; folder: string }
@@ -87,14 +89,14 @@ export const EVENT_TYPES = ['RunStarted', 'ActionStarted', 'StepChanged', 'Progr
 /** Runtime copy of the field names above, so a renamed field breaks a test (spec §9). */
 export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>)[] } = {
   RunStarted: ['type', 'total', 'actions'],
-  ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text'],
+  ActionStarted: ['type', 'index', 'total', 'action', 'name', 'steps', 'text', 'after_text', 'position_text', 'share'],
   StepChanged: ['type', 'track_id', 'step', 'text', 'number'],
   Progress: ['type', 'track_id', 'step', 'done', 'total', 'unit', 'text', 'share', 'left_text'],
   Waiting: ['type', 'kind', 'label', 'remaining', 'total', 'service'],
   SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s', 'source_name', 'from_text'],
   Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok', 'text'],
   AccountUsage: ['type', 'service', 'used', 'allowance', 'text'],
-  ActionFinished: ['type', 'action', 'result', 'steps', 'badge'],
+  ActionFinished: ['type', 'action', 'result', 'steps', 'badge', 'share'],
   RunFinished: ['type', 'exit_code', 'report_path'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder'],

@@ -5340,7 +5340,7 @@
               "type": "null"
             }
           ],
-          "description": "How far the holder is (\"4 of 60\"); null before it says.",
+          "description": "Where the holder is: which song a sync has in work, else how many are done, each of how many (\"4 of 60\"), with the item where there is one; null before it says.",
           "x-shown": true
         },
         "sentence_text": {

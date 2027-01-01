@@ -46,6 +46,7 @@ class Executor:
 
     def run(self, actions: list[Action]) -> None:
         """Raises events.Cancelled when the token is set; everything finished before is saved."""
+        from . import words  # at the call: `words` imports `ops`, which imports this module
         self.emit(RunStarted(len(actions), tuple(self._planned(a) for a in actions)))
         for i, a in enumerate(actions, 1):
             try:
@@ -58,7 +59,7 @@ class Executor:
             except Exception as e:  # one bad file must not stop this run or every later one
                 result = self._result(a, "errors", note=f"{type(e).__name__}: {e}", error_kind="other")
             self.log.add(result)
-            self.emit(ActionFinished(a, result))
+            self.emit(ActionFinished(a, result, share=words.done_share(i, len(actions))))
 
     # --- helpers ---
 

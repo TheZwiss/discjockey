@@ -7,8 +7,9 @@ An event that says something in words fills it itself: a field the emitter never
 words it through `words`). So every emitter keeps its call, no event goes out without its words, and no front end
 words it again. A log written before such a field still reads: the schema does not require it (`may_be_absent`).
 `__post_init__` runs on the thread that emits, a download's too, so it only words what it was given: no I/O, no lock.
-The one word an emitter passes is `Progress.left_text`: how long a download still takes comes from its rate, which the
-`Tracker` measures where the bytes arrive, and one event holds only one amount.
+Two fields an event cannot know from itself, so its emitter gives them: `Progress.left_text` (how long a download still
+takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one amount) and
+`ActionFinished.share` (how far the run is comes from the run, which the `Executor` counts).
 """
 from __future__ import annotations
 
@@ -153,7 +154,9 @@ class RunStarted:
 class ActionStarted:
     """A song's turn has come. `name`: "Artist, Artist – Title" (all its artists); `steps`: the names of the steps it
     goes through, in order (none: a bought file is only added); `text`: what it is doing until its first step says so;
-    `after_text`: how many songs come after it ("after that 3 more", "last one")."""
+    `after_text`: how many songs come after it ("after that 3 more", "last one"); `position_text`: which song of the run
+    it is ("4 of 6"), what every place that says where the run stands reads; `share`: 0..1 of the run behind when this
+    song starts, for a bar and a ring."""
     index: int  # 1-based
     total: int
     action: Action
@@ -161,6 +164,8 @@ class ActionStarted:
     steps: tuple[str, ...] = _own(())
     text: str = _own("")
     after_text: str = _own("")
+    position_text: str = _own("")
+    share: float | None = _own(None)
 
     def __post_init__(self) -> None:
         words, track = _words(), self.action.track
@@ -168,7 +173,9 @@ class ActionStarted:
                 ("name", words.song_name({"artist": ", ".join(track.artists), "title": track.title})),
                 ("steps", words.step_names(self.action.kind)),
                 ("text", words.song_start_text(self.action.kind)),
-                ("after_text", words.after_this_text(self.total - self.index))):
+                ("after_text", words.after_this_text(self.total - self.index)),
+                ("position_text", words.position_text(self.index, self.total)),
+                ("share", words.done_share(self.index - 1, self.total))):
             object.__setattr__(self, field_name, value)
 
 
@@ -269,11 +276,13 @@ class AccountUsage:
 class ActionFinished:
     """A song is done. `steps`: as at its start, so that its finished bar can stand once the next song has begun.
     `badge`: what its card says of the result (`views.result_badge`, the `ResultBadge` shape), the same a run's row gets
-    when the run is read; it belongs to the event, not to the `Result` a report stores."""
+    when the run is read; it belongs to the event, not to the `Result` a report stores. `share`: 0..1 of the run behind
+    with this song, as `ActionStarted.share` says it before; the `Executor` gives it (module docstring)."""
     action: Action
     result: Result
     steps: tuple[str, ...] = _own(())
     badge: dict = _own(None)
+    share: float | None = field(default=None, metadata={"may_be_absent": True})
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", _words().step_names(self.action.kind))

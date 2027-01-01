@@ -55,12 +55,17 @@ def test_no_length_check_line_without_the_file_s_length():
 
 @pytest.mark.parametrize("fields, said", [
     ({"done": 3, "total": 12, "item": "Armin Hermann – Get Naughty", "message": "x"}, "3 of 12 · Armin Hermann – Get Naughty"),
+    ({"done": 3, "total": 12, "position_text": "4 of 12", "item": "A - B"}, "4 of 12 · A - B"),  # a sync's song in work
     ({"done": 0, "total": 5, "item": None, "message": "Half way."}, "0 of 5"),  # a known total wins over the message
     ({"done": None, "total": None, "item": "A - B", "message": "Half way."}, "Half way."),  # no total: the message
     ({"done": None, "total": None, "item": "A - B", "message": None}, None),  # nothing to say
 ])
 def test_job_line_says_the_count_then_the_message(fields, said):
     assert words.job_line(fields) == said
+
+
+def test_a_position_in_a_long_run_has_its_thousands_separator():
+    assert words.position_text(1001, 1500) == "1,001 of 1,500"
 
 
 @pytest.mark.parametrize("kind, said", [

@@ -675,7 +675,7 @@ def action_step(event: ActionStarted) -> str:
     """The step a crash note names while an action runs: "downloading Artist - Title (track 2 of 9)"."""
     a = event.action
     return (f"{STEP_VERBS.get(a.kind, 'working on')} {a.track.first_artist} - {a.track.title} "
-            f"(track {event.index} of {event.total})")
+            f"(track {event.position_text})")
 
 
 def execute(prep: Prepared, qobuz, *, emit: Emit = no_emit, token: CancelToken | None = None,

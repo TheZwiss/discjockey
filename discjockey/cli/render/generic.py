@@ -27,6 +27,9 @@ from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
+# words for a fact no other field carries, labelled by the fact: where a run's file comes from ("From") and which song of
+# a sync is in work ("Position")
+FACTLESS_TEXTS = frozenset({"from_text", "position_text"})
 # fields only `--verbose` prints: a record's revision; what a command prints already (a problem's `said` and
 # `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence, a collection row's `favourite`
 # beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
@@ -169,9 +172,9 @@ def label(key: str) -> str:
 
 def _header(key: str, keys: Collection[str], verbose: bool) -> str:
     """The label of the field `key` of an object with these keys. A `<fact>_text` that stands for its fact takes the
-    fact's label; `from_text` takes "From" where no raw `from` stands beside it (where a run's file comes from)."""
+    fact's label; so does one of `FACTLESS_TEXTS` where no field of its fact stands beside it."""
     fact = key.removesuffix(TEXT)
-    stands_for = fact != key and (fact in keys and not verbose or key == "from_text" and fact not in keys)
+    stands_for = fact != key and (fact in keys and not verbose or key in FACTLESS_TEXTS and fact not in keys)
     return label(fact if stands_for else key)
 
 

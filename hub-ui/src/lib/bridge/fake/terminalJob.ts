@@ -16,6 +16,7 @@ import type { HubEvent } from '../events';
 import type { JobEvents } from '../types';
 import { consoleEvent, JOB, setConsole, type TerminalMode } from './console';
 import { Replay, type FreezeState, STREAMS, SYNC_LINES, SYNC_START_LINE, lineOf, rewrite } from './replay';
+import { jobLine } from './runWords';
 
 /** The most lines one `job_events` answer carries (HubApi: JOB_EVENTS_PAGE) */
 export const PAGE = 500;
@@ -52,12 +53,12 @@ export class TerminalJob {
     this.replay.start();
   }
 
-  /** The line `ConsoleBusy` carries follows the stream: "<index> of <total>" at each ActionStarted */
+  /** The line `ConsoleBusy` carries follows the stream: the song in work, said at each ActionStarted */
   private push(e: HubEvent, live = false): void {
     this.lines.push(e);
     const { s } = this.o;
     if (e.type !== 'ActionStarted' || !s.console_running) return;
-    s.console_line = `${e.index} of ${e.total}`;
+    s.console_line = jobLine({ total: e.total, position_text: e.position_text, item: e.name });
     if (live) this.o.emit(consoleEvent(s));
   }
 

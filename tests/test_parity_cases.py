@@ -34,6 +34,13 @@ def _song_start(kind: str, artists: list[str], title: str, index: int, total: in
     return {"name": said.name, "steps": said.steps, "text": said.text, "after_text": said.after_text}
 
 
+def _run_position(index: int, total: int) -> dict:
+    """Where the run stands as `ActionStarted` says it, filled by the event itself."""
+    track = SourceTrack("t", "T", ("A",), "", None, 0, None)
+    said = events.ActionStarted(index, total, Action("acquire", "t", "", track, (0, 0)))
+    return {"position_text": said.position_text, "share": said.share}
+
+
 def _step_words(step: str) -> dict:
     """What `StepChanged` says of a step, filled by the event itself."""
     said = events.StepChanged("t", step)
@@ -300,6 +307,9 @@ REGISTRY = {
     # the song a run has in work (V6.7/V6.8, E7c1a)
     "song_start": _song_start,
     "step_words": _step_words,
+    # where the run stands, and the one line a job's progress is said in (V6.7/V6.8, E7c5a)
+    "run_position": _run_position,
+    "job_line": words.job_line,
     "from_text": words.from_text,
     "length_check_text": words.length_check_text,
     "usage_text": words.usage_text,

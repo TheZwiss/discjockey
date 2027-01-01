@@ -598,6 +598,22 @@ def test_limit_queues_the_rest(env):
     assert len(ex.log.section("queued")) == 1
 
 
+def test_each_song_s_events_say_where_the_run_stands(env):
+    """The position is the song in work's, the share the finished songs' (a queued one counts: it is behind too).
+    Action number `index` of `RunStarted.actions` is the one that starts: what is behind and what comes next are cut
+    from that one list."""
+    paths, state, make = env
+    events = []
+    ex, _ = make(ready(), limit=1)
+    ex.emit = events.append
+    ex.run([act("acquire", tid=f"t{n}aaaaaaa", reason="new") for n in (1, 2, 3)])
+    planned = events[0].actions
+    started = [e for e in events if isinstance(e, ActionStarted)]
+    assert [(e.position_text, e.share) for e in started] == [("1 of 3", 0), ("2 of 3", 1 / 3), ("3 of 3", 2 / 3)]
+    assert [planned[e.index - 1].track_id for e in started] == [e.action.track_id for e in started]
+    assert [e.share for e in events if isinstance(e, ActionFinished)] == [1 / 3, 2 / 3, 1]
+
+
 def test_queued_by_daily_limit_changes_nothing(env):
     paths, state, make = env
     ex, _ = make(AcquireResult("queued"))
@@ -680,10 +696,12 @@ def test_stop_flag_ends_the_run_between_actions(env):
             token.cancel()  # e.g. the user pressed Stop while this track was downloading
             return ready()(workdir)
 
+    events = []
     ex, _ = make()
-    ex.acquirer, ex.token = StopAfterFirst(), token
+    ex.acquirer, ex.token, ex.emit = StopAfterFirst(), token, events.append
     with pytest.raises(Cancelled):
         ex.run([act("acquire", tid="t1aaaaaaa", reason="new"), act("acquire", tid="t2bbbbbbb", reason="new")])
+    assert [e.share for e in events if isinstance(e, ActionFinished)] == [0.5]  # a stop leaves the share there
     assert "t1aaaaaaa" in load_state(paths)["tracks"]
     assert "t2bbbbbbb" not in state["tracks"]
 

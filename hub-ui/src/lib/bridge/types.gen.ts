@@ -3463,7 +3463,10 @@ export type ConsoleHolder = {
   via: 'terminal' | 'window' | null;
   /** The holder's job kind (`sync`, `tidy`, ...); null for a holder with no registry entry. */
   kind: string | null;
-  /** How far the holder is ("4 of 60"); null before it says. */
+  /**
+   * Where the holder is: which song a sync has in work, else how many are done, each of how many ("4 of 60"),
+   * with the item where there is one; null before it says.
+   */
   line: string | null;
   /** What the window says while it holds the library: the job, where it runs, how far it is. */
   text: string;
