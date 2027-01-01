@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 
 import pytest
 from hub_helpers import choose_music, entry, make_root, write, write_state
@@ -17,11 +18,13 @@ from rekordbox_helpers import make_master
 from discjockey import db, words
 from discjockey.cli import follow
 from discjockey.hub import catalog, ids
+from discjockey.hub.api import HubApi
 from discjockey.library import load_state
 from test_cli_upgrade import inline_workers, run, run_json  # noqa: F401 - fixtures
 
 OK, BAD_ARGS, PARTIAL, REFUSED = 0, 2, 6, 7
 SINCE = "2026-11-12T09:30:00"
+TODAY = date(2026, 11, 18)  # the day the commands run on: a day of another year is worded with its year
 PARKED_OLD = "Upgrades ready/Hard_Bounce/Old Artist - Old Song.aiff"
 DECOY = "Library/Hard_Bounce/Decoy - Mine.aiff"
 TO_DO_WORDS = "No song whose file is missing waits for"
@@ -62,7 +65,9 @@ def with_missing(paths) -> None:
 
 def missing_library(tmp_path, monkeypatch):
     """The library of this module's words, chosen as the music folder, rekordbox closed with no tracks (also the golden
-    harness's, for the page of `missing list`)."""
+    harness's, for the page of `missing list`). The hub's day is pinned (`TODAY`), so its words don't change with the day
+    the tests run on."""
+    monkeypatch.setattr(HubApi, "_today", lambda self: TODAY)
     paths = make_root(tmp_path, upgrade=True)
     with_missing(paths)
     choose_music(tmp_path, monkeypatch)
