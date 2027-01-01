@@ -1281,12 +1281,13 @@ def cutoff_text(card: dict | None) -> str | None:
 
 def free_downloads(e: dict) -> list[dict]:
     """The artists' free downloads found on SoundCloud (a gate page or SoundCloud's own button), while the track
-    is not lossless, each with what it asks for and usually gives (`words.free_hint`)."""
+    is not lossless, each with its upload (`words.free_line`) and what it asks for and usually gives
+    (`words.free_hint`)."""
     if e["status"] == "lossless":
         return []
     keys = ("url", "host", "direct", "title", "uploader")
-    return [{**{k: f.get(k) for k in keys}, "hint_text": words.free_hint(bool(f.get("direct")))}
-            for f in shown_offers(e.get("free_downloads"))]
+    return [{**{k: f.get(k) for k in keys}, "line_text": words.free_line(f.get("title"), f.get("uploader")),
+             "hint_text": words.free_hint(bool(f.get("direct")))} for f in shown_offers(e.get("free_downloads"))]
 
 
 def link_finder(fetched: list) -> Callable[[str, dict], dict | None]:

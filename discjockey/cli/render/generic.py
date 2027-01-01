@@ -75,10 +75,11 @@ AWAY_REPEATS = frozenset({"away"})
 # whether a file's sound is checked is said by its quality words ("Not checked"); beside no quality words the key is a
 # fact of its own (an import's count). Without the check there is no quality class either: `quality` prints as none
 SOUND_REPEATS = frozenset({"sound_checked"})
-# a free download (`FreeDownload`): whether it is SoundCloud's own button is said by its hint
+# a free download (`FreeDownload`): whether it is SoundCloud's own button is said by its hint, its title and uploader
+# by its line
 FREE_KEYS = frozenset(FreeDownload.__annotations__)
-FREE_REPEATS = frozenset({"direct"})
-FREE_HEADERS = {"hint_text": "About"}
+FREE_REPEATS = frozenset({"direct", "title", "uploader"})
+FREE_HEADERS = {"line_text": "Upload", "hint_text": "About"}
 # a To-do group's count is the number of rows listed under it (known by its `items` and `hint`)
 GROUP_REPEATS = frozenset({"n"})
 # a version of "Wrong song?" (`Candidate`): its tones are the window's colours of the columns Matches and Length ok;

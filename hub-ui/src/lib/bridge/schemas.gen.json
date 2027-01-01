@@ -7712,6 +7712,11 @@
           "type": "string",
           "x-shown": true
         },
+        "line_text": {
+          "description": "The upload in one line: \"Title · from Uploader\", the title alone where the uploader isn't known.",
+          "type": "string",
+          "x-shown": true
+        },
         "title": {
           "description": "The title of the upload.",
           "type": "string",
@@ -7734,6 +7739,7 @@
         "direct",
         "title",
         "uploader",
+        "line_text",
         "hint_text"
       ],
       "type": "object"

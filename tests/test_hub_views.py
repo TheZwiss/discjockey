@@ -621,6 +621,7 @@ def test_track_detail_shows_bitrate_and_the_artists_free_downloads():
     assert d["source_full"] == "YouTube Music"
     assert d["free_downloads"] == [{"url": "https://hypeddit.com/a/b", "host": "hypeddit.com", "direct": False,
                                     "title": "Song (Free DL)", "uploader": "Artist",
+                                    "line_text": "Song (Free DL) · from Artist",
                                     "hint_text": "For a follow, a like or an e-mail · usually WAV or 320 kbps MP3"}]
     direct = views.track_detail("t1", e("not_lossless", free_downloads=[{**GATE, "direct": True}]), [], TODAY)
     assert direct["free_downloads"][0]["hint_text"] == "The artist's own file · usually WAV or 320 kbps MP3"

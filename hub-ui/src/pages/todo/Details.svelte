@@ -11,7 +11,8 @@
   // upgrade (Replace with lossless; the "In rekordbox" pick: Same track or New track), else what the
   // song's `actions` offer as `primary` and To-do has a place for (Convert or Rename for a CDJ item, Find a version),
   // and Show in Finder whenever it is offered (the "Other" items'); a lossy file has none in the app (it is bought and
-  // dropped), so its foot stays empty. The upgrade decision and the rekordbox check are the shared ones (lib/decisions:
+  // dropped), so its foot stays empty. Under whatever the foot holds: Allow downloads, for a song with a file on Never
+  // download (lib/decisions AllowDownloads, as in the Library's details). The upgrade decision and the rekordbox check are the shared ones (lib/decisions:
   // UpgradeCards + UpgradeFoot, CheckCards + CheckFoot, one UpgradeFlow), as in the Library's details.
   // A file in the CDJ group (issue 33 stage D §6.3) shows the Library's AIFF card, with its warn note of what the CDJs
   // refuse, and "Convert to AIFF" as the foot's filled button (AiffCard + AiffFoot, one AiffFlow); Hide stays at the title's end.
@@ -31,14 +32,15 @@
   import { onEvent } from '$lib/bridge/events';
   import { toasts } from '$lib/stores/toasts';
   import { NOT_WHILE_SYNC } from '$lib/copy';
+  import { showInFinder } from '$lib/finder';
   import { artistTitle } from '$lib/format';
   import {
     Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Spectrum,
     StatCard, Surface, TrackHead, WriteButton, envelope,
   } from '$lib/components';
   import {
-    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, MissingFlow, PicturesFlow, SourceFact, UpgradeCards, UpgradeFlow,
-    UpgradeFoot,
+    AiffCard, AiffFlow, AiffFoot, AllowDownloads, CheckCards, CheckFoot, MissingFlow, PicturesFlow, SourceFact, UpgradeCards,
+    UpgradeFlow, UpgradeFoot,
   } from '$lib/decisions';
   import { missingNote } from '$lib/decisions/missingModel';
   import { Panel } from '$lib/frames';
@@ -112,8 +114,6 @@
     if (d.do === 'message') toasts.show({ tone: 'problem', title: "Can't read this file.", body: d.text });
   }));
 
-  function finder() { void api.show_in_finder(track.track_id, 'current'); }
-
   // Download again / Don't want it… for this song; the pressed button spins, and only for the song it was pressed for
   const missingFlow = new MissingFlow();
   let missingFor = $state<string | null>(null);
@@ -161,12 +161,9 @@
       <UpgradeCards {track} current={pictures.current} upgrade={pictures.upgrade} {flow} />
     {/if}
 
-    {#if !hasFile}
+    {#if !hasFile && track.next_qobuz_check_text}
       <Surface kind="card" label="Still looking" data-test="still-looking">
-        <div class="facts">
-          {#if track.next_qobuz_check_text}<KeyValue keyWidth={76} k="Qobuz" v={track.next_qobuz_check_text} />{/if}
-          {#if item?.detail}<KeyValue keyWidth={76} k="Others" v={item.detail} />{/if}
-        </div>
+        <div class="facts"><KeyValue keyWidth={76} k="Qobuz" v={track.next_qobuz_check_text} /></div>
       </Surface>
     {/if}
 
@@ -227,7 +224,7 @@
                   <div class="free">
                     <div class="fline"><Badge tone="accent" text="FREE" /><ExternalLink href={f.url}
                         label={f.direct ? 'Download on SoundCloud' : f.host} /></div>
-                    <Hint text="{f.title}{f.uploader ? ` · from ${f.uploader}` : ''}" />
+                    <Hint text={f.line_text} />
                     <Hint text={f.hint_text} />
                   </div>
                 {/each}
@@ -272,10 +269,12 @@
         <Button variant="filled" wide disabled={!!offline} title={offline} onclick={() => onversions(track)}
           data-test="wrong-song">{a.label}</Button>
       {:else if a.id === 'show_in_finder'}
-        <Button variant="filled" wide onclick={finder} data-test="show-in-finder">{a.label}</Button>
+        <Button variant="filled" wide onclick={() => showInFinder(track.track_id)} data-test="show-in-finder">
+          {a.label}</Button>
       {/if}
     {/each}
   {/if}
+  {#key track.track_id}<AllowDownloads track_id={track.track_id} actions={track.actions} />{/key}
 {/snippet}
 
 <Panel {head} {foot} />

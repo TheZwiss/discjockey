@@ -3,12 +3,16 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 63. Opening a report or a web page drops the engine's refusal (found by issue 39 phase 6, fix part FX3-W2a1, 2027-01-01)
+
+- `open_report` (`pages/sync/EndScreen.svelte`, `lib/components/ProblemCard.svelte`) and `open_external` (`ExternalLink`,
+  `Button` with a web `href`, `main.ts`, the Library's row menu) are called without reading the answer, so a press can do
+  nothing without a word. "Show in Finder" had the same fault and is fixed (`lib/finder.ts`); the same shape fits here.
+
 ## 61. Never download and adding a bought file: what is still open (found by issue 39 phase 6, fix parts FX3-E3c and E3d, 2026-12-24)
 
-- **The window doesn't draw "Allow downloads" yet.** The song's details send the action (`never_download`, called with
-  `never` false) for a song with a file on Never download, and the sentence under the blocked "None of these" names it;
-  `pages/todo/Details.svelte`, `pages/library/TrackDetails.svelte` and `WrongSongDialog.svelte` pick their buttons by id
-  and have no branch for it (fix part W2a).
+- **The "Wrong song?" dialog has no "Allow downloads" yet.** Both details draw it, but the dialog, whose blocked "None
+  of these" names it, picks its buttons by id and has no branch for it (fix part W2a2).
 - **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
   (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
   the drop zone says it when `upgrade` is set.

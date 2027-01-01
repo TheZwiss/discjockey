@@ -376,7 +376,8 @@ there from the Trash) is added as a song of your own and stays where you put it.
   goes in at the end of the sync with its rekordbox cues and nothing is downloaded. Any song can also be let go
   with **Don't want it…**, which asks first. Discjockey then forgets the song, your answers about it and any better
   version waiting for it. A song from your playlists goes on **Never download** and is never downloaded again: to get
-  it back, choose **Download again** for it under **Never download** on the Sync page. If the file of a song of your own
+  it back, choose **Download again** for it under **Never download** on the Sync page. (A song that still has its file
+  can be on Never download too; its details then have **Allow downloads**.) If the file of a song of your own
   comes back later, it is added as a new song. Select several, or **Select all**, to do it for all of them at once. In
   the Terminal: `discjockey missing list`, `missing download <track>… | --all` and `missing dont-want <track>… | --all
   --yes`, the last two with `--dry-run` to see the plan first.
@@ -613,7 +614,10 @@ your own and bought files, show no second line.
     drive, can't be moved; the dialog says why. The first time, macOS asks whether Discjockey may control Finder:
     say yes.
   - **Don't want it…** for a song whose file is missing (see [Your existing music](#your-existing-music)).
-  - **Never download** for a playlist song that has no file yet. It asks nothing; undo it on the Sync page.
+  - **Never download** for a playlist song that has no file yet. It asks nothing; undo it on the Sync page. A song that
+    has its file can be on Never download too (`track never` in the Terminal): it isn't downloaded again if that file is
+    rejected or lost. The Sync page doesn't list it, so its details, in the Library and on the To-do page, have
+    **Allow downloads**.
 
   In the Terminal: `track trash <track>… --yes` (with `--dry-run` first to see the files and the rekordbox note),
   and `missing dont-want`.

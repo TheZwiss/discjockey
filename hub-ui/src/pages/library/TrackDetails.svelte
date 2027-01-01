@@ -10,7 +10,8 @@
   // number over the spectrum, then Current file (the player, Format, Source, Added, File) with Show in Finder as its
   // link (not for a file that isn't there: the pictures say why). The foot holds the decision's buttons (its one
   // filled button); without one, the song's `actions` in the engine's order, of which the Library draws Convert or
-  // Give it its clean name and Open in To-do (outline); else nothing (an empty foot takes no room, Panel). A file that
+  // Give it its clean name and Open in To-do (outline). Under either: Allow downloads, for a song with a file on Never
+  // download (lib/decisions AllowDownloads); else nothing (an empty foot takes no room, Panel). A file that
   // has one of the two (it can run, or says why it can't) has the AIFF card after the track card, its button in the
   // foot (issue 33 stage D, plan §6.1; lib/decisions AiffCard, AiffFoot). The head's place line
   // says where the file sits, in the Folder and Subfolder columns' words ("in Hardtechno › 2019", plan library stage 5
@@ -30,8 +31,8 @@
     Spectrum, StatCard, Surface, TrackHead, envelope,
   } from '$lib/components';
   import {
-    AiffCard, AiffFlow, AiffFoot, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, SourceFact, UpgradeCards,
-    UpgradeFlow, UpgradeFoot, NO_PICTURE, type Picture,
+    AiffCard, AiffFlow, AiffFoot, AllowDownloads, CheckCards, CheckFoot, DuplicateChoice, DuplicateFlow, DuplicateFoot, SourceFact,
+    UpgradeCards, UpgradeFlow, UpgradeFoot, NO_PICTURE, type Picture,
   } from '$lib/decisions';
   import { Panel } from '$lib/frames';
   import { artistTitle, dateShort } from '$lib/format';
@@ -184,6 +185,7 @@
       {/if}
     {/each}
   {/if}
+  {#if t}{#key t.track_id}<AllowDownloads track_id={t.track_id} actions={t.actions} />{/key}{/if}
 {/snippet}
 
 {#if pending}

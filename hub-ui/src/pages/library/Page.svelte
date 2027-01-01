@@ -41,6 +41,7 @@
   import {
     batchSubject, detailsHidden, detailsShown, detailsSubject, pickTrack, showDetails, toggleInspector, trackOffTable,
   } from '$lib/stores/chrome';
+  import { showInFinder } from '$lib/finder';
   import { artistTitle } from '$lib/format';
   import { batchListStep } from '../todo/todoModel';
   import { player } from '$lib/stores/player';
@@ -299,10 +300,6 @@
       toasts.show({ tone: 'problem', title: "Can't play this file." });
     }
   }
-  async function finder(id: string) {
-    const r = await api.show_in_finder(id, 'current');
-    if (!r.ok) toasts.problem(r);
-  }
   function todo(id: string) {
     void go(buildHash('/todo', {}, { track: id }));
   }
@@ -454,7 +451,7 @@
       <LibraryTable rows={lib.rows} also={lib.also} alsoHint={lib.also_text ?? undefined} alsoCount={lib.also_count_text}
         emptyLine={lib.empty_text} {loading} {kind}
         subfolders={lib.has_subfolders} {playlistColumn} {artistColumn} sort={shown} {sel} {playing} {onsort} onselect={choose} onplay={playOrPause}
-        onfinder={(id) => void finder(id)} ontodo={todo} ondetails={showDetails} />
+        onfinder={(id) => void showInFinder(id)} ontodo={todo} ondetails={showDetails} />
     {/if}
   {/if}
 {/snippet}
@@ -470,7 +467,7 @@
   <TrackDetails {detail} {playSource} pending={noFileRow} loading={detailLoading} {gone} error={detailError}
     current={pictures.current} upgrade={pictures.upgrade} onretry={() => { trackRetry++; }}
     onrecheck={() => { if (selected) void loadTrack(selected, trackTurn, true); }}
-    onfinder={() => detail && void finder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
+    onfinder={() => detail && void showInFinder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
     onlisten={() => detail && play(detail.track_id)} onacted={acted} />
   {/if}
 {/snippet}

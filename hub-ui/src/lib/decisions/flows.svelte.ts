@@ -347,7 +347,7 @@ export class MissingFlow {
   }
 }
 
-/** An ended write job of a removal as a toast: the engine's `words` for a good end; anything else is the house problem
+/** An ended write job that asks for no panel of its own (a removal, Allow downloads) as a toast: the engine's `words` for a good end; anything else is the house problem
  *  toast, whose detail is the engine's reason (a job that did nothing ends `changed`, with the reason its songs share,
  *  else the count). */
 function jobToast(out: JobOutcome<{ words: string }>): void {
@@ -408,6 +408,19 @@ export class RemovalFlow {
     } finally {
       this.#running = false;
     }
+  }
+}
+
+/** Allow downloads, the button of a song with a file on Never download (the opposite of `RemovalFlow`'s Never
+ *  download): it asks nothing and its end is a toast. One per song's button. */
+export class AllowFlow {
+  busy = $state(false);
+
+  async run(track_id: string): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    jobToast(await runJob<SwitchResult>(api.never_download([track_id], false), { quiet: true, success: false }));
+    this.busy = false;
   }
 }
 

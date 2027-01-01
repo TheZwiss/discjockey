@@ -144,6 +144,8 @@ class FreeDownload(TypedDict):
     direct: Annotated[bool, F("SoundCloud's own download button, not a gate page.")]
     title: Annotated[str, F("The title of the upload.")]
     uploader: Annotated[str, F("Who uploaded it.")]
+    line_text: Annotated[str, F("The upload in one line: \"Title · from Uploader\", the title alone where the uploader "
+                                "isn't known.")]
     hint_text: Annotated[str, F("What it asks for and usually gives: \"The artist's own file · …\" when `direct`, "
                                 "\"For a follow, a like or an e-mail · …\" for a gate page.")]
 

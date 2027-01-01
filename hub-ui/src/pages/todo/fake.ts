@@ -203,6 +203,9 @@ const fake: PageFake = {
       s.imp.questions = [{ ...question, file: notChecked(question.file) }];
       s.imp.duplicates = [{ ...tie, files: [notChecked(tie.files[0]), tie.files[1]] }];
     },
+    // t2, a song with a file, is on Never download: Allow downloads under the foot's other buttons. Open with
+    // #/todo?track=t2.
+    'never-with-file'(s) { s.never.push('t2'); },
     // t2 (Armin Hermann – Get Naughty) has an upgrade that doesn't match: no Swap, "Add as new file" is primary.
     // Open with #/todo?track=t2.
     'upgrade-mismatch'(s) {

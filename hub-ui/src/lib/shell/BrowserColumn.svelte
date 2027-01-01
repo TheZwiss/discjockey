@@ -63,6 +63,7 @@
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
   import { toasts } from '../stores/toasts';
   import { listen } from '../listen';
+  import { revealInFinder } from '../finder';
   import { count as thousands } from '../format';
   import { getPref } from '../prefs';
   import { COULDNT_SAVE } from '../copy';
@@ -351,9 +352,7 @@
     }
   }
   async function finder(row: CollectionRow) {
-    if (row.reveal_path === null) return;
-    const r = await api.reveal(row.reveal_path);
-    if (!r.ok) toasts.problem(r);
+    if (row.reveal_path !== null) await revealInFinder(row.reveal_path);
   }
 
   // ---------- Favourites by drag ----------

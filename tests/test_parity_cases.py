@@ -249,6 +249,7 @@ REGISTRY = {
     "todo_empty": views.todo_empty,
     "todo_filters": views.todo_filters,
     "free_hint": words.free_hint,
+    "free_line": words.free_line,
     "todo_sub": words.todo_sub,
     "batch_tip_text": words.batch_tip_text,
     "library_actions": actions.library_actions,

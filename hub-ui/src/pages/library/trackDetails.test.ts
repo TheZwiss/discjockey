@@ -157,3 +157,38 @@ describe('a song without a file, drawn from its row', () => {
     expect(draw(null, { pending: { ...pending, in_todo: false } }).tests).toEqual([]);
   });
 });
+
+describe('a song with a file on Never download', () => {
+  const never = async (scenario: string, id: string): Promise<TrackDetail> => {
+    const f = createFakeBridge(scenario, { speed: 1000 });
+    (f as any)._ctx.s.never.push(id);
+    const r = await f.track(id);
+    if (!r.ok) throw new Error(r.message);
+    return r.track;
+  };
+  it('Allow downloads under whatever else the foot holds', async () => {
+    expect(draw(await never('normal', 't2')).tests).toEqual(['upgrade-replace', 'upgrade-discard', 'allow-downloads']);
+    const checked = draw(await never('library:aiff-check-converted', 'own:1')).tests;
+    expect(checked).toContain('rekordbox-done');
+    expect(checked.at(-1)).toBe('allow-downloads');
+    const t = await track('normal', 't2');
+    const plain = { ...t, decision: null, actions: [todo, offer('never_download', 'Allow downloads')] };
+    expect(draw(plain).tests).toEqual(['details-todo', 'allow-downloads']);
+  });
+  it('under a duplicate group’s Keep', async () => {
+    const f = createFakeBridge('todo_duplicates', { speed: 1000 });
+    const list = await f.todo('all', true);
+    if (!list.ok) throw new Error(list.message);
+    const id = list.groups.flatMap((g) => g.items).filter(isDuplicate).find((d) => d.pair.why === 'same_song')!
+      .pair.files.find((x) => x.song_key)!.song_key!;
+    (f as any)._ctx.s.never.push(id);
+    const r = await f.track(id);
+    if (!r.ok) throw new Error(r.message);
+    const tests = draw(r.track).tests;
+    expect(tests).toContain('duplicates-keep');
+    expect(tests.at(-1)).toBe('allow-downloads');
+  });
+  it('no such button for a song that may be downloaded', async () => {
+    expect(draw(await track('normal', 't2')).tests).not.toContain('allow-downloads');
+  });
+});

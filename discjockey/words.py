@@ -834,6 +834,11 @@ def todo_sub(chips: Mapping[str, int], check_tracks: int) -> list[str]:
     return parts or [TODO_SUB_NOTHING]
 
 
+def free_line(title: str | None, uploader: str | None) -> str:
+    """The upload an artist's free download comes from: its title and who uploaded it, where that is known."""
+    return " · ".join(part for part in (title, f"from {uploader}" if uploader else None) if part)
+
+
 def free_hint(direct: bool) -> str:
     """Under an artist's free download: what the user does there (SoundCloud's own button gives the artist's file, a
     gate page asks for something first) and what they usually get."""

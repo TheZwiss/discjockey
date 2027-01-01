@@ -18,7 +18,7 @@ import {
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
   tracksMove, undoCounts, undoGoing, unknownText,
 } from './playlists';
-import { cutoffOf, cutoffText, freeHint, todoFilters, todoSub, type FakeState, type FakeTrack } from './data';
+import { cutoffOf, cutoffText, freeHint, freeLine, todoFilters, todoSub, type FakeState, type FakeTrack } from './data';
 import {
   alsoHint, editedFavourites, limitsSignal, todoSignal, appliedSort, toDoWords, stripWords, cratesOf, crateTip, folderCrates, libraryFolderTip, playlistTip, sidebarRows, watchedTip, headerSubtitle, inTodo, libraryEmptyWords, libraryFilters, libraryState, libraryTarget, nextTryText,
   noFileText, rowPlace, rowPlaylists, rowState, rowWait, boughtName, boughtNameText, shortUrl, trackDecision, trackWords, waitMark,
@@ -87,6 +87,7 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // why a To-do list holds nothing, and its words (FX3-E7)
   todo_empty: todoEmpty,
   free_hint: freeHint,
+  free_line: freeLine,
   todo_sub: todoSub,
   // the Library's row fields (V6.1, E1a1)
   row_state: rowState,

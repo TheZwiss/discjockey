@@ -23,6 +23,7 @@
   import { WINDOW_CRASH } from '$lib/copy';
   import type { Readable } from 'svelte/store';
   import type { RunState } from '$lib/stores/run';
+  import { revealInFinder } from '$lib/finder';
   import { markReady } from '$lib/ready';
   import { go } from '$lib/router';
   import { artistTitle, noteParts, plural } from '$lib/format';
@@ -154,7 +155,7 @@
           <Surface kind="list" label={g.folder} summary={plural(g.rows.length, 'new track')} data-test="end-group"
             data-folder={g.folder} style={COLS}>
             {#snippet header()}
-              <Button variant="link" size="sm" onclick={() => api.reveal(g.reveal)}
+              <Button variant="link" size="sm" onclick={() => revealInFinder(g.reveal)}
                 title="Open the folder to add the new files in rekordbox" data-test="end-reveal">Show in Finder ↗</Button>
             {/snippet}
             {#each g.rows as r, i (r.track_id ?? i)}{@render row(r, r.note, null)}{/each}

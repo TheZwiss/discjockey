@@ -706,6 +706,8 @@ export type FreeDownload = {
   title: string;
   /** Who uploaded it. */
   uploader: string;
+  /** The upload in one line: "Title · from Uploader", the title alone where the uploader isn't known. */
+  line_text: string;
   /**
    * What it asks for and usually gives: "The artist's own file · …" when `direct`, "For a follow, a like or an
    * e-mail · …" for a gate page.

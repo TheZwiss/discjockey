@@ -11,7 +11,7 @@ import { _resetJobs, waitForJob } from '../stores/jobs';
 import { toasts } from '../stores/toasts';
 import { failed, problemTitle } from '../bridge/fake/problemWords';
 import { artistTitle } from '../format';
-import { AiffBatchFlow, AiffFlow, ChecksFlow, DuplicateFlow, MissingFlow, RemovalFlow, TrashFlow, UpgradeBatchFlow, UpgradeFlow } from './flows.svelte';
+import { AiffBatchFlow, AiffFlow, AllowFlow, ChecksFlow, DuplicateFlow, MissingFlow, RemovalFlow, TrashFlow, UpgradeBatchFlow, UpgradeFlow } from './flows.svelte';
 import { missingSet } from '../bridge/fake/missingFiles';
 import { trashTwelve } from '../bridge/fake/trash';
 import type { AiffScope } from '../bridge/types';
@@ -1309,6 +1309,31 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     toasts.clear();
     never.mockResolvedValueOnce(failed('busy', 'Wait.'));
     await flow.run('never', [here[0]]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
+    expect(flow.busy).toBe(false);
+  });
+});
+
+describe('AllowFlow', () => {
+  it("takes the song off Never download and says the job's words", async () => {
+    const { s } = setup('normal');
+    s.never.push('t2');
+    const never = vi.spyOn(api, 'never_download');
+    const flow = new AllowFlow();
+    const first = flow.run('t2');
+    expect(flow.busy).toBe(true);
+    await flow.run('t2');     // a second press while it runs does nothing
+    await first;
+    expect(never.mock.calls).toEqual([[['t2'], false]]);
+    expect(s.never).not.toContain('t2');
+    expect(get(toasts)).toMatchObject([{ tone: 'success', title: '1 song can download again.' }]);
+    expect(flow.busy).toBe(false);
+  });
+  it("a refusal before the job is a problem toast with the engine's words", async () => {
+    setup('normal');
+    vi.spyOn(api, 'never_download').mockResolvedValueOnce(failed('busy', 'Wait.'));
+    const flow = new AllowFlow();
+    await flow.run('t2');
     expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
     expect(flow.busy).toBe(false);
   });

@@ -127,9 +127,9 @@ const ENGINE_ONLY_FNS = new Set([
   // the words of one song's details (V6.1/V6.3, E1a4, W3b3a): both panels read the sent `quality_text`, `file_state_text`
   // and `source_how_text` (the last has its adapter for Sync's card)
   'track_words',
-  // "Is this the same song?" line for line and the line under a free download (V6.3/V6.4, W3b3a): the panels draw
-  // `lines` and `hint_text`
-  'question_lines', 'free_hint',
+  // "Is this the same song?" line for line and the lines under a free download (V6.3/V6.4, W3b3a, FX3-W2a1): the panels
+  // draw `lines`, `line_text` and `hint_text`
+  'question_lines', 'free_hint', 'free_line',
   // what a version of "Wrong song?" offers and says (V6.3/V6.4, W3b3b): the dialog draws the candidate's `length_tone`,
   // `match_tone`, `can_use`, `no_preview_text` and `line_text`
   'candidate_words']);

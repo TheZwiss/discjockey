@@ -212,10 +212,17 @@ describe('the words of a song\'s file, as sent', () => {
   it('a song without a file: when Qobuz is tried, and what a free download asks for', async () => {
     const { item, track } = await picked('normal', 'not_found');
     const free = { url: 'https://hypeddit.com/x', host: 'hypeddit.com', direct: false, title: 'T', uploader: 'U',
-      hint_text: 'Hint, says the engine' };
+      line_text: 'Line, says the engine', hint_text: 'Hint, says the engine' };
     const d = draw({ ...track, next_qobuz_check_text: 'Next, says the engine', free_downloads: [free] }, item);
     expect(d.body).toContain('Next, says the engine');
+    expect(d.body).toContain('Line, says the engine');
     expect(d.body).toContain('Hint, says the engine');
+    // the next try is said once: a NOT FOUND song's `detail` is the same words from the same date
+    expect(item.detail).toBeTruthy();
+    expect(d.body).not.toContain('Others');
+    // no next try to name: no empty card
+    expect(draw(track, item).tests).toContain('still-looking');
+    expect(draw({ ...track, next_qobuz_check: null, next_qobuz_check_text: null }, item).tests).not.toContain('still-looking');
   });
   it("names the file and how its source was found", async () => {
     const { item, track } = await picked('normal', 'weak');
@@ -224,5 +231,31 @@ describe('the words of a song\'s file, as sent', () => {
     const missing = await picked('missing_files', 'missing_file', missingSet((fake('missing_files') as any)._ctx.s)!.plain);
     expect(draw({ ...missing.track, file_name: 'Named by the engine.aiff' }, missing.item).body)
       .toContain('Named by the engine.aiff');
+  });
+});
+
+describe('a song with a file on Never download', () => {
+  const never = async (scenario: string, group: TodoGroupKey, id?: string) => {
+    const f = fake(scenario);
+    const item = (await itemsOf(f, group)).find((i) => !id || i.track_id === id)!;
+    (f as any)._ctx.s.never.push(item.track_id);
+    return { item, track: await detailOf(f, item.track_id) };
+  };
+  it('Allow downloads under whatever else the foot holds', async () => {
+    const parked = await never('normal', 'upgrade_ready', 't2');
+    expect(draw(parked.track, parked.item).foot).toEqual(['upgrade-replace', 'upgrade-discard', 'allow-downloads']);
+    const checked = await never('library:aiff-check-converted', 'rekordbox_check');
+    const foot = draw(checked.track, checked.item).foot;
+    expect(foot).toContain('rekordbox-done');
+    expect(foot.at(-1)).toBe('allow-downloads');
+    const plain = await never('normal', 'weak');
+    expect(draw(plain.track, plain.item).foot).toEqual(['allow-downloads']);
+    // beside the Other items' filled button, under it
+    const other = { ...plain.track, actions: [offer('never_download', 'Allow downloads'), offer('show_in_finder', 'Show in Finder')] };
+    expect(draw(other, plain.item).foot).toEqual(['show-in-finder', 'allow-downloads']);
+  });
+  it('no such button for a song that may be downloaded', async () => {
+    const { item, track } = await picked('normal', 'weak');
+    expect(draw(track, item).foot).not.toContain('allow-downloads');
   });
 });

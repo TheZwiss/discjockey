@@ -420,6 +420,10 @@ export const FILE_STATE_WORDS: Record<Exclude<FileState, 'here'>, string> = {
 /** words.file_state_text: null when the file is there, and for a song without a file. */
 export const fileStateText = (state: FileState | 'no_file'): string | null =>
   (state === 'here' || state === 'no_file' ? null : FILE_STATE_WORDS[state]);
+/** words.free_line: the upload an artist's free download comes from. */
+export function freeLine(title: string, uploader: string): string {
+  return [title, uploader ? `from ${uploader}` : ''].filter(Boolean).join(' · ');
+}
 /** words.free_hint: under an artist's free download. */
 export function freeHint(direct: boolean): string {
   return `${direct ? "The artist's own file" : 'For a follow, a like or an e-mail'} · usually WAV or 320 kbps MP3`;
@@ -695,8 +699,9 @@ function lossy(t: FakeTrack, source: Source, cutoff: number, codec: string): Fak
 /** An artist's free download behind a download gate (fake mode). */
 export function gate(t: FakeTrack, host = 'hypeddit.com'): FreeDownload {
   const slug = `${t.artist} ${t.title}`.toLowerCase().replace(/[^a-z0-9]+/g, '');
-  return { url: `https://${host}/${slug}`, host, direct: false, title: `${t.title} [FREE DL]`, uploader: t.artist,
-    hint_text: freeHint(false) };
+  const title = `${t.title} [FREE DL]`;
+  return { url: `https://${host}/${slug}`, host, direct: false, title, uploader: t.artist,
+    line_text: freeLine(title, t.artist), hint_text: freeHint(false) };
 }
 
 /** Six named tracks (contract examples + fixture tracks) and about 35 more. */

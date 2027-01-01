@@ -19,6 +19,7 @@ export { default as AiffBatchPanel } from './AiffBatchPanel.svelte';
 export { AiffBatchFlow, aiffBatch, type AiffPlanRead, type AiffRunView } from './flows.svelte';
 export { scopeKey as aiffScopeKey, type AiffOrigin } from './aiffBatchModel';
 export { MissingFlow, RemovalFlow, TrashFlow } from './flows.svelte';
+export { default as AllowDownloads } from './AllowDownloads.svelte';
 export { NO_PICTURE, PicturesFlow, type Picture } from './picturesFlow.svelte';
 export { default as MissingSelection } from './MissingSelection.svelte';
 export * from './missingModel';
