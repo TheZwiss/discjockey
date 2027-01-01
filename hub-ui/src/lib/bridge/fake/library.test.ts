@@ -598,8 +598,8 @@ describe('the order, the search and the share (views.sort_rows, names.search_fol
     for (const sort of ['length', '-length']) {
       const lengths = (await rows('', sort, none)).map((r) => r.duration_s);
       expect(lengths.length, sort).toBeGreaterThan(2);
-      expect(lengths.at(-1), sort).toBe(0);
-      const known = lengths.slice(0, -1);
+      expect(lengths.at(-1), sort).toBeNull();
+      const known = lengths.slice(0, -1) as number[];
       expect(known, sort).toEqual([...known].sort((a, b) => (sort === 'length' ? a - b : b - a)));
     }
   });

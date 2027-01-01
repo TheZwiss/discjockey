@@ -25,7 +25,7 @@ from .layout import Page, Row, Section, Table
 
 DEFAULT_LIMIT = 200
 TEXT = "_text"
-# fields only `--verbose` prints: a record's revision; what a command prints already (a problem's `said` and
+# fields only `--verbose` prints: a record's revisions (`rev`, `marks_rev`); what a command prints already (a problem's `said` and
 # `login_block` beside `message` and `blocked_text`, a holder's `text` as a sentence, a collection row's `favourite`
 # beside the Favourites list); and what only the window works with (how it selects: a To-do group's `multi`; a
 # collection row's addresses for Show in Finder and the switches around it, `reveal_path` and `around`, and the words
@@ -37,7 +37,7 @@ TEXT = "_text"
 # `in_playlists` and `file_state` say. And the words of a duplicate group's buttons (`keep_text` of a file,
 # `keep_all_text` and its hint): the command line takes `duplicate keep`, and they restate the files' own facts. And the
 # filter strips of To-do and the Library (`filters`): their counts are under Chips, the rest is drawing
-VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
+VERBOSE_ONLY = frozenset({"rev", "marks_rev", "said", "login_block", "sentence_text", "multi", "favourite", "reveal_path", "around",
                           "search_words", "to_do_text", "to_do_tip_text", "lossless_share_text",
                           "by_quality_text", "also_count_text", "dim", "dim_text", "head_action", "keep_text",
                           "keep_all_text", "keep_all_hint_text", "filters",

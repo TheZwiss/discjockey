@@ -378,7 +378,7 @@ class FileSide(TypedDict):
     format_text: Annotated[str, F("Its format as the extension says it (\"AIFF\", \"MP3\"); empty without one.")]
     artist: Annotated[str, F("The artist.")]
     title: Annotated[str, F("The title.")]
-    duration_s: Annotated[float, F("The length in seconds.")]
+    duration_s: Annotated[float | None, F("The length in seconds; null when no service or file gave it.")]
     quality: Annotated[Quality, F("The colour class.")]
     quality_label: Annotated[str, F("The words next to the colour; \"Not checked\" while the sound isn't.")]
     sound_checked: Annotated[bool, F("False: the sound of this file is not judged, so `quality` is only the codec's "
@@ -404,7 +404,7 @@ class QuestionPairTrack(TypedDict):
     """The playlist song a question is about."""
     artist: Annotated[str, F("The artist.")]
     title: Annotated[str, F("The title.")]
-    duration_s: Annotated[float, F("The length in seconds.")]
+    duration_s: Annotated[float | None, F("The length in seconds; null when no service or file gave it.")]
     folder: Annotated[str, F("The playlist folder.")]
     link: Annotated[TrackLink | None, F("The song's page (\"Open in Qobuz\"), or null.", shown=False)]
 
@@ -602,6 +602,10 @@ class TrackDetail(TrackRow):
     bought_name_text: Annotated[str, F("`bought_name` as the drop zone words it: its folder as the app words folders "
                                        "(the home folder as ~, another drive as \"Drive › folders\"), without "
                                        "\".wav\".")]
+    bought_deletes_text: Annotated[str | None, F("While adding a bought file would delete a waiting better version: "
+                                                 "that, said beforehand. Else null.")]
+    marks_rev: Annotated[str, F("Changes only with the version in the library or the ones turned down, which is what "
+                                "`search_candidates` marks its versions by. Compared, never read.", shown=False)]
     audio_url: Annotated[str | None, F("The media URL of the file; null for every `file_state` but `here`.",
                                        shown=False)]
     upgrade: Annotated[Upgrade | None, F("The parked better version, or null.")]

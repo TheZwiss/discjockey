@@ -323,8 +323,8 @@ export type TrackRow = {
    * playlist folder.
    */
   folder: string;
-  /** The length in seconds. */
-  duration_s: number;
+  /** The length in seconds; null when no service or file gave it. */
+  duration_s: number | null;
   /** What the sound check made of the file. */
   status: Status;
   /** The colour class: lossless green, good_lossy yellow, weak red, fake purple, missing red. */
@@ -1025,8 +1025,8 @@ export type FileSide = {
   artist: string;
   /** The title. */
   title: string;
-  /** The length in seconds. */
-  duration_s: number;
+  /** The length in seconds; null when no service or file gave it. */
+  duration_s: number | null;
   /** The colour class. */
   quality: Quality;
   /** The words next to the colour; "Not checked" while the sound isn't. */
@@ -1062,8 +1062,8 @@ export type QuestionPairTrack = {
   artist: string;
   /** The title. */
   title: string;
-  /** The length in seconds. */
-  duration_s: number;
+  /** The length in seconds; null when no service or file gave it. */
+  duration_s: number | null;
   /** The playlist folder. */
   folder: string;
   /** The song's page ("Open in Qobuz"), or null. */
@@ -1311,6 +1311,13 @@ export type TrackDetail = TrackRow & {
    * another drive as "Drive › folders"), without ".wav".
    */
   bought_name_text: string;
+  /** While adding a bought file would delete a waiting better version: that, said beforehand. Else null. */
+  bought_deletes_text: string | null;
+  /**
+   * Changes only with the version in the library or the ones turned down, which is what `search_candidates`
+   * marks its versions by. Compared, never read.
+   */
+  marks_rev: string;
   /** The media URL of the file; null for every `file_state` but `here`. */
   audio_url: string | null;
   /** The parked better version, or null. */
@@ -5000,8 +5007,10 @@ export type Candidate = {
 export type Candidates = {
   /** The song's id. */
   track_id: string;
-  /** The song's length in seconds; 0 when no service or file gave it. */
-  track_duration_s: number;
+  /** The song's length in seconds; null when no service or file gave it. */
+  track_duration_s: number | null;
+  /** The song's `marks_rev` at this search: once the song's is another, the list's marks are old. */
+  marks_rev: string;
   /** The words of the current file's quality. */
   current_quality_label: string;
   /** The versions. */

@@ -42,7 +42,7 @@
   import { NO_FILE_PLACE } from './libraryModel';
 
   let { detail, playSource, pending = null, loading = false, gone = false, error = null, current = NO_PICTURE,
-    upgrade = NO_PICTURE, onretry, onrecheck, onfinder, ontodo, onlisten, onacted }: {
+    upgrade = NO_PICTURE, onretry, onrecheck, onfinder, ontodo, onlisten, onacted, list }: {
     detail: TrackDetail | null;
     /** the foot's link back while a duplicate's file plays: this track in this view */
     playSource?: { label: string; href: string };
@@ -52,6 +52,8 @@
     /** the file's picture and, for an upgrade decision, the parked version's (PicturesFlow) */
     current?: Picture; upgrade?: Picture;
     onretry: () => void; onfinder: () => void; ontodo: () => void;
+    /** the table the song is selected in: where the focus goes when a button of the panel is gone */
+    list: () => HTMLElement | null;
     /** ask for this song's details again, with the panel as it stands */
     onrecheck: () => void;
     /** ▶ in the player: start the folder from this track (the page's queue) */
@@ -185,7 +187,7 @@
       {/if}
     {/each}
   {/if}
-  {#if t}{#key t.track_id}<AllowDownloads track_id={t.track_id} actions={t.actions} />{/key}{/if}
+  {#if t}{#key t.track_id}<AllowDownloads track_id={t.track_id} actions={t.actions} then={list} />{/key}{/if}
 {/snippet}
 
 {#if pending}

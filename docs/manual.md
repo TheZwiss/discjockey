@@ -890,6 +890,8 @@ They are for scripts and agents; the window's buttons are the way for everyone e
 - When you add a bought copy, the old lossy file moves to `Superseded/`, and rekordbox's entry
   (with your cue points) goes with it. The bought file is a new entry: set the cues again,
   then remove the old entry.
+- A better version still waiting for that song in `Upgrades ready/` is deleted when you add your copy; the
+  place you drop it on says so beforehand.
 - A lossless version from Qobuz replaces your file when you decide on the To-do page, or at the end of a sync while
   **Upgrade automatically when I sync** is on and the two files are the same edit (see [Upgrades](#upgrades)).
 

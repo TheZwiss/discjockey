@@ -189,7 +189,7 @@ class TrackRow(TypedDict):
     title: Annotated[str, F("The title.")]
     folder: Annotated[str, F("The playlist folder the file is in; empty for the user's own songs from the import, "
                              "which belong to no playlist folder.")]
-    duration_s: Annotated[float, F("The length in seconds.")]
+    duration_s: Annotated[float | None, F("The length in seconds; null when no service or file gave it.")]
     status: Annotated[Status, F("What the sound check made of the file.")]
     quality: Annotated[Quality, F("The colour class: lossless green, good_lossy yellow, weak red, fake purple, "
                                   "missing red.")]

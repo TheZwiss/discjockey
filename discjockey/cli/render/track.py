@@ -18,7 +18,7 @@ from .todo import second_button
 WORDED = {"track_id", "artist", "title", "quality_label", "quality_text", "quality_line", "cutoff", "cutoff_text",
           "format_line", "source_full", "source_format_line", "source_how_text", "playlists", "added", "duration_s",
           "isrc", "place", "path", "file_state_text", "next_qobuz_check_text", "rejected_sources", "in_todo", "actions",
-          "bought_name_text"}
+          "bought_name_text", "bought_deletes_text"}
 # facts the words on the page stand for, and what only the window draws with: `--verbose`
 RAW = {"cutoff_hz", "quality", "status", "source", "source_name", "source_how", "file_state", "rev", "place_text",
        "playlists_text", "file_name", "source_url", "source_url_text", "folder", "cover_url", "audio_url",
@@ -45,7 +45,7 @@ def _current(track: Mapping, verbose: bool) -> Section | None:
     if not verbose:
         if track.get("missing"):  # the Missing section says why the file isn't there
             shown.pop("file_state_text", None)
-        if not track.get("duration_s"):  # 0: the length isn't known
+        if not track.get("duration_s"):  # null: the length isn't known
             shown.pop("duration_s", None)
         if track.get("decision") and not track.get("in_todo"):  # "no" beside what waits for the person would mislead
             shown.pop("in_todo", None)
@@ -56,7 +56,7 @@ def _current(track: Mapping, verbose: bool) -> Section | None:
                          ("rejected_sources", "Rejected sources"), ("in_todo", "In To-do")))
     # the drop zone's target, where the window shows one
     if verbose or any(a["id"] == "add_bought_file" for a in track.get("actions") or []):
-        rows += _rows(shown, (("bought_name_text", "A bought file goes to"),))
+        rows += _rows(shown, (("bought_name_text", "A bought file goes to"), ("bought_deletes_text", "Adding one")))
     if track.get("hidden"):
         rows.append(Row("Hidden", generic.scalar(True)))
     return Section("Current file" if track.get("path") else "Song", rows) if rows else None

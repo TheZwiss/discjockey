@@ -445,7 +445,8 @@ class BusyOnce:
         if self.left:
             self.left -= 1
             return {"ok": False, "outcome": "busy", "reason": "sync_running", "message": "A sync runs."}
-        return {"ok": True, "track_id": track_id, "track_duration_s": 268.0, "current_quality_label": "", "candidates": [],
+        return {"ok": True, "track_id": track_id, "track_duration_s": 268.0, "marks_rev": "",
+                "current_quality_label": "", "candidates": [],
                 "notes": []}
 
     def freshness(self):

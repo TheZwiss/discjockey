@@ -3702,8 +3702,8 @@ def test_sorted_by_length_a_song_with_no_length_goes_last_either_way_and_the_pla
         RecordedTrack(i, t, "Artist", f"Title {t}", ms[t]) for i, t in enumerate(ms, start=1)))}
     asc = playlist_view(st, sort="length", records=recs)["rows"]
     desc = playlist_view(st, sort="-length", records=recs)["rows"]
-    assert [r["track_id"] for r in asc if r["duration_s"] > 0] == ["a", "g", "unheard", "b"]
-    assert [r["track_id"] for r in desc if r["duration_s"] > 0] == ["b", "g", "unheard", "a"]
+    assert [r["track_id"] for r in asc if r["duration_s"]] == ["a", "g", "unheard", "b"]
+    assert [r["track_id"] for r in desc if r["duration_s"]] == ["b", "g", "unheard", "a"]
     assert asc[-1]["track_id"] == desc[-1]["track_id"] == "c"
 
 
@@ -4487,3 +4487,42 @@ def test_a_checks_undo_button_says_what_its_question_confirms(reason):
 ])
 def test_undo_reads_from_the_record_whether_rekordbox_has_the_track(record, in_rekordbox):
     assert views.undo_facts(record) == {"reason": record["reason"], "in_rekordbox": in_rekordbox}
+
+
+# --- a length nobody knows, the drop zone's warning and the marks of "Wrong song?" (phase 6, FX3-W2b2) ---
+
+@pytest.mark.parametrize("ms", [None, 0])
+def test_a_length_nobody_knows_is_null_in_a_songs_row_and_details(ms):
+    entry = e("not_lossless", duration_ms=ms)
+    assert views.track_row("t1", entry)["duration_s"] is None
+    assert views.track_detail("t1", entry, [], TODAY)["duration_s"] is None
+    assert views.track_row("t1", e(duration_ms=180500))["duration_s"] == 180.5
+
+
+def test_a_file_of_a_question_with_no_length_says_null_and_its_line_a_dash():
+    side = views.file_side(1, None, "/x/a.aiff", None, {}, True, False, checked=True)
+    assert side["duration_s"] is None
+    pair = {"why": "no_length", "track": {"title": "T", "artist": "A", "duration_s": None, "folder": "F"},
+            "file": {**side, "duration_s": 194}}
+    assert [ln["song_text"] for ln in views.question_lines(pair) if ln["key"] == "length"] == [words.NO_VALUE]
+
+
+def test_the_marks_of_a_song_change_with_the_version_in_the_library_and_the_ones_turned_down():
+    entry = e("not_lossless", source="youtube", source_id="abc", rejected_sources=["qobuz:1", "youtube:2"])
+    rev = lambda **kw: views.track_detail("t1", {**entry, **kw}, [], TODAY)["marks_rev"]
+    assert rev() == rev(hidden=True, cutoff_hz=16000, path="Library/B/x.aiff",
+                        rejected_sources=["youtube:2", "qobuz:1"])  # what the search doesn't mark by
+    for changed in ({"source_id": "def"}, {"source": "youtube_music"}, {"rejected_sources": ["qobuz:1"]},
+                    {"status": "missing"}):
+        assert rev(**changed) != rev(), changed
+
+
+@pytest.mark.parametrize("entry,says", [
+    (e("not_lossless", upgrade={"file": "Upgrades ready/x.aiff", "source": "youtube"}), True),
+    (e("fake_lossless", upgrade={"file": "Upgrades ready/x.aiff", "source": "qobuz"}), True),
+    (e("missing", upgrade={"file": "Upgrades ready/x.aiff", "source": "qobuz"}), True),
+    (e("not_lossless"), False),
+    (e("lossless", upgrade={"file": "Upgrades ready/x.aiff", "source": "qobuz"}), False),  # no file can be added
+])
+def test_the_drop_zone_says_what_adding_a_file_deletes(entry, says):
+    assert views.bought_deletes_text(entry) == (words.BOUGHT_DELETES if says else None)

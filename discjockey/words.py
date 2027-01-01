@@ -223,6 +223,7 @@ ADD_FILE_DRY_CURRENT = "Your current file, {current}, would move to Superseded/.
 ADD_FILE_DRY_CHECK = ("If Discjockey finds your file is not lossless (an MP3 never is), it goes with the song's not "
                       "lossless files instead.")
 BOUGHT_ADDED = "Your file is this song's now: {path}. The file you gave stays where it was."
+BOUGHT_DELETES = "Adding a file deletes the better version waiting for this song in Upgrades ready."  # the drop zone
 REJECT_DRY = "The current file would move to {to}, and the next sync searches for another version."
 REJECTED = "The current file is in {path} now. The next sync searches for another version."
 # "None of these" of a song no sync would search for (`views.search_gap` says which case, `ops.reject_problem`), and

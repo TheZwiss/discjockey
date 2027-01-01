@@ -5,7 +5,7 @@
   // buttons), so each panel draws it under all of them, never as the filled button. A panel keys it by its song, so a
   // press spins only there. `compact`: small and at its own width, for beside a reason line (the dialog). The button goes
   // once it has run: `then` names what takes the focus it leaves behind (the dialog: "None of these", which it made
-  // possible).
+  // possible; a panel: the list its song is selected in).
   import type { Action } from '$lib/bridge/types';
   import { WriteButton } from '$lib/components';
   import { refocus } from '$lib/focus';

@@ -47,7 +47,7 @@
   import { dropDecision } from './todoModel';
   import BoughtFile from './BoughtFile.svelte';
 
-  let { track, item, error = null, onretry, onhidden, onversions, onlisten, onacted }: {
+  let { track, item, error = null, onretry, onhidden, onversions, onlisten, onacted, selectedRow }: {
     track: TrackDetail; item: TodoItem | null;
     /** why the last read of this song failed: `track` is then what an earlier one answered */
     error?: Fail | null;
@@ -59,6 +59,8 @@
     onacted?: () => void;
     /** after "Hide" of the song `track_id` finished */
     onhidden: (track_id: string) => void;
+    /** the row of the song in the list: where the focus goes when a button of the panel is gone */
+    selectedRow: () => HTMLElement | null;
     /** "Wrong song?" / "Find a version" (part B opens the dialog) */
     onversions: (track: TrackDetail) => void;
   } = $props();
@@ -274,7 +276,7 @@
       {/if}
     {/each}
   {/if}
-  {#key track.track_id}<AllowDownloads track_id={track.track_id} actions={track.actions} />{/key}
+  {#key track.track_id}<AllowDownloads track_id={track.track_id} actions={track.actions} then={selectedRow} />{/key}
 {/snippet}
 
 <Panel {head} {foot} />

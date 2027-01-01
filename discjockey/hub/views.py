@@ -68,6 +68,8 @@ from .ids import fmt as fmt_id
 from ..rekordbox.master import Status as RekordboxStatus
 from ..library import undo_chain
 from ..upgrades import LOSSLESS_VERSION, can_undo, swap_possible, upgrade_name
+from ..candidates import marks_rev
+from ..ops import bought_deletes
 
 SECONDS_PER_DOWNLOAD = 70  # average per acquisition or upgrade check: pause, download, conversion, long breaks
 WEAK_HZ = 17_000  # a lossy cutoff at or below this is audible: "weak"
@@ -1123,6 +1125,11 @@ CUE_TEXT = {"exact": "matches exactly, cues stay", "different": "doesn't match: 
             "unknown": "could not compare the two versions"}
 
 
+def length_s(ms: int | None) -> float | None:
+    """A length in seconds, None when nobody knows it (no file or service gave one: None or 0 ms)."""
+    return round(ms / 1000, 1) if ms else None
+
+
 def is_own_file(e: dict) -> bool:
     """A file of the user's own that the import found (its file row is placed by "import"), not one bought through a
     sync: its source is "manual" like a bought file's, but it was never bought by Discjockey."""
@@ -1134,7 +1141,7 @@ def track_row(track_id: str, e: dict, cover: Url | None = None) -> dict:
     # an own file has no added day from a playlist: the day Discjockey first saw the file stands in
     added = e.get("added") or (e.get("first_seen") if is_own_file(e) else None)
     return {"track_id": track_id, "artist": e["artist"], "title": e["title"], "folder": e["folder"] or "",
-            "duration_s": round((e.get("duration_ms") or 0) / 1000, 1), "status": e["status"],
+            "duration_s": length_s(e.get("duration_ms")), "status": e["status"],
             "quality": quality_class(e), "quality_label": quality_label(e), "sound_checked": sound_checked(e),
             "cutoff_hz": e.get("cutoff_hz"), "source": source,
             "source_name": (SHORT_OWN if is_own_file(e) else SHORT_SOURCE.get(source)) if source else None,
@@ -1795,6 +1802,11 @@ def bought_name_text(e: Mapping) -> str:
     return bought_target(place(str(target.parent)), target.stem)
 
 
+def bought_deletes_text(e: Mapping) -> str | None:
+    """The drop zone's line while adding a bought file would delete a waiting better version (`ops.bought_deletes`)."""
+    return words.BOUGHT_DELETES if bought_deletes(e) else None
+
+
 def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url | None = None,
                  media: Url | None = None, away: Mapping[str, str] | None = None, exists: bool = True,
                  place: str | None = None, rb: RekordboxStatus | None = None, auto_on: bool = True,
@@ -1845,6 +1857,7 @@ def track_detail(track_id: str, e: dict, fetched: list, today: date, cover: Url 
            "rejected_sources": list(e.get("rejected_sources") or []),
            "buy_links": buy_links(e["artist"], e["title"]), "free_downloads": free_downloads(e),
            "bought_name": bought_name(e), "bought_name_text": bought_name_text(e),
+           "bought_deletes_text": bought_deletes_text(e), "marks_rev": marks_rev(e),
            "audio_url": media(track_id, e) if media and e.get("path") and state == "here" else None,
            "upgrade": upgrade_block(e.get("upgrade"), media, track_id, e, rb, state, auto_on),
            "missing": missing_rule.detail_view(track_id, e, stored or {}, where, today, away)}
@@ -1881,14 +1894,14 @@ SORTS = {"title": lambda r: fold(r["title"]), "artist": lambda r: (fold(r["artis
 
 
 def sort_rows(rows: list[dict], order: str, reverse: bool) -> None:
-    """Sorts `rows` in place by the SORTS key `order`. By length, a row with no length (0: not on the file and not in
-    the playlist) goes last either way, never first because it counts as the shortest."""
+    """Sorts `rows` in place by the SORTS key `order`. By length, a row whose length nobody knows (`length_s`: not on
+    the file and not in the playlist) goes last either way."""
     key = SORTS.get(order, SORTS["artist"])
     if order != "length":
         rows.sort(key=key, reverse=reverse)
         return
-    known = sorted((r for r in rows if r["duration_s"] > 0), key=key, reverse=reverse)
-    rows[:] = known + [r for r in rows if r["duration_s"] <= 0]
+    known = sorted((r for r in rows if r["duration_s"] is not None), key=key, reverse=reverse)
+    rows[:] = known + [r for r in rows if r["duration_s"] is None]
 
 
 LIBRARY_FILTERS = ("all", "lossless", "good_lossy", "weak", "fake", "upgrade_ready")
@@ -3000,7 +3013,7 @@ def file_side(file_id: int, song_key: str | None, path: str, e: dict | None, qua
     return {"file_id": file_id, "id": fmt_id("file", file_id), "song_key": song_key, "path": path,
             "name": PurePosixPath(path).name, "folder_text": PurePosixPath(path).parent.name,
             "format_text": words.file_format(path), "artist": names["artist"] or "",
-            "title": names["title"] or "", "duration_s": round((names.get("duration_ms") or 0) / 1000, 1),
+            "title": names["title"] or "", "duration_s": length_s(names.get("duration_ms")),
             "quality": quality_class(q), "quality_label": quality_label(q) if checked else words.NOT_CHECKED,
             "sound_checked": checked, "online": online,
             "audio_url": audio(song_key or "", {"path": path, "file_id": file_id}) if audio and online else None,
@@ -3031,7 +3044,7 @@ def _question_item(q: Question, state: dict, cover: Url | None, audio: Url | Non
     pair = {"id": fmt_id("question", f"{q.song_key}~{q.own_key}"), "song_key": q.song_key, "own_key": q.own_key,
             "why": q.why, "delta_s": q.delta_s,
             "track": {"artist": track.first_artist, "title": track.title,
-                      "duration_s": round((track.duration_ms or 0) / 1000, 1), "folder": q.folder,
+                      "duration_s": length_s(track.duration_ms), "folder": q.folder,
                       "link": _page_link(track.public_link(), track.service)},
             "file": side}
     pair["lines"] = question_lines(pair)
@@ -3045,7 +3058,7 @@ def question_lines(pair: Mapping) -> list[dict]:
     artist, length and where it is. The one line the question's `why` is about `differs`."""
     track, file = pair["track"], pair["file"]
     about = "artist" if pair["why"] in ("artist", "no_artist") else "length"
-    length = lambda seconds: words.song_length(seconds) if seconds > 0 else None
+    length = lambda seconds: None if seconds is None else words.song_length(seconds)
     lines = (
         ("title", track["title"], file["title"] or file["name"], None),
         ("artist", track["artist"], file["artist"], None),

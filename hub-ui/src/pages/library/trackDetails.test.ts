@@ -27,7 +27,7 @@ const convert = offer('convert', 'Convert to AIFF');
 function draw(detail: TrackDetail | null, more: { current?: Picture; upgrade?: Picture; error?: Fail; pending?: LibraryRow } = {}) {
   const none = () => {};
   const { body } = render(TrackDetails, { props: { detail, onretry: none, onrecheck: none, onfinder: none, ontodo: none,
-    ...more } });
+    list: () => null, ...more } });
   const at = body.indexOf('data-panel-foot');
   const foot = at < 0 ? '' : body.slice(at);
   return { body, foot, tests: [...foot.matchAll(/data-test="([^"]*)"/g)].map((m) => m[1]) };

@@ -24,6 +24,8 @@ export class VersionsFlow {
   private gone = $state.raw(new Set<string>()); // DRM-protected: taken off the list (the backend remembers them)
   private live = $state.raw<TrackDetail | null>(null);  // the song as last read again, null until a change asked for it
   private seen: number | null = null;           // the library's version the song is known at
+  private allowed = true;                       // whether the network may be read, as `searchWhen` was last told
+  private tried: string | null = null;          // the song's `marks_rev` at the last search
   private rereads = latestOnly();
   private left = false;                         // the dialog is gone
 
@@ -49,12 +51,15 @@ export class VersionsFlow {
     this.seen = version;
   }
 
-  /** The song's buttons and the `rev` they send are then today's. A failed read keeps the song as it was, and only the
-   *  newest read's answer counts, as long as the dialog is still there. */
+  /** The song's buttons and the `rev` they send are then today's, and a change of its marks searches again. A failed
+   *  read keeps the song as it was, and only the newest read's answer counts, as long as the dialog is still there. */
   async reread(): Promise<void> {
     const ticket = this.rereads.next();
     const r = await api.track(this.song.track_id);
-    if (r.ok && this.rereads.isLatest(ticket) && !this.left) this.live = r.track;
+    if (r.ok && this.rereads.isLatest(ticket) && !this.left) {
+      this.live = r.track;
+      this.searchIfMarksChanged();
+    }
   }
 
   get shown(): Candidate[] {
@@ -72,20 +77,39 @@ export class VersionsFlow {
     return a.blocked || this.asking || (this.job !== null && this.job !== 'none');
   }
 
+  /** The list on screen, if there is one, stays until the answer is there; a failed search leaves it. */
   async search(): Promise<void> {
     this.searching = true;
     this.problem = null;
+    this.tried = this.song.marks_rev;
     const r = await api.search_candidates(this.song.track_id);
     this.searching = false;
-    if (r.ok) this.res = r; else this.problem = r;
+    if (!r.ok) this.problem = r;
+    else {
+      this.res = r;
+      // the clip of a version the list no longer has would play on with no button to stop it
+      if (this.playingKey && !this.shown.some((c) => c.key === this.playingKey)) this.stopPreview();
+    }
+    this.searchIfMarksChanged();                // the song may have changed while it ran
   }
 
   /** Called whenever "may the network be read" changes, the first time included: searches when the dialog opens, and
-   *  again when a sync that blocked the search has finished. Reads the flow's state, so call it untracked. */
+   *  when a sync that blocked a search, or changed the song's marks, has finished. Reads the flow's state, so call it
+   *  untracked. */
   searchWhen(allowed: boolean): void {
-    if (allowed && !this.res && !this.searching && (!this.problem || this.problem.kind === 'sync_running')) {
-      void this.search();
-    }
+    this.allowed = allowed;
+    if (!allowed || this.searching) return;
+    if (this.problem?.kind === 'sync_running' || (!this.res && !this.problem)) void this.search();
+    else this.searchIfMarksChanged();
+  }
+
+  /** The list's "current version" and "turned down" are old once the song's `marks_rev` is another than the list's: it
+   *  is then searched again, one more request to Qobuz, so for nothing else. Once for each state of the marks, and never
+   *  while a download of the dialog's own runs. */
+  private searchIfMarksChanged(): void {
+    if (this.left || !this.allowed || this.searching || this.job !== null || !this.res) return;
+    const marks = this.song.marks_rev;
+    if (marks !== this.res.marks_rev && marks !== this.tried) void this.search();
   }
 
   stopPreview = (): void => {
@@ -141,7 +165,10 @@ export class VersionsFlow {
     if (!o.ok && o.kind === 'protected' && this.usingKey) this.drop(this.usingKey);
     this.job = null;
     this.usingKey = null;
-    if (!o.ok) this.message = o.message || o.said.title_text;
+    if (!o.ok) {
+      this.message = o.message || o.said.title_text;
+      this.searchIfMarksChanged();              // one that ended well closes the dialog instead
+    }
     return o.ok;
   }
 

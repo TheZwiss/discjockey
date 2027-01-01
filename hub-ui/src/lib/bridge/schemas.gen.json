@@ -2096,8 +2096,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -3355,6 +3362,11 @@
           "type": "string",
           "x-shown": true
         },
+        "marks_rev": {
+          "description": "The song's `marks_rev` at this search: once the song's is another, the list's marks are old.",
+          "type": "string",
+          "x-shown": false
+        },
         "notes": {
           "description": "Lines about the search.",
           "items": {
@@ -3364,8 +3376,15 @@
           "x-shown": true
         },
         "track_duration_s": {
-          "description": "The song's length in seconds; 0 when no service or file gave it.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "track_id": {
@@ -3377,6 +3396,7 @@
       "required": [
         "track_id",
         "track_duration_s",
+        "marks_rev",
         "current_quality_label",
         "candidates",
         "notes"
@@ -6109,8 +6129,15 @@
           "x-shown": false
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_id": {
@@ -6330,8 +6357,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -7316,8 +7350,15 @@
           "x-shown": false
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_id": {
@@ -9340,8 +9381,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -13176,8 +13224,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -13453,8 +13508,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "folder": {
@@ -19531,8 +19593,15 @@
           "x-shown": false
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_id": {
@@ -20210,8 +20279,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -20533,8 +20609,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -20839,8 +20922,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_state": {
@@ -21402,6 +21492,18 @@
           "description": "The media URL of the file; null for every `file_state` but `here`.",
           "x-shown": false
         },
+        "bought_deletes_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While adding a bought file would delete a waiting better version: that, said beforehand. Else null.",
+          "x-shown": true
+        },
         "bought_name": {
           "description": "The path a bought file would be dropped at.",
           "type": "string",
@@ -21478,8 +21580,15 @@
           "x-shown": true
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "file_name": {
@@ -21580,6 +21689,11 @@
           ],
           "description": "The song's ISRC, or null.",
           "x-shown": true
+        },
+        "marks_rev": {
+          "description": "Changes only with the version in the library or the ones turned down, which is what `search_candidates` marks its versions by. Compared, never read.",
+          "type": "string",
+          "x-shown": false
         },
         "missing": {
           "anyOf": [
@@ -21933,6 +22047,8 @@
         "free_downloads",
         "bought_name",
         "bought_name_text",
+        "bought_deletes_text",
+        "marks_rev",
         "audio_url",
         "upgrade",
         "decision",
@@ -22023,8 +22139,15 @@
           "x-shown": false
         },
         "duration_s": {
-          "description": "The length in seconds.",
-          "type": "number",
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The length in seconds; null when no service or file gave it.",
           "x-shown": true
         },
         "folder": {

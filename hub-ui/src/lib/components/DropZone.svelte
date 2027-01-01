@@ -4,8 +4,10 @@
   import MiddleText from './MiddleText.svelte';
   import PathText from './PathText.svelte';
   import Spinner from './Spinner.svelte';
-  let { trackName, expectedName, busy = false, error = null, fileName = null, over }:
-    { trackName: string; expectedName?: string; busy?: boolean; error?: string | null; fileName?: string | null;
+  let { trackName, expectedName, note = null, busy = false, error = null, fileName = null, over }:
+    { trackName: string; expectedName?: string;
+      /** what adding a file does besides, said before it is dropped (the engine's words) */
+      note?: string | null; busy?: boolean; error?: string | null; fileName?: string | null;
       over?: boolean } = $props();
   // `over` only for the gallery: shows the dragging look without a drag
   const dragged = $derived(over ?? $dragging);
@@ -19,11 +21,13 @@
     <div class="file"><MiddleText text={fileName ?? trackName} /></div>
   {:else if dragged}
     <p class="big">Drop it to add it to {trackName}</p>
+    {#if note}<p class="small">{note}</p>{/if}
   {:else}
     <p class="big">Drag the file here</p>
     <p class="small">WAV, AIFF, FLAC or MP3 · renamed and filed automatically</p>
     <!-- the target breaks only after a "/"; a name stays whole unless it alone is wider than the zone -->
     {#if expectedName}<p class="small path"><PathText path={expectedName} lead="→ " /></p>{/if}
+    {#if note}<p class="small">{note}</p>{/if}
     {#if error}<p class="err">{error}</p>{/if}
   {/if}
 </div>

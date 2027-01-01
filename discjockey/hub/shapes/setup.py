@@ -696,7 +696,9 @@ class Candidate(TypedDict):
 class Candidates(TypedDict):
     """`search_candidates(track_id)`: the versions the sources offer, the current one first."""
     track_id: Annotated[str, F("The song's id.", shown=False)]
-    track_duration_s: Annotated[float, F("The song's length in seconds; 0 when no service or file gave it.")]
+    track_duration_s: Annotated[float | None, F("The song's length in seconds; null when no service or file gave it.")]
+    marks_rev: Annotated[str, F("The song's `marks_rev` at this search: once the song's is another, the list's marks "
+                                "are old.", shown=False)]
     current_quality_label: Annotated[str, F("The words of the current file's quality.")]
     candidates: Annotated[list[Candidate], F("The versions.")]
     notes: Annotated[list[str], F("Lines about the search.")]

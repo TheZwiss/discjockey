@@ -739,6 +739,8 @@ def test_the_track_page_says_where_a_bought_file_goes_only_beside_its_button():
     assert any(line.split("  ")[0] == "A bought file goes to" and line.endswith("Library/A/Artist – Song")
                for line in offered)
     assert not any("bought file goes" in line for line in _track_page(song)["Current file"])
+    deletes = _track_page({**song, "actions": [action], "bought_deletes_text": "It goes."})["Current file"]
+    assert any(line.split("  ")[0] == "Adding one" and line.endswith("It goes.") for line in deletes)
     from discjockey.cli.render import layout, track
     assert "Library/A/Artist – Song" in layout.render(track.page({"track": song}, verbose=True))  # every fact
 

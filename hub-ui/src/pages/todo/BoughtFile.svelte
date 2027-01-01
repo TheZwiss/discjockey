@@ -38,7 +38,7 @@
 
 <div class="bought" data-test="bought-file" data-state={zone}>
   <DropZone trackName={artistTitle(track.artist, track.title)} expectedName={track.bought_name_text}
-    {busy} {error} {fileName} />
+    note={track.bought_deletes_text} {busy} {error} {fileName} />
   {#if canRetry && error && !busy}
     <Button size="sm" onclick={add} data-test="add-again">Add {fileName ?? 'the file'} again</Button>
   {/if}

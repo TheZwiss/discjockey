@@ -842,3 +842,16 @@ def test_log_operation_lines_have_no_group_fields(tmp_path):
     assert json.loads(paths.operations_log.read_text(encoding="utf-8")) == {
         "time": "2026-10-20T12:00:00", "track_id": "t1", "artist": "A", "title": "B", "operation": "hide",
         "result": "done", "message": "hidden"}
+
+
+def test_a_bought_file_for_a_missing_song_deletes_its_waiting_version_as_the_drop_zone_says(paths, tmp_path):
+    state = load_state(paths)
+    parked = "Upgrades ready/Artist - Song.aiff"
+    touch(paths, parked)
+    state["tracks"]["t1aaaaaaa"]["upgrade"] = {"file": parked, "source": "qobuz"}
+    save_state(paths, state)
+    (paths.root / LOSSY).unlink()
+    assert ops.bought_deletes(load_state(paths)["tracks"]["t1aaaaaaa"]) == parked
+    result, state = add(paths, bought(tmp_path))
+    assert result.section == "bought" and state["tracks"]["t1aaaaaaa"]["upgrade"] is None
+    assert not (paths.root / parked).exists()

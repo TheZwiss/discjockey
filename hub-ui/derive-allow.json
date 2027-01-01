@@ -5250,6 +5250,20 @@
   },
   {
    "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.search",
+   "count": 1,
+   "reason": "player",
+   "why": "§9.3 SA players: the clip of a version the new list no longer has stops"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
+   "at": "VersionsFlow.searchIfMarksChanged",
+   "count": 1,
+   "reason": "loading",
+   "why": "§9.1 loading: whether the open list is searched again, by the engine's two opaque revisions of its marks"
+  },
+  {
+   "file": "src/pages/todo/versionsFlow.svelte.ts",
    "at": "VersionsFlow.shown",
    "count": 1,
    "reason": "open_panel",

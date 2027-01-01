@@ -283,6 +283,13 @@ def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
     return result
 
 
+def bought_deletes(e: Mapping) -> str | None:
+    """The waiting better version that `add_bought_file` deletes with the record (`Executor._drop_stale_upgrade`), also
+    for a song whose file is missing; None without one, or for a song that takes no file (`bought_dest`). The one rule of
+    `version add-file`'s dry run and the drop zone's line."""
+    return (e.get("upgrade") or {}).get("file") if e["status"] in NOT_LOSSLESS_YET else None
+
+
 def _probed(path: Path) -> FileAudio | None:
     """The file's own facts, None when ffprobe can't tell (the sound check already accepted the file, so this is not a
     reason to refuse it: the import's facts pass tries again)."""

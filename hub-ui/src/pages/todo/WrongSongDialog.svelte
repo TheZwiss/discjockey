@@ -1,7 +1,8 @@
 <script lang="ts">
   // "Wrong song?" / "Find a version" dialog (Task 67 part B, spec §6.6): candidates with ▶ preview, Use this,
   // Use link, None of these; the download's progress while a use job runs (the dialog can't be closed then). It follows
-  // its song: a change to the library reads it again, so its buttons and what they send are never yesterday's.
+  // its song: a change to the library reads it again, so its buttons and what they send are never yesterday's, and a
+  // change of what the list marks searches again.
   import { untrack } from 'svelte';
   import type { TrackDetail } from '$lib/bridge/types';
   import { Button, Dialog, Hint, ProblemCard, ProgressBar, Spinner, TextField, WriteButton } from '$lib/components';
@@ -18,6 +19,7 @@
   let open = $state(true);
   const song = $derived(flow.song);
   const blocked = $derived(!$networkReadsAllowed);
+  const songLength = $derived(flow.res?.track_duration_s ?? song.duration_s);   // null: nobody knows it
   const mine = $derived(flow.job === 'use' || flow.job === 'link'
     ? $run.job_track_id === song.track_id && ($run.job_kind === 'use_candidate' || $run.job_kind === 'use_link')
     : false);
@@ -42,21 +44,28 @@
   }
 </script>
 
+{#snippet searchProblem()}
+  {#if flow.problem}
+    <div data-test="search-problem"><ProblemCard alert kind={flow.problem.kind} said={flow.problem.said}
+        onretry={() => flow.search()} compact /></div>
+  {/if}
+{/snippet}
+
 <Dialog bind:open title="Pick another version: {artistTitle(song.artist, song.title)}" width={760}
   busy={flow.job !== null} onclose={close}>
   <div class="body" bind:this={root} data-test="wrong-song-dialog" data-track={song.track_id}>
-    <p class="sub">This song: {duration(flow.res?.track_duration_s ?? song.duration_s)} · sorted by how well they match · ▶
-      plays a 20-second preview</p>
+    <p class="sub">{#if songLength !== null}This song: {duration(songLength)} · sorted{:else}Sorted{/if}
+      by how well they match · ▶ plays a 20-second preview</p>
 
     {#if blocked && !flow.res}
       <p class="note" data-test="search-blocked">{SEARCH_BLOCKED}</p>
-    {:else if flow.searching}
+    {:else if flow.searching && !flow.res}
       <p class="loading" data-test="searching"><Spinner size={14} /> {SEARCHING}</p>
-    {:else if flow.problem}
-      <div data-test="search-problem"><ProblemCard alert kind={flow.problem.kind} said={flow.problem.said}
-          onretry={() => flow.search()} compact /></div>
+    {:else if flow.problem && !flow.res}
+      {@render searchProblem()}
     {:else if flow.res}
       {#if blocked}<p class="note" data-test="search-blocked">{SEARCH_BLOCKED}</p>{/if}
+      {@render searchProblem()}
       {#if flow.nothingListed}
         <p class="empty" data-test="no-candidates">{NOTHING_FOUND}</p>
       {:else}
@@ -92,7 +101,7 @@
               <span class="use" role="cell">
                 {#if c.can_use}
                   <WriteButton size="sm" busy={flow.usingKey === c.key} aria-label="Use this: {c.title} from {c.source_name}"
-                    disabled={blocked || (flow.job !== null && flow.usingKey !== c.key)}
+                    disabled={blocked || flow.searching || (flow.job !== null && flow.usingKey !== c.key)}
                     onclick={() => closeAfter(flow.use(c))} data-test="use-candidate">Use this</WriteButton>
                 {/if}
               </span>

@@ -479,6 +479,7 @@
     {#key selected.pair.group_id}<DuplicateDetails item={selected} onacted={acted} />{/key}
   {:else if track}
     <Details {track} item={selected?.track_id === track.track_id && !hold?.ghost ? selected : null} onhidden={hidden}
+      {selectedRow}
       error={read.error} onretry={() => loadTrack(selId)} onversions={openVersions} onlisten={() => track && listenFrom(track)} onacted={() => acted(null)} />
   {:else}
     <Panel head={read.error ? failed : waiting} />

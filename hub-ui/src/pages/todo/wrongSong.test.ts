@@ -129,6 +129,123 @@ describe('a version draws what the engine sent', () => {
   });
 });
 
+describe('a length nobody knows', () => {
+  it('is not said under the title, before the search answers and after', async () => {
+    const t = await song({ duration_s: null });
+    const flow = new VersionsFlow(() => t);
+    const before = words(draw(t, flow));
+    expect(before).not.toContain('This song');
+    expect(before).toContain('Sorted by how well they match · ▶ plays a 20-second preview');
+    await flow.search();
+    flow.res = { ...flow.res!, track_duration_s: null };
+    expect(words(draw(t, flow))).not.toMatch(/This song|0:00/);
+  });
+});
+
+describe('the list marks the version in the library and the ones turned down as the song does now', () => {
+  /** A dialog whose search answered, for a song that is then read with other marks. */
+  async function opened() {
+    const t = await song();
+    const flow = await searched(t);
+    const searches = vi.spyOn(api, 'search_candidates');
+    const reads = vi.spyOn(api, 'track');
+    const changed = async (more: Partial<TrackDetail>) => {
+      reads.mockResolvedValue(read({ ...t, ...more }));
+      await flow.reread();
+    };
+    return { t, flow, searches, changed };
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it('searches again, once, when the marks changed, and not for a change that leaves them', async () => {
+    const { flow, searches, changed } = await opened();
+    await changed({ hidden: true, rev: 'favourite, or another song’s job' });
+    expect(searches).not.toHaveBeenCalled();
+    await changed({ marks_rev: 'another version' });
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+    await changed({ marks_rev: 'another version', hidden: true });   // the same marks again: no second request
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the old list on screen while it searches, without "Use this", and leaves the link and a clip alone', async () => {
+    const { t, flow, searches, changed } = await opened();
+    flow.link = 'https://youtu.be/abc';
+    flow.playingKey = flow.shown.find((c) => c.can_preview)!.key;
+    const playing = flow.playingKey;
+    searches.mockImplementation(() => new Promise<never>(() => {}));
+    await changed({ marks_rev: 'another version' });
+    const html = draw(t, flow);
+    expect(html).toContain('data-test="candidates"');
+    expect(html).not.toContain('data-test="searching"');
+    expect(tag(html, 'use-candidate')).toContain('aria-disabled="true"');
+    expect(flow).toMatchObject({ link: 'https://youtu.be/abc', playingKey: playing, searching: true });
+  });
+  it('says why a second search failed above the list it has, and tries again only for newer marks', async () => {
+    const { t, flow, searches, changed } = await opened();
+    searches.mockResolvedValue(failed('failed', 'Qobuz is away.') as never);
+    await changed({ marks_rev: 'another version' });
+    await settled();
+    const html = draw(t, flow);
+    expect(html).toContain('data-test="search-problem"');
+    expect(html).toContain('data-test="candidates"');
+    await changed({ marks_rev: 'another version', hidden: true });
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+    await changed({ marks_rev: 'a third' });
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(2);
+  });
+  it('waits for a sync to end', async () => {
+    const { flow, searches, changed } = await opened();
+    flow.searchWhen(false);
+    await changed({ marks_rev: 'what the sync put in' });
+    await settled();
+    expect(searches).not.toHaveBeenCalled();
+    flow.searchWhen(true);
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+  });
+  it('leaves a download of its own alone: none while it runs, none once it ended well, one when it failed', async () => {
+    const { flow, searches, changed } = await opened();
+    flow.job = 'use';
+    await changed({ marks_rev: 'the job’s own new version' });
+    await settled();
+    expect(searches).not.toHaveBeenCalled();
+    flow.job = null;
+    await changed({ marks_rev: 'the job’s own new version' });
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+  });
+  it('searches once a download that failed is over, and not once one ended well', async () => {
+    const { flow, searches, changed } = await opened();
+    const version = () => flow.shown.find((c) => c.can_use)!;
+    let finish!: () => void;
+    vi.spyOn(api, 'use_candidate').mockReturnValueOnce(new Promise((resolve) => {
+      finish = () => resolve(failed('failed', 'No.') as never);
+    }));
+    const lost = flow.use(version());
+    await changed({ marks_rev: 'moved, then failed' });
+    finish();
+    expect(await lost).toBe(false);
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+    const won = flow.use(version());                                // the fake's own download, which ends well
+    await changed({ marks_rev: 'its own new version' });
+    expect(await won).toBe(true);
+    await settled();
+    expect(searches).toHaveBeenCalledTimes(1);
+  });
+  it('drops a clip whose version the new list no longer has', async () => {
+    const { flow, searches, changed } = await opened();
+    flow.playingKey = flow.shown.find((c) => c.can_preview)!.key;
+    searches.mockResolvedValue({ ...flow.res!, candidates: [], marks_rev: 'another version' } as never);
+    await changed({ marks_rev: 'another version' });
+    await settled();
+    expect(flow.playingKey).toBeNull();
+  });
+});
+
 describe('a screen reader meets the versions', () => {
   /** The opening tags with this role, in order. */
   const withRole = (html: string, role: string) => html.match(new RegExp(`<[a-z]+[^>]*role="${role}"[^>]*>`, 'g')) ?? [];

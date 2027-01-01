@@ -290,6 +290,10 @@
     void go(`${libraryHref(target)}${at}`, { replace: true });
   }
   const select = (id: string, pick = true) => choose(single(id), pick);
+  /** The table: where the focus goes when a button of the details panel is gone (its selected row is the table's
+   *  active one). */
+  const trackList = () => document.querySelector<HTMLElement>('[data-test="library-table"]');
+
   // ▶ starts the folder as shown (filter, search and sort applied) as the queue, from this track: a playlist's songs,
   // then the other files of its folder, as the table lists them. The rows come sorted from the engine
   // (`api.library(…, sort)`), and the table shows them in that order.
@@ -468,7 +472,7 @@
     current={pictures.current} upgrade={pictures.upgrade} onretry={() => { trackRetry++; }}
     onrecheck={() => { if (selected) void loadTrack(selected, trackTurn, true); }}
     onfinder={() => detail && void showInFinder(detail.track_id)} ontodo={() => { const id = noFileRow?.track_id ?? detail?.track_id; if (id) todo(id); }}
-    onlisten={() => detail && play(detail.track_id)} onacted={acted} />
+    onlisten={() => detail && play(detail.track_id)} onacted={acted} list={trackList} />
   {/if}
 {/snippet}
 

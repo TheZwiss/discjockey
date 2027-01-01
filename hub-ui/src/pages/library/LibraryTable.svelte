@@ -281,7 +281,7 @@
           </span>
           {#if artistColumn}<span class="td cut sub" role="gridcell">{r.artist}</span>{/if}
           {#each extra as c (c)}
-            {#if c === 'length'}<span class="td num" role="gridcell">{lengthText(r.duration_s, r.wait_mark)}</span>
+            {#if c === 'length'}<span class="td num" role="gridcell">{lengthText(r.duration_s)}</span>
             {:else if c === 'folder'}{@render place(folderCell(r))}
             {:else if c === 'subfolder'}{@render place(subfolderCell(r))}
             {:else}

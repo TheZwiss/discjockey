@@ -2946,7 +2946,8 @@ class HubApi:
             candidates.remember(self._paths, versions)
         except OSError:
             log.warning("could not remember the versions of this search", exc_info=True)
-        return {"track_id": track_id, "track_duration_s": round(track.duration_ms / 1000, 1),
+        return {"track_id": track_id, "track_duration_s": views.length_s(track.duration_ms),
+                "marks_rev": candidates.marks_rev(e),
                 "current_quality_label": views.quality_label(e), "candidates": rows, "notes": notes + more}
 
     @bridge
@@ -6261,7 +6262,7 @@ class CliApi(HubApi):
         current = e["path"] if e.get("path") and (self._paths.root / e["path"]).is_file() else None
         if current:
             words += " " + engine_words.ADD_FILE_DRY_CURRENT.format(current=current)
-        parked = (e.get("upgrade") or {}).get("file")  # the job deletes it (`Executor._drop_stale_upgrade`)
+        parked = ops.bought_deletes(e)
         if parked:
             words += " " + engine_words.DRY_PARKED.format(parked=parked)
         if suffix != ".mp3":

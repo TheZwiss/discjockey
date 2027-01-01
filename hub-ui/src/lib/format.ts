@@ -18,7 +18,7 @@ export function duration(s: number | null | undefined): string {
 /** A track head's line, "Artist · 3:12 · place": the parts that are known, in that order. It stays on one line and
  *  ends in "…" when the panel is narrow; the whole line is then its Tip (TrackHead). */
 export function headLine(artist: string, seconds: number | null | undefined, place: string): string {
-  // 0 is a length nobody knows (a song only read from its playlist): no part, not "0:00"
+  // a length nobody knows (null) is no part of the line
   return [artist, seconds ? duration(seconds) : '', place].filter(Boolean).join(' · ');
 }
 /** The seconds left of a countdown that had `from` left at `startedMs`, read at `nowMs` (both from Date.now(), the
@@ -150,9 +150,9 @@ export function keepDots(text: string): string {
 export function titleLines(...lines: (string | null | undefined)[]): string {
   return lines.filter(Boolean).join('\n');
 }
-/** A table's Length cell: a song without a file (`noFile`) whose length isn't known shows a dash, not "0:00". */
-export function lengthText(seconds: number, noFile: unknown): string {
-  return noFile && !seconds ? '–' : duration(seconds);
+/** A table's Length cell: a dash for a length nobody knows (null). */
+export function lengthText(seconds: number | null): string {
+  return seconds === null ? '–' : duration(seconds);
 }
 /** ".../reports/2026-10-16_132430.md" → "2026-10-16_132430". */
 export function runIdFromReport(path: string | null | undefined): string | null {

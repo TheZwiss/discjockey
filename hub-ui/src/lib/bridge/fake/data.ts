@@ -348,6 +348,9 @@ export function recordRev(status: string, path: string | null, upgradeFile: stri
   for (const c of JSON.stringify([upgradeFile, path, status])) h2 = Math.imul(h2 ^ c.charCodeAt(0), 0x01000193) >>> 0;
   return (h.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')).slice(0, 10);
 }
+/** candidates.marks_rev's stand-in: changes with the version in the library and the ones turned down, and nothing else. */
+export const marksRev = (t: Pick<FakeTrack, 'status' | 'source' | 'rejected_sources'>): string =>
+  JSON.stringify([t.status === 'missing' ? null : t.source, [...t.rejected_sources].sort()]);
 /** views.is_own_file: a file of the user's own that the import found, until a download replaces it (the fake's `own` stays:
  *  it says where the song came from, which `todoListed` and `ownRow` ask of the key in the engine). */
 const isOwnFile = (t: FakeTrack): boolean => !!t.own && t.source === 'manual';
@@ -355,7 +358,7 @@ const isOwnFile = (t: FakeTrack): boolean => !!t.own && t.source === 'manual';
 const sourceShort = (t: FakeTrack): string | null => (!t.source ? null : isOwnFile(t) ? OWN_SHORT : SOURCE_NAMES[t.source]);
 export function trackRow(t: FakeTrack): TrackRow {
   return {
-    track_id: t.track_id, artist: t.artist, title: t.title, folder: t.folder, duration_s: t.duration_s,
+    track_id: t.track_id, artist: t.artist, title: t.title, folder: t.folder, duration_s: t.duration_s || null,
     status: t.status, quality: qualityOf(t), quality_label: qualityLabel(t), sound_checked: !t.unchecked, cutoff_hz: t.cutoff_hz,
     source: t.source, source_name: sourceShort(t), in_playlists: t.in_playlists,
     own: isOwnFile(t), hidden: t.hidden, upgrade_ready: !!t.upgrade, path: pathOf(t), added: t.added, cover_url: coverUri(t.cover),

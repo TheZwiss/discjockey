@@ -38,7 +38,8 @@ const testIds = (html: string): string[] => [...html.matchAll(/data-test="([^"]*
 /** the panel's html, the `data-test`s of its body and of its foot in the order drawn */
 function draw(track: TrackDetail, item: TodoItem | null, more: { error?: Fail } = {}) {
   const none = () => {};
-  const { body } = render(Details, { props: { track, item, onhidden: none, onversions: none, onretry: none, ...more } });
+  const { body } = render(Details, { props: { track, item, onhidden: none, onversions: none, onretry: none,
+    selectedRow: () => null, ...more } });
   const at = body.indexOf('data-panel-foot');
   const foot = at < 0 ? '' : body.slice(at);
   return { body, tests: testIds(body), foot: testIds(foot), footHtml: foot };
@@ -54,6 +55,16 @@ describe("an open rekordbox check comes first", () => {
     // a song already hidden can still be unhidden: the engine offers it, and the panel draws what it is offered
     const hidden = { ...track, hidden: true, actions: [...track.actions, offer('hide', 'Unhide')] };
     expect(draw(hidden, item).tests).toContain('hide');
+  });
+});
+
+describe('the drop zone', () => {
+  it("says what adding a file deletes beforehand, in the engine's words, and nothing otherwise", async () => {
+    const { item, track } = await picked('normal', 'not_found');
+    const zone = { ...track, actions: [offer('add_bought_file', 'Get a lossless file')] };
+    const said = draw({ ...zone, bought_deletes_text: 'It goes, says the engine.' }, item);
+    expect(said.body).toContain('It goes, says the engine.');
+    expect(draw({ ...zone, bought_deletes_text: null }, item).body).not.toContain('says the engine');
   });
 });
 

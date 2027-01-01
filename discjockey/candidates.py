@@ -3,6 +3,7 @@ and short previews. Nothing here downloads a whole track or changes state.json. 
 the cache so the command line can name one by its id."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -69,6 +70,13 @@ def current_key(entry: dict) -> str | None:
     if entry.get("status") != "missing" and entry.get("source") and entry.get("source_id"):
         return f"{entry['source']}:{entry['source_id']}"
     return None
+
+
+def marks_rev(entry: dict) -> str:
+    """The revision of what `search` marks a version by: the one in the library now and the ones turned down. It
+    changes with those alone, so a list of versions is searched again only when its marks are old."""
+    marks = [current_key(entry), sorted(entry.get("rejected_sources") or [])]
+    return hashlib.sha256(json.dumps(marks).encode()).hexdigest()[:10]
 
 
 def protected(paths: Paths) -> set[str]:

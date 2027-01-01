@@ -79,10 +79,8 @@ describe('format', () => {
     expect(titleLines('A – T', null, undefined)).toBe('A – T');
   });
   it('a length cell: a song without a file and no known length shows a dash, not 0:00', () => {
-    expect(lengthText(0, { text: 'Waiting' })).toBe('–');
-    expect(lengthText(200, { text: 'Waiting' })).toBe('3:20');
-    expect(lengthText(0, null)).toBe('0:00');
-    expect(lengthText(200, null)).toBe('3:20');
+    expect(lengthText(null)).toBe('–');
+    expect(lengthText(200)).toBe('3:20');
   });
   it('plural, artistTitle, runIdFromReport', () => {
     expect(plural(1, 'track')).toBe('1 track');

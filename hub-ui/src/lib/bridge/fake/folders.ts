@@ -109,7 +109,7 @@ export function removeFolder(s: FakeState, f: FakeFolder): { name: string; files
 }
 
 // ---------- the To-do groups (W8) ----------
-const row = (id: string, artist: string, title: string, folder: string, duration_s: number, side: FileSide | null,
+const row = (id: string, artist: string, title: string, folder: string, duration_s: number | null, side: FileSide | null,
   inPlaylists: boolean): TrackRow => ({
   track_id: id, artist, title, folder, duration_s, status: side?.quality === 'lossless' ? 'lossless' : side ? 'not_lossless' : 'missing',
   quality: side?.quality ?? 'missing', quality_label: side?.quality_label ?? 'NOT FOUND',
@@ -126,7 +126,7 @@ const filePlace = (path: string): string => placeWords(fileFolder(path));
 /** `views.question_lines`: the playlist song beside the user's file, the line of the why marked. */
 export function compareLines(p: Pick<QuestionPair, 'why' | 'track' | 'file'>): CompareLine[] {
   const about = p.why === 'artist' || p.why === 'no_artist' ? 'artist' : 'length';
-  const length = (s: number) => (s > 0 ? duration(s) : null);
+  const length = (s: number | null) => (s === null ? null : duration(s));
   const lines: [CompareLine['key'], string | null, string | null, string | null][] = [
     ['title', p.track.title, p.file.title || p.file.name, null],
     ['artist', p.track.artist, p.file.artist, null],
@@ -336,7 +336,7 @@ export const PLAIN_SONGS = 24;
 const side = (file_id: number, song_key: string | null, path: string, artist: string, title: string, duration_s: number,
   quality: FileSide['quality'], label: string, inPlaylist = false): FileSide => ({ file_id, id: `file:${file_id}`, song_key, path,
   ...fileNames(path), artist, title,
-  duration_s, quality, quality_label: label, sound_checked: true, online: true, in_playlist: inPlaylist,
+  duration_s: duration_s || null, quality, quality_label: label, sound_checked: true, online: true, in_playlist: inPlaylist,
   // every online file plays, an import folder's too (the media server's `file/<id>` address, contract FileSide)
   audio_url: toneUrl(Math.min(duration_s || 90, 90), 196 + (file_id % 6) * 22) });
 const own = (id: number, artist: string, title: string, duration_s: number, quality: FileSide['quality'] = 'lossless',
@@ -348,7 +348,7 @@ const group = (why: FakeDuplicate['why'], files: FileSide[]): FakeDuplicate => (
   group_id: 'dup:' + files.map((f) => f.file_id).sort((a, b) => a - b).join('-'), why, files });
 const ask = (song_key: string, artist: string, title: string, folder: string, duration_s: number, why: QuestionWhy,
   delta_s: number | null, file: FileSide): FakeQuestion => ({ song_key, own_key: file.song_key!, why, delta_s,
-  track: { artist, title, duration_s, folder,
+  track: { artist, title, duration_s: duration_s || null, folder,
     link: { url: `https://open.spotify.com/track/${song_key}`, label: 'Open in Spotify', service: 'spotify' } }, file });
 
 export const sampleQuestions = (): FakeQuestion[] => [

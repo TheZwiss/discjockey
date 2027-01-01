@@ -135,6 +135,11 @@ export function songCollections(s: FakeState, t: FakeTrack): string[] {
   return (held.length ? held : s.playlists.filter((p) => p.folder === t.folder))
     .map((p) => `playlist:${playlistRef(p.link)}`);
 }
+/** views.bought_deletes_text: while adding a bought file would delete a waiting better version (`ops.bought_deletes`) */
+export function boughtDeletesText(e: { status: string; upgrade?: object | null }): string | null {
+  return e.upgrade && e.status !== 'lossless' ? 'Adding a file deletes the better version waiting for this song in Upgrades ready.'
+    : null;
+}
 /** views.bought_name: a bought file goes beside the current one (a playlist folder's `not_lossless/` left behind:
  *  planner.replacement_dir), without one into the song's folder */
 export function boughtName(e: { path: string | null; folder: string | null; artist: string; title: string }): string {
@@ -752,7 +757,7 @@ function compare(a: Key, b: Key): number {
 const SORTS: Record<string, (r: LibraryRow) => Key> = {
   title: (r) => fold(r.title),
   artist: (r) => [fold(r.artist), fold(r.title)],
-  length: (r) => r.duration_s,
+  length: (r) => r.duration_s ?? 0,   // an unknown one is put last apart from its value
   source: (r) => r.source_name ?? '',
   quality: (r) => (r.sound_checked ? QUALITIES.indexOf(r.quality) : QUALITIES.length),
   added: (r) => r.added ?? '',
@@ -924,8 +929,8 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const order = applied.replace(/^-/, '');
   const byOrder = SORTS[order] ?? SORTS.artist;
   const sign = applied.startsWith('-') ? -1 : 1;
-  // views.sort_rows: by length, a row with no length goes last either way
-  const unknown = (r: LibraryRow): number => (order === 'length' && !(r.duration_s > 0) ? 1 : 0);
+  // views.sort_rows: by length, a row whose length nobody knows goes last either way
+  const unknown = (r: LibraryRow): number => (order === 'length' && r.duration_s === null ? 1 : 0);
   const sorted = (list: Entry[]): LibraryRow[] => list.map((e) => e.row)
     .sort((a, b) => unknown(a) - unknown(b) || (unknown(a) ? 0 : sign * compare(byOrder(a), byOrder(b))));
   const rows = sorted(entries);

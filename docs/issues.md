@@ -3,22 +3,18 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 64. "Allow downloads" in a details panel leaves the focus on nothing once it has run (found by issue 39 phase 6, fix part FX3-W2b1, 2027-01-01)
-The button under To-do's and the Library's details (`lib/decisions/AllowDownloads.svelte`) goes when the engine stops offering it; a keyboard user is
-then back at the top of the page. The "Wrong song?" dialog hands the focus on to "None of these"; a panel has no such control, so it needs its
-own target, passed as its `then` (To-do: the selected row; Library: the selected row or the panel's head).
+## 65. A bought file can be refused as "already taken" by the song's own file (found by issue 39 phase 6, fix part FX3-W2b2, 2027-01-01)
+
+- `ops.bought_dest` counts the song's own recorded path as taken. When the expected name is the file's present place (a
+  file outside a playlist folder, and a bought file of the same extension), `version add-file` and the drop zone answer
+  "… is already taken by another file. Move or rename that file first.", also while that file is missing, where the
+  button says "Put the file back". An MP3 that replaces a file of its name is the one case `_adopt_bought` handles.
 
 ## 63. Opening a report or a web page drops the engine's refusal (found by issue 39 phase 6, fix part FX3-W2a1, 2027-01-01)
 
 - `open_report` (`pages/sync/EndScreen.svelte`, `lib/components/ProblemCard.svelte`) and `open_external` (`ExternalLink`,
   `Button` with a web `href`, `main.ts`, the Library's row menu) are called without reading the answer, so a press can do
   nothing without a word. "Show in Finder" had the same fault and is fixed (`lib/finder.ts`); the same shape fits here.
-
-## 61. Adding a bought file by drag and drop deletes a waiting version without saying so (found by issue 39 phase 6, fix part FX3-E3c, 2026-12-24)
-
-- **Adding a bought file by drag and drop asks nothing**, so it deletes a waiting better version without saying so
-  (`pages/todo/BoughtFile.svelte` calls `add_bought_file` at once; `version add-file --dry-run` says it). Recommended:
-  the drop zone says it when `upgrade` is set.
 
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 

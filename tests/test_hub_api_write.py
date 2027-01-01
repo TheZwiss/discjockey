@@ -3358,3 +3358,24 @@ def test_the_resolved_version_is_one_to_candidate_takes(root):
     row = api.resolve("candidate", ["cand:youtube_music:abc"])["resolved"][0]
     f = wait_job(api, rec, api.use_candidate("t2", row))
     assert f.ok and load_state(root)["tracks"]["t2"]["source_id"] == "abc"
+
+
+def test_search_candidates_says_a_length_nobody_knows_as_null(root, monkeypatch):
+    state = load_state(root)
+    state["tracks"]["t2"]["duration_ms"] = None
+    library.save_state(root, state)
+    api, rec = make_api(root, fallback=FakeFallback)
+    monkeypatch.setattr(api, "_spotify_track", lambda tid, e: models.track_of(tid, e))  # no playlist read knows it
+    assert api.search_candidates("t2")["track_duration_s"] is None
+    assert api.track("t2")["track"]["duration_s"] is None
+
+
+def test_the_searchs_marks_are_the_songs(root):
+    api, rec = make_api(root, fallback=FakeFallback)
+    first = api.search_candidates("t2")["marks_rev"]
+    assert first == api.track("t2")["track"]["marks_rev"]
+    state = load_state(root)
+    state["tracks"]["t2"]["rejected_sources"] = ["youtube_music:abc"]
+    library.save_state(root, state)
+    assert api.track("t2")["track"]["marks_rev"] != first
+    assert api.search_candidates("t2")["marks_rev"] == api.track("t2")["track"]["marks_rev"]
