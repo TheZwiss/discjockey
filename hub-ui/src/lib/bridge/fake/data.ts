@@ -260,6 +260,7 @@ export type FakeState = {
   errorTurn: number;
   syncStarts: number;
   never: string[];               // "never download": Spotify ids the plan leaves out
+  upToDate?: boolean;            // nothing is left to sync: the plan has no action
   tidy: FakeTidy;
   imp: FakeImport;
   /** the Favourites' keys in the stored order (`playlist:<ref>`, `folder:<path>`); a key whose target is gone stays stored */

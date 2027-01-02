@@ -38,9 +38,10 @@ import { batchEnd, batchEndLists, batchLine, batchNext } from './batchEnd';
 import { fold, searchFold } from './names';
 import { collectionSwitch } from './scope';
 import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, planScope, planSection, planSections, planWhy,
-  runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
+  runTime, startBlockedText, syncOutlook, type OutlookRow, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
+import { nextSync } from './dashboard';
 import { addResult, doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
   secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
@@ -137,6 +138,12 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   how_many: (rows: Parameters<typeof howMany>[0], money: Money, sections: string[]) => {
     const made = howMany(rows, money, sections);
     return [made.presets, made.default_how_many];
+  },
+  // the next sync the Dashboard says (V6.7/V6.8, E7e1b): the engine answers its five facts of rows judged by the switches
+  next_sync: (rows: (Parameters<typeof inScope>[0] & OutlookRow)[], off: string[], weekly_off: string[], money: Money) => {
+    const judged = rows.map((a) => ({ ...a, section: '', left_out: !inScope(a, { off, weekly_off }) }));
+    const { run_tracks, time_value_text, time_unit_text, limit_reached, blocked_text } = nextSync(judged, money);
+    return { run_tracks, time_value_text, time_unit_text, limit_reached, blocked_text };
   },
   // the note under Start, by whether rekordbox runs (V6.7/V6.8, E7a6b)
   start_notes: startNotes,

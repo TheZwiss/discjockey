@@ -650,3 +650,15 @@ def test_an_upgraded_songs_line_finds_the_notes_the_upgrade_writes():
     assert words.upgraded_detail(f"{done}. {kept}", "new_aiff") == kept.removesuffix(".")
     assert words.upgraded_detail(f"{done}. {rbstep.NO_TRACK_NOTE}", "new_aiff") == rbstep.NO_TRACK_NOTE.removesuffix(".")
     assert words.upgraded_detail(done, "placed") is None
+
+
+@pytest.mark.parametrize("facts,said", [
+    ((1, "~5", "min", False, None, None), "1 track · ~5 min"),
+    ((1240, "~24", "h", False, None, None), "1,240 tracks · ~24 h"),
+    ((2, "1–2", "min", True, None, None), "2 tracks · 1–2 min · downloads start tomorrow"),
+    ((0, "0", "min", True, "Nothing to run today · downloads start tomorrow", None),
+     "Nothing to run today · downloads start tomorrow"),
+    ((0, "0", "min", False, None, "5 playlists · 49 tracks"), "Up to date · 5 playlists · 49 tracks"),
+])
+def test_the_next_sync_is_one_line(facts, said):
+    assert words.next_sync_line(*facts) == said

@@ -2800,6 +2800,30 @@ export type DashboardReady = Estimate & {
   counts: PlanCounts;
   /** How many actions the plan has. */
   actions: number;
+  /**
+   * The tracks that run today: the sync takes no switched-off collection or kind, and the downloads over
+   * today's limit wait.
+   */
+  run_tracks: number;
+  /**
+   * About how long that takes, the number alone for a card: "~75", "0" with nothing to run, "1–2" with bought
+   * files alone.
+   */
+  time_value_text: string;
+  /** The unit of that time ("min", "h"). */
+  time_unit_text: string;
+  /** Downloads wait and nothing is left of today's limit: they start tomorrow. */
+  limit_reached: boolean;
+  /**
+   * Why the next sync has nothing to run: everything switched off, or nothing left to run today; null while it
+   * has something to run, and while the library is up to date.
+   */
+  blocked_text: string | null;
+  /**
+   * Under "Up to date": "5 playlists · 49 tracks", as `SyncPreview.up_to_date_text`; null while the plan holds
+   * an action.
+   */
+  up_to_date_text: string | null;
 };
 /** What waits for the user. */
 export type DashboardNeedsYou = {

@@ -3,10 +3,10 @@ import type { Bridge } from '../client';
 import type { HubEvent } from '../events';
 import type {
   Action, BatchResult, Candidate, ChangePreview, ChangeReroute, CliFail, Fail, JobSnap, JobStart, LibraryFilter, LibrarySort, LibraryView, PlaylistInfo, PlaylistLine, PlanSection, PreviewGroupKey, ProblemKind, Res, Result,
-  AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, SyncEstimate, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
+  AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
-  FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
+  FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
   cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack, recordRev,
@@ -14,7 +14,7 @@ import {
 import { addedWords, applyOp, changeFolders, checklistText, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, playlistsCount,
   PLAYLIST_LISTED, playlistTrackMarks, TIDY_NO_PLAYLISTS, tracksMove, unknownText } from './playlists';
 import { againButton, groupAction, inView, libraryActions, trackActions, wayWords } from './actions';
-import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS, round4 } from './library';
+import { BAD_CRATE, BAD_FAVOURITES, BRIEF_WRITE_FAILED, boughtName, boughtNameText, detailWait, songPlaylists, crateWrite, FAVOURITE_MOVE_ONE, FAVOURITE_ONE_PLACE, FAVOURITE_OP, FAVOURITE_TO, editedFavourites, favouriteName, fakeLink, libraryOf, membersOf, nextDue, nextTryText, playlistRows, sidebarOf, inTodo, trackDecision, trackPlace, trackWords, MULTI_GROUPS } from './library';
 import { batchWords, autoDetail, autoOn, autoPreview, autoBlock, backupId, placeTracks, markRefused, markWaiting, phaseEvents, phaseResults,
   planPhase, readyTracks, rekordboxStatus, REKORDBOX_STATE_TEXT, sameTrackReasonOf, autoWaits, stopRows, withPhase, AUTO_REFUSED_WORDS, type PhasePlan } from './auto';
 import { SCOPE_KIND_ITEMS, isScopeTarget, scopeOf } from './scope';
@@ -22,7 +22,8 @@ import { fold } from './names';
 import { batchBody } from './batchEnd';
 import { discardButton, sameTrackShort, selectionBefore, selectionWays, withWays, type SelectionRow } from './upgradeWays';
 import { numberPlan } from './plan';
-import { autoReadDue, deferredChecksText, syncOutlook, upgradesReady, waitingAnswersText, type OutlookRow } from './syncPlan';
+import { dashboardOf } from './dashboard';
+import { autoReadDue, deferredChecksText, syncOutlook, waitingAnswersText, type OutlookRow } from './syncPlan';
 import type { Money } from './limitsWords';
 import { batchTipText, groupAllIds, songName, withRow } from './todoRows';
 import { discardConfirm, skippedWhy, undoWhyText, upgradeUndoConfirm } from './questions';
@@ -161,7 +162,6 @@ export const SCENARIOS = ['normal', 'update_available', 'first_run', 'offline', 
   'folders_importing', 'folders_offline', 'folders_missing', 'folders_couldnt_read', 'folders_long_names', 'folders_library_only', 'setup_existing_empty',
   'setup_existing_added', 'todo_same_song', 'todo_duplicates', 'todo_duplicates_three', 'sync_waiting_answers'] as const;
 
-/** The dashboard's estimate has no minutes or uses tables (only the Sync page ticks subsets). */
 /** Setup's steps and where they stand for the fake state: the engine builds them in `setup_status` from the same facts, and
  *  `next_step` / `complete` come from the steps (`setupProgress`), never from a second copy of the rules. */
 function setupOf(s: FakeState) {
@@ -171,9 +171,6 @@ function setupOf(s: FakeState) {
     setupSetUp({ music: s.setup.music, import_folders: imports, spotify_login: s.setup.spotify_login }));
   return { imports, existing, spotify, steps, ...setupProgress(steps) };
 }
-
-const dashboardEstimate = ({ minutes_by_downloads: _table, accounts, ...rest }: SyncEstimate) =>
-  ({ ...rest, accounts: accounts.map(({ uses_by_downloads: _uses, ...a }) => a) });
 
 export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Handlers & { _ctx: FakeContext } {
   const baseScenario = scenario.includes(':') ? 'normal' : scenario;
@@ -416,7 +413,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const add = (key: PreviewGroupKey, label: string, actions: Row[]) => {
       const keep = actions.filter((a) => a.kind !== 'acquire' || !s.never.includes(a.track_id));
       never.push(...actions.filter((a) => !keep.includes(a)));
-      if (keep.length) groups.push({ key, label, actions: keep });
+      if (keep.length && !s.upToDate) groups.push({ key, label, actions: keep });
     };
     add('acquire:new', 'Download (new)', s.newTracks.map((t, i) => previewAction('acquire', 'new', t, false,
       null, i % 3 ? i % 5 : null)));
@@ -922,32 +919,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
 
   const h: Handlers = {
     async dashboard() {
-      const inPl = s.tracks.filter((t) => t.in_playlists);
-      const lossless = inPl.filter((t) => qualityOf(t) === 'lossless').length;
-      const p = preview();
-      const hour = new Date().getHours();
-      return ok({
-        greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
-        read_status: readStatus(s),
-        tiles: { lossless: { share: inPl.length ? round4(lossless / inPl.length) : null, lossless, total: inPl.length,
-          by_quality: byQuality(inPl) }, qobuz_today: budget(s), still_to_load: stillToLoad(),
-          account_today: cards(s).find((c) => c.set_up) ?? null },
-        ready: s.previewRead ? { counts: p.counts, actions: p.actions, ...dashboardEstimate(p.estimate) } : null,
-        needs_you: { upgrades: inPl.filter((t) => t.upgrade).length,
-          upgrades_text: upgradesReady(inPl.filter((t) => t.upgrade).length),
-          swappable: inPl.filter((t) => t.upgrade?.swap_safe).length,
-          not_found: inPl.filter((t) => qualityOf(t) === 'missing' && !t.hidden).length,
-          weak: inPl.filter((t) => qualityOf(t) === 'weak' && !t.hidden).length },
-        folders: s.playlists.map((pl) => {
-          const ts = s.tracks.filter((t) => t.in_playlists && t.folder === pl.folder);
-          return { folder: pl.folder, tracks: ts.length, by_quality: byQuality(ts),
-            lossless_share: ts.length ? round4(ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length) : null };
-        }),
-        folders_text: playlistsCount(s.playlists.length),
-        last_runs: s.runs.slice(0, 30).map(summary), has_more_runs: s.runs.length > 30,
-        next_checks: p.counts.weekly_checks,
-        empty: !setupOf(s).complete ? 'not_set_up' : !s.playlists.length ? 'no_playlists' : null,
-      });
+      return ok(dashboardOf(s, { plan: preview(), stillToLoad: stillToLoad(), runs: s.runs.map(summary),
+        setupComplete: setupOf(s).complete }));
     },
     async sidebar() {
       return ok(sidebarOf(s, todoView('all', false).chips.all, cards(s).some((c) => c.new_warnings > 0 || c.paused)));

@@ -379,6 +379,18 @@ class DashboardReady(Estimate):
     """The plan that is ready: the estimate fields of the preview (without `minutes_by_downloads`) and the counts."""
     counts: Annotated[PlanCounts, F("What the plan holds.")]
     actions: Annotated[int, F("How many actions the plan has.")]
+    # the next sync that starts by itself: `SyncOutlook`'s fields of the choice `sync run` takes without a flag
+    run_tracks: Annotated[int, F("The tracks that run today: the sync takes no switched-off collection or kind, and the "
+                                 "downloads over today's limit wait.")]
+    time_value_text: Annotated[str, F("About how long that takes, the number alone for a card: \"~75\", \"0\" with "
+                                      "nothing to run, \"1–2\" with bought files alone.")]
+    time_unit_text: Annotated[str, F("The unit of that time (\"min\", \"h\").")]
+    limit_reached: Annotated[bool, F("Downloads wait and nothing is left of today's limit: they start tomorrow.")]
+    blocked_text: Annotated[str | None, F("Why the next sync has nothing to run: everything switched off, or nothing left "
+                                          "to run today; null while it has something to run, and while the library is up to "
+                                          "date.")]
+    up_to_date_text: Annotated[str | None, F("Under \"Up to date\": \"5 playlists · 49 tracks\", as "
+                                             "`SyncPreview.up_to_date_text`; null while the plan holds an action.")]
 
 
 @shape

@@ -237,6 +237,35 @@ def test_plan_rows_say_the_six_facts_of_every_row_of_the_preview():
     assert [r["id"] for r, b in zip(rows, bare) if r != b] == [shown[-1]["id"]]
 
 
+def test_the_dashboards_next_sync_needs_the_folders_only_while_a_collection_is_off():
+    read, st, places = mixed_plan()
+
+    def ready(settings, folders):
+        return views.dashboard(st, settings, read, [], [], SETUP_OK, TODAY, NOW, False, places=folders)["ready"]
+
+    for weekly_off in ((), ("retry",), ("weekly", "retry")):
+        assert ready(Settings(weekly_off=weekly_off), places) == ready(Settings(weekly_off=weekly_off), None)
+    # a playlist off: a song its folder keeps in the sync is lost without the folders, so the api looks them up then
+    folders = lambda path: [("folder:/Volumes/Ex/Techno", "Techno")] if path.endswith("z.aiff") else places(path)
+    off = Settings(scope_off=("playlist:pb",))
+    assert ready(off, folders)["run_tracks"] == ready(off, places)["run_tracks"] + 1 == ready(off, None)["run_tracks"] + 1
+
+
+def test_the_dashboard_has_one_thing_to_say_of_the_next_sync():
+    read, st, places = mixed_plan()
+    for off in ((), ("playlist:pa",), ("playlist:pa", "playlist:pb", "folder:/Volumes/Ex/Techno")):
+        ready = views.dashboard(st, Settings(scope_off=off), read, [], [], SETUP_OK, TODAY, NOW, False,
+                                places=places)["ready"]
+        said = (ready["up_to_date_text"] is not None, ready["blocked_text"] is not None, ready["run_tracks"] > 0)
+        assert sum(said) == 1, (off, ready)
+    # a plan whose only song is "never download" has no action
+    only_never = views.ReadView(Prepared(None, st, Settings(), Plan(st, [a("acquire", "never", "new")], [], []), None,
+                                         [PlaylistLine("B", "pb", 2)],
+                                         [FetchedPlaylist(PlaylistLine("B", "pb", 2), [t("never")], [])]), NOW)
+    ready = views.dashboard(st, Settings(), only_never, [], [], SETUP_OK, TODAY, NOW, False)["ready"]
+    assert (ready["up_to_date_text"], ready["blocked_text"], ready["run_tracks"]) == ("1 playlist · 1 track", None, 0)
+
+
 def test_sync_preview_says_its_kinds_and_scope_line():
     lines = [PlaylistLine("A", "pa", 1)]
     st = state()

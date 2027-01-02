@@ -47,6 +47,14 @@ def _step_words(step: str) -> dict:
     return {"text": said.text, "number": said.number}
 
 
+def _next_sync(rows: list[dict], off: list[str], weekly_off: list[str], money: dict) -> dict:
+    """The Dashboard's five facts of the next sync (`views.next_sync`), of rows the switches judge here as `plan_rows`
+    does."""
+    judged = [{**r, "section": "", "left_out": not views.in_scope(r, off, weekly_off)} for r in rows]
+    outlook = views.next_sync(judged, money)
+    return {k: outlook[k] for k in views.NEXT_SYNC_FIELDS}
+
+
 REGISTRY = {
     "zone_index": accounts.zone_index,
     "assessment": accounts.assessment,
@@ -353,6 +361,8 @@ REGISTRY = {
     "start_blocked_text": words.start_blocked_text,
     # the "how many" choices, what each does and which kept choice it means now (V6.7/V6.8, E7a6a)
     "how_many": views.how_many,
+    # the next sync the Dashboard says (V6.7/V6.8, E7e1b)
+    "next_sync": _next_sync,
     # the note under Start, by whether rekordbox runs (V6.7/V6.8, E7a6b)
     "start_notes": views.start_notes,
     "note_line": views.note_line,

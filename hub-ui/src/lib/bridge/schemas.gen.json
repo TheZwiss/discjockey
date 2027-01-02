@@ -5905,6 +5905,18 @@
           "type": "integer",
           "x-shown": true
         },
+        "blocked_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the next sync has nothing to run: everything switched off, or nothing left to run today; null while it has something to run, and while the library is up to date.",
+          "x-shown": true
+        },
         "counts": {
           "$ref": "#/$defs/PlanCounts",
           "description": "What the plan holds.",
@@ -5932,6 +5944,11 @@
           "type": "integer",
           "x-shown": true
         },
+        "limit_reached": {
+          "description": "Downloads wait and nothing is left of today's limit: they start tomorrow.",
+          "type": "boolean",
+          "x-shown": true
+        },
         "qobuz_left": {
           "description": "What is left of Qobuz's allowance today (kept for one release).",
           "type": "integer",
@@ -5951,6 +5968,33 @@
           "description": "The downloads expected from Qobuz today (kept for one release).",
           "type": "integer",
           "x-shown": false
+        },
+        "run_tracks": {
+          "description": "The tracks that run today: the sync takes no switched-off collection or kind, and the downloads over today's limit wait.",
+          "type": "integer",
+          "x-shown": true
+        },
+        "time_unit_text": {
+          "description": "The unit of that time (\"min\", \"h\").",
+          "type": "string",
+          "x-shown": true
+        },
+        "time_value_text": {
+          "description": "About how long that takes, the number alone for a card: \"~75\", \"0\" with nothing to run, \"1–2\" with bought files alone.",
+          "type": "string",
+          "x-shown": true
+        },
+        "up_to_date_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Under \"Up to date\": \"5 playlists · 49 tracks\", as `SyncPreview.up_to_date_text`; null while the plan holds an action.",
+          "x-shown": true
         }
       },
       "required": [
@@ -5963,7 +6007,13 @@
         "limit",
         "accounts",
         "counts",
-        "actions"
+        "actions",
+        "run_tracks",
+        "time_value_text",
+        "time_unit_text",
+        "limit_reached",
+        "blocked_text",
+        "up_to_date_text"
       ],
       "type": "object"
     },

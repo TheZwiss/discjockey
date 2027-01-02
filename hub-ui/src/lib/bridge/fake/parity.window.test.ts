@@ -83,6 +83,8 @@ const ENGINE_ONLY_FNS = new Set([
   'how_many',
   // the note under Start as one line (V6.7/V6.8, E7a6b): for the command line; the window draws the two sentences apart
   'note_line',
+  // the next sync of the default choice (V6.7/V6.8, E7e1b): the Dashboard reads `DashboardReady`'s fields
+  'next_sync',
   // the line under the day bar, the closed lists' lines and the up-to-date line (V6.7/V6.8, E7b3): written in
   // RunPanel, PlanFolds and UpToDate, which no adapter reaches
   'limits_line', 'plan_fold', 'up_to_date_line',

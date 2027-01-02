@@ -1409,3 +1409,37 @@ describe('setup_status: the Settings list', () => {
     expect((await status('update_available')).rows.find((x) => x.id === 'about')?.line_text).toBe('1.0.0 · 1.1 is available');
   });
 });
+
+describe('fake Dashboard: the next sync (views.next_sync)', () => {
+  const FACTS = ['run_tracks', 'time_value_text', 'time_unit_text', 'limit_reached', 'blocked_text'] as const;
+  const pick = (o: object) => Object.fromEntries(FACTS.map((k) => [k, (o as Record<string, unknown>)[k]]));
+
+  /** the preview's default choice, and what the Dashboard says of the same state */
+  async function both(scenario: string, prepare?: Parameters<typeof createFakeBridge>[1]) {
+    const f = createFakeBridge(scenario, prepare);
+    const plan = await f.sync_preview();
+    const board = await f.dashboard();
+    if (!plan.ok || !board.ok || !board.ready) throw new Error();
+    return { plan, ready: board.ready, board };
+  }
+
+  it('says the default choice of the Sync preview, a switched-off collection left out', async () => {
+    const all = await both('normal');
+    const off = all.plan.groups.flatMap((g) => g.actions)[0].in[0];
+    const some = await both('normal', { prepare: (s) => { s.scope.off = [off]; } });
+    for (const { plan, ready } of [all, some]) {
+      const chosen = plan.presets.find((p) => p.key === plan.default_how_many)!;
+      expect(pick(ready)).toEqual(pick(chosen.outlook));
+    }
+    expect(some.ready.run_tracks).toBeLessThan(all.ready.run_tracks);
+    expect(some.ready.up_to_date_text).toBeNull();
+  });
+  it('up to date: nothing planned, nothing blocked, the read\'s playlists and tracks instead', async () => {
+    const { plan, ready, board } = await both('dashboard:up_to_date');
+    expect(plan.groups).toEqual([]);
+    expect(ready).toMatchObject({ actions: 0, run_tracks: 0, time_value_text: '0', limit_reached: false, blocked_text: null,
+      up_to_date_text: plan.up_to_date_text });
+    expect(ready.up_to_date_text).toMatch(/^\d+ playlists · \d+ tracks$/);
+    expect(board).toMatchObject({ next_checks: 0, tiles: { still_to_load: { count: 0 } } });
+  });
+});

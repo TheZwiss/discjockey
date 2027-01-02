@@ -803,17 +803,21 @@ def needs_you(state: dict) -> dict:
 
 def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tuple[str, dict]], folder_order: list[str],
               setup: dict, today: date, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]] = (),
-              lines: Sequence[pf.Row] = ()) -> dict:
+              lines: Sequence[pf.Row] = (), places: Places | None = None) -> dict:
     """The start page. `reports`: the `LAST_RUNS` + 1 newest are enough (`runs`): what `last_runs` lists and
-    `has_more_runs` asks."""
+    `has_more_runs` asks. `places`: `song_places`, as `sync_preview` takes it; only a switched-off collection makes it
+    decide anything here (`next_sync`), so a caller with none switched off may pass None."""
     money = budget(state, settings, today)
     m = moneys(state, settings, today)
     prep = read.prep
     ready = None
     todo = planned(prep, state)[0]
     if prep is not None:
+        outlook = next_sync(plan_rows(prep, todo, settings.scope_off, settings.weekly_off, plan_index(prep, places)), m)
         ready = {"counts": plan_counts(todo), "actions": len(todo),
-                 **estimate(todo, gate(m), split(downloads_in(todo), m))}
+                 **estimate(todo, gate(m), split(downloads_in(todo), m)),
+                 **{k: outlook[k] for k in NEXT_SYNC_FIELDS},
+                 "up_to_date_text": None if todo else up_to_date_text(prep)}
     history = runs(reports, today)
     folders = folder_bars(state, folder_order)
     empty = None
@@ -4440,6 +4444,19 @@ def sync_outlook(rows: Sequence[Mapping], selected: Collection[str], money: dict
     return _outlooks(_taken(rows), bool(rows), money, sections)(selected)
 
 
+NEXT_SYNC_FIELDS = ("run_tracks", "time_value_text", "time_unit_text", "limit_reached", "blocked_text")  # `DashboardReady`'s
+
+
+def next_sync(rows: Sequence[Mapping], money: dict[str, dict]) -> dict:
+    """The `SyncOutlook` of the sync that starts by itself: the default choice of a plan's `rows` (`plan_rows`,
+    `how_many`), which `sync run` takes without a flag; `money`: `moneys()`. No choice (every row is left out) is the
+    outlook of no tick, which says why. A plan without a row blocks nothing: it is up to date, which the page says
+    instead. The outlook names no section."""
+    presets, default = how_many(rows, money, [])
+    outlook = next((p["outlook"] for p in presets if p["key"] == default), None) or sync_outlook(rows, [], money, [])
+    return outlook if rows else {**outlook, "blocked": False, "blocked_text": None}
+
+
 def search_query(text: str | None) -> str:
     """What a search box's words are looked for as: case and accents ignored, as the command line's `track find`."""
     return search_fold(text or "").strip()
@@ -4516,6 +4533,16 @@ def plan_rows(prep, todo: Sequence, off: Collection[str], weekly_off: Collection
     return rows
 
 
+def read_songs(prep) -> set[str]:
+    """The keys of the songs the read holds in its playlists."""
+    return {t.key for fp in prep.fetched for t in fp.tracks}
+
+
+def up_to_date_text(prep) -> str:
+    """"5 playlists · 49 tracks", under "Up to date" on Sync and the Dashboard: what the read holds."""
+    return words.up_to_date_line(len(prep.lines), len(read_songs(prep)))
+
+
 def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, now: datetime, reading: bool,
                  cover: Url | None = None, logins: Sequence[tuple[str, bool]] = (),
                  where: Callable[[str], str] | None = None, places: Places | None = None,
@@ -4558,7 +4585,6 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     def planned_row(a) -> dict:
         f = next(facts)
         return {**row(a, f["id"], f["in"]), "run": f["run"], "section": f["section"], "left_out": f["left_out"]}
-    in_playlists = {t.key for fp in prep.fetched for t in fp.tracks}
     grouped = [{"key": key, "label": label, "actions": [planned_row(a) for a in actions]}
                for key, label, actions in plan_groups(todo)]
     size = sync_estimate(todo, m)
@@ -4591,12 +4617,11 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
                                              any(p["key"] == "fits" for p in presets)),
             "never": never_rows, "never_text": words.plan_fold("never", len(never_rows)),
             "folders": folders,
-            "in_playlists": len(in_playlists),
+            "in_playlists": len(read_songs(prep)),
             "ambiguous": ambiguous, "ambiguous_text": words.plan_fold("ambiguous", len(ambiguous)),
             "dropped": dropped, "dropped_text": words.plan_fold("dropped", len(dropped)),
             "notes": notes, "notes_text": words.plan_fold("notes", len(notes)), "empty": empty,
-            "up_to_date_text": (words.up_to_date_line(len(folders), len(in_playlists))
-                                if empty == "up_to_date" else None),
+            "up_to_date_text": up_to_date_text(prep) if empty == "up_to_date" else None,
             # W9: songs held for "Is this the same song?", first upgrade checks of imported music the cap left for later
             "waiting_answers": waiting, "waiting_answers_text": words.waiting_answers_text(waiting),
             "deferred_checks": prep.plan.deferred_checks,

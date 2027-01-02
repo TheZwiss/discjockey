@@ -124,8 +124,10 @@ Adding or removing a method changes `contract.ts` (`CONTRACT_METHODS`) and the c
 per playlist folder and the newest runs.
 Shape: `Dashboard` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 `ready` is null until the playlists were read; it carries the estimate fields of `sync_preview` (without its two
-tables) and the plan's counts. `tiles.account_today` is the first set-up card of `limits()` (Qobuz first, then YouTube
-Premium, then SoundCloud Go+), null when no service is set up.
+tables), the plan's counts, and the next sync as it starts by itself: `run_tracks`, `time_value_text`, `time_unit_text`,
+`limit_reached` and `blocked_text`, the `SyncOutlook` of the default choice (`sync run` without a flag) and so without a
+switched-off collection or kind, or `up_to_date_text` while the plan holds no action. `tiles.account_today` is the
+first set-up card of `limits()` (Qobuz first, then YouTube Premium, then SoundCloud Go+), null when no service is set up.
 
 `sidebar()` — counts and lists for the sidebar (to-do badge, Favourites, one entry per `playlists.txt` line, the watched import folders with their crates, the Library folders no line uses, Not in a playlist).
 Shape: `Sidebar` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).

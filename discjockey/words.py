@@ -525,6 +525,19 @@ def up_to_date_line(playlists: int, tracks: int) -> str:
     return f"{playlists_count(playlists)} · {tracks_count(tracks)}"
 
 
+def next_sync_line(run_tracks: int, time_value: str, time_unit: str, limit_reached: bool, blocked: str | None,
+                   up_to_date: str | None) -> str:
+    """`status`' one line for the next sync that starts by itself: why it has nothing to run (`blocked`), "Up to date ·
+    5 playlists · 49 tracks", or what runs and how long, "12 tracks · ~15 min"; with today's limit used up it says that
+    the waiting downloads start tomorrow."""
+    if up_to_date:
+        return f"Up to date · {up_to_date}"
+    if blocked:
+        return blocked
+    line = f"{tracks_count(run_tracks)} · {time_value} {time_unit}"
+    return f"{line} · downloads start tomorrow" if limit_reached else line
+
+
 def upgrades_ready(n: int) -> str | None:
     """"3 upgrades ready": the better versions that wait; None with none."""
     return plural(n, "1 upgrade ready", "{n:,} upgrades ready") if n else None

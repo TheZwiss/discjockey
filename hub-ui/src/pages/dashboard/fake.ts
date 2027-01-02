@@ -2,14 +2,12 @@
 import type { PageFake } from '$lib/bridge/fake/bridge';
 import { sampleRuns, type FakeState } from '$lib/bridge/fake/data';
 
-const upToDate = new WeakSet<FakeState>();
 const broken = new WeakSet<FakeState>();
-const ZERO = { new: 0, retries: 0, redownloads: 0, bought: 0, weekly_checks: 0 };
 
 const fake: PageFake = {
   scenarios: {
     /** Spotify read, nothing to do: "Everything is up to date." */
-    up_to_date: (s) => { upToDate.add(s); s.newTracks = []; },
+    up_to_date: (s) => { s.upToDate = true; s.newTracks = []; },
     /** no run has finished yet (setup done) */
     no_runs: (s) => { s.runs = []; },
     /** Spotify never read (setup done): the ready card points up to the header's Read Spotify */
@@ -37,13 +35,7 @@ const fake: PageFake = {
     broken: (s) => { broken.add(s); },
   },
   overrides: {
-    dashboard: (ctx, base) => async () => {
-      if (broken.has(ctx.s)) return ctx.fail('crashed', 'Something went wrong. Try again.');
-      const r = await base();
-      if (!r.ok || !upToDate.has(ctx.s) || !r.ready) return r;
-      return { ...r, ready: { ...r.ready, counts: ZERO, actions: 0, duration_min: 0, qobuz_needed: 0, qobuz_uses: 0 },
-        tiles: { ...r.tiles, still_to_load: { count: 0, days: 0, fits_today: true } }, next_checks: 0 };
-    },
+    dashboard: (ctx, base) => async () => broken.has(ctx.s) ? ctx.fail('crashed', 'Something went wrong. Try again.') : base(),
     runs: (ctx, base) => async (since?: string | null) => broken.has(ctx.s) ? ctx.fail('crashed', 'Something went wrong. Try again.') : base(since),
   },
 };

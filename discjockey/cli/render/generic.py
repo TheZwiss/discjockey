@@ -18,8 +18,10 @@ from __future__ import annotations
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
+from ... import words
 from ...hub.shapes.cli import Blocks
 from ...hub.shapes.common import Action, ByQuality, Outcome
+from ...hub.shapes.library import DashboardReady, Estimate
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import (CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, SwitchResult,
                               TrackLink)
@@ -65,7 +67,9 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           "chip_text", "stands_for", "outlook",
                           # the column's Sync switches and their tooltips: tables headed by ids that only say again which
                           # rows are on (`sync scope show`) and what the groups of the plan hold
-                          "switches", "collections_text"})
+                          "switches", "collections_text",
+                          # the Dashboard's weekly checks: the ready plan's counts say them
+                          "next_checks"})
 # a file of a question or a duplicate group (`FileSide`): its name, folder and format are in `path` already, and which
 # file the panel picks the pair says (`recommended`). Known by the file's keys: `name` and `recommended` say other
 # things elsewhere
@@ -110,6 +114,11 @@ AUTO_PREVIEW_REPEATS = frozenset({"place_notes", "notes"})
 # source and how it was found
 SOURCE_CHOSEN_KEYS = frozenset({"from_text", "query_kind"})
 SOURCE_CHOSEN_REPEATS = frozenset({"source", "source_name", "query_kind"})
+# the Dashboard's plan that is ready (`DashboardReady`): `status` says the next sync in one line (`_ready_parts`), and the
+# facts that line holds are said by it. The estimate and `actions` count the whole plan, switched-off rows included
+READY_KEYS = frozenset(DashboardReady.__annotations__)
+NEXT_SYNC_KEYS = ("run_tracks", "time_value_text", "time_unit_text", "limit_reached", "blocked_text", "up_to_date_text")
+READY_REPEATS = frozenset(Estimate.__annotations__) | {"actions", *NEXT_SYNC_KEYS}
 # the result of a switch job (`SwitchResult`): a toast's heading says `words` and the rows again
 SWITCH_KEYS = frozenset(SwitchResult.__annotations__)
 SWITCH_REPEATS = frozenset({"title_text"})
@@ -386,11 +395,20 @@ def _plan_parts(plan: Mapping) -> dict:
             "skipped": without(plan["skipped"], {"reason"}), "waiting": without(plan["waiting"], {"reason"})}
 
 
+def _ready_parts(ready: Mapping) -> dict:
+    """The Dashboard's plan that is ready as its page prints it: the next sync in one line (`words.next_sync_line`) in
+    place of the facts it says (`READY_REPEATS`), and every other field as it is."""
+    line = words.next_sync_line(*(ready[k] for k in NEXT_SYNC_KEYS))
+    return {"next_sync": line, **{k: v for k, v in ready.items() if k not in READY_REPEATS}}
+
+
 def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verbose: bool, limit: int,
               offset: int) -> list[Section]:
     """The scalar rows under `heading`, then a section per nested object and a table per list of objects."""
     if not verbose and frozenset(payload) == AIFF_PLAN_KEYS:
         payload = _plan_parts(payload)
+    if not verbose and frozenset(payload) == READY_KEYS:
+        payload = _ready_parts(payload)
     if not verbose and PREVIEW_KEYS <= frozenset(payload):
         repeated = PREVIEW_REPEATS | ({"counts"} if payload.get("kinds") else set())
         payload = {k: v for k, v in payload.items() if k not in repeated}

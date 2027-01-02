@@ -171,8 +171,8 @@ def fixture(tmp_path, monkeypatch, request, utc):
         with_batches(paths)  # two AIFF batches and a move batch: the typed ids `aiff:1`, `aiff:2`, `moves:1`
     if entry is not None and entry.command in DOCTORS:
         with_doctor(paths)
-    if entry is not None and entry.command == ("sync", "plan"):
-        with_read(paths, monkeypatch)
+    if entry is not None and entry.command in (("sync", "plan"), ("status",)):
+        with_read(paths, monkeypatch)  # `status` says the next sync of a plan, so its library has one
     if entry is not None and entry.command in (("report", "show"), ("report", "list"), ("history",)):
         with_report(paths)
     if entry is not None and entry.command == ("open", "report"):

@@ -267,7 +267,10 @@ def test_t3_a_cli_module_calls_only_what_its_entries_name():
         checked += 1
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
-                names = {a.name for a in node.names} | set((node.module or "").split("."))
+                module = node.module or ""
+                if module.startswith("hub.shapes."):  # types only: `hub.shapes.library` is not the engine's `library`
+                    module = ""
+                names = {a.name for a in node.names} | set(module.split("."))
                 banned = names & BANNED_IMPORTS - ({"library"} if path.name == "bind.py" else set())
                 assert not banned, f"{path.name} imports {banned}"
             if isinstance(node, ast.Import):

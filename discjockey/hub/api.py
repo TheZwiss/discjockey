@@ -978,6 +978,12 @@ class HubApi:
         added, removed, switched or retargeted since). A file that can't be read: unchanged. No good read: False."""
         return stored is not None and now is not None and now != stored
 
+    def _watched(self) -> tuple[list[WatchedFolder], dict[str, bool]]:
+        """`db.watched_folders` and `db.crate_overrides`, none while there is no library.db: with the playlists.txt lines,
+        what says which folders of the browser column a file sits in (`views.song_places`)."""
+        with self._move_log() as conn:
+            return (db.watched_folders(conn), db.crate_overrides(conn)) if conn is not None else ([], {})
+
     def _playlist_rows(self) -> list[pf.Row]:
         """The lines of playlists.txt for a read status; none when the file can't be read."""
         try:
@@ -1342,10 +1348,13 @@ class HubApi:
         """The Dashboard's answer: the window's `dashboard` and the command line's `status` both carry it."""
         rows = self._playlist_rows()
         reports = self._reports(views.LAST_RUNS + 1)  # every refresh: the older ones show nowhere on this page
-        return views.dashboard(self._shown_state(), self._settings(), self._read_view(), reports, self._folders(),
+        state, settings = self._shown_state(), self._settings()
+        # the folders a song sits in decide what of the next sync is left out only while a collection is switched off
+        places = views.song_places(state, rows, *self._watched()) if settings.scope_off else None
+        return views.dashboard(state, settings, self._read_view(), reports, self._folders(),
                                setup_status(self._support, self._paths, self._music_status(), self._svc.which),
                                self._today(), self._svc.now(),
-                               self._reading(), self._logins(rows), rows)
+                               self._reading(), self._logins(rows), rows, places)
 
     @bridge
     def sidebar(self) -> dict:
@@ -1405,8 +1414,7 @@ class HubApi:
         number = next(self._preview_numbers)
         settings, today = self._settings(), self._today()  # one of each for the whole answer and its outlooks
         state = self._state()
-        with self._move_log() as conn:
-            folders, overrides = (db.watched_folders(conn), db.crate_overrides(conn)) if conn is not None else ([], {})
+        folders, overrides = self._watched()
         lines = pf.load(self._paths.playlists_file).rows
         where = views.sites(state, lines, folders).place
         read = self._read_view(strict=True)  # a refused settings.json is the answer here, not an empty preview

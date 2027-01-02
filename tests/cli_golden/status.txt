@@ -1,19 +1,17 @@
-1 thing to look at before a gig.
+2 things to look at before a gig.
 
 Jobs  none
 
 Dashboard
 Greeting       Good evening
-Ready          none
 Folders        2 playlists
 Last runs      none
 Has more runs  no
-Next checks    none
 Empty          not_set_up
 
 Dashboard › Read status
-Read at          none
-Minutes ago      none
+Read at          2026-10-20T21:45:00
+Minutes ago      2
 Problem          none
 Problem service  none
 Message
@@ -50,9 +48,9 @@ Extra       0
 Remaining   80
 
 Dashboard › Tiles › Still to load
-Count       none
-Days        none
-Fits today  none
+Count       2
+Days        1
+Fits today  yes
 
 Dashboard › Tiles › Account today
 Service       qobuz
@@ -67,6 +65,16 @@ Paused        no
 Dashboard › Tiles › Account today › Status
 Tone  good
 Text  All good
+
+Dashboard › Ready
+Next sync  3 tracks · ~5 min
+
+Dashboard › Ready › Counts
+New            2
+Retries        0
+Redownloads    0
+Bought         0
+Weekly checks  1
 
 Dashboard › Needs you
 Upgrades   0
@@ -87,11 +95,17 @@ Not in playlist  0
 Limits warning   no
 
 Ready
-Check        Level    Gig  Text                                                  Count  Next
-drives_away  problem  yes  1 watched folder is on a drive that isn't connected.  1      none
-1 of 1 shown
+Check               Level    Gig  Text                                                  Count  Next   Person steps
+drives_away         problem  yes  1 watched folder is on a drive that isn't connected.  1      none   below
+songs_without_file  note     yes  2 playlist songs have no file yet.                    2      below  none
+2 of 2 shown
 
 Ready › drives_away · problem › Person steps
 Id                  Say                               Then
 step:connect_drive  Connect the drive Example Stick.  none
+1 of 1 shown
+
+Ready › songs_without_file · note › Next
+Run        Why
+sync plan  what the next sync downloads
 1 of 1 shown
