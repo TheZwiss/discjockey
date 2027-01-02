@@ -14,13 +14,14 @@ committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when
   is the person's decision.
 - An open check from an earlier step stays as it was after any replacement, with its words about the file before.
 
-## 67. A step of several renames that stops after the first can be recorded as done (found by issue 39 phase 6, fix part FX3-E8, 2027-01-02)
+## 68. Removing a folder with an unfinished step says to connect its drive, whatever the step waits for (found by issue 39 phase 6, fix part FX3-E9a, 2027-01-02)
 
-- `library._recover_step` writes the step's records as soon as one rename happened, also when a later one can't run: a
-  target taken by another file in between ("both … exist": the song's record then names that file), or a move the
-  system refuses ("could not move": the record names a file that isn't there, and the step is not tried again although
-  the message says it stays pending). Nothing is lost (the old file is in `Superseded/`), but the song needs help by
-  hand. Steps with two renames: New track, its undo, and a bought file that replaces one.
+- `folders.PENDING_HERE` ("Connect its drive and open Discjockey again") also answers for a step that waits because the
+  system refused a move (a permission, a file in use). The start's own message names the real cause; this one should not
+  name a drive unless one is away.
+
+## 67. A crash during a replacement can leave a waiting version behind (found by issue 39 phase 6, fix part FX3-E8, 2027-01-02)
+
 - A crash between such a step and `delete_parked` (every replacement that drops a waiting better version) leaves that
   file in `Upgrades ready/` with no record, which nothing removes.
 

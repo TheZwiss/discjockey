@@ -27,7 +27,7 @@ from .models import (FILE_AUDIO_KEYS, OWN_PREFIX, AddedFolder, AiffBatchRow, Aif
                      NOT_OPENABLE, LoadedRead, OwnFacts, PlannedMove, PlaylistInfo, PlaylistLine, PlaylistRecord,
                      ReadHead, RecordedTrack, RemovalCounts, ScanResult, SourceTrack, StoredRead, WatchedFolder,
                      group_id, is_own, song_name, sound_judged, split_token, token)
-from .names import expected_stem
+from .names import expected_stem, fold
 from .planner import ENTRY_KEYS
 
 SCHEMA_VERSION = 13
@@ -622,8 +622,12 @@ SHARED = ("Two songs in Discjockey's records point at the same file, {path} ({a}
           "Nothing was changed.")
 
 
-def _shared(path: str, a: dict, b: dict) -> disk.StateError:
-    return disk.StateError(SHARED.format(path=path, a=song_name(a), b=song_name(b)))
+class SharedFile(disk.StateError):
+    """The records refuse what is to be saved: two songs would point at one file (SHARED)."""
+
+
+def _shared(path: str, a: dict, b: dict) -> SharedFile:
+    return SharedFile(SHARED.format(path=path, a=song_name(a), b=song_name(b)))
 
 
 def _stored_song(conn: sqlite3.Connection, song: int) -> dict:
@@ -2127,9 +2131,11 @@ FILE_OPS = frozenset({"tidy_move", "supersede"})
 
 def add_pending(conn: sqlite3.Connection, op: dict) -> str:
     """Journals a file step before it starts (library.move_files): the op gets an `op_id` (uuid4 hex) unless it has
-    one, and is stored as a pending row. Returns the op id."""
+    one, and is stored as a pending row. Returns the op id. A file a pending step names is `library.StepPending`,
+    nothing written."""
     op_id = op.setdefault("op_id", uuid.uuid4().hex)
     with transaction(conn):
+        _refuse_pending(conn, op)
         conn.execute("INSERT INTO pending (op) VALUES (?)", (_dumps(op),))
         _bump(conn)
     return op_id
@@ -2155,15 +2161,25 @@ def step_entries(op: dict) -> dict[str, dict]:
     return out
 
 
+def _refuse_pending(conn: sqlite3.Connection, op: dict) -> None:
+    """library.StepPending when `op` is about a song or names a file that a pending step already does: the one place
+    every file change passes before it starts."""
+    songs, names = disk.step_songs(op), {fold(p) for p in disk.op_paths(op)}
+    for other in map(json.loads, _pending(conn)):
+        if songs & disk.step_songs(other) or names & {fold(p) for p in disk.op_paths(other)}:
+            raise disk.StepPending()
+
+
 def journal_step(conn: sqlite3.Connection, op: dict, generation: int | None) -> int:
     """Journals a run_op step before its first rename (the op gets an `op_id`, uuid4 hex, unless it has one).
     `generation`: that of the caller's snapshot, which the step's entries come from; when it isn't the stored one
-    the step is refused (StateError STALE) and nothing is written, as a save of that snapshot is refused. Returns
-    the new generation."""
+    the step is refused (StateError STALE) and nothing is written, as a save of that snapshot is refused. A song or
+    file a pending step names is `library.StepPending`. Returns the new generation."""
     op.setdefault("op_id", uuid.uuid4().hex)
     with transaction(conn):
         if generation != _generation(conn):
             raise disk.StateError(STALE)
+        _refuse_pending(conn, op)
         conn.execute("INSERT INTO pending (op) VALUES (?)", (_dumps(op),))
         return _bump(conn)
 

@@ -310,6 +310,8 @@ def problem_of(e: BaseException) -> tuple[str, str]:
         return "busy", str(e)
     if isinstance(e, batches.Refused):  # nothing in the batch could be done
         return "refused", str(e)
+    if isinstance(e, library.StepPending):
+        return "refused", str(e)
     if isinstance(e, library.NoLibrary):
         return "no_library", str(e)
     if isinstance(e, LockHeld):

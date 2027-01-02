@@ -227,7 +227,8 @@ def plan(paths, state: dict, held: Collection[str], settings: Settings, *, runni
     to be placed (`missing.place_keys`: Download again was asked, its file is missing, a better version is parked).
     With the switch off the set is the placements alone (Download again is the user's go for that song); nothing of
     rekordbox is looked at when there are none. `running` / `place` are rekordbox's process check and library (the real
-    ones are `process.running` and `locate()`); `held` the plan's question keys. `status` is a rekordbox `Status` the
+    ones are `process.running` and `locate()`); `held` the plan's question keys. A song with a pending step
+    (`library.pending_songs`) is in neither set. `status` is a rekordbox `Status` the
     caller already has (the hub's cached one): used as it is, nothing is opened for it.
 
     rekordbox running: the tracks of the set wait (`rekordbox_open`) except those a recorded refusal still holds
@@ -240,8 +241,9 @@ def plan(paths, state: dict, held: Collection[str], settings: Settings, *, runni
     `quick` is the Sync page's count before a start (plan §4): rekordbox's library is never opened, so a record of the
     analysis kind can't be checked and counts as holding (the track is `refused`, not counted as ready). A phase that
     meets rekordbox running sorts the records the same way, so its waiting count equals that page's `ready`."""
-    keys = views.upgrade_ready_keys(state, held) if settings.auto_upgrade else []
-    candidates = missing.place_keys(state)
+    stopped = library.pending_songs(state)  # a pending step has yet to write these: they wait for it
+    keys = [k for k in views.upgrade_ready_keys(state, held) if k not in stopped] if settings.auto_upgrade else []
+    candidates = [k for k in missing.place_keys(state) if k not in stopped]
     present = {k: batches.present(paths, state["tracks"][k]) for k in (*candidates, *keys)}
     # the file back on disk, or its drive away, leaves a song out whatever rekordbox says (`place_quick` asks the rest again)
     placing = [k for k in candidates

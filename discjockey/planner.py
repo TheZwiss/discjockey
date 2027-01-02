@@ -9,7 +9,7 @@ from datetime import date, datetime
 from pathlib import PurePosixPath
 
 from .identify import SAME_LENGTH_MS, compare
-from .library import op_paths
+from .library import pending_songs, op_paths
 from .matching import normalize, normalize_artist
 from .models import (Action, DuplicateGroup, FetchedPlaylist, Outcome, Placed, Plan, Question, SourceTrack,
                      file_missing, group_id, is_own, song_name, sound_judged, track_of)
@@ -570,6 +570,8 @@ def plan(fetched: list[FetchedPlaylist], state: dict, files: list[str], today: d
         actions.append(Action("upgrade", key, "", track_of(key, tracks[key]), (len(fetched), n)))
     # rule 5: an imported file waits for its sound check before any upgrade check (D1)
     actions = [a for a in actions if a.kind != "upgrade" or sound_judged(tracks[a.track_id].get("import_state"))]
+    waiting = pending_songs(new_state)  # a pending step has yet to write these: nothing is planned on them
+    actions = [a for a in actions if a.track_id not in waiting]
     actions.sort(key=lambda a: (KIND_RANK[a.kind], a.order))
     actions, deferred = _cap_first_checks(actions, tracks, first_checks)
     return Plan(new_state, actions, ambiguous, dropped, notes, never, questions, duplicates, deferred)

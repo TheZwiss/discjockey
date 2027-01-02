@@ -595,6 +595,29 @@ def op_paths(op: dict) -> list[str]:
     return out
 
 
+STEP_PENDING = ("Discjockey still has to finish an earlier change to this song, so it was left alone. Nothing was "
+                "changed. It is finished when Discjockey starts again and can move the files.")
+
+
+class StepPending(Problem):
+    """A step on a song, or a file, that a pending step still names: refused until that step is over, so nothing is
+    planned on a record that step has yet to write, and what it writes is never out of date."""
+
+    def __init__(self) -> None:
+        super().__init__(STEP_PENDING)
+
+
+def step_songs(op: dict) -> set[str]:
+    """The songs a pending step is about: its track, the songs of its `entries` (a folder move) and a Move to Trash's."""
+    keys = {op.get("track_id"), *(op.get("entries") or {}), *(op.get("songs") or {})}
+    return {k for k in keys if k}
+
+
+def pending_songs(state: dict) -> set[str]:
+    """The songs with a step still pending in `state`. Nothing else may change their files or plan on their records."""
+    return {k for op in state.get("pending", []) for k in step_songs(op)}
+
+
 def pending_tmp(paths: Paths, state: dict) -> set[str]:
     """The folders of .tmp/ that a step still pending in `state` names (a file it moves waits there), as `names.fold`
     of their names: ask for `fold(name)`."""
@@ -1021,10 +1044,10 @@ def run_op(paths: Paths, state: dict, track_id: str, renames: list[tuple[str, st
 
     `state` is the caller's snapshot, which it goes on saving: it must be current (else StateError STALE, nothing
     moved, as its save would be refused), and it follows each write here: the new generation, and the entries once
-    the step is done. A step that moved nothing is dropped and the error re-raised; one that stopped after a rename
-    (or whose result the records refuse) stays journaled, in `state`'s pending too, so the caller's next saves keep
-    it for the next start. A library without library.db gets it first (as save_state); an old-format state is
-    StateError."""
+    the step is done. A step on a song or file of a pending step is StepPending, nothing moved. A step that stops is
+    dealt with as `_stopped_step` says (one rule with the next start's, `_recover_step`) and the error re-raised; one
+    that stays journaled is in `state`'s pending too, so the caller's next saves keep it. A library without
+    library.db gets it first (as save_state); an old-format state is StateError."""
     from . import db
     if state.get("version") != 2:
         raise StateError(OLD_RECORDS)
@@ -1049,14 +1072,56 @@ def run_op(paths: Paths, state: dict, track_id: str, renames: list[tuple[str, st
                 done += 1
             with _records(paths) as conn:
                 state["generation"] = _finish_step(paths, conn, op)
-        except BaseException:
-            if done == 0:
-                with _records(paths) as conn:
-                    state["generation"] = db.drop_pending(conn, op["op_id"])
-            else:
-                state.setdefault("pending", []).append(op)
+        except BaseException as err:
+            _stopped_step(paths, state, op, done, err, roots)
             raise
         _apply_entries(state, op)
+
+
+# a rename that can't work as the disk is: taken back and the step dropped, never tried again
+_NEVER_AGAIN = (FileExistsError, FileNotFoundError, SourceKept)
+
+
+def _stopped_step(paths: Paths, state: dict, op: dict, done: int, err: BaseException,
+                  roots: Collection[Path]) -> None:
+    """A run_op step that stopped while the program runs, after `done` renames (the table of `_recover_step`). Nothing
+    moved: the step is dropped. A rename the system refused, or a result the records refuse, after that: the renames
+    are taken back, so the records say what is on the disk; the step is dropped when it can't work as it is, else it
+    stays pending for the next start, as it does when a rename can't be taken back. Anything else (Ctrl-C, a power
+    cut, records that can't be written just now) leaves it pending as it is: the next start finishes it."""
+    from . import db
+    if done:
+        state.setdefault("pending", []).append(op)
+        refused = isinstance(err, (db.SharedFile, ValueError))
+        if not (refused or isinstance(err, OSError)):
+            return
+        stuck, _ = _take_back(paths.root, op["renames"], done, roots)
+        if stuck or not (refused or isinstance(err, _NEVER_AGAIN)):
+            return
+        _mirror(state, op, keep=False)
+    with _records(paths) as conn:
+        state["generation"] = db.drop_pending(conn, op["op_id"])
+
+
+def _take_back(root: Path, renames: list[list[str]], count: int,
+               roots: Collection[Path]) -> tuple[str, str | None]:
+    """The first `count` renames of a step undone, the last first, each only into a free place (a file that is gone
+    has nothing to bring back). ("", None) when the files are where they were before the step; else why not, and the
+    file the person has to move out of the way when one stands there. Journals nothing: `recover_renames` finishes a
+    step from wherever a crash here leaves its files."""
+    for src, dst in reversed(renames[:count]):
+        old, new = root / src, root / dst
+        if not (online(old, roots) and online(new, roots)):
+            return DRIVE_GONE.format(path=short_path(new if online(old, roots) else old)), None
+        try:
+            if not new.exists():
+                continue
+            if old.exists() and not os.path.samefile(old, new):
+                return f"another file is at {src} now", src
+            move_path(root, dst, src, staging_path(src) if crosses(root, dst, src) else None, roots)
+        except OSError as e:
+            return f"could not move {dst} back ({e})", None
+    return "", None
 
 
 @contextmanager
@@ -1224,9 +1289,12 @@ def _finish_files(conn: sqlite3.Connection, op: dict) -> None:
 @dataclass(frozen=True)
 class Recovered:
     problem: str  # "" when every rename is done
-    done_any: bool  # a file is in its new place: the step's result must be written
+    done_any: bool  # a file is in its new place (a run_op step's records wait for all of them: `_recover_step`)
     wait: bool  # nothing decided: the step stays pending for the next start
     drive: str | None = None  # it waits for a drive that isn't connected: a file's path there (short_path)
+    at: int = 0  # the index of the rename that couldn't be finished: those before it are done
+    taken: bool = False  # the rename found its target taken just now (`wait` too: the callers that retry do)
+    gone: tuple[str, ...] = ()  # files that were only to be put away (`unneeded`) and aren't there any more
 
 
 def short_path(path: Path | str) -> str:
@@ -1256,33 +1324,38 @@ def waiting(w: Waits, scan_held: bool) -> tuple[str, bool]:
     return f"Could not finish an interrupted step for {w.name} yet: {w.r.problem}", False
 
 
-def recover_renames(root: Path, op: dict, roots: Collection[Path]) -> Recovered:
+def recover_renames(root: Path, op: dict, roots: Collection[Path],
+                    unneeded: Collection[str] = ()) -> Recovered:
     """A pending step's renames finished as far as the disk allows. A rename with an end on a drive that isn't
     connected waits (nothing is decided from a missing drive: its file may well be there). A rename found done
     counts; one not started is done now. One that crosses drives (op["staged"] has its index) is decided by its
     staged copy too (I7): source and target there with the same size and SHA-256 means only the source's removal
     was left; with the source gone and no target, a staged copy of the recorded size takes the target's name. A
     source that can't be removed ends the step with the file where it is, or in two places when the copy was
-    already in place: never retried forever. Other staged copies go, except one of the wrong size with neither end there (kept, logged). A rename the system refuses otherwise waits."""
+    already in place: never retried forever. Other staged copies go, except one of the wrong size with neither end
+    there (kept, logged). A rename the system refuses otherwise waits. A rename with neither end there whose target is
+    in `unneeded` (nothing will name the file: it was only to be put away) is no obstacle: its source is listed in
+    `gone` and the rest goes on."""
     staged = op["staged"] if isinstance(op.get("staged"), dict) else {}  # a swap's `staged` is one path of its own
     sizes = op.get("size") or {}
     renames = op["renames"]
-    done_any = False
+    done_any, gone = False, []
     for i, (src, dst) in enumerate(renames):
         copy = root / staged[str(i)] if str(i) in staged else None
         s_path, d_path = root / src, root / dst
         if not (online(s_path, roots) and online(d_path, roots)):
             away = short_path(d_path if online(s_path, roots) else s_path)
-            return Recovered(DRIVE_GONE.format(path=away), done_any, True, drive=away)
-        s, d = s_path.exists(), d_path.exists()
+            return Recovered(DRIVE_GONE.format(path=away), done_any, True, drive=away, at=i)
+        # the later renames of this step that take this one's old name (add as new, a bought file under the old name)
+        refills = [later_src for later_src, later_dst in renames[i + 1:] if fold(src) == fold(later_dst)]
         try:
+            s, d = s_path.exists(), d_path.exists()
             if d and not s:
                 if copy:
                     remove_staged(copy)  # a spare copy beside the moved file
                 done_any = True
                 continue
-            if s and d and any(fold(src) == fold(later_dst) and not (root / later_src).exists()
-                               for later_src, later_dst in renames[i + 1:]):
+            if s and d and any(not (root / later_src).exists() for later_src in refills):
                 done_any = True  # moved away, then a later rename of this step took its name (add as new)
                 continue
             if s and d and copy and s_path.stat().st_size == d_path.stat().st_size \
@@ -1291,14 +1364,18 @@ def recover_renames(root: Path, op: dict, roots: Collection[Path]) -> Recovered:
                 try:
                     os.unlink(s_path)  # the verified copy has the target's name: the second half of the move
                 except OSError as e:
-                    return Recovered(TWO_PLACES.format(src=src, dst=dst, reason=e.strerror or e), done_any, False)
+                    return Recovered(TWO_PLACES.format(src=src, dst=dst, reason=e.strerror or e), done_any, False,
+                                     at=i)
                 done_any = True
+                continue
+            if s and d and refills:
+                done_any = True  # done; another file stands at its old name now, which the later rename meets
                 continue
             if s and not d:
                 try:
                     move_path(root, src, dst, staged.get(str(i)), roots)  # it removes a leftover staged copy first
                 except SourceKept as e:
-                    return Recovered(SOURCE_STAYS.format(src=src, reason=e.strerror), done_any, False)
+                    return Recovered(SOURCE_STAYS.format(src=src, reason=e.strerror), done_any, False, at=i)
                 done_any = True
                 continue
             if not s and not d and copy and copy.is_file() and copy.stat().st_size == sizes.get(str(i)):
@@ -1307,13 +1384,18 @@ def recover_renames(root: Path, op: dict, roots: Collection[Path]) -> Recovered:
                 done_any = True
                 continue
         except OSError as e:  # e.g. permissions: keep the step pending and try again next start
-            return Recovered(f"could not move {src} ({e})", done_any, True)
+            return Recovered(f"could not move {src} ({e})", done_any, True, at=i,
+                             taken=isinstance(e, FileExistsError))
         if copy and s:
             remove_staged(copy)
         elif copy and copy.exists():  # neither end there: it may be the last remnant of a file the user removed
             log.warning("kept the staged copy %s: neither %s nor %s exists", copy, src, dst)
-        return Recovered(f"both {src} and {dst} exist" if s else f"neither {src} nor {dst} exists", done_any, False)
-    return Recovered("", done_any, False)
+        if not s and not d and dst in unneeded and not refills:  # a reused name would not tell the two apart
+            gone.append(src)
+            continue
+        return Recovered(f"both {src} and {dst} exist" if s else f"neither {src} nor {dst} exists", done_any, False,
+                         at=i)
+    return Recovered("", done_any, False, at=len(renames), gone=tuple(gone))
 
 
 def _recovered(name: str, problem: str, done_any: bool) -> tuple[str, bool]:
@@ -1350,21 +1432,101 @@ def _step_name(op: dict) -> str:
     return op.get("label") or named(e, op["track_id"])
 
 
-def _recover_step(paths: Paths, op: dict, roots: Collection[Path]) -> tuple[tuple[str, bool] | Waits, bool]:
-    """A run_op step: its renames finished (recover_renames), then its entries written (db.finish_step) once a
-    file is in its new place, else its journal entry dropped. Returns the message (a Waits for a step that stays
-    pending) and whether library.db was written."""
+NOT_FINISHED = "Could not finish an interrupted step for {name}: {problem}"
+BACK = ". What the step had moved is back where it was."
+HALF_WAY = ("Could not finish an interrupted step for {name} yet: {problem}. Its files couldn't be put back either: "
+            "{stuck}. Discjockey leaves this song alone until it can finish.")
+MOVE_AWAY = " Move {path} somewhere else, then start Discjockey again."
+# of a song's record, what is decided about it and not about its file: a step finished later keeps the record's
+_DECIDED_SINCE = ("hidden", "in_playlists")
+
+
+def _unneeded(op: dict) -> set[str]:
+    """The targets of a step's renames that its entry doesn't name as the song's file or its waiting version: a file
+    only put away (Superseded/, .discjockey/undo/). Without an entry (a folder move) every target counts."""
+    e = op.get("entry")
+    if e is None:
+        return set()
+    named_now = {fold(p) for p in (e.get("path"), (e.get("upgrade") or {}).get("file")) if p}
+    return {dst for _, dst in op["renames"] if fold(dst) not in named_now}
+
+
+def _settle_step(paths: Paths, op: dict, roots: Collection[Path],
+                 name: str) -> tuple[str, tuple[str, bool] | Waits]:
+    """A pending run_op step's renames dealt with as `_recover_step`'s table says. Returns what becomes of the step
+    ("write" its records, "drop" it, "keep" it pending) and the message."""
+    r = recover_renames(paths.root, op, roots, unneeded=_unneeded(op))
+    gone = " and ".join(f"{src} isn't there any more" for src in r.gone)
+    if not r.problem:
+        if not r.done_any:  # every file it was to move is gone
+            return "drop", (NOT_FINISHED.format(name=name, problem=gone), False)
+        if gone:
+            return "write", (f"Finished an interrupted step for {name}, but {gone}", False)
+        return "write", (f"Finished an interrupted step for {name}", True)
+    stuck, blocker = _take_back(paths.root, op["renames"], r.at, roots)
+    if not stuck and (r.taken or not r.wait):
+        problem = r.problem + BACK if r.done_any and r.at else r.problem
+        return "drop", (NOT_FINISHED.format(name=name, problem=problem), False)
+    said = _half_way(name, r.problem, stuck, blocker) if stuck and r.drive is None else None
+    return "keep", Waits(name, r, holds_scan(op, paths.root, roots), said)
+
+
+def _half_way(name: str, problem: str, stuck: str, blocker: str | None) -> str:
+    """The message of a step that can neither go on nor be taken back."""
+    said = HALF_WAY.format(name=name, problem=problem, stuck=stuck)
+    return said + MOVE_AWAY.format(path=blocker) if blocker else said
+
+
+def _recover_step(paths: Paths, state: dict, op: dict,
+                  roots: Collection[Path]) -> tuple[tuple[str, bool] | Waits, bool]:
+    """A run_op step an earlier run didn't finish. Its records are written only when every rename is where the step
+    wanted it; else the records keep saying what was there before it, and the files are put back so that this is
+    true. For the rename that can't be finished:
+
+    | what stands in its way | the renames before it | the step |
+    |---|---|---|
+    | nothing: it is done, or can be done now | | goes on; records written after the last |
+    | it can work later: a drive away, a permission, a file in use, a full drive | taken back | stays pending |
+    | it can't work as it is: the target is another file's, the source can't be removed, the file is gone, the records refuse the result | taken back | dropped |
+    | the file is gone and only was to be put away (Superseded/, the undo folder) | | goes on |
+    | either, and they can't be taken back (a drive away, another file at the old place) | as they are | stays pending |
+
+    A pending step's songs are left alone by everything else (`pending_songs`, `db.journal_step`): no sync, upgrade,
+    tidy-up or Undo changes their files or plans on their records. A step whose files are all back doesn't hold the
+    scan (`holds_scan`); a half done one does. Nothing is journaled for putting files back: `recover_renames` finishes
+    a step from wherever a crash leaves them. `_stopped_step` is the same rule while the program runs.
+
+    Returns the message (a Waits for a step that stays pending) and whether library.db was written."""
     from . import db
     name = _step_name(op)
-    r = recover_renames(paths.root, op, roots)
-    if r.wait and not r.done_any:
-        return Waits(name, r, not waits_offline(op, paths.root, roots)), False
-    with _records(paths) as conn:
-        if r.done_any:  # once a file was placed, the entry must point at it, or the next run would mis-adopt it
-            _finish_step(paths, conn, op)
-        else:
+    end, message = _settle_step(paths, op, roots, name)
+    if end == "keep":
+        return message, False
+    if end == "write":
+        entries = db.step_entries(op)
+        for key, e in entries.items():
+            now = state["tracks"].get(key) or {}
+            entries[key] = {**e, **{k: now[k] for k in _DECIDED_SINCE if k in now}}
+        try:
+            with _records(paths) as conn:
+                _end_step(paths, conn, op["op_id"], entries, [dst for _, dst in op["renames"]])
+        except (db.SharedFile, ValueError) as err:  # the records refuse it: the same answer at every start
+            stuck, blocker = _take_back(paths.root, op["renames"], len(op["renames"]), roots)
+            if stuck:
+                said = _half_way(name, str(err).rstrip("."), stuck, blocker)
+                return Waits(name, Recovered(str(err), True, True), holds_scan(op, paths.root, roots), said), False
+            end, message = "drop", (NOT_FINISHED.format(name=name, problem=str(err).rstrip(".") + BACK), False)
+    if end == "drop":
+        with _records(paths) as conn:
             db.drop_pending(conn, op["op_id"])
-    return _recovered(name, r.problem, r.done_any), True
+    _remove_returned_copies(paths.root, op)
+    return message, True
+
+
+def _remove_returned_copies(root: Path, op: dict) -> None:
+    """The staged copies a crash while a file went back to another drive left behind."""
+    for i in (op.get("staged") or {}):
+        remove_staged(root / staging_path(op["renames"][int(i)][0]))
 
 
 def _refresh(paths: Paths, state: dict) -> None:
@@ -1387,12 +1549,22 @@ def waits_offline(op: dict, root: Path, roots: Collection[Path]) -> bool:
     return bool(names) and not any(online(root / p, roots) for p in names)
 
 
+def holds_scan(op: dict, root: Path, roots: Collection[Path]) -> bool:
+    """Whether the scan waits for a pending step: some of its files are between two places. Not when they are all on
+    drives that aren't connected, and not for a run_op step none of whose renames stands (the files are as the records
+    say)."""
+    if op.get("kind") in (None, "step") and all((root / src).exists() for src, _ in op.get("renames") or []):
+        return False
+    return not waits_offline(op, root, roots)
+
+
 def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
     """Finish or drop steps an earlier run was interrupted in, then close the move batches a crash left open
     (tidy.recover). Returns (message, ok) per step and per batch. A step with a file on a drive that isn't
     connected waits for it. A `trash` step (Move to Trash, issue 51) is decided by the disk, file by file (`trash.recover_trash`):
     a song whose file is gone is forgotten, one whose file is still there is kept; it writes through `state`. A `files` step (move_files), a `step` (run_op) and tidy.recover write library.db past `state`, so after
-    either `state`'s contents are replaced in place with a fresh snapshot: the caller goes on saving a current one. A
+    either `state`'s contents are replaced in place with a fresh snapshot: the caller goes on saving a current one
+    (a `step`'s records are written only when all its renames are there: `_recover_step`'s table). A
     `swap` / `swap_undo` / `convert` / `convert_undo` / `rename` / `rename_undo` step writes past it too (end_op), and `state`
     follows each of its writes. A convert or rename step (or a convert's undo) whose analysis files must come back
     while rekordbox runs waits for it to quit, as a step waits for a drive: the run goes on, the scan is held. Last, an AIFF batch a crash left `running`
@@ -1429,21 +1601,19 @@ def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
             messages.append(recover_trash(paths, state, op, roots))
             continue
         if op.get("kind") in ("files", "step"):
-            message, wrote = (_recover_files if op["kind"] == "files" else _recover_step)(paths, op, roots)
+            message, wrote = (_recover_files(paths, op, roots) if op["kind"] == "files"
+                              else _recover_step(paths, state, op, roots))
             messages.append(message)
             if wrote:
                 _refresh(paths, state)
             continue
         # a step journaled in the snapshot's pending (state.json's, or library.db's from before issue 25)
-        name = _step_name(op)
-        r = recover_renames(paths.root, op, roots)
-        if r.wait and not r.done_any:
-            messages.append(Waits(name, r, not waits_offline(op, paths.root, roots)))
+        end, message = _settle_step(paths, op, roots, _step_name(op))
+        messages.append(message)
+        if end == "keep":
             continue
-        if r.done_any:
-            # once a file was placed, the entry must point at it, or the next run would mis-adopt it
+        if end == "write":
             _apply_entries(state, op)
-        messages.append(_recovered(name, r.problem, r.done_any))
         state["pending"].remove(op)
         save_state(paths, state, rekeyed=[dst for _, dst in op["renames"]])
     if state.get("version") == 2 and paths.db_file.exists():
@@ -1501,7 +1671,7 @@ def scan_library(paths: Paths, emit: Emit = no_emit, *,
         with db.connect(paths.db_file) as conn:
             folders = {f.id: f for f in db.watched_folders(conn)}
             roots = [paths.root, *(f.path for f in folders.values() if f.kind != "library")]  # as watched_roots
-            blocking = [op for op in db.pending_ops(conn) if not waits_offline(op, paths.root, roots)]
+            blocking = [op for op in db.pending_ops(conn) if holds_scan(op, paths.root, roots)]
             if blocking:
                 away = next((p for op in blocking if (p := drive_away(op, paths.root, roots)) is not None), None)
                 if away is not None and not any(SCAN_HELD_WORDS in m for m in shown):  # W17, as recover_pending says it

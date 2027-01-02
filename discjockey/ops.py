@@ -152,6 +152,13 @@ def set_hidden(paths: Paths, state: dict, track_id: str, hidden: bool) -> Result
     return _result("unhidden", track_id, e, "back on the to-do list")
 
 
+def _no_step_pending(state: dict, track_id: str) -> None:
+    """Refuses (OpProblem) a song with a step still pending (`library.pending_songs`), before anything is downloaded,
+    copied or deleted for it."""
+    if track_id in library.pending_songs(state):
+        raise OpProblem(library.STEP_PENDING)
+
+
 def _copy_synced(src: Path, dst: Path) -> None:
     try:
         fin = open(src, "rb")
@@ -201,6 +208,7 @@ def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
     song, takes it. Refused too while the drive or folder that name is in is away, and for the song's own file given as
     the bought one. Raises OpProblem; changes nothing."""
     e = state["tracks"][track_id]
+    _no_step_pending(state, track_id)  # its own stopped step may hold the copy in .tmp/<track_id>/
     if e["status"] not in NOT_LOSSLESS_YET:
         raise OpProblem("This track is lossless already, so it needs no bought file.")
     ext = src.suffix.lower()
@@ -385,6 +393,7 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
     from Spotify (album and cover for the tags), else what state.json knows. `pacer`: the Qobuz download and the account's
     listing and download wait for their protection pause on it, as in a sync (default: this Mac's `SharedPacer`)."""
     e = state["tracks"][track_id]
+    _no_step_pending(state, track_id)
     problem = refusal(paths, e, cand, budget, cand.source == "qobuz")
     if problem:
         raise OpProblem(problem)
@@ -493,6 +502,7 @@ def reject_current(paths: Paths, state: dict, track_id: str, *, gap: str | None,
     """"None of these": the current file moves to Superseded/, its source is never used again, and the track
     becomes "not found" so that the next sync searches again. `gap`: see `reject_problem`."""
     e = state["tracks"][track_id]
+    _no_step_pending(state, track_id)
     problem = reject_problem(paths, e, gap)
     if problem:
         raise OpProblem(problem)
@@ -505,6 +515,7 @@ def rekordbox_checked(paths: Paths, state: dict, track_id: str) -> Result:
     """The user did what the "Check in rekordbox" reminder asked; the reminder goes away, and with it the undo of
     the upgrade that asked for it (its kept download is deleted)."""
     e = state["tracks"][track_id]
+    _no_step_pending(state, track_id)  # the check's kept copy may be what the stopped step moves
     state["tracks"][track_id] = {**e, "rekordbox_check": None}
     library.save_state(paths, state)
     library.forget_undo(paths, library.upgrade_undo(e))  # an upgrade's undo ends here

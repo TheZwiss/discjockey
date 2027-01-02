@@ -544,6 +544,8 @@ def dont_want(paths: library.Paths, keys: Sequence[str], *, now: Callable[[], da
     what the question named and never put one in. `away`: see `why_not`, looked up after that scan."""
     state = library.open_state(paths) if state is None else state
     when, keys = now(), list(dict.fromkeys(keys))
+    if library.pending_songs(state).intersection(keys):  # its stopped step would write the song back
+        raise library.StepPending()
     results: list[ItemResult] = []
     going: list[str] = []
     for key in keys:

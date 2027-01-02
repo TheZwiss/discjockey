@@ -203,6 +203,8 @@ def _move_one(paths: Paths, keys: Mapping[int, str], m: MoveRow, undo: bool) -> 
                 return ("failed", MOVED_NOT_RECORDED)
             except ValueError:  # moved, but the records can't finish the move (skipped since, or no folder of theirs)
                 return ("failed", MOVED_NOT_NOTED)
+    except library.StepPending as e:
+        return ("failed", str(e))
     except FileExistsError:
         return ("place_taken", FOLDER_THERE if m.kind == "folder" else None) if undo else ("name_taken", None)
     except FileNotFoundError:

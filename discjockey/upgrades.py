@@ -40,8 +40,8 @@ from .audio import ConversionError, copy_tags, file_facts, render_aiff, set_comm
 from .content_key import content_key
 from .events import Result
 from .library import (
-    NameReserver, Paths, deferred_interrupt, delete_parked, end_op, forget_undo, fsync_dir, full_fsync, journal_op,
-    mark_op, op_paths, run_op, safe_rename, save_state, upgrade_undo,
+    STEP_PENDING, NameReserver, Paths, deferred_interrupt, delete_parked, end_op, forget_undo, fsync_dir, full_fsync,
+    pending_songs, journal_op, mark_op, op_paths, run_op, safe_rename, save_state, upgrade_undo,
 )
 from .models import SOURCE_NAMES, named
 from .names import expected_stem, fold, split_name, strip_id_suffix
@@ -109,9 +109,15 @@ def _same(a: dict | None, b: dict | None) -> bool:
     return bool(a and b) and all(a.get(k) == b.get(k) for k in keys)
 
 
+def _no_step_pending(state: dict, track_id: str) -> None:
+    if track_id in pending_songs(state):
+        raise UpgradeProblem(STEP_PENDING)
+
+
 def precondition(paths: Paths, state: dict, track_id: str, upgrade: dict, *, need_current: bool) -> dict:
     """The entry, if `upgrade` can still be acted on. A parked file that is gone clears the record."""
     e = state["tracks"].get(track_id)
+    _no_step_pending(state, track_id)  # first: a stopped step may have the parked file on its way
     if e is None or not _same(e.get("upgrade"), upgrade):
         raise UpgradeProblem(f"This {upgrade_name(upgrade)} has changed since it was shown, so nothing was done.")
     if not (paths.root / upgrade["file"]).is_file():
@@ -842,6 +848,7 @@ def undo(paths: Paths, state: dict, track_id: str, *, session: Session | None = 
     batch's `session`, or one opened for this undo. Its refusals are UndoRefused (`reason`), nothing changed."""
     e = state["tracks"].get(track_id)
     u = upgrade_undo(e)
+    _no_step_pending(state, track_id)
     if not u:
         raise UpgradeProblem(NOTHING_TO_UNDO)
     converted = u["kind"] == "convert" and u.get("source") == "file"

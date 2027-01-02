@@ -595,6 +595,10 @@ def _item(paths, state: dict, session: Session, batch_id: int, item: AiffItemRow
         _record(paths, batch_id, item, "skipped", reason, message, detail)
         log(track, e, reason, message, operation)
 
+    if track in library.pending_songs(state):  # before anything is rendered into its .tmp/ folder
+        _record(paths, batch_id, item, "failed", None, library.STEP_PENDING)
+        log(track, e, "failed", library.STEP_PENDING, operation)
+        return None
     if action in ("same_track", "place"):
         quick = eligible.same_track_quick if action == "same_track" else eligible.place_quick
         verdict = quick(e, session.state, present(paths, e)) if e else Skip("no_upgrade")
