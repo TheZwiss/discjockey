@@ -398,9 +398,38 @@ REPORT = {"started": "2026-10-19T21:47:00", "finished": "2026-10-19T22:11:00", "
 def test_run_summary():
     s = views.run_summary("2026-10-19_214700", REPORT, TODAY)
     assert s["duration_s"] == 24 * 60 and s["exit_code"] == 1 and s["stopped_after"] is None
-    assert s["counts"] == {"lossless": 1, "lossy": 2, "problems": 2, "moved": 1}
+    assert s["counts"] == {"lossless": 1, "lossy": 2, "problems": 2, "moved": 1, "added": 3,
+                           "by_quality": {"lossless": 1, "good_lossy": 1, "weak": 0, "fake": 1, "missing": 0},
+                           "upgraded": 0, "needs_you": 2, "not_found": 1}
     assert s["when_text"] == "Yesterday 21:47"
     assert views.run_summary("x", {}, TODAY)["when_text"] is None  # a report without a start
+
+
+def test_the_runs_the_run_and_the_dashboard_count_one_report_alike():
+    run_id = "2026-10-19_214700"
+    listed = views.runs([(run_id, REPORT)], TODAY)[0]["counts"]
+    assert views.run_detail(run_id, REPORT, state(), TODAY)["counts"] == listed
+    d = views.dashboard(state(), Settings(), views.ReadView(), [(run_id, REPORT)], [], SETUP_OK, TODAY, NOW, False)
+    assert d["last_runs"][0]["counts"] == listed
+
+
+def test_an_old_run_that_only_moved_files_says_so():
+    data = {"started": "2026-10-19T21:47:00", "exit_code": 0, "results": [
+        {"section": "moved", "track_id": f"t{n}", "status": "lossless"} for n in range(4)]}
+    counts = views.run_summary("x", data, TODAY)["counts"]
+    assert (counts["added"], counts["upgraded"], counts["moved"], counts["by_quality"]) == (0, 0, 4, None)
+    assert words.run_did_text(counts) == "4 moved"
+
+
+def test_a_report_of_the_first_release_is_counted():
+    row = {"folder": "A", "artist": "X", "title": "1", "note": "", "source": "qobuz", "cutoff_hz": None,
+           "path": None, "error_kind": None}  # no `found_status`
+    data = {"started": "2026-10-19T21:47:00", "finished": "2026-10-19T22:11:00", "exit_code": 0, "results": [
+        {**row, "section": "new_lossless", "track_id": "t1", "status": "lossless"},
+        {**row, "section": "upgrade_ready", "track_id": "t2", "status": "not_lossless"}]}  # no `kind`, `crashed`
+    s = views.run_summary("x", data, TODAY)
+    assert (s["counts"]["added"], s["counts"]["upgraded"], s["auto_upgrade"]) == (1, 0, None)
+    assert words.run_did_text(s["counts"]) == "1 added"
 
 
 def test_stopped_run_says_after_how_many_tracks():

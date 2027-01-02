@@ -17,7 +17,7 @@ UNDOABLE = {"path": "Library/A - B.aiff", "rekordbox_check": {"undo": {"file": "
 def run(stamp="2026-11-10_110000", kind="sync", line=None):
     day, clock = stamp.split("_")
     return {"id": f"report:{stamp}", "run_id": stamp, "started": f"{day}T{clock[:2]}:{clock[2:4]}:00", "kind": kind,
-            "counts": {"lossless": 2, "lossy": 1, "problems": 0, "moved": 3},
+            "counts": {"added": 3, "upgraded": 1, "moved": 0, "needs_you": 2},
             "auto_upgrade": {"line": line} if line else None}
 
 
@@ -74,7 +74,7 @@ def test_a_run_lists_what_it_did_and_says_a_download_stays():
     e = one(make(runs=[run()]))
     assert (e["kind"], e["id"], e["at"], e["undo"], e["cant_text"]) == (
         "run", "report:2026-11-10_110000", "2026-11-10T11:00:00", None, words.RUN_CANT)
-    assert e["text"] == "Sync: 2 lossless, 1 lossy, 3 moved, 0 to look at"
+    assert e["text"] == "Sync: 3 added, 1 upgraded, 2 need you"
     assert (e["track_id"], e["artist"], e["title"]) == (None, None, None)
 
 

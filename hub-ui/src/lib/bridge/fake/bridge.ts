@@ -7,7 +7,7 @@ import type {
 import { LIBRARY_METHODS } from '../contract';
 import {
   FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, byQuality, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
-  cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runDetail, runId,
+  cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack, recordRev,
 } from './data';
@@ -47,6 +47,7 @@ import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, to
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { resultBadge, secondsLeftText, withWords } from './runWords';
+import { runDetail } from './runs';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,

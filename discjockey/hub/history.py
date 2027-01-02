@@ -177,7 +177,7 @@ def _run(r: Mapping) -> dict:
     counts = r["counts"]
     line = (r.get("auto_upgrade") or {}).get("line") or words.HISTORY_RUN_NOTHING
     kind = r["kind"] if r["kind"] in words.HISTORY_RUN else report.SYNC  # a kind this version does not know reads as a sync
-    text = words.HISTORY_RUN[kind].format(line=line, **counts)
+    text = words.HISTORY_RUN[kind].format(line=line, did=words.run_did_text(counts))
     cant = words.RUN_CANT_AUTO if kind == report.AUTO_UPGRADE_ONLY else words.RUN_CANT
     return _entry("run", r["id"], r["started"] or "", text, None, cant)
 

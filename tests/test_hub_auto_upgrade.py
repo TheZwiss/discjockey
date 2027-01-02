@@ -382,7 +382,8 @@ def test_a_run_carries_its_auto_upgrade_block_and_the_line(tmp_path):
     summary = views.run_summary("2026-11-09_210000", data, date(2026, 11, 9))
     assert summary["auto_upgrade"] == {**block, "line": "Upgraded 2 tracks; your cues stayed. 1 waits for rekordbox "
                                                         "to be closed."}
-    assert summary["counts"] == {"lossless": 1, "lossy": 0, "problems": 0, "moved": 0}   # an upgrade is lossless
+    assert summary["counts"] == {"lossless": 1, "lossy": 0, "problems": 0, "moved": 0, "added": 0, "by_quality": None,
+                                 "upgraded": 1, "needs_you": 0, "not_found": 0}   # an upgrade is lossless, not new
     detail = views.run_detail("2026-11-09_210000", data, load_state(paths), date(2026, 11, 9))
     assert detail["auto_upgrade"]["line"] == summary["auto_upgrade"]["line"]
     assert [r["section"] for s in detail["sections"].values() for r in s] == ["upgraded", "upgrade_waits"]

@@ -14,10 +14,21 @@ Queued          0
 Folder order    Hard_Bounce, Powertrance
 
 Run › Counts
-Lossless  2
-Lossy     0
-Problems  0
-Moved     0
+Lossless   2
+Lossy      0
+Problems   0
+Moved      0
+Added      2
+Upgraded   0
+Needs you  0
+Not found  0
+
+Run › Counts › By quality
+Lossless    2
+Good lossy  0
+Weak        0
+Fake        0
+Missing     0
 
 Run › Sections › New lossless
 Section       Folder       Artist  Title    Track id  Note  Status    Source  Cutoff hz  Path                                  Error kind  Badge text  Badge line text             Cover url

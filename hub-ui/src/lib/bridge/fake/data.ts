@@ -13,6 +13,7 @@ import { notConnected, readWords } from './problemWords';
 import { candidateWords } from './candidateWords';
 import { inRekordbox, NO_RELOCATE, rekordboxNote } from './checks';
 import { undoText } from './checks';
+import { runDetail } from './runs';   // runs.ts reads this file too: both only inside functions
 import type { FakeUpgradeBlock } from './upgradeWays';
 import type { MusicFacts, UnreadableFacts } from './importWords';
 
@@ -847,8 +848,6 @@ export function result(section: string, t: { folder: string; artist: string; tit
   return { section, folder: t.folder, artist: t.artist, title: t.title, track_id: t.track_id, note, status: null,
     source: null, cutoff_hz: null, path: null, error_kind: null, ...more };
 }
-const NEW_FILE_SECTIONS = ['new_lossless', 'new_not_lossless', 'fake', 'swapped', 'added_new', 'bought', 'replaced',
-  'moved', 'redownloaded'];
 export const PROBLEM_SECTIONS = ['missing', 'errors', 'conflicts', 'ambiguous'];
 /** report.SECTIONS (the titles the window reads) and report.PART_LABELS: fake/auto.test.ts pins them against report.py */
 export const SECTION_LABELS: Record<string, string> = {
@@ -856,22 +855,6 @@ export const SECTION_LABELS: Record<string, string> = {
   placed_missing: 'Better versions put in (their files were missing)',
 };
 export const PART_LABELS: RunDetail['part_labels'] = { upgraded: 'Upgraded', waiting: 'Still waiting', refused: "Couldn't go in" };
-export function runDetail(id: string, started: Date, duration_s: number, exit_code: number, results: Result[],
-  stopped_after: number | null, upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
-  const sections: Record<string, Result[]> = {};
-  for (const r of results) (sections[r.section] ??= []).push(r);
-  const newFiles = results.filter((r) => NEW_FILE_SECTIONS.includes(r.section) && r.path).map((r) => r.path!);
-  const count = (...ss: string[]) => results.filter((r) => ss.includes(r.section)).length;
-  return {
-    run_id: id, id: `report:${id}`, kind: 'sync', started: iso(started), finished: iso(new Date(started.getTime() + duration_s * 1000)), duration_s,
-    exit_code, counts: { lossless: count('new_lossless', 'swapped', 'redownloaded', 'upgraded', 'placed_missing'),
-      lossy: count('new_not_lossless', 'fake'), problems: count(...PROBLEM_SECTIONS), moved: count('moved') },
-    stopped_after, sections, needs_you: results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id),
-    for_rekordbox: { new_files: newFiles.length, folders: [...new Set(newFiles.map((p) => p.slice(0, p.lastIndexOf('/'))))].sort() },
-    upgrades_ready, report_md: `reports/${id}.md`, queued: count('queued'), folder_order: [], auto_upgrade,
-    section_labels: SECTION_LABELS, part_labels: PART_LABELS,
-  };
-}
 export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {
   const t = (id: string) => tracks.find((x) => x.track_id === id)!;
   const runs: FakeRun[] = [];

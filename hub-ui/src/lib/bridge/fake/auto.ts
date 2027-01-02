@@ -9,7 +9,8 @@ import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckVi
   StartNotes, SyncPreview } from '../types';
 import { batchProgress, CARD_PLACED, cardSummary, dayText } from './checks';
 import { withWords } from './runWords';
-import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runDetail, runId, type FakeState, type FakeTrack } from './data';
+import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runId, type FakeState, type FakeTrack } from './data';
+import { runDetail } from './runs';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
 /** The switch (on unless the state says off). */

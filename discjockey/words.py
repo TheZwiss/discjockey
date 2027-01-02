@@ -340,7 +340,7 @@ BATCH_MADE_AIFF = "Made AIFF"  # the sub of the To-do item of a Convert batch's 
 AUTO_BATCH_DETAIL = "Upgraded during your sync"  # the sub of the To-do item of an Auto-upgrade batch's checks, and a history entry's
 BATCH_CLEAN_NAME = "Clean name"  # the sub of a batch that only gave clean names, in the To-do list and in `history`
 BATCH_PLACED = "Better versions put in during your sync"  # ... of a batch of placements only (issue 43), in both
-HISTORY_RUN = {report.SYNC: "Sync: {lossless} lossless, {lossy} lossy, {moved} moved, {problems} to look at",
+HISTORY_RUN = {report.SYNC: "Sync: {did}",  # `run_did_text`
                report.AUTO_UPGRADE_ONLY: "Auto-upgrade alone: {line}"}  # by the report's kind
 HISTORY_RUN_NOTHING = "nothing to do"
 HISTORY_AIFF = {"upgrade": "Better versions put in", "convert": BATCH_MADE_AIFF,
@@ -2295,6 +2295,15 @@ NOTHING_TO_UNDO = "Nothing left to undo"  # the Undo button's reason when no mov
 def tidy_only_yours(n: int) -> str:
     """The tidy list's text when every file out of place is one you put there (`n` of them can be moved)."""
     return plural(n, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
+
+
+def run_did_text(counts: Mapping) -> str:
+    """What a run did, in one line (`views.run_counts`): "12 added, 2 upgraded, 1 moved, 3 need you"; a part with
+    nothing to count is left out, and "nothing changed" stands when all are."""
+    parts = [f"{count(counts[key])} {key}" for key in ("added", "upgraded", "moved") if counts[key]]
+    if needs := counts["needs_you"]:
+        parts.append(f"{count(needs)} {'needs' if needs == 1 else 'need'} you")
+    return ", ".join(parts) or "nothing changed"
 
 
 def run_when(iso: str, today: date) -> str:

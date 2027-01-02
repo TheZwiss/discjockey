@@ -2392,16 +2392,34 @@ export type Budget = {
   /** What is left of the allowance today. */
   remaining: number;
 };
-/** What a run did, in four counts. */
+/**
+ * What a run did. `added`, `upgraded`, `needs_you`, `not_found` and `moved` count songs, each once however
+ * many rows it has in the run; a row that names no song (a playlist that could not be read) is in none of
+ * them. A song can be in two of them: added, and then its check failed in the same run. `lossless`, `lossy`
+ * and `problems` count rows.
+ */
 export type RunCounts = {
-  /** Lossless songs it got. */
+  /** Lossless files it got, new and better versions alike. */
   lossless: number;
-  /** Lossy songs it got. */
+  /** Lossy files it got, new and better versions alike. */
   lossy: number;
-  /** Rows that need the user. */
+  /** Rows that need the user, with those that name no song. */
   problems: number;
-  /** Files it moved. */
+  /** Songs it moved; only a run of an earlier version has any. */
   moved: number;
+  /** Songs that got a new file in the library. */
+  added: number;
+  /**
+   * The added songs by the quality of their file, adding up to `added`; null when none was added, and when the
+   * report did not store the quality of one.
+   */
+  by_quality: ByQuality | null;
+  /** Songs that got a better version. */
+  upgraded: number;
+  /** Songs that something stands in the way of: those the end of the run lists. */
+  needs_you: number;
+  /** Those of `needs_you` that no source had. */
+  not_found: number;
 };
 /** A run's Auto-upgrade block with its one-line account. */
 export type RunAutoUpgrade = AutoUpgradeBlock & {

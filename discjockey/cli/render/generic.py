@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from ...hub.shapes.cli import Blocks
-from ...hub.shapes.common import Action, Outcome
+from ...hub.shapes.common import Action, ByQuality, Outcome
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import (CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, SwitchResult,
                               TrackLink)
@@ -133,6 +133,7 @@ AIFF_SPACE_REPEATS = frozenset({"drive", "needed", "enough"})
 AIFF_SPACE_HEADERS = {"needs_text": "Room"}
 # the lines of what a confirmation promises (a list of `Outcome`): the tone is the window's colour of each
 OUTCOME_KEYS = frozenset(Outcome.__annotations__)
+BY_QUALITY_KEYS = frozenset(ByQuality.__annotations__)  # a count per quality (`_counted`)
 # a kind of a plan's files (`AiffPlanKind`): its words stand for the id, under the heading "Kind"
 AIFF_KIND_KEYS = frozenset(AiffPlanKind.__annotations__)
 AIFF_KIND_REPEATS = frozenset({"kind"})
@@ -419,10 +420,20 @@ def _is_flat(value: object) -> bool:
     return isinstance(value, Mapping) and bool(value) and not any(_is_nested(v) for v in value.values())
 
 
+def _counted(value: object) -> object:
+    """A row's object with a count per quality inside it (a run's `counts.by_quality`) written as the words of one cell:
+    nested, it would take the whole object out of the table and print it below, row by row."""
+    if not isinstance(value, Mapping):
+        return value
+    return {k: ", ".join(f"{label(q)} {n}" for q, n in v.items())
+            if isinstance(v, Mapping) and frozenset(v) == BY_QUALITY_KEYS else v for k, v in value.items()}
+
+
 def _flatten(rows: Sequence[Mapping]) -> list[Mapping]:
     """`rows` with each field whose objects are flat (in at least one row, and none holds deeper nesting there) replaced by
     one field per key of the objects, named `field.key` (the header reads "Field key"). A row that has no object there (a
     null, an empty one) keeps its value in the first of them, so no leaf is lost."""
+    rows = [{k: _counted(v) for k, v in row.items()} for row in rows]
     keys: list[str] = []
     for row in rows:
         keys += [k for k in row if k not in keys]

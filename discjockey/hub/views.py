@@ -82,6 +82,8 @@ LOSSLESS_SECTIONS = ("new_lossless", "redownloaded", "bought", "replaced", "swap
 LOSSY_SECTIONS = ("new_not_lossless", "fake")
 MOVED_SECTIONS = ("moved", "adopted")
 NEW_FILE_SECTIONS = ("new_lossless", "new_not_lossless", "fake", "redownloaded", "bought", "replaced", "added_new")
+UPGRADED_SECTIONS = ("swapped", "upgraded", "placed_missing")  # a song the library had got a better version
+CHECKED_STATUSES = ("lossless", "not_lossless", "fake_lossless")  # what the sound check says of a file a run made
 # the sections whose line has a file to picture: what got something done, a fake lossless download, a found better
 # version, and `adopted` (past runs only)
 FILE_SECTIONS = DONE_SECTIONS | {"fake", "upgrade_ready", "adopted"}
@@ -125,11 +127,18 @@ def quality_label(e: dict) -> str:
     return khz(e.get("cutoff_hz")) or "LOSSY"
 
 
+def _checked(result: Mapping) -> dict | None:
+    """The sound check a result speaks of, as `quality_class` reads it; None when the result stored no status (a
+    report of an earlier version may not have)."""
+    status = result.get("status")
+    return {"status": status, "cutoff_hz": result.get("cutoff_hz")} if status in CHECKED_STATUSES else None
+
+
 def result_badge(result: Mapping) -> dict:
     """A finished song's badge, the few words beside it and the file its picture is of, from its result (a `Result` as
     a dict, also one from a report of any earlier version): the one place that turns a result into a quality. A line
     that speaks of no sound check (dropped, moved, …) has no quality."""
-    section, status, error_kind = result.get("section") or "", result.get("status"), result.get("error_kind")
+    section, error_kind = result.get("section") or "", result.get("error_kind")
     quality = label = None
     if section == "upgrade_ready":  # the found file's quality; `status` is still the current file's
         # a report from before `found_status`: a Qobuz find is lossless, any other is the lossy stream
@@ -137,8 +146,7 @@ def result_badge(result: Mapping) -> dict:
         quality = quality_class({"status": found})
     elif section in PROBLEM_SECTIONS:
         quality = "missing"
-    elif section != "moved" and status in ("lossless", "not_lossless", "fake_lossless"):
-        checked = {"status": status, "cutoff_hz": result.get("cutoff_hz")}
+    elif section != "moved" and (checked := _checked(result)):
         quality, label = quality_class(checked), quality_label(checked)
     picture = None
     if result.get("track_id") and section in FILE_SECTIONS:
@@ -413,15 +421,43 @@ def auto_upgrade_view(block: object) -> dict | None:
     return {**block, "line": auto_upgrade_line(block)}
 
 
+def run_counts(results: Sequence[Mapping]) -> dict:
+    """What a run did (the shape `RunCounts`), from its results: the one place that counts a run. `added`, `upgraded`,
+    `moved`, `needs_you` and `not_found` count songs, each once however many rows it has; the three older counts
+    (`lossless`, `lossy`, `problems`) count rows. `by_quality` is of the added songs, by the last file the run gave
+    each; None without one, or when one stored no status."""
+    added, upgraded, moved, needs, not_found = set(), set(), set(), set(), set()
+    files: dict[str, Mapping] = {}  # per song, the result that last gave it a file
+    lossless = lossy = problems = 0
+    for r in results:
+        section, status, track_id = r.get("section"), r.get("status"), r.get("track_id")
+        if section in LOSSLESS_SECTIONS and status == "lossless":
+            lossless += 1
+        elif section in LOSSY_SECTIONS or (section in LOSSLESS_SECTIONS and status is not None):
+            lossy += 1
+        problems += section in PROBLEM_SECTIONS
+        if not track_id:
+            continue
+        if section in NEW_FILE_SECTIONS:
+            added.add(track_id)
+            files[track_id] = r
+        elif section in UPGRADED_SECTIONS:
+            upgraded.add(track_id)
+            files[track_id] = r
+        elif section in MOVED_SECTIONS:
+            moved.add(track_id)
+        elif section in PROBLEM_SECTIONS:
+            needs.add(track_id)
+            if section == "missing":
+                not_found.add(track_id)
+    checked = [_checked(files[track_id]) for track_id in added]
+    return {"lossless": lossless, "lossy": lossy, "problems": problems, "moved": len(moved), "added": len(added),
+            "by_quality": quality_counts(checked) if checked and all(checked) else None, "upgraded": len(upgraded),
+            "needs_you": len(needs), "not_found": len(not_found)}
+
+
 def run_summary(run_id: str, data: dict, today: date) -> dict:
     results = data.get("results") or []
-
-    def count(sections) -> int:
-        return sum(1 for r in results if r.get("section") in sections)
-
-    lossless = sum(1 for r in results if r.get("section") in LOSSLESS_SECTIONS and r.get("status") == "lossless")
-    lossy = count(LOSSY_SECTIONS) + sum(1 for r in results if r.get("section") in LOSSLESS_SECTIONS and
-                                        r.get("status") not in (None, "lossless"))
     started, finished = data.get("started"), data.get("finished")
     seconds = None
     if started and finished:
@@ -434,8 +470,7 @@ def run_summary(run_id: str, data: dict, today: date) -> dict:
     return {"run_id": run_id, "id": f"report:{run_id}", "started": started, "finished": finished, "duration_s": seconds, "exit_code": code,
             "when_text": run_when(started, today) if started else None,
             "kind": data.get("kind") or "sync",
-            "counts": {"lossless": lossless, "lossy": lossy, "problems": count(PROBLEM_SECTIONS),
-                       "moved": count(MOVED_SECTIONS)},
+            "counts": run_counts(results),
             "stopped_after": stopped_after, "auto_upgrade": auto_upgrade_view(data.get("auto_upgrade"))}
 
 

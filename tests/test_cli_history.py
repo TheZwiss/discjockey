@@ -83,7 +83,7 @@ def test_each_entry_says_what_happened_and_how_to_undo_it_or_why_not(lib, capsys
                                                               words.NOTHING_DONE)
     assert (step["text"], step["undo"], step["cant_text"]) == (
         "Vatoz Locoz - Gimme Gimme: better version put in", "track undo t1", None)
-    assert run["text"] == "Sync: 2 lossless, 0 lossy, 0 moved, 0 to look at"
+    assert run["text"] == "Sync: 2 added"
     assert (run["undo"], run["cant_text"]) == (None, words.RUN_CANT)
     assert (upgrade["text"], upgrade["undo"], upgrade["cant_text"]) == (
         "Better versions put in · 1 of 2 done", "batch undo aiff:1", None)

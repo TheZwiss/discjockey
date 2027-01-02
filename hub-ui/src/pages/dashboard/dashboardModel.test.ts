@@ -22,9 +22,12 @@ const EX: Dashboard = {
   folders: [],
   last_runs: [], has_more_runs: false, next_checks: 0, empty: 'not_set_up',
 };
+// the counts of a run that did nothing; a case gives the ones it is about
+const NO_COUNTS = { lossless: 0, lossy: 0, problems: 0, moved: 0, added: 0, by_quality: null, upgraded: 0, needs_you: 0,
+  not_found: 0 };
 const run = (over: Partial<RunSummary> = {}): RunSummary => ({ run_id: '2026-10-19_214700', id: 'report:2026-10-19_214700',
   started: '2026-10-19T21:47:00', finished: '2026-10-19T22:11:00', when_text: 'Yesterday 21:47', duration_s: 1440, exit_code: 0,
-  counts: { lossless: 9, lossy: 2, problems: 0, moved: 3 }, stopped_after: null, auto_upgrade: null, kind: 'sync', ...over });
+  counts: { ...NO_COUNTS, lossless: 9, lossy: 2, problems: 0, moved: 3 }, stopped_after: null, auto_upgrade: null, kind: 'sync', ...over });
 
 describe('needs you', () => {
   it('shows upgrades, not found and weak in this order, the count apart for its column', () => {
@@ -130,14 +133,14 @@ describe('folders and runs', () => {
     expect(runLine(run({ exit_code: 1 }), now).status).toBe('failed');
     expect(runLine(run({ exit_code: 130 }), now).status).toBe('stopped');
     expect(runLine(run({ exit_code: 0, stopped_after: 3 }), now).status).toBe('stopped');
-    const bad = runLine(run({ exit_code: 1, counts: { lossless: 1, lossy: 0, problems: 2, moved: 0 } }), now);
+    const bad = runLine(run({ exit_code: 1, counts: { ...NO_COUNTS, lossless: 1, lossy: 0, problems: 2, moved: 0 } }), now);
     expect(bad.parts).toEqual([{ text: '1 lossless', tone: 'ok' }, { text: '2 problems', tone: 'bad' }]);
     expect(runLine(run({ exit_code: 130, stopped_after: 61 }), now).note).toBe('stopped by you after 61 tracks');
-    expect(runLine(run({ counts: { lossless: 0, lossy: 0, problems: 0, moved: 0 } }), now).parts)
+    expect(runLine(run({ counts: { ...NO_COUNTS, lossless: 0, lossy: 0, problems: 0, moved: 0 } }), now).parts)
       .toEqual([{ text: 'nothing changed', tone: null }]);
   });
   it('adds the runs up for All runs\' panel', () => {
-    expect(runTotals([run(), run({ counts: { lossless: 1, lossy: 0, problems: 2, moved: 0 } })]))
+    expect(runTotals([run(), run({ counts: { ...NO_COUNTS, lossless: 1, lossy: 0, problems: 2, moved: 0 } })]))
       .toEqual({ runs: 2, added: 12, moved: 3, problems: 2 });
     expect(runTotals([])).toEqual({ runs: 0, added: 0, moved: 0, problems: 0 });
   });

@@ -11,7 +11,9 @@ import { readBlockIn } from '../../stores/hub';
 import { readingLine } from '../../stores/run';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result } from '../types';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result, RunDetail } from '../types';
+import { lastSyncStats } from '../../../pages/sync/endModel';
+import { PROBLEM_SECTIONS } from './data';
 import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress, verdict } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
 import { artistTitle, duration } from '../../format';
@@ -174,7 +176,9 @@ const ENGINE_ONLY_FNS = new Set([
   'question_lines', 'free_hint',
   // what a version of "Wrong song?" offers and says (V6.3/V6.4, W3b3b): the dialog draws the candidate's `length_tone`,
   // `match_tone`, `can_use`, `no_preview_text` and `line_text`
-  'candidate_words']);
+  'candidate_words',
+  // what a run did in one line (V6.7/V6.8, E7d1a): the Dashboard says a run in parts of its own, by lossless and lossy
+  'run_did_text']);
 
 // Cases of a function the window has that its copy does not know the rule of: the engine and the fake have these.
 const ENGINE_ONLY_IDS = new Set([
@@ -232,7 +236,10 @@ const ENGINE_ONLY_IDS = new Set([
   'length_unknown', 'usage_thousands',
   // the window writes "FAKE · —" for a fake file without a cutoff, and its list of the lines with a file lacks the
   // Auto-upgrade's sections, which its card never shows (V6.7/V6.8, E7c4a)
-  'badge_fake_no_cutoff', 'badge_upgraded']);
+  'badge_fake_no_cutoff', 'badge_upgraded',
+  // the window's stat cards count a song once per row, keep the first quality of a song that was added and then upgraded
+  // in the same run, and call a file whose report stored no quality "good lossy" (V6.7/V6.8, E7d1a)
+  'counts_song_two_rows', 'counts_upgraded_not_added', 'counts_no_status']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -274,6 +281,14 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   done_share: (done: number, total: number) => upgradeProgress({ done, total, name: null }).share,
   usage_text: (service: string, used: number, allowance: number) =>
     liveUsage(null, { [service]: { used, allowance } })[0],
+  // what a run did (V6.7/V6.8, E7d1a): the stat cards, from the run as `run` answers it
+  run_counts: (results: Result[]) => {
+    const sections: Record<string, Result[]> = {};
+    for (const r of results) (sections[r.section] ??= []).push(r);
+    const needs_you = results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id);
+    const s = lastSyncStats({ sections, needs_you } as RunDetail);
+    return { added: s.added, moved: s.moved, needs_you: s.needs, by_quality: s.byQuality };
+  },
   // a finished song's badge (V6.7/V6.8, E7c4a): the card's `verdict`. The card fetches the current file's picture for
   // every line with a file, the engine names the parked one for a better version found, so that picture is not compared
   result_badge: (result: Result) => {

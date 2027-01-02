@@ -101,11 +101,21 @@ class Budget(TypedDict):
 
 @shape
 class RunCounts(TypedDict):
-    """What a run did, in four counts."""
-    lossless: Annotated[int, F("Lossless songs it got.")]
-    lossy: Annotated[int, F("Lossy songs it got.")]
-    problems: Annotated[int, F("Rows that need the user.")]
-    moved: Annotated[int, F("Files it moved.")]
+    """What a run did. `added`, `upgraded`, `needs_you`, `not_found` and `moved` count songs, each once however many
+    rows it has in the run; a row that names no song (a playlist that could not be read) is in none of them. A song can
+    be in two of them: added, and then its check failed in the same run. `lossless`, `lossy` and `problems` count
+    rows."""
+    lossless: Annotated[int, F("Lossless files it got, new and better versions alike.")]
+    lossy: Annotated[int, F("Lossy files it got, new and better versions alike.")]
+    problems: Annotated[int, F("Rows that need the user, with those that name no song.")]
+    moved: Annotated[int, F("Songs it moved; only a run of an earlier version has any.")]
+    added: Annotated[int, F("Songs that got a new file in the library.")]
+    by_quality: Annotated[ByQuality | None, F(
+        "The added songs by the quality of their file, adding up to `added`; null when none was added, and when the "
+        "report did not store the quality of one.")]
+    upgraded: Annotated[int, F("Songs that got a better version.")]
+    needs_you: Annotated[int, F("Songs that something stands in the way of: those the end of the run lists.")]
+    not_found: Annotated[int, F("Those of `needs_you` that no source had.")]
 
 
 @shape
