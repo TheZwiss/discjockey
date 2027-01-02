@@ -6,7 +6,7 @@ import type {
   AccountCheck, Browser, FavouritesEdited, LoginOffer, MissingAction, PlaylistOp, PlaylistService, SaveFiles, SettingKey, FolderCheck, FolderProblem, Service, Todo, TodoFilter, TodoGroupKey, TodoItem, Which, AiffBatchResult, AiffScope, ItemResult as AiffItemResult, UndoItem } from '../types';
 import { LIBRARY_METHODS } from '../contract';
 import {
-  FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, budget, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
+  FAKE_HOME, FAKE_MUSIC, FAKE_NEWEST_YT_DLP, LINK_REFUSED, QOBUZ_UNREADABLE, SOUNDCLOUD_SET_LINK, SERVICE_NAME, SOUNDCLOUD_UNREADABLE, YOUTUBE_MIX_REFUSED, hintOf, playlistRef, serviceOfLink, checkStatus, checkView, coverUri, dateOnly, folderList, hash, isoLocal, makeState,
   cutoffOf, cutoffText, pathOf, previewAction, qualityLabel, qualityLine, qualityOf, result, runId,
   readStatus, sampleCandidates, readOk, todoDetail, todoFree, fileFormatLine, sourceFormatLine, sourceHowOf, sourceFull, fileThere, todoFileState, todoFilters, todoGroup, todoListed, todoSub, trackRow, type FakeAccount, type FakeFolder, type FakeState,
   type FakeTrack, recordRev,
@@ -448,10 +448,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     return { groups, counts, actions, estimate, never, folders, in_playlists };
   }
   const stillToLoad = () => {
-    const p = preview();
-    const count = p.estimate.qobuz_needed;
-    return { count, days: daysToLoad(count, budget(s).remaining, s.qobuz.limit),
-      fits_today: count <= budget(s).remaining };
+    const count = preview().estimate.qobuz_needed, g = gate(s);
+    return { count, days: g ? daysToLoad(count, g.remaining, g.limit) : count ? 1 : 0,
+      fits_today: !g || count <= g.remaining };
   };
   const runWhenNow = (started: string) => runWhenText(started, dateOnly(s.now));
   const summary = (r: (typeof s.runs)[number]) => ({ run_id: r.run_id, id: `report:${r.run_id}`, started: r.started, finished: r.finished,

@@ -1,8 +1,8 @@
 // Fake mode only: the Dashboard's answer (`views.dashboard`) over the fake's state and the plan its preview shows.
 import type { Dashboard, PlanCounts, SyncEstimate, SyncOutlook, SyncPreview } from '../types';
-import { budget, byQuality, qualityOf, readStatus, type FakeState } from './data';
+import { byQuality, qualityOf, readStatus, type FakeState } from './data';
 import { membersOf, round4, sidebarOf } from './library';
-import { cards, moneys } from './limits';
+import { budgetOf, cards, moneys } from './limits';
 import { dayLimit, dayLimitText, dayLimitTip, type DayLimit, type Money } from './limitsWords';
 import { howMany, numberPlan } from './plan';
 import { playlistsCount } from './playlists';
@@ -61,7 +61,7 @@ export function dashboardOf(s: FakeState, { plan, stillToLoad, runs, setupComple
     greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
     read_status: readStatus(s),
     tiles: { lossless: { share: inPl.length ? round4(lossless / inPl.length) : null, lossless, total: inPl.length,
-      by_quality: byQuality(inPl) }, qobuz_today: budget(s), still_to_load: stillToLoad,
+      by_quality: byQuality(inPl) }, qobuz_today: budgetOf(s.qobuz), still_to_load: stillToLoad,
       account_today: cards(s).find((c) => c.set_up) ?? null },
     ready: s.previewRead ? ready(s, plan) : null,
     needs_you: { upgrades: upgrades.length, upgrades_text: upgradesReady(upgrades.length),

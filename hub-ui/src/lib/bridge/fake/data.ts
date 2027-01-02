@@ -2,7 +2,7 @@
 import { planWhy } from './syncPlan';
 import type {
   AppUpdate, FileState, LibraryRow,
-  AnySignalKind, Alignment, Browser, Budget, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
+  AnySignalKind, Alignment, Browser, LastCheck, LoginBrowser, ByQuality, Candidate, PlaylistInfo, PlaylistRow, PreviewAction, Quality, Result, RunDetail,
   DownloadTool, FolderCheck, SetupStatus, Source, ReadStatus, Status, Todo, TodoFilter, TodoGroupKey, TrackRow, Upgrade, FreeDownload,
   PlaylistService, SourceHow, TrackLink, DuplicateWhy, FileSide, ImportPhase, QuestionPair, QuestionWhy,
   RekordboxCheckView, Cutoff,
@@ -583,11 +583,6 @@ export function byQuality(ts: FakeTrack[]): ByQuality {
   const b = Object.fromEntries(QUALITIES.map((q) => [q, 0])) as ByQuality;
   for (const t of ts) if (!t.unchecked) b[qualityOf(t)]++;
   return b;
-}
-export function budget(s: FakeState): Budget {
-  const allowance = s.qobuz.limit + s.qobuz.carry_over + s.qobuz.extra_today;
-  return { used: s.qobuz.used_today, allowance, limit: s.qobuz.limit, carry_over: s.qobuz.carry_over,
-    extra: s.qobuz.extra_today, remaining: Math.max(0, allowance - s.qobuz.used_today) };
 }
 export type FakeMatch = 'exact' | 'shifted' | 'different' | 'unknown';
 const ALIGN: Record<FakeMatch, Alignment> = {
