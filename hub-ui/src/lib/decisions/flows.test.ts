@@ -1301,6 +1301,20 @@ describe('TrashFlow and RemovalFlow (Move to Trash…, Don\'t want it…, Never 
     expect(flow.busy).toBe(false);
   });
 
+  it('RemovalFlow asks neither question once its table is gone', async () => {
+    const { ids, here } = env();
+    const ran = [vi.spyOn(api, 'move_to_trash'), vi.spyOn(api, 'missing_files')];
+    for (const [action, key] of [['trash', here[0]], ['dont_want', ids!.own]] as const) {
+      const flow = new RemovalFlow();
+      const pick = flow.run(action, [key]);
+      flow.leave();
+      await pick;
+      expect([action, get(confirmRequest), flow.busy]).toEqual([action, null, false]);
+    }
+    expect(ran.map((r) => r.mock.calls.length)).toEqual([0, 0]);
+    expect(titles()).toEqual([]);
+  });
+
   it('RemovalFlow: an empty list does nothing; Never download that is refused or skipped says why', async () => {
     const { here } = env();
     const flow = new RemovalFlow();

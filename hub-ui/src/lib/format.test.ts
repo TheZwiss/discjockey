@@ -86,6 +86,7 @@ describe('format', () => {
     expect(plural(1, 'track')).toBe('1 track');
     expect(plural(3, 'track')).toBe('3 tracks');
     expect(plural(2, 'match', 'matches')).toBe('2 matches');
+    expect(plural(1200, 'song')).toBe('1,200 songs');
     expect(noun(1, 'track')).toBe('track');
     expect(noun(0, 'track')).toBe('tracks');
     expect(noun(2, 'match', 'matches')).toBe('matches');

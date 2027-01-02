@@ -1,8 +1,9 @@
 // What the track table says to VoiceOver and how it marks a row, rendered on the server with the fake backend's own rows.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'svelte/server';
 import LibraryTable from './LibraryTable.svelte';
 import { createFakeBridge } from '$lib/bridge/fake/bridge';
+import { RemovalFlow } from '$lib/decisions';
 import { single } from '$lib/components/selectionModel';
 import type { LibraryRow } from '$lib/bridge/types';
 
@@ -66,5 +67,15 @@ describe('a file that is away', () => {
     const html = draw([{ ...first, file_state: 'offline', wait_mark: null, away: null }]);
     expect(tag(html, `away-${first.track_id}`)).toBe('');
     expect(html).toContain(`data-test="badge-${first.track_id}"`);
+  });
+});
+
+describe('the row menu\'s removal', () => {
+  it('is left with the table, so no question comes up on another page', async () => {
+    // the server render runs what a component does when it goes
+    const leave = vi.spyOn(RemovalFlow.prototype, 'leave');
+    draw(await rowsOf('normal'));
+    expect(leave).toHaveBeenCalledTimes(1);
+    leave.mockRestore();
   });
 });

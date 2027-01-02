@@ -21,7 +21,7 @@ import {
   type BatchEnd,
   type BatchMode, type DuplicatePick, type RunRow, type UndoProblem, type Way,
 } from './decisionModel';
-import { dryRun, PanelWork, type Run } from './panelWork.svelte';
+import { PanelWork, type Run } from './panelWork.svelte';
 import { PreviewRead } from './previews.svelte';
 
 /** The way a card's button runs: the pick where both ways are offered, else the engine's one way (a pick made before
@@ -343,19 +343,23 @@ function nothingToRun(p: { words: string; why_text: string | null }): void {
  *  engine's line is the toast; a bridge problem is the house problem toast. */
 export class TrashFlow {
   busy = $state(false);
+  /** the question: read, then asked, unless the table is gone by then */
+  #work = new PanelWork<never>();
 
   async run(keys: string[]): Promise<void> {
     if (!keys.length || this.busy) return;
     this.busy = true;
     try {
-      const p = await dryRun(() => api.move_to_trash_preview(keys));
+      const p = await this.#work.ask(() => api.move_to_trash_preview(keys), nothingToRun);
       if (!p) return;
-      if (!p.confirm) { nothingToRun(p); return; }
-      if (!(await confirm(p.confirm))) return;
       jobToast(await runJob<TrashResult>(api.move_to_trash(p.ids), { quiet: true, success: false }));
     } finally {
       this.busy = false;
     }
+  }
+  /** The table is gone: a question still being read is not asked. */
+  leave(): void {
+    this.#work.leave();
   }
 }
 
@@ -372,6 +376,12 @@ export class RemovalFlow {
   }
   get busy(): boolean {
     return this.#running || this.trash.busy || !!this.missing.busy;
+  }
+  /** The table is gone: neither question still being read is asked over another page. A job that runs says its end in a
+   *  toast as ever. */
+  leave(): void {
+    this.missing.clear();
+    this.trash.leave();
   }
   /** `#running` covers the whole pick (preview, question, job) of any action, so a second pick waits for the first. */
   async run(action: RowRemoval['action'], keys: string[]): Promise<void> {
@@ -409,7 +419,7 @@ const resumeIsAiff = (job: JobSnap): boolean => job.batch_kind === 'convert' || 
 const resumeIsUpgrade = (job: JobSnap): boolean => job.batch_kind === 'upgrade';
 
 /** The write jobs of an upgrade list or batch (contract "Upgrades and batches"): each sends BatchProgress. */
-export const BATCH_JOBS = ['upgrade_batch', 'batch_resume', 'upgrade_add_new', 'upgrade_discard'];
+const BATCH_JOBS = ['upgrade_batch', 'batch_resume', 'upgrade_add_new', 'upgrade_discard'];
 const MODE_OF: Record<string, BatchMode> = { upgrade_batch: 'same_track', batch_resume: 'same_track', upgrade_add_new: 'new_track',
   upgrade_discard: 'discard' };
 /** What the selection panel shows of a batch: running (its rows, the count, Stop) or ended (until the next pick).

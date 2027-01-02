@@ -4,7 +4,7 @@
   // (else the file's name; + "in your playlists"), ▶ at the row's end, the full path its tooltip; the app's pick
   // (pair.recommended) is picked and says why, every file that won't stay says "Goes to Superseded/" while another is
   // picked, and Keep both / Keep all is the list's last, ruled row. With no clear winner nothing is picked and the head
-  // says so. The pick lives in the flow DuplicateFoot reads.
+  // says so, with the engine's `hint_text` on what to go by. The pick lives in the flow DuplicateFoot reads.
   import type { DuplicateFile, DuplicateItem } from '$lib/bridge/types';
   import { ChoiceGroup, QualityBadge } from '$lib/components';
   import type { ChoiceOption } from '$lib/components';
@@ -54,7 +54,7 @@
 {/snippet}
 
 <ChoiceGroup label="Which file stays?" summary={g.recommended_why === null ? 'no clear winner' : undefined}
-  hint={g.recommended_why === null ? 'Same quality and format. Keep the one in the folder rekordbox uses.' : undefined}
+  hint={g.hint_text ?? undefined}
   {options} value={pick} onchange={(k) => (flow.chosen = k)} content={fileRow} trail={play} disabled={flow.busy}
   test="duplicate-files" />
 

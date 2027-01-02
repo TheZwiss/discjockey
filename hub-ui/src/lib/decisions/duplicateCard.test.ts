@@ -20,7 +20,7 @@ function item(over: Partial<DuplicatePair> = {}): DuplicateItem {
     keep_all_text: 'Sent keep all', keep_all_hint_text: 'Sent keep all hint', ...over };
   return { pair } as DuplicateItem;
 }
-const noWinner = () => item({ recommended: null, recommended_why: null, files: [file(1), file(2)] });
+const noWinner = () => item({ recommended: null, recommended_why: null, hint_text: 'Sent no-winner hint', files: [file(1), file(2)] });
 
 /** the card's and the foot's html at a pick (undefined: the group's own) */
 function draw(it: DuplicateItem, pick?: DuplicatePick) {
@@ -72,6 +72,7 @@ describe('"Which file stays?" draws what the engine sent', () => {
   it('without a clear winner it says so, and the button is off until a pick', () => {
     const d = draw(noWinner());
     expect(d.card).toContain('no clear winner');
+    expect(d.card).toContain('Sent no-winner hint');
     expect(d.foot).toContain('Choose the file that stays');
     expect(d.foot).not.toContain('Superseded');
     expect(d.off).toBe(true);

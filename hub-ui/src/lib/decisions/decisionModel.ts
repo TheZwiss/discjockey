@@ -1,17 +1,18 @@
 // The decisions a track can wait for, wherever its details show (To-do and the Library; mockup todo-decisions):
 // the upgrade ("Replace with lossless", the "In rekordbox" choice), the rekordbox check a replace leaves (its steps,
-// what was replaced, Undo), and duplicates ("Which file stays?"). Pure: the words, the choices and their outcomes.
+// what was replaced, Undo), and duplicates ("Which file stays?"). Pure: what the window still words itself (a batch's
+// run and end, the checks); the upgrade's and the duplicates' words, choices and outcomes are the engine's.
 // The components beside it render them.
 import type {
   AiffBatchResult, AutoRefused, BatchCheck, DuplicateItem, FileSide, ItemResult, ProblemKind, RekordboxCheckView, TodoItem, TrackDetail,
-  UndoResult, UpgradePreviewItem,
+  UndoResult,
 } from '$lib/bridge/types';
 import type { Bridge } from '$lib/bridge/client';
 import { isBatch } from '$lib/bridge/types';
 import type { Outcome } from '$lib/components/choiceModel';
 import type { QueueItem } from '$lib/stores/queueModel';
 import type { PlayerState } from '$lib/stores/player';
-import { dayMonth, noun } from '$lib/format';
+import { dayMonth, noun, plural } from '$lib/format';
 
 /** The last part of a path ("Neon Riot - Neonfieber.aiff"). */
 export function fileName(path: string): string {
@@ -226,13 +227,7 @@ export function sameTrackWhy(reason: string | null | undefined): string {
   if (!reason) return 'Same track';
   return SAME_TRACK_WHY[reason] ?? "can't be upgraded right now";
 }
-/** One row of the selection panel, as the picked way's dry run says it: its few words, and whether the song stays
- *  (dimmed); no words before the first answer. */
-export function upgradeRowWords(item: UpgradePreviewItem | undefined): { text: string; dim: boolean } {
-  if (!item) return { text: '', dim: false };
-  return item.state === 'skipped' ? { text: item.what_text, dim: true } : { text: item.what_text, dim: false };
-}
-export const selectedTitle = (n: number): string => `${n} upgrades selected`;
+export const selectedTitle = (n: number): string => `${plural(n, 'upgrade')} selected`;
 export const resumeLabel = (left: number): string => `Resume · ${left} left`;
 
 // ---------- a batch running and its end (plan stage B §6.2) ----------

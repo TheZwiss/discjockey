@@ -30,6 +30,7 @@
   // `playlistColumn` false: no row of the collection's unfiltered answer is in a playlist, so the Playlist column would
   // say "–" on every row and only take room from the cut titles (D10 amended); the page holds it while a search or
   // filter is on.
+  import { onDestroy } from 'svelte';
   import {
     AwayTag, Badge, ContextMenu, Cover, InfoTip, ListLine, ListSection, MiddleText, QualityBadge, Skeleton, SortHeader, Surface, tip,
   } from '$lib/components';
@@ -93,6 +94,7 @@
   let menu: { id: string; x: number; y: number; todo: boolean; finder: boolean; link: LibraryRow['track_link'];
     removal: LibraryRow['removal'] } | null = $state(null);
   const removal = new RemovalFlow();
+  onDestroy(() => removal.leave());
   // the row a right-click just selected: the one selection the list doesn't follow (followSelection)
   let pointed: string | null = null;
   // the rows' own width (the `list` container's): what the optional columns follow

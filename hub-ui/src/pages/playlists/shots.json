@@ -152,7 +152,7 @@
     "click": "[data-test=reload]"
    },
    {
-    "click": "[data-autofocus]"
+    "click": "[data-test=confirm-yes]"
    },
    {
     "wait": "[data-kind=config_invalid]"

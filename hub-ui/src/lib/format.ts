@@ -125,9 +125,9 @@ function asShown(value: string | number): string {
 export function count(n: number): string {
   return n.toLocaleString('en-US');
 }
-/** plural(1, 'track') → "1 track"; plural(3, 'track') → "3 tracks"; plural(2, 'match', 'matches'). */
+/** plural(1, 'track') → "1 track"; plural(1200, 'track') → "1,200 tracks"; plural(2, 'match', 'matches'). */
 export function plural(n: number, one: string, many = `${one}s`): string {
-  return `${n} ${noun(n, one, many)}`;
+  return `${count(n)} ${noun(n, one, many)}`;
 }
 /** The word of a count without the number, for a StatCard's unit: noun(1, 'track') → "track"; noun(3, 'track') → "tracks". */
 export function noun(n: number, one: string, many = `${one}s`): string {

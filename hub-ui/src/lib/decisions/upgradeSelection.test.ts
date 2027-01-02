@@ -65,6 +65,22 @@ describe('several upgrades selected: the panel', () => {
     expect(answer.items.some((i) => i.state === 'skipped')).toBe(true);   // the scenario has a row that stays
   });
 
+  it('a row\'s words and its dimming are the answer\'s, whatever its state', async () => {
+    const flow = new UpgradeBatchFlow();
+    const selected = items.slice(0, 2);
+    const ids = selected.map((i) => i.track_id);
+    const real = fake.upgrade_preview.bind(fake);
+    vi.spyOn(fake, 'upgrade_preview').mockImplementation(async (asked, way) => {
+      const answer = await real(asked, way);
+      return answer.ok ? { ...answer, items: answer.items.map((item, at) =>
+        ({ ...item, what_text: `Sent words ${at}`, dim: at === 0, state: at === 0 ? 'planned' : 'skipped' })) } as never : answer;
+    });
+    await flow.previews.read(ids);
+    const p = draw(flow, selected);
+    expect(p.rows.map((r) => [r.match(/Sent words \d/)?.[0], r.match(/data-dim="(\w+)"/)?.[1]]))
+      .toEqual([['Sent words 0', 'true'], ['Sent words 1', 'false']]);
+  });
+
   it('an answer for another selection never enables a button: the words stay, the buttons wait', async () => {
     const flow = new UpgradeBatchFlow();
     await flow.previews.read(items.map((i) => i.track_id));

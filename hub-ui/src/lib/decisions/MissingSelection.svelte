@@ -44,7 +44,7 @@
   // the engine is asked again when the selection changes and after a job or a change on disk (not while a job of this
   // panel runs or its end shows: the songs leave the group)
   const asked = $derived(items.map((i) => i.track_id).join('\n'));
-  // the answer counts only for the songs selected now: after the selection changed its buttons would act on others
+  // the record read for the songs selected now: an older selection's would act on other songs
   const current = $derived(flow.previews.of(items.map((i) => i.track_id)));
   const download = $derived(current?.download_again ?? null);
   const dontWant = $derived(current?.dont_want ?? null);
@@ -53,7 +53,8 @@
     const now = asked, off = paused;
     return untrack(() => flow.previews.follow(now, off));
   });
-  // a press waits for the answer about the selection as it is now
+  // while it is read, the record may hold the answers of the last selection that shared songs: they stay drawn, and the
+  // buttons wait, so a press never goes by them
   const reading = $derived(!current || current.phase === 'loading');
   const ended = $derived(flow.ended);
   const blocked = $derived($writeBlockedReason);

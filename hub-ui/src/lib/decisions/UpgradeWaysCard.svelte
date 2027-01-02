@@ -1,9 +1,9 @@
 <script lang="ts">
   // The "In rekordbox" card of parked better versions, drawn as the engine sends it (`UpgradeWays`), for one song
   // (UpgradeCards) and for several (UpgradeSelection). It is the only place where the two ways differ, so it is the only
-  // choice: with both ways a ChoiceGroup whose picked row lists what happens; otherwise what will happen and, where Same
-  // track isn't possible, why. Its last section says where the old file goes (`kept`) and, where the engine sends one,
-  // its tip (quit rekordbox first).
+  // choice: with both ways a ChoiceGroup whose picked row lists what happens; otherwise why Same track isn't possible,
+  // where it isn't (first: it is the one thing on the card to act on), then what will happen. Its last section says where
+  // the old file goes (`kept`) and, where the engine sends one, its tip (quit rekordbox first).
   import type { Outcome, UpgradeWays } from '$lib/bridge/types';
   import { ChoiceGroup, Hint, OutcomeList, Surface, type ChoiceOption } from '$lib/components';
   import type { Way } from './decisionModel';
@@ -41,8 +41,8 @@
 {:else}
   <Surface kind="card" label={ways.title_text} {summary} data-test="{test}-ways" data-choice="false">
     <div class="fixed">
-      <OutcomeList items={[...ways.options[0].outcomes, kept]} />
       {#if ways.reason_text}<Hint text={ways.reason_text} wrap class="reason" data-test="{test}-why" />{/if}
+      <OutcomeList items={[...ways.options[0].outcomes, kept]} />
       {@render tip()}
     </div>
   </Surface>

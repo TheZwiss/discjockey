@@ -1151,7 +1151,7 @@
    "at": "current",
    "count": 1,
    "reason": "loading",
-   "why": "§8.4 loading: the answer that is for the songs selected now"
+   "why": "\u00a78.4 loading: the record of the songs selected now"
   },
   {
    "file": "src/lib/decisions/MissingSelection.svelte",
@@ -1822,8 +1822,8 @@
    "file": "src/lib/decisions/flows.svelte.ts",
    "at": "UpgradeBatchFlow.#begin",
    "count": 2,
-   "reason": "layout",
-   "why": "§9.1 layout: the run's rows are the list's rows of the songs the engine named"
+   "reason": "selection",
+   "why": "\u00a79.1 selection: the run's rows are the list's rows of the songs the engine named, and the listed songs' names are kept to name them at its end"
   },
   {
    "file": "src/lib/decisions/flows.svelte.ts",
@@ -1923,7 +1923,7 @@
    "at": "PreviewRead.of",
    "count": 1,
    "reason": "loading",
-   "why": "§8.4 loading: an answer counts only for the songs selected now"
+   "why": "\u00a78.4 loading: the record read for the songs selected now, in order; a press also needs it ready"
   },
   {
    "file": "src/lib/decisions/previews.svelte.ts",

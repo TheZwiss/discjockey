@@ -21,7 +21,7 @@
   import { writeBlockedReason } from '$lib/stores/hub';
   import {
     endGroups, endNote, endNoteSaysCount, endWords, focusAfterDrop, leftTitle, notDoneTitle, panelFocus, resumeLabel,
-    runLabel, runUnit, selectedTitle, tracksSummary, upgradeRowWords, type RunRow, type Way,
+    runLabel, runUnit, selectedTitle, tracksSummary, type RunRow, type Way,
   } from './decisionModel';
   import { refocus } from '$lib/focus';
   import { pickedWay, upgradeBatch, type UpgradeBatchFlow } from './flows.svelte';
@@ -179,11 +179,11 @@
     <Surface kind="list" label={selectedTitle(items.length)} style="--row-cols: 28px minmax(0, 1fr) var(--h-ctl-sm)"
       grow={{ rows: items.length, tall: true }} data-test="selection-rows">
       {#each items as i (i.track_id)}
-        {@const w = upgradeRowWords(answerFor(i.track_id))}
-        <ListRow item={i.track_id} off={w.dim} title={nameOf(i)} test="selection-row" data-track={i.track_id}>
+        {@const a = answerFor(i.track_id)}
+        <ListRow item={i.track_id} off={a?.dim} title={nameOf(i)} test="selection-row" data-track={i.track_id}>
           {#snippet lead()}<Cover url={i.cover_url} seed={i.track_id} size={28} />{/snippet}
           {#snippet name()}{nameOf(i)}{/snippet}
-          {#snippet sub()}{w.text}{/snippet}
+          {#snippet sub()}{a?.what_text}{/snippet}
           {#snippet trailing()}
             <Button variant="icon" size="xs" aria-label="Leave {nameOf(i)} out" tip="Leave out of the selection"
               onclick={() => drop(i)} data-test="selection-drop">

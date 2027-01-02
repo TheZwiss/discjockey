@@ -3,7 +3,8 @@
   // about (Move to Trash's files), as a list of name and place with a fixed height of four rows and a half, so a dozen
   // files scroll inside it with faded ends and the dialog keeps its buttons in view; then `note`, a warn NoteCard right
   // above the buttons, where the person decides (the rekordbox note). The confirm button is `primary` (the page under the
-  // dialog keeps its own filled button), red for `danger`; Cancel is `secondary`. Every word is the caller's.
+  // dialog keeps its own filled button) and has the focus; a `danger` one is red and does not: Cancel has it, so a Return
+  // held or typed twice can't confirm what can't be undone. Cancel is `secondary`. Every word is the caller's.
   import Dialog from './Dialog.svelte';
   import Button from './Button.svelte';
   import ListRow from './ListRow.svelte';
@@ -40,9 +41,11 @@
     {/if}
     {#if c.note}<NoteCard tone="warn" title={c.note.title} data-test="confirm-note">{c.note.text}</NoteCard>{/if}
     {#snippet footer()}
-      <Button variant="secondary" onclick={() => answerConfirm(false)}>{c.cancel_label ?? 'Cancel'}</Button>
-      <Button variant={c.tone === 'danger' ? 'danger' : 'primary'} onclick={() => answerConfirm(true)} data-autofocus>
-        {c.confirm_label ?? 'OK'}</Button>
+      <Button variant="secondary" onclick={() => answerConfirm(false)} data-test="confirm-cancel">Cancel</Button>
+      <!-- without `data-autofocus` the Dialog focuses the footer's first button, Cancel -->
+      <Button variant={c.tone === 'danger' ? 'danger' : 'primary'} onclick={() => answerConfirm(true)}
+        data-autofocus={c.tone === 'danger' ? undefined : true}
+        data-test="confirm-yes">{c.confirm_label ?? 'OK'}</Button>
     {/snippet}
   </Dialog>
 {/if}

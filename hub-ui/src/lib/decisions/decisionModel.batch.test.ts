@@ -6,7 +6,6 @@ import { withRow } from '$lib/bridge/fake/todoRows';
 import {
   batchEnd, canTryAgain, endNoteSaysCount, runLabel, runUnit, endGroups, endNote, endRows, endWords,
   focusAfterDrop, focusAfterRowGone, panelFocus, progressRows, resumeLabel, runRow, sameTrackWhy, selectedTitle,
-  upgradeRowWords,
   type RunRow,
 } from './decisionModel';
 
@@ -24,14 +23,9 @@ describe('several upgrades selected', () => {
     expect(sameTrackWhy('file_missing')).toBe('its file is missing');   // "missing" is what the state is called everywhere else
     expect(sameTrackWhy('something_new')).toBe("can't be upgraded right now");
   });
-  it('a row says the dry run\'s few words and dims only where the song stays; nothing before the first answer', () => {
-    const said = { key: 'a', action: 'same_track', reason: null, what_text: 'Same track', dim: false, file: null, new_file: null, superseded: null };
-    expect(upgradeRowWords({ ...said, state: 'planned' })).toEqual({ text: 'Same track', dim: false });
-    expect(upgradeRowWords({ ...said, state: 'skipped', what_text: 'needs your choice', dim: true })).toEqual({ text: 'needs your choice', dim: true });
-    expect(upgradeRowWords(undefined)).toEqual({ text: '', dim: false });
-  });
   it('names the list and the buttons of an end by their counts', () => {
     expect([selectedTitle(3), resumeLabel(2)]).toEqual(['3 upgrades selected', 'Resume · 2 left']);
+    expect(selectedTitle(1200)).toBe('1,200 upgrades selected');
   });
 });
 
