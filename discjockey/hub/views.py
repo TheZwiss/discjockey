@@ -2920,8 +2920,9 @@ def crates(files: Iterable[str], watched: Iterable[str], overrides: Mapping[str,
     roots = {w: PurePosixPath(w) for w in watched}
     holding: dict[str, set[PurePosixPath]] = {w: set() for w in roots}
     below: dict[PurePosixPath, int] = {}
-    for f in files:
-        folder = PurePosixPath(f).parent
+    # worked out per folder, not per file: a library is many thousands of files in a few hundred folders
+    for raw, there in Counter(head or slash for head, slash, _ in (f.rpartition("/") for f in files)).items():
+        folder = PurePosixPath(raw)
         inside = [w for w, r in roots.items() if folder.is_relative_to(r)]
         if not inside:
             continue
@@ -2932,7 +2933,7 @@ def crates(files: Iterable[str], watched: Iterable[str], overrides: Mapping[str,
         for d in (folder, *folder.parents):
             if len(d.parts) <= outermost:
                 break
-            below[d] = below.get(d, 0) + 1
+            below[d] = below.get(d, 0) + there
     outer = {w: {d: next((a for a in d.parents if a in dirs), None) for d in dirs} for w, dirs in holding.items()}
     same_name = Counter(fold(d.name) for w, found in outer.items() for d, anc in found.items() if anc is None)
     out = {}
