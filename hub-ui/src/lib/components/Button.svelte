@@ -22,7 +22,7 @@
   import type { Snippet } from 'svelte';
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import Spinner from './Spinner.svelte';
-  import { api } from '../bridge/client';
+  import { openExternal } from '../openers';
   import { link } from '../router';
   import { tip as tipAction, type TipParams } from './tip';
 
@@ -41,7 +41,7 @@
   function click(e: MouseEvent) {
     if (off) { e.preventDefault(); e.stopPropagation(); return; }
     // in-app targets are handled by use:link; a website never opens inside the window
-    if (href && !href.startsWith('#')) { e.preventDefault(); void api.open_external(href); }
+    if (href && !href.startsWith('#')) { e.preventDefault(); void openExternal(href); }
     onclick?.(e);
   }
 </script>

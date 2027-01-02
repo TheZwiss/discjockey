@@ -30,7 +30,7 @@ export function fileQueue(files: FileSide[], file_id: number, cover_url: string 
   if (start < 0) return null;
   return {
     items: playable.map((f) => ({ track_id: f.id, artist: f.artist, title: f.title || f.name,
-      cover_url, duration_s: f.duration_s || null })),
+      cover_url, duration_s: f.duration_s })),
     start,
     urls: new Map(playable.map((f) => [f.id, f.audio_url as string])),
   };

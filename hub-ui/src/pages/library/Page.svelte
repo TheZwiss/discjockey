@@ -41,7 +41,7 @@
   import {
     batchSubject, detailsHidden, detailsShown, detailsSubject, pickTrack, showDetails, toggleInspector, trackOffTable,
   } from '$lib/stores/chrome';
-  import { showInFinder } from '$lib/finder';
+  import { showInFinder } from '$lib/openers';
   import { artistTitle } from '$lib/format';
   import { batchListStep } from '../todo/todoModel';
   import { player } from '$lib/stores/player';

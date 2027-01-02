@@ -12,7 +12,7 @@
   // engine names another way on. A caller whose own control beside the card does the same passes none (ReadStatus's
   // Read playlists, the add row's Add).
   import type { ProblemKind, ProblemWords } from '../bridge/types';
-  import { api } from '../bridge/client';
+  import { openReport } from '../openers';
   import { gotoLink } from './problemGoto';
   import Button from './Button.svelte';
   import Surface from './Surface.svelte';
@@ -28,9 +28,9 @@
   // the problem's own button, only where this card can carry it out (else Try again)
   const link = $derived(gotoLink(said.action));
   const retry = $derived(said.action?.goto === 'retry' && onretry ? said.action.label : null);
-  const openReport = $derived(said.action?.goto === 'report' && report ? { label: said.action.label, run_id: report.run_id } : null);
+  const toReport = $derived(said.action?.goto === 'report' && report ? { label: said.action.label, run_id: report.run_id } : null);
   // the detail line, minus a lone "Try again." next to a Try again button
-  const button = $derived(link?.label ?? retry ?? openReport?.label ?? (onretry ? 'Try again' : ''));
+  const button = $derived(link?.label ?? retry ?? toReport?.label ?? (onretry ? 'Try again' : ''));
   const detail = $derived.by(() => {
     const d = said.detail_text ?? '';
     const norm = (x: string) => x.trim().replace(/[.…]+$/, '').toLowerCase();
@@ -48,7 +48,7 @@
     <div class="actions">
       {#if link}<Button size="sm" href={link.href}>{link.label}</Button>
       {:else if retry}<Button size="sm" onclick={onretry}>{retry}</Button>
-      {:else if openReport}<Button size="sm" onclick={() => api.open_report(openReport.run_id)}>{openReport.label}</Button>
+      {:else if toReport}<Button size="sm" onclick={() => openReport(toReport.run_id)}>{toReport.label}</Button>
       {:else}<Button size="sm" onclick={onretry}>Try again</Button>{/if}
     </div>
   {/if}

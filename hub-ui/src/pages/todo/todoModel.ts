@@ -263,14 +263,18 @@ export function detailStep(prev: DetailRead, id: string | null, answer: Res<Trac
 // ---------- bought file (part B) ----------
 /** The FileDropped event as the page sees it. */
 export type DroppedFile = { name: string; path: string | null; readable: boolean; message: string };
-export type DropDecision = { do: 'add' } | { do: 'message'; text: string } | { do: 'toast' } | { do: 'ignore' };
+export type DropDecision = { do: 'add' } | { do: 'message'; text: string } | { do: 'blocked'; text: string }
+  | { do: 'toast' } | { do: 'ignore' };
 
 /** What the drop zone of `selectedId` does with a FileDropped event (plan Task 67, §6.6). `target` is the to-do item
  *  the window had open when the file came (the `dropTarget` store; callers pass `get(dropTarget)`).
- *  'toast' = nothing selected: the shell (App.svelte) shows the toast. */
-export function dropDecision(e: DroppedFile, target: string | null, selectedId: string | null): DropDecision {
+ *  'toast' = nothing selected: the shell (App.svelte) shows the toast. `blocked`: the engine's reason why that song
+ *  takes no file just now (the action's `blocked_text`), which answers every drop for it. */
+export function dropDecision(e: DroppedFile, target: string | null, selectedId: string | null,
+  blocked: string | null = null): DropDecision {
   if (target === null) return { do: 'toast' };
   if (target !== selectedId) return { do: 'ignore' };
+  if (blocked !== null) return { do: 'blocked', text: blocked };
   if (!e.readable) return { do: 'message', text: e.message };
   return { do: 'add' };
 }

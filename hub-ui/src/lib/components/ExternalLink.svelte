@@ -1,13 +1,13 @@
 <script lang="ts">
   // Every website opens in the system browser through the bridge, never inside the window.
   import type { Snippet } from 'svelte';
-  import { api } from '../bridge/client';
+  import { openExternal } from '../openers';
 
   let { href, label, children }: { href: string; label?: string; children?: Snippet } = $props();
   function open(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-    void api.open_external(href);
+    void openExternal(href);
   }
 </script>
 

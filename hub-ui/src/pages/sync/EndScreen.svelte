@@ -23,7 +23,7 @@
   import { WINDOW_CRASH } from '$lib/copy';
   import type { Readable } from 'svelte/store';
   import type { RunState } from '$lib/stores/run';
-  import { revealInFinder } from '$lib/finder';
+  import { openReport, revealInFinder } from '$lib/openers';
   import { markReady } from '$lib/ready';
   import { go } from '$lib/router';
   import { artistTitle, noteParts, plural } from '$lib/format';
@@ -98,7 +98,7 @@
   <PageHeader {title} sub={failed ? undefined : m?.sub}>
     {#snippet actions()}
       {#if m && run_id && !failed}
-        <Button variant="link" size="sm" onclick={() => run_id && api.open_report(run_id)} data-test="open-report">
+        <Button variant="link" size="sm" onclick={() => run_id && openReport(run_id)} data-test="open-report">
           Full report ↗</Button>
       {/if}
     {/snippet}

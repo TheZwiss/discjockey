@@ -4,8 +4,10 @@
   import MiddleText from './MiddleText.svelte';
   import PathText from './PathText.svelte';
   import Spinner from './Spinner.svelte';
-  let { trackName, expectedName, note = null, busy = false, error = null, fileName = null, over }:
+  let { trackName, expectedName, note = null, busy = false, error = null, fileName = null, blocked = null, over }:
     { trackName: string; expectedName?: string;
+      /** why the zone takes no file just now (the engine's words): it says only that, and a drag doesn't light it */
+      blocked?: string | null;
       /** what adding a file does besides, said before it is dropped (the engine's words) */
       note?: string | null; busy?: boolean; error?: string | null; fileName?: string | null;
       over?: boolean } = $props();
@@ -13,12 +15,15 @@
   const dragged = $derived(over ?? $dragging);
 </script>
 
-<div class="dz" class:over={dragged && !busy} class:busy class:bad={!!error && !dragged} data-test="dropzone"
-  role="group" aria-label="Drop zone for the bought file of {trackName}">
+<div class="dz" class:over={dragged && !busy && !blocked} class:busy class:bad={!!error && !dragged && !blocked}
+  class:blocked={!!blocked && !busy} data-test="dropzone" role="group" aria-disabled={blocked && !busy ? true : undefined}
+  aria-label="Drop zone for the bought file of {trackName}">
   {#if busy}
     <!-- the name has a line of its own: it breaks nowhere, a long one gives way in its middle (the end, ".wav", stays) -->
     <Spinner size={14} /><p class="big">Adding…</p>
     <div class="file"><MiddleText text={fileName ?? trackName} /></div>
+  {:else if blocked}
+    <p class="big">{blocked}</p>
   {:else if dragged}
     <p class="big">Drop it to add it to {trackName}</p>
     {#if note}<p class="small">{note}</p>{/if}
@@ -38,6 +43,8 @@
     transition: border-color var(--t-press), background-color var(--t-press); }
   .over { border-color: var(--accent); background: var(--accent-wash); color: var(--accent-text); }
   .busy { border-style: solid; }
+  /* off like a blocked button (the quiet line), its reason in readable ink */
+  .blocked { border-color: var(--ctl-line); }
   .bad { border-color: var(--q-weak-line); }
   .big { font-weight: var(--fw-semi); }
   .file { align-self: stretch; min-width: 0; font-weight: var(--fw-semi); }

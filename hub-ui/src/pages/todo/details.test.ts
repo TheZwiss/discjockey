@@ -68,6 +68,25 @@ describe('the drop zone', () => {
   });
 });
 
+describe('the drop zone of a blocked action', () => {
+  it("says the engine's reason in place of what to drop, and is marked as off", async () => {
+    // t17's drive is away: the fake blocks the action as the engine does
+    const { item, track } = await picked('todo:offline', 'weak', 't17');
+    const action = track.actions.find((a) => a.id === 'add_bought_file');
+    expect(action?.blocked_text).toBeTruthy();
+    const d = draw(track, item);
+    expect(d.body).toContain('data-state="blocked"');
+    const zone = d.body.slice(d.body.indexOf('data-test="dropzone"'));
+    expect(zone.slice(0, zone.indexOf('</div>'))).toContain(action!.blocked_text!);
+    expect(zone).toMatch(/^[^>]*aria-disabled="true"/);
+    expect(d.body).not.toContain('Drag the file here');
+    expect(d.body).not.toContain('renamed and filed automatically');
+    // the card still stands, with where to buy
+    expect(d.tests).toContain('get-better');
+    expect(d.body).toContain('Beatport');
+  });
+});
+
 describe('a failed re-read of the song on screen', () => {
   it('says so in a compact card above the details, which stay', async () => {
     const { item, track } = await picked('normal', 'weak');

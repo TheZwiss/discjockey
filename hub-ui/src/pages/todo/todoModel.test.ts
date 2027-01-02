@@ -182,6 +182,14 @@ describe('FileDropped decision', () => {
   it('adds a readable file dropped on the open track', () => {
     expect(dropDecision(ev(), 't17', 't17')).toEqual({ do: 'add' });
   });
+  it("takes no file while the engine blocks the action, and says its reason, readable or not", () => {
+    const why = 'Offline: connect the drive';
+    expect(dropDecision(ev(), 't17', 't17', why)).toEqual({ do: 'blocked', text: why });
+    expect(dropDecision(ev({ readable: false, message: 'No access.' }), 't17', 't17', why)).toEqual({ do: 'blocked', text: why });
+    // nothing open, or another song's panel: the block is not what answers
+    expect(dropDecision(ev(), null, 't17', why)).toEqual({ do: 'toast' });
+    expect(dropDecision(ev(), 't2', 't17', why)).toEqual({ do: 'ignore' });
+  });
   it('shows the message in the drop zone when macOS blocked the file', () => {
     expect(dropDecision(ev({ readable: false, message: "macOS didn't let Discjockey read this file." }), 't17', 't17'))
       .toEqual({ do: 'message', text: "macOS didn't let Discjockey read this file." });

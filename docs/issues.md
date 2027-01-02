@@ -24,18 +24,6 @@ committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when
   is the person's decision.
 - An open check from an earlier step stays as it was after any replacement, with its words about the file before.
 
-## 68. Removing a folder with an unfinished step says to connect its drive, whatever the step waits for (found by issue 39 phase 6, fix part FX3-E9a, 2027-01-02)
-
-- `folders.PENDING_HERE` ("Connect its drive and open Discjockey again") also answers for a step that waits because the
-  system refused a move (a permission, a file in use). The start's own message names the real cause; this one should not
-  name a drive unless one is away.
-
-## 63. Opening a report or a web page drops the engine's refusal (found by issue 39 phase 6, fix part FX3-W2a1, 2027-01-01)
-
-- `open_report` (`pages/sync/EndScreen.svelte`, `lib/components/ProblemCard.svelte`) and `open_external` (`ExternalLink`,
-  `Button` with a web `href`, `main.ts`, the Library's row menu) are called without reading the answer, so a press can do
-  nothing without a word. "Show in Finder" had the same fault and is fixed (`lib/finder.ts`); the same shape fits here.
-
 ## 59. An away file is said two ways in places (found by issue 39 phase 6, fix part FX3-E2a, 2026-12-24)
 
 - **A watched folder that isn't found is called a drive that isn't connected** outside the upgrade cards, To-do's Missing

@@ -63,7 +63,7 @@
   import { browserClosed, chrome, filterFocus, playlistsAz } from '../stores/chrome';
   import { toasts } from '../stores/toasts';
   import { listen } from '../listen';
-  import { revealInFinder } from '../finder';
+  import { revealInFinder } from '../openers';
   import { count as thousands } from '../format';
   import { getPref } from '../prefs';
   import { COULDNT_SAVE } from '../copy';

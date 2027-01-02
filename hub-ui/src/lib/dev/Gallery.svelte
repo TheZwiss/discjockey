@@ -1610,12 +1610,13 @@
   </section>
 
   <section data-test="gallery-dropzone">
-    {@render head('DropZone', 'Drop a bought file onto its track: idle, dragging over, busy, refused')}
+    {@render head('DropZone', 'Drop a bought file onto its track: idle, dragging over, busy, refused, blocked')}
     <div class="grid2">
       <DropZone trackName="Armin Hermann – Get Naughty" expectedName="Library/Hard_Bounce/Armin Hermann - Get Naughty.wav" />
       <DropZone trackName="Armin Hermann – Get Naughty" over />
       <DropZone trackName="Armin Hermann – Get Naughty" busy fileName="Armin Hermann - Get Naughty.wav" />
       <DropZone trackName="Armin Hermann – Get Naughty" error="macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in System Settings → Privacy & Security → Files and Folders." />
+      <DropZone trackName="Armin Hermann – Get Naughty" blocked="Offline: connect the drive" />
     </div>
   </section>
 </div>

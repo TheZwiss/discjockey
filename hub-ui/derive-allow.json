@@ -262,6 +262,13 @@
   },
   {
    "file": "src/lib/components/MiniPlayer.svelte",
+   "at": "dur",
+   "count": 1,
+   "reason": "player",
+   "why": "SA MiniPlayer: audio playback (plan v2 §8.2, stays)"
+  },
+  {
+   "file": "src/lib/components/MiniPlayer.svelte",
    "at": "frac",
    "count": 1,
    "reason": "player",
@@ -2405,7 +2412,7 @@
   {
    "file": "src/lib/shell/footModel.ts",
    "at": "footPlayer",
-   "count": 5,
+   "count": 7,
    "reason": "player",
    "why": "§8.2 player: the player's state as the foot shows it"
   },

@@ -681,6 +681,12 @@ Phase 1's decisions, with their reasons, are in spec §11 (`docs/2026-10-20-hub-
 before reopening anything. New system-level decisions from phase 2 on go here, newest on top, one entry each:
 **what changed** (block or token), **why** (the reason under safeguard 1), **where it was seen** (shot or page).
 
+- **2027-01-02 · A drop zone that takes no file says only why (issue 39 phase 6).** What: `DropZone` gains `blocked`
+  (the engine's reason): it shows that alone, in readable ink inside the quiet dashed line of a blocked control
+  (`--ctl-line`), carries `aria-disabled`, and a drag doesn't light it; a drop is answered with a problem toast of the
+  same words. Why: "Drag the file here" and the name the file would get promise what the engine refuses, and a drop
+  that changes nothing on screen reads as a dead window. Seen: shot `todo-drop-away`, gallery `gallery-dropzone`.
+
 - **2026-12-08 · A rule in a menu, a confirm with a list and a note (issue 51 G2).** What: `ContextMenu` items gain
   `separator` (a hairline above the item, the menu's own `--popover-line`) and `disabled` (dimmed at `--dim-locked`,
   skipped by the keys); `confirm()` gains `items` (a capped, scrolling list of name and place under the body) and

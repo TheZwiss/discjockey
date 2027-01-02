@@ -38,7 +38,7 @@
   import { view } from '$lib/view';
   import { click as clickSelection, escape as escapeSelection, isSelected, single, type Selection } from '$lib/components/selectionModel';
   import type { LibraryRow, LibrarySort } from '$lib/bridge/types';
-  import { api } from '$lib/bridge/client';
+  import { openExternal } from '$lib/openers';
   import { RemovalFlow } from '$lib/decisions';
   import {
     columnsAt, folderCell, gridColumns, lineTop, moveSelection, centerLine, followSelection, enterPlays, selectedIndex,
@@ -204,7 +204,7 @@
   function onpick(i: RowMenuItem, link: LibraryRow['track_link']): () => void {
     if (i.kind === 'details') return () => pick(() => ondetails());
     if (i.kind === 'finder') return () => pick(onfinder);
-    if (i.kind === 'open') return () => pick(() => { if (link) void api.open_external(link.url); });
+    if (i.kind === 'open') return () => pick(() => { if (link) void openExternal(link.url); });
     if (i.kind === 'removal') return () => pick((id) => { if (i.action) void removal.run(i.action, menuKeys(sel, id, lines)); });
     return () => pick(ontodo);
   }

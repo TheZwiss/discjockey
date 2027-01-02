@@ -32,7 +32,7 @@
   import { onEvent } from '$lib/bridge/events';
   import { toasts } from '$lib/stores/toasts';
   import { NOT_WHILE_SYNC } from '$lib/copy';
-  import { showInFinder } from '$lib/finder';
+  import { showInFinder } from '$lib/openers';
   import { artistTitle } from '$lib/format';
   import {
     Badge, Button, ExternalLink, Hint, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Spectrum,
@@ -237,7 +237,7 @@
               <ExternalLink href={track.buy_links.bandcamp} label="Bandcamp" />
             </div>
           {/if}
-          <BoughtFile {track} />
+          <BoughtFile {track} action={a} />
         </Surface>
       {/if}
     {/each}

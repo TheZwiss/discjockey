@@ -4,7 +4,8 @@ import './lib/styles/base.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { installEventSink } from '$lib/bridge/events';
-import { api, bridgeReady } from '$lib/bridge/client';
+import { bridgeReady } from '$lib/bridge/client';
+import { openExternal } from '$lib/openers';
 import { hub, hubNow, markBooted, refreshHub } from '$lib/stores/hub';
 import { musicGate } from '$lib/musicFolder';
 import { seedRun } from '$lib/stores/run';
@@ -34,7 +35,7 @@ async function boot(): Promise<void> {
     const a = (e.target as Element | null)?.closest?.('a[href^="http"]');
     if (!a) return;
     e.preventDefault();
-    void api.open_external(a.getAttribute('href') ?? '');
+    void openExternal(a.getAttribute('href') ?? '');
   });
   // A dropped file never lands on a track the user doesn't see: only To-do selects.
   onRouteChange((r) => { if (r.name !== 'todo') dropTarget.set(null); });
