@@ -7503,6 +7503,86 @@
         "gone"
       ]
     },
+    "EndList": {
+      "additionalProperties": false,
+      "description": "One list of the end screen of a run.",
+      "properties": {
+        "key": {
+          "description": "Which list: what needs the user, the new files, the Auto-upgrade, the missing songs whose better version went in, the other changes and the rekordbox checks.",
+          "enum": [
+            "needs_you",
+            "added",
+            "auto_upgrade",
+            "placed",
+            "other",
+            "rekordbox"
+          ],
+          "x-shown": false
+        },
+        "parts": {
+          "description": "Its parts, none empty: one; one per playlist folder for `added`, up to three (Upgraded, Still waiting, Couldn't go in) for `auto_upgrade`.",
+          "items": {
+            "$ref": "#/$defs/EndPart"
+          },
+          "type": "array",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "parts"
+      ],
+      "type": "object"
+    },
+    "EndPart": {
+      "additionalProperties": false,
+      "description": "One block of songs the end of a run shows (a playlist folder, \"Upgraded\", \"Needs you\"), or the rows of a section it only counts.",
+      "properties": {
+        "count_text": {
+          "description": "How many: \"3 new tracks\" in `added`, else the number.",
+          "type": "string",
+          "x-shown": true
+        },
+        "key": {
+          "description": "The part's steady name: the list's `key`; `upgraded`, `waiting` or `refused` in `auto_upgrade`; a section's key in `rest`; the folder in `added`.",
+          "type": "string",
+          "x-shown": false
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The folder Show in Finder opens, a path inside the music folder (`added` only); null where there is none.",
+          "x-shown": true
+        },
+        "rows": {
+          "description": "The rows. Those of `lists` carry `cover_url` and `badge`, those of `rest` neither.",
+          "items": {
+            "$ref": "#/$defs/Result"
+          },
+          "type": "array",
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The heading: \"Needs you\", the playlist folder, \"Upgraded\", \"Still waiting\", \"Couldn't go in\", \"Other changes\", \"Check in rekordbox\", the report's section title.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "title_text",
+        "count_text",
+        "path",
+        "rows"
+      ],
+      "type": "object"
+    },
     "ErrorKind": {
       "description": "What kind of error a report line holds (errors: network, qobuz or other; a song nobody has: not_found).",
       "enum": [
@@ -16575,7 +16655,7 @@
     },
     "RunDetail": {
       "additionalProperties": false,
-      "description": "The end screen of a run: its summary, and the rows by section, what needs the user, what changed for rekordbox and the upgrades waiting. Every row with a `track_id` except those of `queued` carries `cover_url`.",
+      "description": "The end screen of a run: its summary, the lists it shows (`lists`) and the rows it only counts (`rest`), which together hold every row of the report once, what changed for rekordbox and the upgrades waiting. Every row with a `track_id` except those of `queued` and `rest` carries `cover_url`.",
       "properties": {
         "auto_upgrade": {
           "anyOf": [
@@ -16654,6 +16734,14 @@
           ],
           "x-shown": true
         },
+        "lists": {
+          "description": "The lists the end screen shows, in its order; one with no song is left out.",
+          "items": {
+            "$ref": "#/$defs/EndList"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "needs_you": {
           "description": "The rows that need the user.",
           "items": {
@@ -16676,6 +16764,14 @@
           "description": "The report's file, relative to the support folder.",
           "type": "string",
           "x-shown": false
+        },
+        "rest": {
+          "description": "The rows it only counts, one part a section: `checked`, `queued`, `skipped`, `recovered`, and the rows that name no song. No covers, no badges.",
+          "items": {
+            "$ref": "#/$defs/EndPart"
+          },
+          "type": "array",
+          "x-shown": true
         },
         "run_id": {
           "description": "The run's id, the report's stamp.",
@@ -16779,6 +16875,8 @@
         "stopped_after",
         "kind",
         "auto_upgrade",
+        "lists",
+        "rest",
         "sections",
         "needs_you",
         "for_rekordbox",

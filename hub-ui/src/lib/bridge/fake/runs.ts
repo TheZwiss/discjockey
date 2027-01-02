@@ -2,8 +2,10 @@
 // `stopped_after`, `still_waiting`, `run_end` and `run_detail`, words.py `run_did_text`, `took_text`, `run_end_title`,
 // `stopped_text` and `waiting_text`; tests/fixtures/parity/sync.json pins them).
 import { minutesLong } from '../../format';
-import type { Result, RunCounts, RunDetail, RunEnd } from '../types';
+import type { EndList, EndPart, Result, RunCounts, RunDetail, RunEnd } from '../types';
 import { SERVICE_TITLES } from './accountWords';
+import { byName, compare } from './library';
+import { fold } from './names';
 import { byQuality, isoLocal, PART_LABELS, PROBLEM_SECTIONS, SECTION_LABELS, type FakeRun, type FakeTrack } from './data';
 
 /** As views.py: the sections of a file that is lossless or lossy when the run got it. */
@@ -129,8 +131,84 @@ export function syncRest(run: FakeRun, runs: FakeRun[]): boolean {
     && !runs.some((r) => r.run_id > run.run_id);
 }
 
-/** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text` and `sync_rest` are added when it
- *  is answered). */
+/** As views.COUNTED_SECTIONS: the rows the end screen only counts. */
+const COUNTED_SECTIONS = ['checked', 'queued', 'skipped', 'recovered'];
+const FILE_FACTS = ['status', 'cutoff_hz', 'source', 'path'] as const;
+
+/** `words.section_title`. */
+const sectionTitle = (section: string): string => {
+  const said = section.replace(/_/g, ' ');
+  return SECTION_LABELS[section] ?? said.charAt(0).toUpperCase() + said.slice(1).toLowerCase();
+};
+const countText = (n: number) => n.toLocaleString('en-US');
+
+/** `views._one_row_a_song`: one row a song, the row `stands` picks of its rows, with the notes of all of them. */
+function oneRowASong(rows: Result[], stands: (mine: Result[]) => Result): Result[] {
+  const songs = new Map<string, Result[]>();
+  for (const r of rows) songs.set(r.track_id!, [...(songs.get(r.track_id!) ?? []), r]);
+  return [...songs.values()].map((mine) => (mine.length === 1 ? mine[0]
+    : { ...stands(mine), note: [...new Set(mine.map((r) => r.note).filter(Boolean))].join(' · ') }));
+}
+
+/** `views.end_lists`: the rows of a run as the end screen lists them and as it only counts them, each in one part. */
+export function endLists(results: Result[], auto: Pick<NonNullable<RunDetail['auto_upgrade']>, 'results'> | null,
+  folderOrder: string[], there: (path: string) => boolean = () => true): { lists: EndList[]; rest: EndPart[] } {
+  const refused = new Set((auto?.results ?? []).filter((x) => x.state === 'refused').map((x) => x.track));
+  const groups = new Map<string, Result[]>();
+  const counted = new Map<string, Result[]>();
+  const files = new Map<string, Result>();   // per song, the result that last gave it a file
+  const push = (into: Map<string, Result[]>, key: string, r: Result) => into.set(key, [...(into.get(key) ?? []), r]);
+  for (const r of results) {
+    const { section, track_id: id } = r;
+    if (id && (NEW_FILE_SECTIONS.includes(section) || UPGRADED_SECTIONS.includes(section))) files.set(id, r);
+    if (!id || COUNTED_SECTIONS.includes(section)) { push(counted, section, r); continue; }
+    push(groups, PROBLEM_SECTIONS.includes(section) ? 'needs_you'
+      : NEW_FILE_SECTIONS.includes(section) ? 'added'
+      : section === 'upgraded' ? 'upgraded'
+      : section === 'upgrade_waits' ? (refused.has(id) ? 'refused' : 'waiting')
+      : section === 'placed_missing' ? 'placed'
+      : section === 'rekordbox_check' ? 'rekordbox' : 'other', r);
+  }
+  const part = (key: string, title_text: string, rows: Result[], count_text = countText(rows.length),
+    path: string | null = null): EndPart => ({ key, title_text, count_text, path, rows });
+  const one = (key: string, title: string): EndPart[] => (groups.has(key) ? [part(key, title, groups.get(key)!)] : []);
+
+  const added = oneRowASong(groups.get('added') ?? [], (mine) => mine[mine.length - 1]).map((r) => {
+    const last = files.get(r.track_id!)!;
+    return last.status && last !== r
+      ? { ...r, ...Object.fromEntries(FILE_FACTS.map((fact) => [fact, last[fact] ?? null])) } as Result : r;
+  });
+  const byFolder = new Map<string, Result[]>();
+  for (const r of [...added].sort((a, b) => compare(byName(a), byName(b)))) push(byFolder, r.folder, r);
+  const rank = (f: string) => { const i = folderOrder.indexOf(f); return i < 0 ? folderOrder.length : i; };
+  const folderParts = [...byFolder.keys()].sort((a, b) => compare([rank(a), fold(a), a], [rank(b), fold(b), b]))
+    .map((folder) => {
+      const rows = byFolder.get(folder)!;
+      const path = `Library/${folder}`;
+      return part(folder, folder || 'Your music', rows, rows.length === 1 ? '1 new track' : `${countText(rows.length)} new tracks`,
+        folder && there(path) ? path : null);
+    });
+
+  const needs = oneRowASong(groups.get('needs_you') ?? [], (mine) => mine.reduce((worst, r) =>
+    (PROBLEM_SECTIONS.indexOf(r.section) < PROBLEM_SECTIONS.indexOf(worst.section) ? r : worst)));
+  const parts: Record<EndList['key'], EndPart[]> = {
+    needs_you: needs.length ? [part('needs_you', 'Needs you', needs)] : [],
+    added: folderParts,
+    auto_upgrade: (['upgraded', 'waiting', 'refused'] as const).flatMap((key) => one(key, PART_LABELS[key])),
+    placed: one('placed', sectionTitle('placed_missing')),
+    other: one('other', 'Other changes'),
+    rekordbox: one('rekordbox', sectionTitle('rekordbox_check')),
+  };
+  const known = Object.keys(SECTION_LABELS);
+  const place = (key: string) => (known.includes(key) ? known.indexOf(key) : known.length);
+  const rest = [...counted.keys()].sort((a, b) => place(a) - place(b))
+    .map((key) => part(key, sectionTitle(key), counted.get(key)!));
+  return { lists: (Object.keys(parts) as EndList['key'][]).filter((key) => parts[key].length)
+    .map((key) => ({ key, parts: parts[key] })), rest };
+}
+
+/** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text`, `sync_rest`, `lists` and `rest`
+ *  are added when it is answered). */
 export function runDetail(id: string, started: Date, duration_s: number, exit_code: number, results: Result[],
   upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
   const sections: Record<string, Result[]> = {};
@@ -140,7 +218,7 @@ export function runDetail(id: string, started: Date, duration_s: number, exit_co
   return {
     run_id: id, id: `report:${id}`, kind: 'sync', started: isoLocal(started),
     finished: isoLocal(new Date(started.getTime() + duration_s * 1000)), duration_s, took_text: tookText(duration_s),
-    exit_code, end: runEnd({ results, exit_code }, after), said: null, counts: runCounts(results),
+    exit_code, end: runEnd({ results, exit_code }, after), said: null, counts: runCounts(results), results,
     stopped_after: after, sections, needs_you: results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id),
     for_rekordbox: { new_files: newFiles.length, folders: [...new Set(newFiles.map((p) => p.slice(0, p.lastIndexOf('/'))))].sort() },
     upgrades_ready, report_md: `reports/${id}.md`, queued: results.filter((r) => r.section === 'queued').length,

@@ -205,6 +205,20 @@ describe('fake backend', () => {
     if (!usage.ok) throw new Error();
     expect(usage.usage!.days).toHaveLength(14);
   });
+  it('a run lists as many songs under "Needs you" and in its new files as it counts, each with its badge', async () => {
+    const f = createFakeBridge('normal');
+    const runs = await f.runs();
+    if (!runs.ok) throw new Error();
+    for (const { run_id } of runs.runs) {
+      const answer = await f.run(run_id);
+      if (!answer.ok) throw new Error();
+      const { lists, rest, counts } = answer.run;
+      const rows = (key: string) => lists.find((l) => l.key === key)?.parts.flatMap((p) => p.rows) ?? [];
+      expect([rows('needs_you').length, rows('added').length]).toEqual([counts.needs_you, counts.added]);
+      expect(lists.flatMap((l) => l.parts.flatMap((p) => p.rows)).every((r) => !!r.badge)).toBe(true);
+      expect(rest.flatMap((p) => p.rows).some((r) => !!r.badge)).toBe(false);
+    }
+  });
   it('the openers answer what they opened', async () => {
     const f = createFakeBridge('normal', { speed: 100 });
     expect(await f.open_external('https://example.com')).toEqual({ ok: true, target: 'https://example.com', opened: true, text: 'Opened https://example.com.' });

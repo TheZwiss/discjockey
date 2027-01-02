@@ -2329,6 +2329,27 @@ def run_did_text(counts: Mapping) -> str:
     return _run_did(counts) or "nothing changed"
 
 
+# the lists of a run's end screen (`views.end_lists`): the ones the report's sections don't name
+NEEDS_YOU = "Needs you"
+OTHER_CHANGES = "Other changes"
+YOUR_MUSIC = "Your music"  # the heading of the new files that are in no playlist folder
+
+
+def new_tracks(n: int) -> str:
+    """"1 new track", "1,240 new tracks"."""
+    return plural(n, "1 new track", "{n:,} new tracks")
+
+
+def both_notes(notes: Sequence[str]) -> str:
+    """The notes of the rows of one song, said as one line, each once."""
+    return " · ".join(dict.fromkeys(n for n in notes if n))
+
+
+def section_title(section: str) -> str:
+    """The title of a report section; one this version does not know is said from its key."""
+    return dict(report.SECTIONS).get(section) or section.replace("_", " ").capitalize()
+
+
 def history_run_text(kind: str, state: str, counts: Mapping, line: str | None) -> str:
     """A run's line in `history`: what it did, "Sync: 3 added, 1 needs you". A run that stopped or crashed is headed by
     how it ended ("Sync stopped: 3 added"), and so is one with problems that its parts don't name ("Sync finished with

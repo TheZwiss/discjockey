@@ -679,7 +679,8 @@ next run picks it up and takes the place of the lossy copy. When a lossless vers
 waiting for a track, the list says so.
 
 **In the Terminal:** `discjockey report list [--since today|yesterday|3d|12h|2026-11-20]` lists the reports of past
-syncs, newest first, and `report show <id>|last` shows one. `batch list [--since ...]` lists the batches Discjockey made
+syncs, newest first, and `report show <id>|last` shows one, in
+the lists the window's end screen shows. `batch list [--since ...]` lists the batches Discjockey made
 (upgrades, AIFF, tidy-ups), newest first, with the same `--since` words. `history [--since ...]` is the one list of what
 changed (syncs, batches and single steps such as hiding a song), newest first, and for each entry the command that undoes
 it or the words that say why nothing does (a sync's downloads, for one, stay).

@@ -174,8 +174,9 @@ export type FakeImport = {
 };
 export const emptyImport = (): FakeImport => ({ folders: [], nextId: 2, unreadable: [], stopped: false, skipped: false,
   questions: [], duplicates: [], deferred: 0, phase: null });
-/** A run as the fake keeps it: `when_text` is said when it is answered, since it follows the fake's clock. */
-export type FakeRun = Omit<RunDetail, 'when_text' | 'sync_rest'>;
+/** A run as the fake keeps it: its report's rows in the order they came, and what follows from them when it is answered
+ *  (`when_text` follows the fake's clock, `lists` and `rest` the covers and the folders of that moment). */
+export type FakeRun = Omit<RunDetail, 'when_text' | 'sync_rest' | 'lists' | 'rest'> & { results: Result[] };
 export type FakePlaylist = { folder: string; link: string; enabled: boolean; info: PlaylistInfo | null };
 export type FakeState = {
   scenario: string;
@@ -849,10 +850,35 @@ export function result(section: string, t: { folder: string; artist: string; tit
     source: null, cutoff_hz: null, path: null, error_kind: null, ...more };
 }
 export const PROBLEM_SECTIONS = ['missing', 'errors', 'conflicts', 'ambiguous'];
-/** report.SECTIONS (the titles the window reads) and report.PART_LABELS: fake/auto.test.ts pins them against report.py */
+/** report.SECTIONS and report.PART_LABELS: fake/auto.test.ts pins them against report.py */
 export const SECTION_LABELS: Record<string, string> = {
-  upgraded: 'Upgraded (your cues stayed)', upgrade_waits: 'Upgrades still waiting',
+  new_lossless: 'New lossless tracks',
+  new_not_lossless: 'New tracks that are not lossless',
+  fake: 'Fake lossless (the Qobuz file is really lossy)',
+  upgrade_ready: 'Better version found, waiting for you',
+  swapped: 'Swapped in the better version (cue points stay)',
   placed_missing: 'Better versions put in (their files were missing)',
+  added_new: 'Better version added as a new file',
+  upgraded: 'Upgraded (your cues stayed)',
+  upgrade_waits: 'Upgrades still waiting',
+  converted: 'Converted to AIFF (your cues stayed)',
+  renamed: 'Given its clean name (your cues stayed)',
+  discarded: 'Better versions you discarded',
+  checked: 'Looked for a better version, nothing yet',
+  bought: 'Bought files added',
+  replaced: 'Replaced with another version you picked',
+  rejected: 'Marked as the wrong song (searched again next run)',
+  hidden: 'Hidden from the to-do list',
+  unhidden: 'Back on the to-do list',
+  redownloaded: 'Downloaded again (its file was missing)',
+  dropped: 'No longer in any playlist (nothing is deleted)',
+  missing: 'Not found anywhere',
+  queued: 'Waiting for the next run',
+  ambiguous: 'Several files could be this track, nothing done',
+  skipped: 'Skipped playlist items',
+  rekordbox_check: 'Check in rekordbox',
+  recovered: 'Finished from an interrupted run',
+  errors: 'Errors (tried again next run)',
 };
 export const PART_LABELS: RunDetail['part_labels'] = { upgraded: 'Upgraded', waiting: 'Still waiting', refused: "Couldn't go in" };
 export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {

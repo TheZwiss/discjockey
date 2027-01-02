@@ -47,7 +47,7 @@ import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, to
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { resultBadge, secondsLeftText, withWords } from './runWords';
-import { runDetail, syncRest } from './runs';
+import { endLists, runDetail, syncRest } from './runs';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -1139,9 +1139,14 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const shown = (x: Result) => x.track_id && x.section !== 'queued'
         ? { ...x, badge: resultBadge(x), cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
       const sections = Object.fromEntries(Object.entries(r.sections).map(([k, v]) => [k, v.map(shown)]));
-      return ok({ run: { ...r, when_text: runWhenNow(r.started), sync_rest: syncRest(r, s.runs), sections,
-        needs_you: r.needs_you.map(shown),
-        queued: r.sections.queued?.length ?? 0, folder_order: folderList(s).map((f) => f.folder) } });
+      const order = folderList(s).map((f) => f.folder);
+      // like the hub: a folder of the music folder is there to be opened when a file sits in it
+      const { lists, rest } = endLists(r.results, r.auto_upgrade, order,
+        (path) => s.tracks.some((t) => pathOf(t)?.startsWith(`${path}/`)));
+      const { results: _filed, ...held } = r;
+      return ok({ run: { ...held, when_text: runWhenNow(r.started), sync_rest: syncRest(r, s.runs), sections,
+        needs_you: r.needs_you.map(shown), queued: r.sections.queued?.length ?? 0, folder_order: order, rest,
+        lists: lists.map((l) => ({ ...l, parts: l.parts.map((p) => ({ ...p, rows: p.rows.map(shown) })) })) } });
     },
     async spectrum(track_id: string, which: Which) {
       const t = track(track_id);

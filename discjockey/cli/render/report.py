@@ -2,23 +2,47 @@
 run says how it ended in words (what its `end` holds, without the state's key; a crashed run with its problem as the
 note), the report's id is printed once and a row's badge by its words alone. The run summary carries the id twice, bare
 (`run_id`, the file's stem) and as the id commands take (`id`, `report:<stamp>`); the page keeps `id`. A badge's colour
-and picture are how the window draws it, and `sync_rest` its button. `--verbose` prints all of it."""
+and picture and a row's cover are how the window draws it, and `sync_rest` its button.
+
+A run's rows (`lists` and `rest`) are a section each part, headed by its title and count, with the folder Show in Finder
+opens; what says the same rows a second time (`sections`, `needs_you`) and the words and orders the headings already
+hold are left out. `--verbose` prints all of it."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 
 from ... import words
 from . import generic
-from .layout import Page
+from .layout import Page, Row, Section
 
 HIDDEN = ("run_id",  # the same fact as `id`, without its kind
-          "sync_rest")  # the window's button; the note says what waits
+          "sync_rest",  # the window's button; the note says what waits
+          # said by the parts of `lists` and `rest`: the rows again, their headings' words and order, their counts
+          "sections", "needs_you", "section_labels", "part_labels", "folder_order", "queued", "for_rekordbox",
+          "lists", "rest")  # printed by `_parts`
 BADGE_DRAWING = ("tone", "quality", "picture")  # a person reads the badge's `text` and `line_text`
 
 
-def _row(row: Mapping) -> Mapping:
-    badge = row.get("badge")
-    return {**row, "badge": {k: v for k, v in badge.items() if k not in BADGE_DRAWING}} if badge else row
+def _row(row: Mapping, without: Collection[str] = ()) -> Mapping:
+    shown = {k: v for k, v in row.items() if k != "cover_url" and k not in without}
+    if badge := shown.get("badge"):
+        shown["badge"] = {k: v for k, v in badge.items() if k not in BADGE_DRAWING}
+    return shown
+
+
+def _parts(run: Mapping, limit: int, offset: int) -> list[Section]:
+    """The run's rows: a section for each part of its lists, then one for each part it only counts (whose rows all are
+    of the section in the heading)."""
+    parts = [(part, ()) for found in run.get("lists", ()) for part in found["parts"]]
+    parts += [(part, ("section",)) for part in run.get("rest", ())]
+    out = []
+    for part, without in parts:
+        sections = generic.object_list([_row(r, without) for r in part["rows"]],
+                                       f"Run › {part['title_text']} ({part['count_text']})", False, limit, offset)
+        if part["path"]:
+            sections[0].rows = [Row("Folder", part["path"])]
+        out += sections
+    return out
 
 
 def _ended(run: Mapping) -> dict:
@@ -36,10 +60,6 @@ def _run(run: Mapping) -> dict:
             out.update(_ended(run))
         elif key not in HIDDEN:
             out[key] = value
-    if "sections" in out:
-        out["sections"] = {key: [_row(r) for r in rows] for key, rows in out["sections"].items()}
-    if "needs_you" in out:
-        out["needs_you"] = [_row(r) for r in out["needs_you"]]
     return out
 
 
@@ -53,5 +73,10 @@ def _shown(value: object) -> object:
 def page(payload: Mapping, *, message: str | None = None, verbose: bool = False, limit: int = generic.DEFAULT_LIMIT,
          offset: int = 0) -> Page:
     """The report as the generic page, without what is said twice or only drawn (all of it with `--verbose`)."""
-    shown = payload if verbose else {key: _shown(value) for key, value in payload.items()}
-    return generic.page(shown, message=message, verbose=verbose, limit=limit, offset=offset)
+    if verbose:
+        return generic.page(payload, message=message, verbose=verbose, limit=limit, offset=offset)
+    page = generic.page({key: _shown(value) for key, value in payload.items()}, message=message, limit=limit,
+                        offset=offset)
+    if run := payload.get("run"):
+        page.sections += _parts(run, limit, offset)
+    return page

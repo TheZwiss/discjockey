@@ -524,11 +524,102 @@ def runs(reports: list[tuple[str, dict]], today: date) -> list[dict]:
     return [run_summary(rid, data, today) for rid, data in sorted(reports, key=lambda r: r[0], reverse=True)]
 
 
+# the sections whose rows the end screen only counts
+COUNTED_SECTIONS = frozenset({"checked", "queued", "skipped", "recovered"})
+# the file facts a new song's row takes from the last file its run gave it, as `run_counts` counts the quality by it
+FILE_FACTS = ("status", "cutoff_hz", "source", "path")
+
+
+def _one_row_a_song(rows: Sequence[Mapping], stands: Callable[[Sequence[Mapping]], Mapping]) -> list[dict]:
+    """`rows` with one row per song, where the first of them stood: the row `stands` picks of a song's rows, with the
+    notes of all of them."""
+    songs: dict[str, list[Mapping]] = {}
+    for r in rows:
+        songs.setdefault(r["track_id"], []).append(r)
+    return [mine[0] if len(mine) == 1
+            else {**stands(mine), "note": words.both_notes([r.get("note") or "" for r in mine])}
+            for mine in songs.values()]
+
+
+def _worst(rows: Sequence[Mapping]) -> Mapping:
+    """The row that says a song's worst problem: the first of `PROBLEM_SECTIONS` it has."""
+    return min(rows, key=lambda r: PROBLEM_SECTIONS.index(r["section"]))
+
+
+def end_lists(results: Sequence[Mapping], auto: Mapping | None, folder_order: Sequence[str],
+              there: Callable[[str], bool] = lambda path: True) -> tuple[list[dict], list[dict]]:
+    """The rows of a run as the end screen shows them (the shapes `EndList`, in the screen's order, and `EndPart`, the
+    rows it only counts): each row of the report is in one part. A song has one row under "Needs you" and one in the new
+    files, as the counts say it once. `auto`: the run's Auto-upgrade block, which says which waiting songs were refused.
+    `folder_order`: the playlist folders in playlists.txt order; `there`: whether a folder of the music folder is on the
+    disk."""
+    refused = {x.get("track") for x in (auto or {}).get("results") or [] if x.get("state") == "refused"}
+    groups: dict[str, list] = {}
+    counted: dict[str, list] = {}
+    files: dict[str, Mapping] = {}  # per song, the result that last gave it a file, as `run_counts`
+    for r in results:
+        section, song = r.get("section") or "", r.get("track_id")
+        if song and section in (*NEW_FILE_SECTIONS, *UPGRADED_SECTIONS):
+            files[song] = r
+        if not song or section in COUNTED_SECTIONS:
+            counted.setdefault(section, []).append(r)
+            continue
+        if section in PROBLEM_SECTIONS:
+            name = "needs_you"
+        elif section in NEW_FILE_SECTIONS:
+            name = "added"
+        elif section == "upgraded":
+            name = "upgraded"
+        elif section == "upgrade_waits":
+            name = "refused" if song in refused else "waiting"
+        else:
+            name = {"placed_missing": "placed", "rekordbox_check": "rekordbox"}.get(section, "other")
+        groups.setdefault(name, []).append(r)
+
+    def part(key: str, title: str, rows: list, count: str | None = None, path: str | None = None) -> dict:
+        return {"key": key, "title_text": title, "count_text": count or words.count(len(rows)), "path": path,
+                "rows": rows}
+
+    added = []
+    for r in _one_row_a_song(groups.get("added", []), lambda mine: mine[-1]):
+        last = files[r["track_id"]]
+        if last.get("status") and last is not r:
+            r = {**r, **{fact: last.get(fact) for fact in FILE_FACTS}}
+        added.append(r)
+    by_folder: dict[str, list] = {}
+    for r in sorted(added, key=SORTS["artist"]):
+        by_folder.setdefault(r.get("folder") or "", []).append(r)
+    rank = {folder: i for i, folder in enumerate(folder_order)}
+    folder_parts = []
+    for folder in sorted(by_folder, key=lambda f: (rank.get(f, len(rank)), fold(f), f)):
+        path = f"Library/{folder}"
+        folder_parts.append(part(folder, folder or words.YOUR_MUSIC, by_folder[folder],
+                                 words.new_tracks(len(by_folder[folder])),
+                                 path if folder and there(path) else None))
+
+    needs = _one_row_a_song(groups.get("needs_you", []), _worst)
+    parts = {
+        "needs_you": [part("needs_you", words.NEEDS_YOU, needs)] if needs else [],
+        "added": folder_parts,
+        "auto_upgrade": [part(key, PART_LABELS[key], groups[key]) for key in PART_LABELS if key in groups],
+        "placed": [part("placed", words.section_title("placed_missing"), groups["placed"])] if "placed" in groups else [],
+        "other": [part("other", words.OTHER_CHANGES, groups["other"])] if "other" in groups else [],
+        "rekordbox": ([part("rekordbox", words.section_title("rekordbox_check"), groups["rekordbox"])]
+                      if "rekordbox" in groups else []),
+    }
+    known = [key for key, _ in SECTIONS]
+    rest = [part(key, words.section_title(key), rows)
+            for key, rows in sorted(counted.items(), key=lambda kv: known.index(kv[0]) if kv[0] in known else len(known))]
+    return [{"key": key, "parts": found} for key, found in parts.items() if found], rest
+
+
 def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | None = None,
-               folder_order: list[str] | None = None, synced_since: Callable[[], bool] = lambda: False) -> dict:
-    """The end screen of a run: totals, what needs the user, what changed for rekordbox, upgrades waiting. Every row
-    that is shown one by one (not the tracks still waiting) gets its `badge`, and its `cover_url` with `cover`;
-    `folder_order`: the playlist folders in playlists.txt order, for the groups. `section_labels`: the report's own title
+               folder_order: list[str] | None = None, synced_since: Callable[[], bool] = lambda: False,
+               folder_there: Callable[[str], bool] = lambda path: True) -> dict:
+    """The end screen of a run: totals, its lists and the rows it only counts (`end_lists`), what changed for rekordbox,
+    upgrades waiting. Every row that is shown one by one (not the tracks still waiting, not those of `rest`) gets its
+    `badge`, and its `cover_url` with `cover`; `folder_order`: the playlist folders in playlists.txt order, for the
+    groups; `folder_there`: whether a folder of the music folder is on the disk. `section_labels`: the report's own title
     of every section (`report.SECTIONS`) and `part_labels` the titles of the Auto-upgrade parts that hold more than one
     section (`report.PART_LABELS`), so the window prints the engine's words. `said`: a crashed run's problem, in the
     words of its job's end. `synced_since`: whether a sync ran after this run, asked only when the rest of a stopped
@@ -541,7 +632,9 @@ def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | N
             row["cover_url"] = cover(r["track_id"], state["tracks"].get(r["track_id"]))
         return row
 
-    results = [shown(r) for r in data.get("results") or []]
+    raw = data.get("results") or []
+    results = [shown(r) for r in raw]
+    made = {id(r): row for r, row in zip(raw, results)}  # a row the lists hold as it came is decorated once
     sections: dict[str, list] = {}
     for r in results:
         sections.setdefault(r.get("section"), []).append(r)
@@ -549,7 +642,10 @@ def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | N
     new_files = [r["path"] for r in results if r.get("section") in NEW_FILE_SECTIONS and r.get("path")]
     folders = sorted({p.rsplit("/", 1)[0] for p in new_files})
     summary = run_summary(run_id, data, today)
-    return {**summary, "sections": sections, "needs_you": needs,
+    lists, rest = end_lists(raw, summary["auto_upgrade"], folder_order or [], folder_there)
+    for part in (p for found in lists for p in found["parts"]):
+        part["rows"] = [made.get(id(r)) or shown(r) for r in part["rows"]]
+    return {**summary, "lists": lists, "rest": rest, "sections": sections, "needs_you": needs,
             "said": words.problem_words("crashed", CRASH_MESSAGE, None) if data.get("crashed") else None,
             "sync_rest": summary["end"]["state"] == "stopped" and still_waiting(results) > 0 and not synced_since(),
             "for_rekordbox": {"new_files": len(new_files), "folders": folders},

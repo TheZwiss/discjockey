@@ -2082,7 +2082,8 @@ class HubApi:
                 raise OpProblem("That run report is not there any more.", "refused")
         return {"run": views.run_detail(text, found, self._state(), self._today(),
                                         cover=self._cover(self._images(self._plan())), folder_order=self._folders(),
-                                        synced_since=functools.partial(self._synced_since, text))}
+                                        synced_since=functools.partial(self._synced_since, text),
+                                        folder_there=lambda rel: (self._paths.root / rel).is_dir())}
 
     @bridge
     def spectrum(self, track_id: str, which: str = "current") -> dict:

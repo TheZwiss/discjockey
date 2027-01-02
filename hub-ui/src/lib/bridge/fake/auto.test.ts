@@ -476,6 +476,8 @@ describe('the fake\'s labels and words are the engine\'s', () => {
   const py = readFileSync(fileURLToPath(new URL('../../../../../discjockey/report.py', import.meta.url)), 'utf8');
   it('section_labels and part_labels of a run (report.SECTIONS, report.PART_LABELS)', () => {
     for (const [key, label] of Object.entries(SECTION_LABELS)) expect(py).toContain(`("${key}", "${label}")`);
+    const sections = py.slice(py.indexOf('SECTIONS = ['), py.indexOf(']', py.indexOf('SECTIONS = [')));
+    expect(Object.keys(SECTION_LABELS)).toEqual([...sections.matchAll(/\("(\w+)",/g)].map((x) => x[1]));
     for (const [key, label] of Object.entries(PART_LABELS)) expect(py).toContain(`"${key}": ${JSON.stringify(label)}`);
   });
 });

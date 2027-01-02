@@ -15,7 +15,7 @@ const run = (results: Result[], extra: Partial<RunDetail> = {}): RunDetail => {
     when_text: 'Today 21:23', duration_s: 1440, took_text: '24 min', exit_code: 0, stopped_after: null,
     end: { state: 'finished', title_text: 'Sync finished', note_text: null }, said: null, sync_rest: false,
     counts: { lossless: 0, lossy: 0, problems: 0, moved: 0, added: 0, by_quality: null, upgraded: 0, needs_you: 0, not_found: 0 },
-    auto_upgrade: null, sections, needs_you: results.filter((x) => ['missing', 'errors'].includes(x.section)),
+    auto_upgrade: null, lists: [], rest: [], sections, needs_you: results.filter((x) => ['missing', 'errors'].includes(x.section)),
     for_rekordbox: { new_files: 0, folders: [] }, upgrades_ready: 0, report_md: '', queued: 0,
     folder_order: ['Hard_Bounce', 'Powertrance', 'Bouncy'],
     section_labels: { placed_missing: 'Better versions put in (their files were missing)' },

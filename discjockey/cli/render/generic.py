@@ -409,7 +409,7 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
                 continue  # nothing is kept from starting
             out += _sections(value, name, (), verbose, limit, offset)
         elif _is_object_list(value):
-            out += _object_list(value, name, verbose, limit, offset)
+            out += object_list(value, name, verbose, limit, offset)
     return out
 
 
@@ -465,7 +465,7 @@ BELOW = "below"  # a table cell whose value is printed under the table (a column
 IDENT_WIDTH = 40  # a longer word (a link, a path) does not name a row in a heading
 
 
-def _object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, offset: int) -> list[Section]:
+def object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, offset: int) -> list[Section]:
     """A list of objects as a table named `name`: an object of only scalars is columns (`Removal action`), and what a row
     nests deeper (an object of objects, a list of objects) is printed under the table as sections headed `name › the
     row's first two short words › the field`. A field every row nests is not a column; one only some rows nest is, and
@@ -489,7 +489,7 @@ def _object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, 
             if isinstance(value, Mapping) and value:
                 out += _sections(value, f"{heading} › {label(key)}", (), verbose, 0, 0)
             elif _is_object_list(value):
-                out += _object_list(value, f"{heading} › {label(key)}", verbose, 0, 0)
+                out += object_list(value, f"{heading} › {label(key)}", verbose, 0, 0)
     return out
 
 

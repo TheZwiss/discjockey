@@ -1,7 +1,9 @@
 import copy
+import json
 import unicodedata
 from dataclasses import replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 
 import time
@@ -535,6 +537,98 @@ def test_run_detail_gives_each_row_shown_one_by_one_its_badge_and_leaves_the_rep
     assert [r["badge"]["text"] for r in d["needs_you"]] == ["NOT FOUND", "NO INTERNET"]
     assert "badge" not in d["sections"]["queued"][0] and "badge" not in d["sections"]["recovered"][0]
     assert data == stored
+
+
+# the part of the end screen a row of each section stands in, when it names a song: (list or "rest", part)
+END_PART_OF = {
+    "new_lossless": ("added", "A"), "new_not_lossless": ("added", "A"), "fake": ("added", "A"),
+    "added_new": ("added", "A"), "bought": ("added", "A"), "replaced": ("added", "A"), "redownloaded": ("added", "A"),
+    "missing": ("needs_you", "needs_you"), "errors": ("needs_you", "needs_you"),
+    "ambiguous": ("needs_you", "needs_you"),
+    "upgraded": ("auto_upgrade", "upgraded"), "upgrade_waits": ("auto_upgrade", "waiting"),
+    "placed_missing": ("placed", "placed"),
+    "upgrade_ready": ("other", "other"), "swapped": ("other", "other"), "converted": ("other", "other"),
+    "renamed": ("other", "other"), "discarded": ("other", "other"), "rejected": ("other", "other"),
+    "hidden": ("other", "other"), "unhidden": ("other", "other"), "dropped": ("other", "other"),
+    "rekordbox_check": ("rekordbox", "rekordbox"),
+    "checked": ("rest", "checked"), "queued": ("rest", "queued"), "skipped": ("rest", "skipped"),
+    "recovered": ("rest", "recovered"),
+}
+
+
+def _row(section, track_id="t1", **kw):
+    return {"section": section, "folder": "A", "artist": "X", "title": "1", "track_id": track_id, "note": "", **kw}
+
+
+def _places(lists, rest):
+    """(list or "rest", part, row) of every row the two answers hold."""
+    return [(found["key"], part["key"], r) for found in lists for part in found["parts"] for r in part["rows"]] + [
+        ("rest", part["key"], r) for part in rest for r in part["rows"]]
+
+
+@pytest.mark.parametrize("section", [key for key, _ in report.SECTIONS])
+@pytest.mark.parametrize("song", ["t1", None])
+def test_a_row_of_every_section_stands_in_exactly_one_part(section, song):
+    row = _row(section, song)
+    placed = _places(*views.end_lists([row], None, ["A"]))
+    assert placed == [(*(END_PART_OF[section] if song else ("rest", section)), row)]
+
+
+def test_a_row_of_a_section_this_version_does_not_know_is_listed():
+    assert _places(*views.end_lists([_row("new_kind")], None, []))[0][:2] == ("other", "other")
+    lists, rest = views.end_lists([_row("new_kind", None)], None, [])
+    assert (lists, [(p["key"], p["title_text"]) for p in rest]) == ([], [("new_kind", "New kind")])
+
+
+def _reports_of_the_tests():
+    """The rows of the reports this file and the parity cases have, each once as a run's report."""
+    yield REPORT["results"]
+    for path in sorted((Path(__file__).parent / "fixtures" / "parity").glob("*.json")):
+        for case in json.loads(path.read_text("utf-8"))["cases"]:
+            if case["fn"] in ("end_lists", "run_counts", "stopped_after"):
+                yield case["args"][0]
+            elif case["fn"] == "run_end":
+                yield case["args"][0]["results"]
+
+
+def test_the_lists_have_as_many_rows_as_the_counts_say():
+    seen = 0
+    for rows in _reports_of_the_tests():
+        rows = [{"folder": "", "artist": "", "title": "", "note": "", **r} for r in rows]
+        lists, _ = views.end_lists(rows, None, [])
+        counted = views.run_counts(rows)
+        got = {found["key"]: sum(len(p["rows"]) for p in found["parts"]) for found in lists}
+        assert (got.get("needs_you", 0), got.get("added", 0)) == (counted["needs_you"], counted["added"]), rows
+        seen += 1
+    assert seen > 20
+
+
+def test_run_detail_decorates_the_rows_of_the_lists_and_not_those_it_only_counts():
+    rows = REPORT["results"] + [{**_row("queued", "t7"), "artist": "X"}]
+    d = views.run_detail("x", {**REPORT, "results": rows}, state(), TODAY, cover=lambda tid, e: f"cover/{tid}")
+    listed = [r for found in d["lists"] for p in found["parts"] for r in p["rows"]]
+    assert [found["key"] for found in d["lists"]] == ["needs_you", "added", "other"]
+    assert all(r["cover_url"] == f"cover/{r['track_id']}" and r["badge"]["text"] for r in listed)
+    assert [p["key"] for p in d["rest"]] == ["queued", "recovered"]
+    assert not any("badge" in r or "cover_url" in r for p in d["rest"] for r in p["rows"])
+
+
+def test_a_new_songs_row_is_badged_by_the_file_it_has_at_the_end_of_the_run():
+    rows = [_row("new_not_lossless", status="not_lossless", cutoff_hz=16000),
+            _row("upgraded", status="lossless", cutoff_hz=None)]
+    d = views.run_detail("x", {"exit_code": 0, "results": rows}, state(), TODAY)
+    added, upgraded = d["lists"]
+    assert (added["key"], added["parts"][0]["rows"][0]["badge"]["text"]) == ("added", "LOSSLESS")
+    assert d["counts"]["by_quality"]["lossless"] == 1 and upgraded["key"] == "auto_upgrade"
+
+
+def test_show_in_finder_opens_only_a_folder_that_is_there():
+    rows = [_row("new_lossless", "t1"), _row("new_lossless", "t2", folder="Gone"),
+            _row("new_lossless", "t3", folder="")]
+    d = views.run_detail("x", {"exit_code": 0, "results": rows}, state(), TODAY, folder_order=["A", "Gone"],
+                         folder_there=lambda path: path == "Library/A")
+    assert [(p["title_text"], p["path"]) for p in d["lists"][0]["parts"]] == [
+        ("A", "Library/A"), ("Gone", None), ("Your music", None)]
 
 
 def test_every_report_section_gives_a_badge_with_a_text():
@@ -2638,8 +2732,6 @@ def test_a_qobuz_keyed_ambiguous_song_shows_on_the_todo_and_in_the_preview_under
 
 
 # --- the import: questions, duplicates, own songs, watched folders (plan library stage 4, group 5) ---
-
-from pathlib import Path
 
 from discjockey.models import DupFile, DuplicateGroup, ImportCounts, Question, WatchedFolder
 

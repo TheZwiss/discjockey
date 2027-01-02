@@ -718,8 +718,10 @@ export function libraryTarget(view: LibraryView, key: string | null, playlists: 
 }
 
 // ---------- library() (views.library) ----------
-type Key = string | number | boolean | Key[];
-function compare(a: Key, b: Key): number {
+export type Key = string | number | boolean | Key[];
+/** The Library's order by name (views.SORTS' "artist"). */
+export const byName = (r: { artist: string; title: string }): Key => [fold(r.artist), fold(r.title)];
+export function compare(a: Key, b: Key): number {
   if (Array.isArray(a) && Array.isArray(b)) {
     for (let i = 0; i < Math.min(a.length, b.length); i++) {
       const c = compare(a[i], b[i]);
@@ -731,7 +733,7 @@ function compare(a: Key, b: Key): number {
 }
 const SORTS: Record<string, (r: LibraryRow) => Key> = {
   title: (r) => fold(r.title),
-  artist: (r) => [fold(r.artist), fold(r.title)],
+  artist: byName,
   length: (r) => r.duration_s,
   source: (r) => r.source_name ?? '',
   quality: (r) => (r.sound_checked ? QUALITIES.indexOf(r.quality) : QUALITIES.length),

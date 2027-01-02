@@ -2488,6 +2488,43 @@ export type RunSummary = {
   /** The run's Auto-upgrade phase and its one-line account; null when the switch was off for the run. */
   auto_upgrade: RunAutoUpgrade | null;
 };
+/**
+ * One block of songs the end of a run shows (a playlist folder, "Upgraded", "Needs you"), or the rows of a
+ * section it only counts.
+ */
+export type EndPart = {
+  /**
+   * The part's steady name: the list's `key`; `upgraded`, `waiting` or `refused` in `auto_upgrade`; a
+   * section's key in `rest`; the folder in `added`.
+   */
+  key: string;
+  /**
+   * The heading: "Needs you", the playlist folder, "Upgraded", "Still waiting", "Couldn't go in", "Other
+   * changes", "Check in rekordbox", the report's section title.
+   */
+  title_text: string;
+  /** How many: "3 new tracks" in `added`, else the number. */
+  count_text: string;
+  /**
+   * The folder Show in Finder opens, a path inside the music folder (`added` only); null where there is none.
+   */
+  path: string | null;
+  /** The rows. Those of `lists` carry `cover_url` and `badge`, those of `rest` neither. */
+  rows: Result[];
+};
+/** One list of the end screen of a run. */
+export type EndList = {
+  /**
+   * Which list: what needs the user, the new files, the Auto-upgrade, the missing songs whose better version
+   * went in, the other changes and the rekordbox checks.
+   */
+  key: 'needs_you' | 'added' | 'auto_upgrade' | 'placed' | 'other' | 'rekordbox';
+  /**
+   * Its parts, none empty: one; one per playlist folder for `added`, up to three (Upgraded, Still waiting,
+   * Couldn't go in) for `auto_upgrade`.
+   */
+  parts: EndPart[];
+};
 /** What a run changed for rekordbox. */
 export type RunDetailForRekordbox = {
   /** New files the run put in the library. */
@@ -2505,11 +2542,18 @@ export type RunPartLabels = {
   refused: string;
 };
 /**
- * The end screen of a run: its summary, and the rows by section, what needs the user, what changed for
- * rekordbox and the upgrades waiting. Every row with a `track_id` except those of `queued` carries
- * `cover_url`.
+ * The end screen of a run: its summary, the lists it shows (`lists`) and the rows it only counts (`rest`),
+ * which together hold every row of the report once, what changed for rekordbox and the upgrades waiting. Every
+ * row with a `track_id` except those of `queued` and `rest` carries `cover_url`.
  */
 export type RunDetail = RunSummary & {
+  /** The lists the end screen shows, in its order; one with no song is left out. */
+  lists: EndList[];
+  /**
+   * The rows it only counts, one part a section: `checked`, `queued`, `skipped`, `recovered`, and the rows
+   * that name no song. No covers, no badges.
+   */
+  rest: EndPart[];
   /** The report's rows by section (`report.SECTIONS`). */
   sections: Record<string, Result[]>;
   /** The rows that need the user. */

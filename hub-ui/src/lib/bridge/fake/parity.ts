@@ -14,7 +14,7 @@ import { neverTitle } from './switches';
 import { lastEvents } from './replay';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
-import type { RemovalPreview, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
+import type { RemovalPreview, Result, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, playlistsCount,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -44,7 +44,7 @@ import { howMany } from './plan';
 import { doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
   secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
-import { runCounts, runDidText, runEnd, stoppedAfter, stoppedText, tookText, waitingText } from './runs';
+import { endLists, runCounts, runDidText, runEnd, stoppedAfter, stoppedText, tookText, waitingText } from './runs';
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
@@ -106,6 +106,11 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   result_badge: resultBadge,
   // what a run did, counted once (V6.7/V6.8, E7d1a)
   run_counts: runCounts,
+  // a run's rows as the end screen lists and counts them (V6.7/V6.8, E7d3a)
+  end_lists: (results: Result[], auto: Parameters<typeof endLists>[1], order: string[]) => {
+    const { lists, rest } = endLists(results, auto, order);
+    return [lists, rest];
+  },
   run_did_text: runDidText,
   stopped_after: stoppedAfter,
   took_text: tookText,

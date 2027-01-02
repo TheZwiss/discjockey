@@ -499,7 +499,18 @@ Shape: `WhatIf` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey he
 
 `runs(since?)` → `Runs` (`{"runs": [RunSummary, newest first]}`); `since` (an ISO time, the command line's `--since` after it resolved the word) keeps the runs that started at or after it, a run with no readable time is kept; the window sends none. `run(run_id)` (the command line also says `report:<id>` or `last`, the newest report that reads) → `RunAnswer` (`{"run": RunDetail}`), the end screen; it reads that one report file, and an id with no report file, or one whose file does not read, is `refused`. `RunSummary.end` says how a run ended (`views.run_end`; the first that fits of `crashed`, `stopped`, `problems`, `nothing`, `finished`); `RunDetail.said` is a crashed run's problem in the words of its `JobFinished.said`. `RunDetail.sync_rest`: a stopped run whose songs the next sync takes up (not the ones left out or over a daily limit) and after which no sync has filed a report; only then are the report files filed after it read too (an Auto-upgrade alone takes none of those songs; a file that does not read counts as a sync).
 Shape: `RunAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
-Every row with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null) and
+`RunDetail.lists` (`views.end_lists`) is the end screen's lists in its order, each a list of `EndPart`s (`title_text`,
+`count_text`, `path`, `rows`), one with no song left out; `RunDetail.rest` is the parts the screen only counts. Every row
+of the report is in exactly one part. `needs_you`: the rows of `PROBLEM_SECTIONS` with a song, one a song (its worst
+problem's row, the notes of all), so as many as `counts.needs_you`. `added`: the new files, one a song (as
+`counts.added`; its row badged by the file the run left it with), a part per playlist folder, in playlists.txt order,
+the others after by name, each by artist and title; `path` is the folder Show in Finder opens, null when it is not on the
+disk or the song is in none. `auto_upgrade`: `upgraded`, `waiting` and `refused` (an `upgrade_waits` row the run's block
+says was refused). `placed`: `placed_missing`. `other`: every other section with a song that `rest` does not name.
+`rekordbox`: every open check. `rest`: `checked`, `queued`, `skipped`, `recovered` and every row that names no song,
+one part a section, without cover and badge. `sections`, `needs_you`, `for_rekordbox`, `folder_order`, `queued`,
+`upgrades_ready`, `section_labels` and `part_labels` stay until the window reads the lists.
+Every row of `lists`, `sections` and `needs_you` with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null) and
 `badge` (`ResultBadge`, `views.result_badge`: `tone` and `quality` for the colour, `text`, `line_text`, and `picture`,
 the `which` of `spectrum` for the line's file, null without one); both are made when the run is read, the report holds
 neither.

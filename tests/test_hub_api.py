@@ -688,6 +688,19 @@ def test_runs_and_one_run(root):
     assert api.run("../../etc/passwd")["kind"] == "refused"
 
 
+def test_the_new_files_folder_of_a_run_is_offered_only_while_it_is_there(root):
+    api, _ = make_api(root)
+    root.reports.mkdir(parents=True, exist_ok=True)
+    rows = [{"section": "new_lossless", "folder": folder, "artist": "X", "title": folder, "track_id": folder,
+             "note": "", "status": "lossless", "source": None, "cutoff_hz": None, "path": None, "error_kind": None}
+            for folder in ("Hard_Bounce", "Renamed_Since")]
+    (root.library / "Hard_Bounce").mkdir(parents=True, exist_ok=True)
+    (root.reports / "2026-10-19_214700.json").write_text(
+        json.dumps({"started": "2026-10-19T21:47:00", "exit_code": 0, "results": rows}), encoding="utf-8")
+    parts = api.run("2026-10-19_214700")["run"]["lists"][0]["parts"]
+    assert {p["title_text"]: p["path"] for p in parts} == {"Hard_Bounce": "Library/Hard_Bounce", "Renamed_Since": None}
+
+
 @pytest.mark.parametrize("newer, offered", [
     ([], True), ([None], False), (["sync"], False), (["auto_upgrade_only"], True),
     (["auto_upgrade_only", "sync"], False), (["damaged"], False)])
