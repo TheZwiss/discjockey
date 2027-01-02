@@ -4,7 +4,7 @@
 import { assessment, clearsText, dayLabel, dayTooltip, defaultService, downloadsCount, extraOptions, lastDownload,
   signalLatest, todayLine, verdictSub, verdictTitle, zoneIndex, zoneRange, zoneTone, backlog, compareDays, compareRun,
   serviceStatus, signalsByKind, suggestion, signalTitle, limitSuggestion, signalsCard, leftToday, daysUsed, usageDay,
-  zoneRows } from './limitsWords';
+  zoneRows, dayLimit, dayLimitText, dayLimitTip } from './limitsWords';
 import { accountView, checkResult, keychainTexts, ladder, loginMenu, loginOffer, qobuzShare, signInOffer, signOutConfirm } from './accountWords';
 import { likedMusicPanel, reportsText, settingsRows, spotifyPanel, toolRows, toolValue, toolsBack, toolsFixText, toolsChangeLines, toolsWaiting,
   updateWords } from './settingsWords';
@@ -14,7 +14,8 @@ import { neverTitle } from './switches';
 import { lastEvents } from './replay';
 import { batchUndo, libraryPlace, runWhenText, saveCount, saveHeadline, saveOutcome, skipTone, tidyCount, tidyFacts, tidyGroup, tidyPairs,
   undoBlocked, undoRowName, undoTexts } from './tidy';
-import type { RemovalPreview, Result, SaveFiles, SaveItem, TidyRow, TodoItem, TrackDetail, UndoRow, Upgrade } from '../types';
+import type { Budget, RemovalPreview, Result, SaveFiles, SaveItem, Service, TidyRow, TodoItem, TrackDetail, UndoRow,
+  Upgrade } from '../types';
 import {
   changeFolders, checklistText, folderProblem, foldersChange, listed, moveRoutes, overlapCards, overlapText, overlapUnit, playlistsCount,
   playlistFoundLine, playlistInfo, playlistLossless, playlistReadLine, playlistSetup, playlistTrackMarks, removeConfirm,
@@ -83,6 +84,12 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   sync_outlook: syncOutlook,
   // the day card's bar (V6.7/V6.8, E7b2)
   day_bar: dayBar,
+  // today's limit as one whole, with the words the day card says of it (E7e2a)
+  day_limit: (money: Partial<Record<Service, Budget>>) => {
+    const day = dayLimit(money);
+    return day && { used: day.used, allowance: day.allowance,
+      text: dayLimitText(day.accounts.map((a) => a.name), day.allowance), tip_text: dayLimitTip(day.accounts) };
+  },
   // what the switches leave out, the line under the bar, the closed lists and up to date (V6.7/V6.8, E7b3)
   left_out_text: leftOutText,
   left_out_where: leftOutWhere,

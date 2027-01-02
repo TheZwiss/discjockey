@@ -5922,6 +5922,18 @@
           "description": "What the plan holds.",
           "x-shown": true
         },
+        "day_bar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DayBar"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The whole day: what earlier runs used, what the next sync downloads and what is left or waits; `today` and `later` are those of the choice `sync run` takes without a flag. Without a daily limit it has no `used` and no `free`; null then while the library is up to date.",
+          "x-shown": true
+        },
         "duration_min": {
           "description": "How long the downloads that fit today take, in minutes (70 s a download, rounded to 5 minutes).",
           "type": "integer",
@@ -5947,6 +5959,30 @@
         "limit_reached": {
           "description": "Downloads wait and nothing is left of today's limit: they start tomorrow.",
           "type": "boolean",
+          "x-shown": true
+        },
+        "limits_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whose limit it is and the whole bar's sum, \"Qobuz · 80 today\", \"Both accounts · 70 today\": the accounts downloads count against, Qobuz alone when it is set up; null without a daily limit.",
+          "x-shown": true
+        },
+        "limits_tip_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where that sum comes from, a line for each of those accounts: \"Qobuz: 60 + 20 carried over\"; null with `limits_text`.",
           "x-shown": true
         },
         "qobuz_left": {
@@ -6013,6 +6049,9 @@
         "time_unit_text",
         "limit_reached",
         "blocked_text",
+        "day_bar",
+        "limits_text",
+        "limits_tip_text",
         "up_to_date_text"
       ],
       "type": "object"

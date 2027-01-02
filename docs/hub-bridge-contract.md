@@ -126,8 +126,12 @@ Shape: `Dashboard` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey
 `ready` is null until the playlists were read; it carries the estimate fields of `sync_preview` (without its two
 tables), the plan's counts, and the next sync as it starts by itself: `run_tracks`, `time_value_text`, `time_unit_text`,
 `limit_reached` and `blocked_text`, the `SyncOutlook` of the default choice (`sync run` without a flag) and so without a
-switched-off collection or kind, or `up_to_date_text` while the plan holds no action. `tiles.account_today` is the
-first set-up card of `limits()` (Qobuz first, then YouTube Premium, then SoundCloud Go+), null when no service is set up.
+switched-off collection or kind, or `up_to_date_text` while the plan holds no action. Its day card is `day_bar`, the
+whole day of the accounts downloads count against (Qobuz alone when it is set up, else all of them): used by earlier runs,
+that choice's `today`, then what waits (`later`) or what is left (`free`); `limits_text` and `limits_tip_text` say whose
+limit it is, the bar's sum and where it comes from. Without a daily limit there is no `used`, `free` or limit words, and
+no bar at all while up to date. `tiles.account_today` is the first set-up card of `limits()` (Qobuz first, then YouTube
+Premium, then SoundCloud Go+), null when no service is set up.
 
 `sidebar()` — counts and lists for the sidebar (to-do badge, Favourites, one entry per `playlists.txt` line, the watched import folders with their crates, the Library folders no line uses, Not in a playlist).
 Shape: `Sidebar` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).

@@ -1526,6 +1526,17 @@ def today_line(limit: int, carry_over: int, extra: int) -> str:
     return " + ".join([str(limit), *adds]) if adds else f"{limit} a day"
 
 
+def day_limit_text(names: Sequence[str], allowance: int) -> str:
+    """The limit under the day card: "Qobuz · 80 today", "Both accounts · 70 today". `names`: the accounts that count
+    (`views.day_limit`: one, or the two logged-in ones without Qobuz); `allowance`: the whole bar's sum."""
+    return f"{names[0] if len(names) == 1 else 'Both accounts'} · {allowance:,} today"
+
+
+def day_limit_tip(accounts: Sequence[Mapping]) -> str:
+    """Where that sum comes from, a line for each account that counts: "Qobuz: 60 + 20 carried over"."""
+    return "\n".join(f"{a['name']}: {today_line(a['limit'], a['carry_over'], a['extra'])}" for a in accounts)
+
+
 def last_download(iso: str | None, today: str) -> str | None:
     """"last download 21:47" (today) or "last download 18 Oct" (another day); None before the first."""
     if iso is None:

@@ -3,10 +3,10 @@ import type { Dashboard, PlanCounts, SyncEstimate, SyncOutlook, SyncPreview } fr
 import { budget, byQuality, qualityOf, readStatus, type FakeState } from './data';
 import { membersOf, round4, sidebarOf } from './library';
 import { cards, moneys } from './limits';
-import type { Money } from './limitsWords';
+import { dayLimit, dayLimitText, dayLimitTip, type DayLimit, type Money } from './limitsWords';
 import { howMany, numberPlan } from './plan';
 import { playlistsCount } from './playlists';
-import { syncOutlook, upToDateLine, upgradesReady, type OutlookRow } from './syncPlan';
+import { dayBar, syncOutlook, upToDateLine, upgradesReady, type OutlookRow } from './syncPlan';
 
 /** The plan as the fake's preview makes it, before its rows have ids. */
 type Plan = Pick<SyncPreview, 'groups' | 'never' | 'folders'>
@@ -23,6 +23,15 @@ export function nextSync(rows: OutlookRow[], money: Money): SyncOutlook {
   return rows.length ? outlook : { ...outlook, blocked: false, blocked_text: null };
 }
 
+/** `views.day_card`: the bar of the whole day and the limit in words, over the next sync's outlook. */
+export function dayCard(outlook: SyncOutlook, day: DayLimit | null, upToDate: boolean)
+  : Pick<NonNullable<Dashboard['ready']>, 'day_bar' | 'limits_text' | 'limits_tip_text'> {
+  if (!day) return { day_bar: upToDate ? null : outlook.day_bar, limits_text: null, limits_tip_text: null };
+  const { today, later, later_days, day_bar } = outlook;
+  return { day_bar: dayBar(today, later, later_days, day_bar.text, day.used, day.allowance),
+    limits_text: dayLimitText(day.accounts.map((a) => a.name), day.allowance), limits_tip_text: dayLimitTip(day.accounts) };
+}
+
 /** The plan's rows with their collections, ids and `left_out`, as the engine's `plan_rows` has them. */
 function planRows(s: FakeState, plan: Plan): OutlookRow[] {
   const members = membersOf(s, sidebarOf(s, 0, false));
@@ -33,9 +42,11 @@ function planRows(s: FakeState, plan: Plan): OutlookRow[] {
 }
 
 function ready(s: FakeState, plan: Plan): Dashboard['ready'] {
-  const { run_tracks, time_value_text, time_unit_text, limit_reached, blocked_text } = nextSync(planRows(s, plan), moneys(s));
+  const money = moneys(s);
+  const outlook = nextSync(planRows(s, plan), money);
+  const { run_tracks, time_value_text, time_unit_text, limit_reached, blocked_text } = outlook;
   return { counts: plan.counts, actions: plan.actions, ...dashboardEstimate(plan.estimate),
-    run_tracks, time_value_text, time_unit_text, limit_reached, blocked_text,
+    run_tracks, time_value_text, time_unit_text, limit_reached, blocked_text, ...dayCard(outlook, dayLimit(money), !plan.actions),
     up_to_date_text: plan.actions ? null : upToDateLine(plan.folders.length, plan.in_playlists) };
 }
 

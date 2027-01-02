@@ -3,10 +3,11 @@
 // parity cases (tests/fixtures/parity/limits.json) run each one here and in Python. Dates arrive as ISO strings and
 // `today` as an ISO date, as in Python; a time without an offset is the local clock, as Python reads it.
 import type {
-  AnySignalKind, CardTone, EstimateAccount, ExtraOption, LimitBacklog, LimitCard, LimitCompare, LimitSignalRow, LimitSuggestion,
-  Service, Signal,
+  AnySignalKind, Budget, CardTone, EstimateAccount, ExtraOption, LimitBacklog, LimitCard, LimitCompare, LimitSignalRow,
+  LimitSuggestion, Service, Signal,
   MarkTone, StatusLine, UsageDay, UsageZone,
 } from '../types';
+import { count as thousands } from '../../format';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const two = (n: number) => String(n).padStart(2, '0');
@@ -48,13 +49,40 @@ export function assessment(service: Service, limit: number): { level: number; la
 /** `views.moneys`, the part `gate` reads. */
 export type Money = Partial<Record<Service, { remaining: number; limit: number }>>;
 
-/** `views.gate`: Qobuz's when it is set up, else the accounts together; null: no limit at all. */
-export function gate(money: Money): { remaining: number; limit: number } | null {
-  const all = Object.values(money);
-  if (!all.length) return null;
-  const pick = money.qobuz ? [money.qobuz] : all;
-  return { remaining: pick.reduce((a, x) => a + x.remaining, 0), limit: pick.reduce((a, x) => a + x.limit, 0) };
+/** `views.counting`: the accounts a planned download counts against, Qobuz alone when it is set up, else all. */
+function counting<T>(money: Partial<Record<Service, T>>): [Service, T][] {
+  const all = Object.entries(money) as [Service, T][];
+  return money.qobuz ? all.filter(([service]) => service === 'qobuz') : all;
 }
+
+const sum = <T,>(counted: [Service, T][], of: (m: T) => number): number => counted.reduce((a, [, m]) => a + of(m), 0);
+
+/** `views.gate`: what is left and the daily limit of the accounts that count, together; null: no limit at all. */
+export function gate(money: Money): { remaining: number; limit: number } | null {
+  const counted = counting<NonNullable<Money[Service]>>(money);
+  return counted.length ? { remaining: sum(counted, (m) => m.remaining), limit: sum(counted, (m) => m.limit) } : null;
+}
+
+/** `views.day_limit`: what the accounts that count used today, the day's sum (`used` and what is left, so a limit
+ *  lowered below today's use leaves nothing, never less) and each one's name and what its allowance is made of. */
+export interface DayLimit {
+  accounts: { name: string; limit: number; carry_over: number; extra: number }[]; used: number; allowance: number;
+}
+export function dayLimit(money: Partial<Record<Service, Budget>>): DayLimit | null {
+  const counted = counting<Budget>(money);
+  if (!counted.length) return null;
+  const used = sum(counted, (m) => m.used);
+  const accounts = counted.map(([s, { limit, carry_over, extra }]) => ({ name: NAMES[s], limit, carry_over, extra }));
+  return { accounts, used, allowance: used + sum(counted, (m) => m.remaining) };
+}
+
+/** `words.day_limit_text` */
+export const dayLimitText = (names: string[], allowance: number): string =>
+  `${names.length === 1 ? names[0] : 'Both accounts'} · ${thousands(allowance)} today`;
+
+/** `words.day_limit_tip` */
+export const dayLimitTip = (accounts: DayLimit['accounts']): string =>
+  accounts.map((a) => `${a.name}: ${todayLine(a.limit, a.carry_over, a.extra)}`).join('\n');
 
 /** `accounts.SERVICE_NAMES` */
 export const NAMES: Record<Service, string> = { qobuz: 'Qobuz', youtube: 'YouTube Premium', soundcloud: 'SoundCloud Go+' };
@@ -62,8 +90,9 @@ export const NAMES: Record<Service, string> = { qobuz: 'Qobuz', youtube: 'YouTub
 /** `views.split`: what `needed` downloads are expected to use of each account. */
 export function split(needed: number, money: Money): EstimateAccount[] {
   let rest = needed;
+  const counted = counting<NonNullable<Money[Service]>>(money).map(([service]) => service);
   return (Object.entries(money) as [Service, { remaining: number; limit: number }][]).map(([service, m]) => {
-    const behind = !!money.qobuz && service !== 'qobuz';
+    const behind = !counted.includes(service);
     const uses = behind ? null : Math.min(rest, m.remaining);
     rest -= uses ?? 0;
     return { service, name: NAMES[service], uses, left: m.remaining, limit: m.limit, about: service !== 'qobuz' };

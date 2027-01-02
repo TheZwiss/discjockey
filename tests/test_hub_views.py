@@ -11,6 +11,7 @@ import time
 import pytest
 
 from discjockey import accounts, models, pacing, report, words
+from discjockey.cli.render import generic, layout
 from discjockey.hub import actions, views
 from discjockey.rekordbox.master import Status
 from discjockey.models import (Action, BatchResult, BatchRow, FetchedPlaylist, MoveRow, Plan, PlannedMove, PlaylistInfo,
@@ -264,6 +265,78 @@ def test_the_dashboard_has_one_thing_to_say_of_the_next_sync():
                                          [FetchedPlaylist(PlaylistLine("B", "pb", 2), [t("never")], [])]), NOW)
     ready = views.dashboard(st, Settings(), only_never, [], [], SETUP_OK, TODAY, NOW, False)["ready"]
     assert (ready["up_to_date_text"], ready["blocked_text"], ready["run_tracks"]) == ("1 playlist · 1 track", None, 0)
+
+
+def day_card(settings, used=None, actions=(), st=None):
+    """The Dashboard's day card of a plan of `actions`, `used` downloads today by account: (counts of the bar's parts,
+    the bar, limits_text, limits_tip_text). Without `st`, yesterday used every account's day up: nothing carried over."""
+    if st is None:
+        st = state()
+        for service in accounts.SERVICES:
+            st[f"{service}_usage"] = {"days": {"2026-10-19": 1000}, "signals": []}
+    for service, n in (used or {}).items():
+        st[f"{service}_usage"]["days"][TODAY.isoformat()] = n
+    ready = views.dashboard(st, settings, read_with(list(actions), st), [], [], SETUP_OK, TODAY, NOW, False)["ready"]
+    bar = ready["day_bar"]
+    counts = None if bar is None else {k: bar[k]["count"] for k in ("used", "today", "later", "free") if bar[k]}
+    return counts, bar, ready["limits_text"], ready["limits_tip_text"]
+
+
+NEW = [a("acquire", f"n{i}", "new") for i in range(3)]
+NO_QOBUZ = {"qobuz_skipped": True, "accounts": {"youtube": Account("chrome", 40), "soundcloud": Account("firefox", 30)}}
+
+
+def test_the_day_card_sums_what_every_account_that_counts_used_and_has_left():
+    # without Qobuz both accounts count: not what the first used plus what both have left, and not one name
+    counts, _, text, tip = day_card(Settings(**NO_QOBUZ), {"youtube": 4, "soundcloud": 30}, NEW)
+    assert counts == {"used": 34, "today": 3, "free": 33}
+    assert (text, tip) == ("Both accounts · 70 today", "YouTube Premium: 40 a day\nSoundCloud Go+: 30 a day")
+    # with Qobuz the accounts behind it don't add to the day
+    counts, _, text, _ = day_card(Settings(accounts={"youtube": Account("chrome", 40)}), {"youtube": 4}, NEW)
+    assert counts == {"today": 3, "free": 57} and text == "Qobuz · 60 today"
+
+
+@pytest.mark.parametrize("used", [0, 30, 60, 90])
+@pytest.mark.parametrize("limit", [1, 2, 60])
+def test_the_parts_of_the_day_card_add_up_to_the_day(used, limit):
+    # a limit lowered below today's use leaves the bar full: no part is negative, nothing is over its end
+    counts, bar, text, _ = day_card(Settings(daily_qobuz_limit=limit), {"qobuz": used}, NEW)
+    day = used + max(limit - used, 0)
+    assert all(n > 0 for n in counts.values())
+    assert counts.get("used", 0) + counts.get("today", 0) + counts.get("free", 0) == day
+    assert counts.get("today", 0) + counts.get("later", 0) == len(NEW) and text == f"Qobuz · {day} today"
+    assert "free" not in counts or "later" not in counts
+
+
+def test_a_used_up_day_and_an_up_to_date_library_each_give_a_bar_that_is_true():
+    counts, bar, _, _ = day_card(Settings(daily_qobuz_limit=5), {"qobuz": 5}, NEW)
+    assert counts == {"used": 5, "later": 3} and bar["text"] == "Used 5 · Tomorrow 3"
+    counts, bar, text, _ = day_card(Settings(daily_qobuz_limit=5), {"qobuz": 2})
+    assert counts == {"used": 2, "free": 3} and bar["note_text"] is None and text == "Qobuz · 5 today"
+    # no daily limit: nothing to draw while up to date, else this sync's own bar, and no words about a limit
+    assert day_card(Settings(qobuz_skipped=True)) == (None, None, None, None)
+    counts, bar, text, tip = day_card(Settings(qobuz_skipped=True), actions=NEW)
+    assert counts == {"today": 3} and bar["note_text"] == words.NO_DAILY_LIMIT and (text, tip) == (None, None)
+
+
+def test_the_status_page_says_the_day_in_one_line_and_the_limit_only_where_there_is_one():
+    def lines(settings, actions):
+        d = views.dashboard(state(), settings, read_with(actions), [], [], SETUP_OK, TODAY, NOW, False)
+        text = layout.render(generic.page({"ready": d["ready"]}))
+        return [" ".join(line.split()) for line in text.splitlines()]
+
+    assert {"Day This sync 3 · 77 left", "Day limit Qobuz · 80 today",
+            "Day limit from Qobuz: 60 + 20 carried over"} <= set(lines(Settings(), NEW))
+    free = lines(Settings(qobuz_skipped=True), NEW)
+    assert "Day Today 3 · No daily limit" in free and not any(line.startswith("Day limit") for line in free)
+    assert not any(line.startswith("Day") for line in lines(Settings(qobuz_skipped=True), []))  # up to date: no bar
+
+
+def test_the_day_limit_says_where_todays_allowance_comes_from():
+    st = state()
+    st["qobuz_usage"]["days"] = {"2026-10-19": 40}
+    extra = Settings(extra_date=TODAY.isoformat(), extra_amount=10)  # yesterday left 20: they carry over
+    assert day_card(extra, st=st)[3] == "Qobuz: 60 + 20 carried over + 10 extra"
 
 
 def test_sync_preview_says_its_kinds_and_scope_line():

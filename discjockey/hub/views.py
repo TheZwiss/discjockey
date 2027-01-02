@@ -251,23 +251,40 @@ def moneys(state: dict, settings: Settings, today: date) -> dict[str, dict]:
     return {s: budget(state, settings, today, s) for s in services_of(settings)}
 
 
+def counting(money: dict[str, dict]) -> dict[str, dict]:
+    """The accounts of `money` a planned download counts against (plan "Decisions" 2): Qobuz alone when it is set up (a
+    track waits when Qobuz is used up, as before), else all of them. Empty: no limit at all (only the free sources)."""
+    return {"qobuz": money["qobuz"]} if "qobuz" in money else money
+
+
 def gate(money: dict[str, dict]) -> dict | None:
-    """What every planned download counts against (plan "Decisions" 2): Qobuz when it is set up (a track waits when
-    Qobuz is used up, as before), else the accounts together. None: no limit at all (only the free sources)."""
-    if not money:
+    """What is left and the daily limit of the accounts that count (`counting`), together; None without a limit."""
+    counted = counting(money)
+    if not counted:
         return None
-    if "qobuz" in money:
-        return {"remaining": money["qobuz"]["remaining"], "limit": money["qobuz"]["limit"]}
-    return {"remaining": sum(m["remaining"] for m in money.values()), "limit": sum(m["limit"] for m in money.values())}
+    return {key: sum(m[key] for m in counted.values()) for key in ("remaining", "limit")}
+
+
+def day_limit(money: dict[str, dict]) -> dict | None:
+    """Today as one whole, for the day's bar; `money`: `moneys()`. Of the accounts that count (`counting`): what they
+    used today, the day's sum, `used` and what is left (so a limit lowered below today's use fills the bar and leaves
+    nothing, never less), and each one's name and what its allowance is made of. None without a daily limit."""
+    counted = counting(money)
+    if not counted:
+        return None
+    used = sum(m["used"] for m in counted.values())
+    accounts = [{"name": SERVICE_NAMES[s], **{k: m[k] for k in ("limit", "carry_over", "extra")}}
+                for s, m in counted.items()]
+    return {"accounts": accounts, "used": used, "allowance": used + sum(m["remaining"] for m in counted.values())}
 
 
 def split(needed: int, money: dict[str, dict]) -> list[dict]:
     """Which service the planned downloads are expected to use (spec §7). With Qobuz set up, Qobuz takes them up to
     what's left and the accounts only get the tracks Qobuz doesn't have, so they show what's left, not a share.
     Without Qobuz, the accounts fill up in order. Both are estimates ("about"), except Qobuz's own number."""
-    out, rest = [], needed
+    out, rest, counted = [], needed, counting(money)
     for service, m in money.items():
-        behind = "qobuz" in money and service != "qobuz"
+        behind = service not in counted
         uses = None if behind else min(rest, m["remaining"])
         out.append({"service": service, "name": SERVICE_NAMES[service], "uses": uses, "left": m["remaining"],
                     "limit": m["limit"], "about": service != "qobuz"})
@@ -791,6 +808,20 @@ def folder_bars(state: dict, folder_order: list[str]) -> list[dict]:
     return out
 
 
+def day_card(outlook: Mapping, day: Mapping | None, up_to_date: bool) -> dict:
+    """The Dashboard's day card (`DashboardReady`): the bar of the whole day and the limit in words. `outlook`:
+    `next_sync`'s, so the bar speaks of the songs `run_tracks` does; `day`: `day_limit`'s. Without a daily limit the bar
+    is the outlook's own, and there is none at all while the library is up to date."""
+    if day is None:
+        return {"day_bar": None if up_to_date else outlook["day_bar"], "limits_text": None, "limits_tip_text": None}
+    # a whole day without a part is a plain bar without one, so the outlook's words for an empty bar hold for it too
+    bar = day_bar(outlook["today"], outlook["later"], outlook["later_days"], outlook["day_bar"]["text"], day["used"],
+                  day["allowance"])
+    return {"day_bar": bar,
+            "limits_text": words.day_limit_text([a["name"] for a in day["accounts"]], day["allowance"]),
+            "limits_tip_text": words.day_limit_tip(day["accounts"])}
+
+
 def needs_you(state: dict) -> dict:
     never = state.get("never") or {}
     live = [(k, e) for k, e in state["tracks"].items() if e.get("in_playlists") and not e.get("hidden")]
@@ -817,6 +848,7 @@ def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tup
         ready = {"counts": plan_counts(todo), "actions": len(todo),
                  **estimate(todo, gate(m), split(downloads_in(todo), m)),
                  **{k: outlook[k] for k in NEXT_SYNC_FIELDS},
+                 **day_card(outlook, day_limit(m), not todo),
                  "up_to_date_text": None if todo else up_to_date_text(prep)}
     history = runs(reports, today)
     folders = folder_bars(state, folder_order)
@@ -1371,7 +1403,7 @@ def _what_if_numbers(service: str, limit: int, extra_today: int, state: dict, se
     the run's length."""
     trial = settings.with_limit(service, limit, today.isoformat() if extra_today else None, extra_today)
     money = moneys(state, trial, today)
-    behind = "qobuz" in money and service != "qobuz"
+    behind = service not in counting(money)
     g = gate(money)
     per_run = min(limit, rest) if rest is not None else limit
     return {"allowance_today": money[service]["allowance"], "remaining_today": money[service]["remaining"],
@@ -1441,7 +1473,7 @@ def limits(service: str, state: dict, settings: Settings, prep, today: date) -> 
     for s in signals:
         if s.get("kind") in summary:
             summary[s["kind"]] += 1
-    behind = "Qobuz" if "qobuz" in money and service != "qobuz" else None
+    behind = None if service in counting(money) else "Qobuz"
     limit = settings.limit_of(service)
     paused = next(c["paused"] for c in cards if c["service"] == service)
     rows = signals_by_kind(service, signals, paused, iso_today)

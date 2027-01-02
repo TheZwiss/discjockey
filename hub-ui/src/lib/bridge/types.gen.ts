@@ -2725,6 +2725,37 @@ export type SyncEstimate = EstimateBase & {
   /** The minutes for `n` downloads, `n` = 0 … `qobuz_uses` (the most any ticked subset can run today). */
   minutes_by_downloads: number[];
 };
+/** One part of the day bar. */
+export type DaySegment = {
+  /** The tracks it stands for, never 0; the bar draws its share by it. */
+  count: number;
+  /**
+   * Its words: "Used 37", "Today 23" ("This sync 23" on a bar of the whole day), "Tomorrow 12", "Later 215 ·
+   * ~4 days", "28 left".
+   */
+  text: string;
+};
+/** What a run takes of the daily download limit, part by part in the order the bar draws them. */
+export type DayBar = {
+  /** What earlier runs used today, on a bar of the whole day; null without it. */
+  used: DaySegment | null;
+  /** What downloads in this run; null when nothing does. */
+  today: DaySegment | null;
+  /** What is left for the days after; null when nothing is, or without a daily limit. */
+  later: DaySegment | null;
+  /**
+   * What is still left of today's limit after this run, on a bar of the whole day with nothing left for later;
+   * else null.
+   */
+  free: DaySegment | null;
+  /**
+   * The whole bar in words, "Today 23 · Tomorrow 12"; for one with no part, why: "Everything switched off",
+   * "Nothing ticked", "No downloads".
+   */
+  text: string;
+  /** "No daily limit" without one, else null. */
+  note_text: string | null;
+};
 /** The lossless tile. */
 export type DashboardLossless = {
   /** The share of the checked files that are lossless, 0 to 1; null when none is checked. */
@@ -2819,6 +2850,22 @@ export type DashboardReady = Estimate & {
    * has something to run, and while the library is up to date.
    */
   blocked_text: string | null;
+  /**
+   * The whole day: what earlier runs used, what the next sync downloads and what is left or waits; `today` and
+   * `later` are those of the choice `sync run` takes without a flag. Without a daily limit it has no `used`
+   * and no `free`; null then while the library is up to date.
+   */
+  day_bar: DayBar | null;
+  /**
+   * Whose limit it is and the whole bar's sum, "Qobuz · 80 today", "Both accounts · 70 today": the accounts
+   * downloads count against, Qobuz alone when it is set up; null without a daily limit.
+   */
+  limits_text: string | null;
+  /**
+   * Where that sum comes from, a line for each of those accounts: "Qobuz: 60 + 20 carried over"; null with
+   * `limits_text`.
+   */
+  limits_tip_text: string | null;
   /**
    * Under "Up to date": "5 playlists · 49 tracks", as `SyncPreview.up_to_date_text`; null while the plan holds
    * an action.
@@ -3227,37 +3274,6 @@ export type ServiceUse = {
    * Qobuz, which has no share.
    */
   share: number | null;
-};
-/** One part of the day bar. */
-export type DaySegment = {
-  /** The tracks it stands for, never 0; the bar draws its share by it. */
-  count: number;
-  /**
-   * Its words: "Used 37", "Today 23" ("This sync 23" on a bar of the whole day), "Tomorrow 12", "Later 215 ·
-   * ~4 days", "28 left".
-   */
-  text: string;
-};
-/** What a run takes of the daily download limit, part by part in the order the bar draws them. */
-export type DayBar = {
-  /** What earlier runs used today, on a bar of the whole day; null without it. */
-  used: DaySegment | null;
-  /** What downloads in this run; null when nothing does. */
-  today: DaySegment | null;
-  /** What is left for the days after; null when nothing is, or without a daily limit. */
-  later: DaySegment | null;
-  /**
-   * What is still left of today's limit after this run, on a bar of the whole day with nothing left for later;
-   * else null.
-   */
-  free: DaySegment | null;
-  /**
-   * The whole bar in words, "Today 23 · Tomorrow 12"; for one with no part, why: "Everything switched off",
-   * "Nothing ticked", "No downloads".
-   */
-  text: string;
-  /** "No daily limit" without one, else null. */
-  note_text: string | null;
 };
 /** The head of one section of the plan's rows, with these ticks. */
 export type OutlookSection = {

@@ -119,6 +119,7 @@ SOURCE_CHOSEN_REPEATS = frozenset({"source", "source_name", "query_kind"})
 READY_KEYS = frozenset(DashboardReady.__annotations__)
 NEXT_SYNC_KEYS = ("run_tracks", "time_value_text", "time_unit_text", "limit_reached", "blocked_text", "up_to_date_text")
 READY_REPEATS = frozenset(Estimate.__annotations__) | {"actions", *NEXT_SYNC_KEYS}
+DAY_KEYS = frozenset({"day_bar", "limits_text", "limits_tip_text"})  # its day card, said in lines of their own
 # the result of a switch job (`SwitchResult`): a toast's heading says `words` and the rows again
 SWITCH_KEYS = frozenset(SwitchResult.__annotations__)
 SWITCH_REPEATS = frozenset({"title_text"})
@@ -397,9 +398,15 @@ def _plan_parts(plan: Mapping) -> dict:
 
 def _ready_parts(ready: Mapping) -> dict:
     """The Dashboard's plan that is ready as its page prints it: the next sync in one line (`words.next_sync_line`) in
-    place of the facts it says (`READY_REPEATS`), and every other field as it is."""
+    place of the facts it says (`READY_REPEATS`), the day's bar in one line (its words and, without a daily limit, the
+    note) in place of a section per part, the limit and where it comes from where there is one, and every other field as
+    it is."""
     line = words.next_sync_line(*(ready[k] for k in NEXT_SYNC_KEYS))
-    return {"next_sync": line, **{k: v for k, v in ready.items() if k not in READY_REPEATS}}
+    bar = ready["day_bar"]
+    day = {"day": None if bar is None else " · ".join(t for t in (bar["text"], bar["note_text"]) if t),
+           "day_limit": ready["limits_text"], "day_limit_from": ready["limits_tip_text"]}
+    return {"next_sync": line, **{k: v for k, v in day.items() if v is not None},
+            **{k: v for k, v in ready.items() if k not in READY_REPEATS | DAY_KEYS}}
 
 
 def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verbose: bool, limit: int,

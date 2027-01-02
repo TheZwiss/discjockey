@@ -67,7 +67,10 @@ Tone  good
 Text  All good
 
 Dashboard › Ready
-Next sync  3 tracks · ~5 min
+Next sync       3 tracks · ~5 min
+Day             This sync 3 · 77 left
+Day limit       Qobuz · 80 today
+Day limit from  Qobuz: 60 + 20 carried over
 
 Dashboard › Ready › Counts
 New            2

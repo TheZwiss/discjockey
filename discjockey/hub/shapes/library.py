@@ -328,6 +328,28 @@ class SyncEstimate(EstimateBase):
 # --- the dashboard ---
 
 @shape
+class DaySegment(TypedDict):
+    """One part of the day bar."""
+    count: Annotated[int, F("The tracks it stands for, never 0; the bar draws its share by it.")]
+    text: Annotated[str, F("Its words: \"Used 37\", \"Today 23\" (\"This sync 23\" on a bar of the whole day), "
+                           "\"Tomorrow 12\", \"Later 215 · ~4 days\", \"28 left\".")]
+
+
+@shape
+class DayBar(TypedDict):
+    """What a run takes of the daily download limit, part by part in the order the bar draws them."""
+    used: Annotated[DaySegment | None, F("What earlier runs used today, on a bar of the whole day; null without it.")]
+    today: Annotated[DaySegment | None, F("What downloads in this run; null when nothing does.")]
+    later: Annotated[DaySegment | None, F("What is left for the days after; null when nothing is, or without a daily "
+                                          "limit.")]
+    free: Annotated[DaySegment | None, F("What is still left of today's limit after this run, on a bar of the whole "
+                                         "day with nothing left for later; else null.")]
+    text: Annotated[str, F("The whole bar in words, \"Today 23 · Tomorrow 12\"; for one with no part, why: "
+                           "\"Everything switched off\", \"Nothing ticked\", \"No downloads\".")]
+    note_text: Annotated[str | None, F("\"No daily limit\" without one, else null.")]
+
+
+@shape
 class DashboardLossless(TypedDict):
     """The lossless tile."""
     share: Annotated[float | None, F("The share of the checked files that are lossless, 0 to 1; null when none is "
@@ -389,6 +411,16 @@ class DashboardReady(Estimate):
     blocked_text: Annotated[str | None, F("Why the next sync has nothing to run: everything switched off, or nothing left "
                                           "to run today; null while it has something to run, and while the library is up to "
                                           "date.")]
+    # the day card
+    day_bar: Annotated[DayBar | None, F("The whole day: what earlier runs used, what the next sync downloads and what is "
+                                        "left or waits; `today` and `later` are those of the choice `sync run` takes "
+                                        "without a flag. Without a daily limit it has no `used` and no `free`; null then "
+                                        "while the library is up to date.")]
+    limits_text: Annotated[str | None, F("Whose limit it is and the whole bar's sum, \"Qobuz · 80 today\", \"Both "
+                                         "accounts · 70 today\": the accounts downloads count against, Qobuz alone when "
+                                         "it is set up; null without a daily limit.")]
+    limits_tip_text: Annotated[str | None, F("Where that sum comes from, a line for each of those accounts: \"Qobuz: 60 "
+                                             "+ 20 carried over\"; null with `limits_text`.")]
     up_to_date_text: Annotated[str | None, F("Under \"Up to date\": \"5 playlists · 49 tracks\", as "
                                              "`SyncPreview.up_to_date_text`; null while the plan holds an action.")]
 
@@ -666,28 +698,6 @@ class ServiceUse(TypedDict):
                                  "backup behind Qobuz.")]
     share: Annotated[float | None, F("The share of what is left today that the run uses, 0 to 1 (1 with nothing left); "
                                      "null for a backup behind Qobuz, which has no share.")]
-
-
-@shape
-class DaySegment(TypedDict):
-    """One part of the day bar."""
-    count: Annotated[int, F("The tracks it stands for, never 0; the bar draws its share by it.")]
-    text: Annotated[str, F("Its words: \"Used 37\", \"Today 23\" (\"This sync 23\" on a bar of the whole day), "
-                           "\"Tomorrow 12\", \"Later 215 · ~4 days\", \"28 left\".")]
-
-
-@shape
-class DayBar(TypedDict):
-    """What a run takes of the daily download limit, part by part in the order the bar draws them."""
-    used: Annotated[DaySegment | None, F("What earlier runs used today, on a bar of the whole day; null without it.")]
-    today: Annotated[DaySegment | None, F("What downloads in this run; null when nothing does.")]
-    later: Annotated[DaySegment | None, F("What is left for the days after; null when nothing is, or without a daily "
-                                          "limit.")]
-    free: Annotated[DaySegment | None, F("What is still left of today's limit after this run, on a bar of the whole "
-                                         "day with nothing left for later; else null.")]
-    text: Annotated[str, F("The whole bar in words, \"Today 23 · Tomorrow 12\"; for one with no part, why: "
-                           "\"Everything switched off\", \"Nothing ticked\", \"No downloads\".")]
-    note_text: Annotated[str | None, F("\"No daily limit\" without one, else null.")]
 
 
 @shape

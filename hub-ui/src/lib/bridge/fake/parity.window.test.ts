@@ -44,6 +44,9 @@ const ENGINE_ONLY_FNS = new Set([
   // how many songs a stopped run had done and how long a run took (V6.7/V6.8, E7d1b): the window reads the run's
   // `stopped_after` and will read `took_text`
   'stopped_after', 'took_text',
+  // today's limit as one whole (V6.7/V6.8, E7e2a): the Dashboard's own `gate` and `limitsLine` are private and take one
+  // account where two count; its window part reads `day_bar` and `limits_text`
+  'day_limit',
   // a run's rows in the end screen's lists (V6.7/V6.8, E7d3a): `groupByFolder` and `autoRows` make only parts of it, by
   // other rules (a song with two problems twice); W7d1 reads the engine's lists in their place
   'end_lists',

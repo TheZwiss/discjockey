@@ -55,6 +55,14 @@ def _next_sync(rows: list[dict], off: list[str], weekly_off: list[str], money: d
     return {k: outlook[k] for k in views.NEXT_SYNC_FIELDS}
 
 
+def _day_limit(money: dict) -> dict | None:
+    """Today's limit as one whole (`views.day_limit`) with the words the day card says of it."""
+    day = views.day_limit(money)
+    return day and {"used": day["used"], "allowance": day["allowance"],
+                    "text": words.day_limit_text([a["name"] for a in day["accounts"]], day["allowance"]),
+                    "tip_text": words.day_limit_tip(day["accounts"])}
+
+
 REGISTRY = {
     "zone_index": accounts.zone_index,
     "assessment": accounts.assessment,
@@ -370,6 +378,8 @@ REGISTRY = {
     "blocks_of": jobs.blocks_of,
     # the day card's bar (V6.7/V6.8, E7b2)
     "day_bar": views.day_bar,
+    # which accounts count today, what they used and the day's sum (V6.7/V6.8, E7e2a)
+    "day_limit": _day_limit,
 }
 
 

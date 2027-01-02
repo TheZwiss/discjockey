@@ -53,6 +53,18 @@ def facts(ready):
     return {k: ready[k] for k in views.NEXT_SYNC_FIELDS}
 
 
+def sync_parts(bar):
+    """What a bar says of this run and the days after: the counts of its `today` and `later` parts."""
+    return {k: bar[k] and bar[k]["count"] for k in ("today", "later")}
+
+
+def assert_the_day_card_speaks_of_the_same_songs(api, preview, ready):
+    """The Dashboard's bar has the `today` and `later` of the Sync page's bar for the choice it starts with."""
+    chosen = next((p["outlook"] for p in preview["presets"] if p["key"] == preview["default_how_many"]), None)
+    outlook = chosen or api.sync_outlook(preview["plan_id"], [])
+    assert sync_parts(ready["day_bar"]) == sync_parts(outlook["day_bar"]) if ready["day_bar"] else not outlook["today"]
+
+
 # the watched folder is "Crates" and its crate "Crates/Techno"
 @pytest.mark.parametrize("settings, used, runs, blocked", [
     (Settings(), None, 4, None),                                                   # all fit
@@ -67,8 +79,9 @@ def test_the_dashboard_says_what_the_previews_default_choice_says(tmp_path, monk
                                                                   blocked):
     off = tuple(t.format(crates=tmp_path / "Crates") for t in settings.scope_off)
     _, api = library_with_a_plan(tmp_path, monkeypatch, Settings(**{**settings.__dict__, "scope_off": off}), used)
-    _, ready, outlook = both(api)
+    preview, ready, outlook = both(api)
     assert facts(ready) == outlook
+    assert_the_day_card_speaks_of_the_same_songs(api, preview, ready)
     assert (ready["run_tracks"], ready["blocked_text"]) == (runs, blocked) and ready["up_to_date_text"] is None
     assert bool(ready["run_tracks"]) != bool(blocked)  # every plan with an action says one of the two
 
