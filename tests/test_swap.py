@@ -214,6 +214,19 @@ def test_a_failed_write_is_undone_at_once(fake, monkeypatch):
     assert state["pending"] == [] and state["tracks"][TID]["upgrade"] and (paths.root / PARKED).exists()
 
 
+def test_a_drive_pulled_during_a_swap_leaves_it_journaled(fake, monkeypatch):
+    paths, state = fake
+
+    def pulled(target, source, sha):
+        monkeypatch.setattr(upgrades, "drive_away", lambda op, root, roots: paths.root / op["target"])
+        raise OSError("Device not configured")
+
+    monkeypatch.setattr(upgrades, "_write_in_place", pulled)
+    with pytest.raises(UpgradeProblem, match="Device not configured.*isn't connected"):
+        swap(paths, state)
+    assert [op["kind"] for op in state["pending"]] == ["swap"]  # finished when the drive is back
+
+
 # --- crashes (the process dies: nothing catches it) and recovery at the next start ---
 
 class Crash(BaseException):
@@ -475,6 +488,35 @@ def test_the_swap_backup_of_an_own_song_in_an_import_folder_mirrors_its_watched_
     upgrades.swap(paths, state, "local:1", dict(own["upgrade"]))
     assert (paths.root / "Superseded/Music/Sub/x (lossy).aiff").read_bytes() == old_bytes  # spec §7, §10.5
     assert state["tracks"]["local:1"]["path"] == current  # swapped in place
+
+
+@needs_ffmpeg
+def test_a_swap_whose_drive_is_away_at_the_next_start_waits_for_it(tmp_path, tmp_path_factory, monkeypatch):
+    drive = tmp_path_factory.mktemp("drive") / "Music"  # an own song in an import folder on another drive
+    current = str(drive / "Sub" / "x.aiff")
+    paths, state = setup_files(tmp_path, lowpass(X, 16000), shifted(23), path=current)
+    own = {**state["tracks"].pop(TID), "source": "manual", "in_playlists": False}
+    save_state(paths, empty_state())
+    with db.connect(paths.db_file) as conn:
+        db.add_watched_folder(conn, drive, datetime(2026, 10, 25, 12, 0))
+    state = load_state(paths)
+    state["tracks"]["local:1"] = own
+    real = crash_in(monkeypatch, "_write_in_place", half=True)  # half of the new audio is on the drive
+    with pytest.raises(Crash):
+        upgrades.swap(paths, state, "local:1", dict(own["upgrade"]))
+    monkeypatch.setattr(upgrades, "_write_in_place", real)
+    away = drive.with_name("Music (away)")
+    drive.rename(away)  # unplugged before the next start
+
+    state = load_state(paths)
+    [(message, ok)] = recover_pending(paths, state)
+    assert not ok and "isn't connected" in message
+    assert [op["kind"] for op in stored_ops(paths)] == ["swap"]  # nothing was decided from a missing drive
+
+    away.rename(drive)
+    state = load_state(paths)
+    [(message, ok)] = recover_pending(paths, state)
+    assert ok and stored_ops(paths) == []
 
 
 # --- the journal in library.db (issue 25): what each power cut leaves, and rows an earlier version wrote ---

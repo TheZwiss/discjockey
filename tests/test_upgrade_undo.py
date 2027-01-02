@@ -365,6 +365,14 @@ def crash_swap_undo(env, monkeypatch, name, half=False, earlier=False, nth=1):
     return paths, on_disk, original, inode
 
 
+def test_an_undo_whose_drive_is_away_at_the_next_start_waits_for_it(env, monkeypatch):
+    paths, on_disk, original, inode = crash_swap_undo(env, monkeypatch, "_write_in_place", half=True)
+    monkeypatch.setattr(upgrades, "drive_away", lambda op, root, roots: paths.root / op["target"])  # unplugged
+    [(message, ok)] = recover_pending(paths, on_disk)
+    assert not ok and "isn't connected" in message
+    assert [op["kind"] for op in load_state(paths)["pending"]] == ["swap_undo"]  # nothing was decided
+
+
 @pytest.mark.parametrize("earlier", [False, True], ids=["journal", "earlier row"])
 @pytest.mark.parametrize("name,half,nth", [("_write_in_place", False, 1), ("_write_in_place", True, 1),
                                            ("safe_rename", False, 1), ("safe_rename", False, 2)],

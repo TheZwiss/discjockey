@@ -382,7 +382,9 @@ there from the Trash) is added as a song of your own and stays where you put it.
   the Terminal: `discjockey missing list`, `missing download <track>… | --all` and `missing dont-want <track>… | --all
   --yes`, the last two with `--dry-run` to see the plan first.
 - **Removing:** **Remove** asks first. Discjockey forgets the folder's files; the files stay where they are. If a
-  song from your playlists had its only copy there, the dialog says so, and the next sync downloads it again.
+  song from your playlists had its only copy there, the dialog says so, and the next sync downloads it again. While
+  Discjockey still has a change to finish in the folder (its drive isn't connected, or the system refused a move),
+  **Remove** does nothing and says what it is waiting for.
 
 **The import** starts by itself after **Add folder…** and when the window opens with files waiting. Each folder shows
 "Importing · {n} waiting" and Settings shows the live phase:
@@ -893,7 +895,7 @@ They are for scripts and agents; the window's buttons are the way for everyone e
   name in the same folder, rekordbox's entry now plays your copy, with the old cues and grid. Analyse
   it again in rekordbox and check that the cues sit on the beat.
 - Discjockey can't add your copy while the song's drive isn't connected, or while the watched folder
-  it is in isn't found.
+  it is in isn't found; the place you drop it on says which, and takes no file until then.
 - A better version still waiting for that song in `Upgrades ready/` is deleted when you add your copy; the
   place you drop it on says so beforehand.
 - A lossless version from Qobuz replaces your file when you decide on the To-do page, or at the end of a sync while

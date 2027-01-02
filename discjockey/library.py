@@ -1596,7 +1596,13 @@ def holds_scan(op: dict, root: Path, roots: Collection[Path]) -> bool:
     return not waits_offline(op, root, roots)
 
 
-def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
+def step_key(op: dict) -> str:
+    """Names a pending step across its recovery, which changes neither of these (a row of an earlier version has no
+    op_id)."""
+    return json.dumps([op.get("kind"), op.get("track_id"), op.get("renames")], ensure_ascii=False)
+
+
+def recover_pending(paths: Paths, state: dict, *, said: dict[str, str] | None = None) -> list[tuple[str, bool]]:
     """Finish or drop steps an earlier run was interrupted in, then close the move batches a crash left open
     (tidy.recover). Returns (message, ok) per step and per batch. A step with a file on a drive that isn't
     connected waits for it. A `trash` step (Move to Trash, issue 51) is decided by the disk, file by file (`trash.recover_trash`):
@@ -1606,10 +1612,12 @@ def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
     `swap` / `swap_undo` / `convert` / `convert_undo` / `rename` / `rename_undo` step writes past it too (end_op), and `state`
     follows each of its writes. A convert or rename step (or a convert's undo) whose analysis files must come back
     while rekordbox runs waits for it to quit, as a step waits for a drive: the run goes on, the scan is held. Last, an AIFF batch a crash left `running`
-    becomes `stopped` and offers Resume (`batches.recover`); the sync's Auto-upgrade batch ends instead, never resumed."""
+    becomes `stopped` and offers Resume (`batches.recover`); the sync's Auto-upgrade batch ends instead, never resumed.
+    `said` is filled with what each step was answered, by `step_key`: for a caller that a step still pending stops."""
     messages: list[tuple[str, bool] | Waits] = []
     roots = watched_roots(paths) if state.get("version") == 2 else [paths.root]
-    for op in list(state.get("pending", [])):
+    steps = list(state.get("pending", []))  # each appends exactly one message, in this order
+    for op in steps:
         if op.get("kind") == "swap":
             from .upgrades import recover_swap  # upgrades builds on this module
             messages.append(recover_swap(paths, state, op))
@@ -1666,7 +1674,10 @@ def recover_pending(paths: Paths, state: dict) -> list[tuple[str, bool]]:
         recover_batches(paths)  # after the steps: an AIFF batch a crash cut off offers Resume
     # W17's form is one for all steps: the scan is held when any step still pending holds it up
     scan_held = any(m.holds for m in messages if isinstance(m, Waits))
-    return [waiting(m, scan_held) if isinstance(m, Waits) else m for m in messages]
+    worded = [waiting(m, scan_held) if isinstance(m, Waits) else m for m in messages]
+    if said is not None:
+        said.update((step_key(op), message) for op, (message, _) in zip(steps, worded))
+    return worded
 
 
 # --- the scan (spec library-and-sources §6) ---

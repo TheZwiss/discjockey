@@ -41,8 +41,9 @@ NOT_MOVED_HEAD = "Nothing was moved: "
 NOT_MOVED = NOT_MOVED_HEAD + "{detail}."
 STOPPED_AFTER = "Moved {n} of {total} files to Superseded/, then stopped. {problem}"  # keep_file, a later move refused
 NOT_RECORDED = "Moved to {dst}, but Discjockey's records couldn't follow. The next sync catches up."
-PENDING_HERE = ("Discjockey still has an unfinished change for this folder. Connect its drive and open Discjockey "
-                "again, then remove it.")  # W16
+PENDING_DRIVE = ("Discjockey still has an unfinished change for this folder. Connect its drive and open Discjockey "
+                 "again, then remove it.")  # W16
+PENDING_WHY = "{said} The folder can be removed once that change is finished."  # any other cause: the step's words
 NOT_A_PLAYLIST_SONG = "That song isn't in your playlists any more, so there is nothing to answer."
 STATUS_RANK = {"lossless": 0, "fake_lossless": 1, "not_lossless": 2}  # which own file takes over a playlist song
 
@@ -116,20 +117,32 @@ def removal(paths: Paths, folder_id: int) -> RemovalCounts:
 
 def remove(paths: Paths, folder_id: int, today: date | None = None, *, emit: Emit = no_emit) -> RemovalCounts:
     """Stops watching an import folder (D12); its files stay where they are. Interrupted steps are finished first
-    (as every writer's start), their words emitted. OpProblem(PENDING_HERE, refused) while a step is still pending
-    that names a file in the folder (its drive is away, so recovery waits for it): finished later, that step would
-    move a file of a folder nobody watches. ValueError for the Library folder or an unknown id. The caller holds the
-    lock, so no step starts in between."""
+    (as every writer's start), their words emitted. Refused while a step is still pending that names a file in the
+    folder: finished later, that step would move a file of a folder nobody watches. The refusal says what the step
+    waits for: a drive that isn't connected (PENDING_DRIVE), else its own words (PENDING_WHY). ValueError for the
+    Library folder or an unknown id. The caller holds the lock, so no step starts in between."""
     state = library.open_state(paths, emit)
-    for message, ok in library.recover_pending(paths, state):  # as every writer's start (tidy._begin)
+    said: dict[str, str] = {}
+    for message, ok in library.recover_pending(paths, state, said=said):  # as every writer's start (tidy._begin)
         emit(Message("info" if ok else "warning", message))
     with db.connect(paths.db_file) as conn:
         root = next((fold(str(f.path)) for f in db.watched_folders(conn) if f.id == folder_id and f.kind == "import"),
                     None)
-        if root is not None and any(fold(p).startswith(root.rstrip("/") + "/")
-                                    for op in db.pending_ops(conn) for p in library.op_paths(op)):
-            raise OpProblem(PENDING_HERE, "refused")
+        held = [op for op in db.pending_ops(conn)
+                if root is not None and any(fold(p).startswith(root.rstrip("/") + "/") for p in library.op_paths(op))]
+        if held:
+            raise OpProblem(_pending_words(paths, held, said), "refused")
         return db.remove_watched_folder(conn, folder_id, today or date.today())
+
+
+def _pending_words(paths: Paths, held: list[dict], said: dict[str, str]) -> str:
+    """Why steps still pending keep their folder: the drive when one of them names a file on a drive that is away,
+    else what the first was answered."""
+    roots = library.watched_roots(paths)
+    if any(library.drive_away(op, paths.root, roots) for op in held):
+        return PENDING_DRIVE
+    why = said[library.step_key(held[0])]
+    return PENDING_WHY.format(said=why if why.endswith(".") else f"{why}.")
 
 
 def answer_same_song(paths: Paths, song_key: str, own_key: str, same: bool, now: datetime | None = None) -> None:

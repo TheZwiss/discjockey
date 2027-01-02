@@ -594,6 +594,27 @@ def test_a_folder_whose_drive_a_pending_step_waits_for_is_not_removed(paths, tmp
 
 
 @needs_ffmpeg
+def test_a_folder_whose_pending_step_waits_for_something_else_says_what(paths, tmp_path, monkeypatch):
+    stopped_supersede(paths, tmp_path, monkeypatch)
+    with db.connect(paths.db_file) as conn:
+        folder_id = next(f.id for f in db.watched_folders(conn) if f.kind == "import")
+        [op] = db.pending_ops(conn)
+    target = (paths.root / op["renames"][0][1]).parent
+    target.mkdir(parents=True, exist_ok=True)
+    target.chmod(0o500)  # the system refuses the move: no drive is away
+    try:
+        with pytest.raises(OpProblem) as refused:
+            folders.remove(paths, folder_id, NOW.date())
+    finally:
+        target.chmod(0o700)
+    said = str(refused.value)
+    assert refused.value.kind == "refused" and "drive" not in said
+    assert said.startswith("Could not finish an interrupted step for ") and "Permission denied" in said
+    assert said.endswith(". The folder can be removed once that change is finished.")
+    assert folders.remove(paths, folder_id, NOW.date()).files == 1
+
+
+@needs_ffmpeg
 def test_a_step_a_crash_left_on_a_connected_drive_is_finished_before_the_folder_is_removed(paths, tmp_path,
                                                                                          monkeypatch):
     stopped_supersede(paths, tmp_path, monkeypatch)

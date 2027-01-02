@@ -40,9 +40,9 @@ from .audio import ConversionError, copy_tags, file_facts, render_aiff, set_comm
 from .content_key import content_key
 from .events import Result
 from .library import (
-    STEP_PENDING, NameReserver, Paths, deferred_interrupt, delete_parked, end_op, forget_undo, fsync_dir, full_fsync,
-    pending_songs, journal_op, mark_op, op_paths, run_op, safe_rename, save_state, upgrade_undo,
-)
+    DRIVE_GONE, STEP_PENDING, NameReserver, Paths, Recovered, Waits, deferred_interrupt, delete_parked, drive_away,
+    end_op, forget_undo, fsync_dir, full_fsync, journal_op, mark_op, op_paths, pending_songs, run_op, safe_rename,
+    save_state, short_path, upgrade_undo, waiting, waits_offline, watched_roots)
 from .models import SOURCE_NAMES, named
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .quality import is_quality_line
@@ -609,7 +609,7 @@ def swap(paths: Paths, state: dict, track_id: str, upgrade: dict, compare: Compa
                 _write_text(paths, state, op, session, changes)
             final = _finish(paths, state, op)  # steps 5 and 6
         except Exception as err:  # e.g. the disk is full: finish or undo right now, not at the next start
-            message, _ = recover_swap(paths, state, op, retry=False)
+            message, _ = _said(recover_swap(paths, state, op, retry=False))
             raise UpgradeProblem(f"The swap did not work ({err}). {message}") from err
     return _result("swapped", track_id, e, _swap_note(op, final), status=upgrade.get("status", "lossless"),
                    source=upgrade["source"], path=final)
@@ -630,12 +630,32 @@ def _where(paths: Paths, op: dict) -> str | None:
     return None
 
 
-def recover_swap(paths: Paths, state: dict, op: dict, retry: bool = True) -> tuple[str, bool]:
-    """Finish or undo a swap that was interrupted (spec "Crash safety"). Returns (message, finished).
-    retry=False (right after a failure) undoes instead of trying the same steps again. The file is only ever
-    written while a backup with its old content (checked by SHA-256) is in Superseded/."""
+def _drive_waits(paths: Paths, op: dict, name: str) -> Waits | None:
+    """A swap or its undo with a file on a drive that isn't connected stays pending: a missing drive says nothing
+    about its files, so none of them counts as gone (`library.drive_away`, as a convert step)."""
+    roots = watched_roots(paths)
+    away = drive_away(op, paths.root, roots)
+    if away is None:
+        return None
+    short = short_path(away)
+    return Waits(name, Recovered(DRIVE_GONE.format(path=short), False, True, drive=short),
+                 not waits_offline(op, paths.root, roots))
+
+
+def _said(recovered: tuple[str, bool] | Waits) -> tuple[str, bool]:
+    """What a recovery run right away (not by `library.recover_pending`) says."""
+    return waiting(recovered, recovered.holds) if isinstance(recovered, Waits) else recovered
+
+
+def recover_swap(paths: Paths, state: dict, op: dict, retry: bool = True) -> tuple[str, bool] | Waits:
+    """Finish or undo a swap that was interrupted (spec "Crash safety"). Returns (message, finished), or a
+    `library.Waits` while a drive it names is away. retry=False (right after a failure) undoes instead of trying the
+    same steps again. The file is only ever written while a backup with its old content (checked by SHA-256) is in
+    Superseded/."""
     e = op.get("entry") or {}
     name = named(e, op["track_id"])
+    if waits := _drive_waits(paths, op, name):
+        return waits
     what = upgrade_name({"status": e.get("status", "lossless"), "kbps": e.get("source_kbps")})
     try:
         where = _where(paths, op)
@@ -946,7 +966,7 @@ def _undo_swap_audio(paths: Paths, state: dict, track_id: str, u: dict, entry: d
         except _UndoStuck as stuck:
             raise UpgradeProblem(str(stuck)) from None
         except Exception as err:  # e.g. the disk is full: one more try right now, else at the next start
-            message, ok = recover_swap_undo(paths, state, op)
+            message, ok = _said(recover_swap_undo(paths, state, op))
             if not ok:
                 raise UpgradeProblem(f"The undo did not work ({err}). {message}") from err
 
@@ -981,9 +1001,12 @@ def _finish_undo(paths: Paths, state: dict, op: dict) -> None:
     end_op(paths, state, op, {op["track_id"]: op["entry"]}, rekeyed=[op["home"]])
 
 
-def recover_swap_undo(paths: Paths, state: dict, op: dict) -> tuple[str, bool]:
-    """Finish an undo of a swap that was interrupted. Returns (message, finished)."""
+def recover_swap_undo(paths: Paths, state: dict, op: dict) -> tuple[str, bool] | Waits:
+    """Finish an undo of a swap that was interrupted. Returns (message, finished), or a `library.Waits` while a drive
+    it names is away."""
     name = named(op.get("entry") or {}, op["track_id"])
+    if waits := _drive_waits(paths, op, name):
+        return waits
     try:
         _finish_undo(paths, state, op)
         return f"Finished undoing the swap for {name}", True
