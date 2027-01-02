@@ -44,7 +44,7 @@ import { howMany } from './plan';
 import { doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
   secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
-import { runCounts, runDidText } from './runs';
+import { runCounts, runDidText, stoppedAfter, tookText } from './runs';
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
@@ -107,6 +107,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   // what a run did, counted once (V6.7/V6.8, E7d1a)
   run_counts: runCounts,
   run_did_text: runDidText,
+  stopped_after: stoppedAfter,
+  took_text: tookText,
   // a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
   last_events: lastEvents,
   up_to_date_line: upToDateLine,

@@ -136,10 +136,15 @@ class RunSummary(TypedDict):
     when_text: Annotated[str | None, F("`started` in few words: \"Today 21:47\", \"Yesterday 21:47\", else "
                                        "\"Mon 13 Oct\" (with the year when it is not this one); null for a report "
                                        "without a start.")]
-    duration_s: Annotated[int | None, F("How long it ran, in seconds; null when start or finish is not known.")]
+    duration_s: Annotated[int | None, F("How long it ran, in seconds; null when start or finish is not known, and "
+                                        "when the finish is before the start (a clock set back).")]
+    took_text: Annotated[str | None, F("`duration_s` in few words: \"24 min\", \"1 h 5 min\", \"under a minute\"; "
+                                       "null with it.")]
     exit_code: Annotated[int, F("How it ended: 0 well, 1 some failed, 130 stopped.")]
     counts: Annotated[RunCounts, F("What it did.")]
-    stopped_after: Annotated[int | None, F("For a stopped run: how many songs it had done; null otherwise.")]
+    stopped_after: Annotated[int | None, F("For a stopped run: how many different songs it had done before the "
+                                           "stop, not those still waiting or only found by reading the playlists; null "
+                                           "otherwise.")]
     kind: Annotated[Literal["sync", "auto_upgrade_only"], F(
         "What the run was: a whole sync, or only its Auto-upgrade phase (`sync run --auto-upgrade-only`, the command "
         "line's; a run from before it is a sync); the window never starts the second.")]

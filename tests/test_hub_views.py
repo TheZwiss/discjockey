@@ -440,6 +440,22 @@ def test_stopped_run_says_after_how_many_tracks():
     assert views.run_summary("x", data, TODAY)["stopped_after"] == 6  # unticked tracks are not "after N tracks"
 
 
+def test_a_stopped_run_counts_a_song_once_and_none_it_did_not_work_on():
+    rows = [("queued", "t1"), ("checked", "t2"), ("upgraded", "t2"), ("new_lossless", "t3"), ("rekordbox_check", "t4"),
+            ("upgrade_waits", "t5"), ("dropped", "t6"), ("ambiguous", "t7"), ("rekordbox_check", "t2")]
+    data = {"exit_code": 130, "results": [{"section": s, "track_id": t} for s, t in rows]}
+    assert views.run_summary("x", data, TODAY)["stopped_after"] == 2
+
+
+@pytest.mark.parametrize("finished, seconds, text", [
+    ("2026-10-19T22:11:00", 1440, "24 min"), ("2026-10-19T21:47:20", 20, "under a minute"),
+    (None, None, None), ("2026-10-19T20:47:00", None, None),  # never finished; a clock set back
+])
+def test_how_long_a_run_took(finished, seconds, text):
+    s = views.run_summary("x", {"started": "2026-10-19T21:47:00", "finished": finished}, TODAY)
+    assert (s["duration_s"], s["took_text"]) == (seconds, text)
+
+
 def test_runs_newest_first():
     assert [r["run_id"] for r in views.runs([("2026-10-12_100000", REPORT), ("2026-10-19_214700", REPORT)], TODAY)] == [
         "2026-10-19_214700", "2026-10-12_100000"]

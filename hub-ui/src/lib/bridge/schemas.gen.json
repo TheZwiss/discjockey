@@ -16603,7 +16603,7 @@
               "type": "null"
             }
           ],
-          "description": "How long it ran, in seconds; null when start or finish is not known.",
+          "description": "How long it ran, in seconds; null when start or finish is not known, and when the finish is before the start (a clock set back).",
           "x-shown": true
         },
         "exit_code": {
@@ -16710,7 +16710,19 @@
               "type": "null"
             }
           ],
-          "description": "For a stopped run: how many songs it had done; null otherwise.",
+          "description": "For a stopped run: how many different songs it had done before the stop, not those still waiting or only found by reading the playlists; null otherwise.",
+          "x-shown": true
+        },
+        "took_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`duration_s` in few words: \"24 min\", \"1 h 5 min\", \"under a minute\"; null with it.",
           "x-shown": true
         },
         "upgrades_ready": {
@@ -16738,6 +16750,7 @@
         "finished",
         "when_text",
         "duration_s",
+        "took_text",
         "exit_code",
         "counts",
         "stopped_after",
@@ -16836,7 +16849,7 @@
               "type": "null"
             }
           ],
-          "description": "How long it ran, in seconds; null when start or finish is not known.",
+          "description": "How long it ran, in seconds; null when start or finish is not known, and when the finish is before the start (a clock set back).",
           "x-shown": true
         },
         "exit_code": {
@@ -16888,7 +16901,19 @@
               "type": "null"
             }
           ],
-          "description": "For a stopped run: how many songs it had done; null otherwise.",
+          "description": "For a stopped run: how many different songs it had done before the stop, not those still waiting or only found by reading the playlists; null otherwise.",
+          "x-shown": true
+        },
+        "took_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`duration_s` in few words: \"24 min\", \"1 h 5 min\", \"under a minute\"; null with it.",
           "x-shown": true
         },
         "when_text": {
@@ -16911,6 +16936,7 @@
         "finished",
         "when_text",
         "duration_s",
+        "took_text",
         "exit_code",
         "counts",
         "stopped_after",

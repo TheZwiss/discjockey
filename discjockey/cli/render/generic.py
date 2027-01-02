@@ -60,6 +60,8 @@ VERBOSE_ONLY = frozenset({"rev", "said", "login_block", "sentence_text", "multi"
                           # a run's start in few words ("Today 21:47"): the plain page prints the time itself (`started`,
                           # and a move batch's `at`)
                           "when_text",
+                          # how long a run took in few words ("24 min"): `duration_s` is printed itself
+                          "took_text",
                           "chip_text", "stands_for", "outlook",
                           # the column's Sync switches and their tooltips: tables headed by ids that only say again which
                           # rows are on (`sync scope show`) and what the groups of the plan hold

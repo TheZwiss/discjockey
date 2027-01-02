@@ -2444,13 +2444,21 @@ export type RunSummary = {
    * this one); null for a report without a start.
    */
   when_text: string | null;
-  /** How long it ran, in seconds; null when start or finish is not known. */
+  /**
+   * How long it ran, in seconds; null when start or finish is not known, and when the finish is before the
+   * start (a clock set back).
+   */
   duration_s: number | null;
+  /** `duration_s` in few words: "24 min", "1 h 5 min", "under a minute"; null with it. */
+  took_text: string | null;
   /** How it ended: 0 well, 1 some failed, 130 stopped. */
   exit_code: number;
   /** What it did. */
   counts: RunCounts;
-  /** For a stopped run: how many songs it had done; null otherwise. */
+  /**
+   * For a stopped run: how many different songs it had done before the stop, not those still waiting or only
+   * found by reading the playlists; null otherwise.
+   */
   stopped_after: number | null;
   /**
    * What the run was: a whole sync, or only its Auto-upgrade phase (`sync run --auto-upgrade-only`, the

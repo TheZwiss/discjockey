@@ -57,6 +57,24 @@ def estimate_text(minutes: int | None) -> str:
     return " ".join(part for part in minutes_estimate(minutes) if part)
 
 
+def minutes_long(minutes: float) -> str:
+    """A length of time that is known, to the minute, a half rounding up: "24 min", "1 h", "1 h 5 min" (hub-ui
+    `minutesLong`, lib/format.ts); an estimate is `minutes_estimate`'s."""
+    total = int(minutes + 0.5)
+    if total < 60:
+        return f"{total} min"
+    hours, rest = divmod(total, 60)
+    return f"{count(hours)} h {rest} min" if rest else f"{count(hours)} h"
+
+
+def took_text(seconds: int | None) -> str | None:
+    """How long a run took: "under a minute", else `minutes_long`; None when it isn't known, or the finish is before
+    the start (a clock set back)."""
+    if seconds is None or seconds < 0:
+        return None
+    return "under a minute" if seconds < 60 else minutes_long(seconds / 60)
+
+
 def run_time(minutes: int, tracks: int) -> tuple[str, str]:
     """How long the `tracks` of a run take, value and unit apart as Sync's time card shows them: nothing runs "0" "min"
     (the card keeps its place), tracks without a download among them (no `minutes`: bought files) "1–2" "min", else

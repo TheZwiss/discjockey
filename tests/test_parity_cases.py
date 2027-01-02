@@ -323,6 +323,8 @@ REGISTRY = {
     "result_badge": views.result_badge,
     "run_counts": views.run_counts,
     "run_did_text": words.run_did_text,
+    "stopped_after": views.stopped_after,
+    "took_text": words.took_text,
     # a window that opens in the middle of a job (V6.7/V6.8, E7c2b)
     "last_events": jobs.last_events,
     # the lines beside the plan, what a login holds up, and the automatic read (V6.7/V6.8, E7a3)

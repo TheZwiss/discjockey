@@ -263,6 +263,17 @@
     {"id": "counts_nothing", "fn": "run_counts", "args": [[{"section": "queued", "track_id": "t1", "status": null, "cutoff_hz": null}, {"section": "upgrade_ready", "track_id": "t2", "status": "not_lossless", "cutoff_hz": null}]], "expect": {"lossless": 0, "lossy": 0, "problems": 0, "moved": 0, "added": 0, "by_quality": null, "upgraded": 0, "needs_you": 0, "not_found": 0}},
     {"id": "did_all", "fn": "run_did_text", "args": [{"lossless": 0, "lossy": 0, "problems": 0, "moved": 1, "added": 1200, "by_quality": null, "upgraded": 2, "needs_you": 3, "not_found": 0}], "expect": "1,200 added, 2 upgraded, 1 moved, 3 need you"},
     {"id": "did_one_needs_you", "fn": "run_did_text", "args": [{"lossless": 0, "lossy": 0, "problems": 0, "moved": 0, "added": 1, "by_quality": null, "upgraded": 0, "needs_you": 1, "not_found": 0}], "expect": "1 added, 1 needs you"},
-    {"id": "did_nothing", "fn": "run_did_text", "args": [{"lossless": 0, "lossy": 0, "problems": 1, "moved": 0, "added": 0, "by_quality": null, "upgraded": 0, "needs_you": 0, "not_found": 0}], "expect": "nothing changed"}
+    {"id": "did_nothing", "fn": "run_did_text", "args": [{"lossless": 0, "lossy": 0, "problems": 1, "moved": 0, "added": 0, "by_quality": null, "upgraded": 0, "needs_you": 0, "not_found": 0}], "expect": "nothing changed"},
+    {"id": "stopped_two_rows_once", "fn": "stopped_after", "args": [[{"section": "queued", "track_id": "t1"}, {"section": "checked", "track_id": "t2"}, {"section": "upgraded", "track_id": "t2"}, {"section": "new_lossless", "track_id": "t3"}]], "expect": 2},
+    {"id": "stopped_only_unhandled", "fn": "stopped_after", "args": [[{"section": "queued", "track_id": "t1"}, {"section": "upgrade_waits", "track_id": "t2"}, {"section": "rekordbox_check", "track_id": "t3"}, {"section": "dropped", "track_id": "t4"}, {"section": "ambiguous", "track_id": "t5"}]], "expect": 0},
+    {"id": "stopped_row_without_song", "fn": "stopped_after", "args": [[{"section": "errors", "track_id": null}, {"section": "missing", "track_id": "t1"}]], "expect": 1},
+    {"id": "stopped_before_anything", "fn": "stopped_after", "args": [[]], "expect": 0},
+    {"id": "took_under_a_minute", "fn": "took_text", "args": [59], "expect": "under a minute"},
+    {"id": "took_minutes", "fn": "took_text", "args": [1440], "expect": "24 min"},
+    {"id": "took_half_minute_rounds_up", "fn": "took_text", "args": [90], "expect": "2 min"},
+    {"id": "took_rounds_to_an_hour", "fn": "took_text", "args": [3599], "expect": "1 h"},
+    {"id": "took_hours", "fn": "took_text", "args": [3900], "expect": "1 h 5 min"},
+    {"id": "took_unknown", "fn": "took_text", "args": [null], "expect": null},
+    {"id": "took_clock_set_back", "fn": "took_text", "args": [-60], "expect": null}
   ]
 }

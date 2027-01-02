@@ -27,8 +27,8 @@ from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as 
 from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
-from ..report import (DONE_SECTIONS, PART_LABELS, PLAN_LABELS, PROBLEM_SECTIONS, SECTIONS, auto_upgrade_line,
-                      check_text, result_folder)
+from ..report import (DONE_SECTIONS, PART_LABELS, PLAN_LABELS, PROBLEM_SECTIONS, SECTIONS, UNHANDLED_SECTIONS,
+                      auto_upgrade_line, check_text, result_folder)
 from ..settings import MAX_EXTRA, SCOPE_KINDS, Settings
 from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF,
                      BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
@@ -55,6 +55,7 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      playlist_info_line, playlist_lossless, playlist_owner, playlist_read_line, playlist_remove_body,
                      playlist_setup_line, playlist_tip, playlist_track_note, playlists_count, plural, problem_words, qobuz_share_text, quality_split, quality_text, removal_body, removal_title,
                      read_blocked_text, remove_row_text, rename_headline, reopen_text, reroute_headline, row_dim_text, run_when,
+                     took_text,
                      upgrades_ready,
                      save_headline, settings_row_line,
                      setup_step_blocked, short_path, short_url, source_how_text, sign_in_hint, sign_in_phase, sign_out_title,
@@ -456,22 +457,27 @@ def run_counts(results: Sequence[Mapping]) -> dict:
             "needs_you": len(needs), "not_found": len(not_found)}
 
 
+def stopped_after(results: Sequence[Mapping]) -> int:
+    """How many different songs a stopped run had done: those with a row of a section the run worked on."""
+    return len({r["track_id"] for r in results
+                if r.get("track_id") and r.get("section") not in UNHANDLED_SECTIONS})
+
+
 def run_summary(run_id: str, data: dict, today: date) -> dict:
     results = data.get("results") or []
     started, finished = data.get("started"), data.get("finished")
     seconds = None
     if started and finished:
-        seconds = int((datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds())
+        span = int((datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds())
+        seconds = span if span >= 0 else None  # a clock set back: how long it ran isn't known
     code = data.get("exit_code")
-    stopped_after = None
-    if code == 130:
-        # every "queued" result was not done: stopped before it, left out by the user, or over the daily limit
-        stopped_after = sum(1 for r in results if r.get("track_id") and r.get("section") != "queued")
-    return {"run_id": run_id, "id": f"report:{run_id}", "started": started, "finished": finished, "duration_s": seconds, "exit_code": code,
+    return {"run_id": run_id, "id": f"report:{run_id}", "started": started, "finished": finished, "duration_s": seconds,
+            "took_text": took_text(seconds), "exit_code": code,
             "when_text": run_when(started, today) if started else None,
             "kind": data.get("kind") or "sync",
             "counts": run_counts(results),
-            "stopped_after": stopped_after, "auto_upgrade": auto_upgrade_view(data.get("auto_upgrade"))}
+            "stopped_after": stopped_after(results) if code == 130 else None,
+            "auto_upgrade": auto_upgrade_view(data.get("auto_upgrade"))}
 
 
 def runs(reports: list[tuple[str, dict]], today: date) -> list[dict]:

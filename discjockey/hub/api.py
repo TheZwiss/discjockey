@@ -840,23 +840,28 @@ class HubApi:
         out), so a refresh of the page parses no report."""
         return len(self._report_files())
 
+    @staticmethod
+    def _read_report(f: Path) -> dict | None:
+        """A report file's content, None when it doesn't read."""
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
     def _reports(self) -> list[tuple[str, dict]]:
-        out = []
-        for f in self._report_files():
-            try:
-                out.append((f.stem, json.loads(f.read_text(encoding="utf-8"))))
-            except (OSError, ValueError):
-                continue
-        return out
+        return [(f.stem, data) for f in self._report_files() if (data := self._read_report(f)) is not None]
+
+    def _newest_report(self) -> tuple[str, dict] | None:
+        """The newest report that reads, as (run id, content), None without one: read from the newest back."""
+        for f in reversed(self._report_files()):
+            if (data := self._read_report(f)) is not None:
+                return f.stem, data
+        return None
 
     def _last_report(self) -> dict | None:
-        """The newest report that reads, None without one: the files are read from the newest back."""
-        for f in reversed(self._report_files()):
-            try:
-                return json.loads(f.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-        return None
+        """`_newest_report`'s content."""
+        newest = self._newest_report()
+        return None if newest is None else newest[1]
 
     def _today(self):
         return self._svc.now().date()
@@ -2058,17 +2063,18 @@ class HubApi:
     def run(self, run_id: str) -> dict:
         """One run's end screen. `run_id` is the report's stamp; the command line also says `report:<stamp>` or `last`
         (the newest report)."""
-        reports = dict(self._reports())
         text = run_id[len("report:"):] if isinstance(run_id, str) and run_id.startswith("report:") else run_id
         if text == "last":
-            if not reports:
-                raise OpProblem("There is no run report yet.", "refused")
-            text = max(reports)
-        found = reports.get(text) if isinstance(text, str) and RUN_ID.fullmatch(text) else None
-        if found is None:
-            raise OpProblem("That run report is not there any more.", "refused")
-        run_id = text
-        return {"run": views.run_detail(run_id, found, self._state(), self._today(),
+            newest = self._newest_report()
+            if newest is None:
+                raise OpProblem(engine_words.NO_REPORT_YET, "refused")
+            text, found = newest
+        else:
+            file = next((f for f in self._report_files() if f.stem == text), None)
+            found = None if file is None else self._read_report(file)
+            if found is None:
+                raise OpProblem("That run report is not there any more.", "refused")
+        return {"run": views.run_detail(text, found, self._state(), self._today(),
                                         cover=self._cover(self._images(self._plan())), folder_order=self._folders())}
 
     @bridge

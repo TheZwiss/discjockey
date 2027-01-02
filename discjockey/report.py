@@ -35,7 +35,7 @@ SECTIONS = [
     ("hidden", "Hidden from the to-do list"),
     ("unhidden", "Back on the to-do list"),
     ("redownloaded", "Downloaded again (its file was missing)"),
-    ("dropped", "No longer in any playlist (the files stay where they are)"),
+    ("dropped", "No longer in any playlist (nothing is deleted)"),
     ("missing", "Not found anywhere"),
     ("queued", "Waiting for the next run"),
     ("ambiguous", "Several files could be this track, nothing done"),
@@ -44,6 +44,10 @@ SECTIONS = [
     ("recovered", "Finished from an interrupted run"),
     ("errors", "Errors (tried again next run)"),
 ]
+# The sections of the rows a run did not work on, so a stopped run does not say it "had done" their songs: the songs
+# still waiting (`queued`, `upgrade_waits`), the checks still open from earlier runs (`write_run` files them with every
+# report) and what the read of the playlists only found (`dropped`, `ambiguous`)
+UNHANDLED_SECTIONS = frozenset({"queued", "upgrade_waits", "rekordbox_check", "dropped", "ambiguous"})
 # The sections of the songs something stands in the way of: the end screen's "need you", a red badge
 PROBLEM_SECTIONS = ("missing", "errors", "conflicts", "ambiguous")
 # The sections whose results mean the sync got something done (the command line's `partial` outcome: a run with errors

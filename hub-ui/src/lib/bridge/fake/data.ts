@@ -873,7 +873,7 @@ export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {
       'no internet connection, tried again at the next sync', { error_kind: 'network' }),
     result('upgrade_ready', t('t2'), 'Qobuz FLAC · matches exactly, cues stay',
       { status: 'not_lossless', source: 'qobuz', found_status: 'lossless', path: 'Upgrades ready/Hard_Bounce/Armin Hermann - Get Naughty.aiff' }),
-  ], null, 2));
+  ], 2));
   const s1 = daysAgo(now, 1, 22, 5);
   const many = tracks.filter((x) => qualityOf(x) === 'lossless').slice(0, 12);
   const r1: Result[] = [];
@@ -882,12 +882,12 @@ export function sampleRuns(now: Date, tracks: FakeTrack[], n = 3): FakeRun[] {
     r1.push(result('new_lossless', x, 'Qobuz FLAC · verified lossless', { status: 'lossless', source: 'qobuz',
       path: `Library/${x.folder}/${x.artist} - ${x.title}.aiff` }));
   }
-  runs.push(runDetail(runId(s1), s1, 3720, 130, r1, 61, 2));
+  runs.push(runDetail(runId(s1), s1, 3720, 130, r1, 2));
   for (let k = 2; k < n; k++) {
     const sk = daysAgo(now, k + 1, 20, 10 + (k % 40));
     const x = tracks[k % tracks.length];
     runs.push(runDetail(runId(sk), sk, 600 + k * 30, 0, [result('new_lossless', x, 'Qobuz FLAC · verified lossless',
-      { status: 'lossless', source: 'qobuz', path: `Library/${x.folder}/${x.artist} - ${x.title}.aiff` })], null, 1));
+      { status: 'lossless', source: 'qobuz', path: `Library/${x.folder}/${x.artist} - ${x.title}.aiff` })], 1));
   }
   return runs;
 }

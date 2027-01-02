@@ -190,7 +190,7 @@ describe('fake backend', () => {
     const runs = await f.runs();
     if (!runs.ok) throw new Error();
     expect(runs.runs.map((r) => r.exit_code)).toEqual([1, 130, 0]);
-    expect(runs.runs[1].stopped_after).toBe(61);
+    expect(runs.runs[1].stopped_after).toBe(12);   // 61 rows of 12 songs: each song once
     // `since` keeps the runs that started at or after it (the hub's `runs(since)`), `null` and a time nobody can read keep all
     const middle = runs.runs[1].started;
     const from = await f.runs(middle);

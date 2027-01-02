@@ -40,6 +40,9 @@ import { CASES, type ParityCase } from './parityCases';
 /** The functions the window has no copy of: the engine says them (the Download limits page, V6.9, window W9a; the
  *  Playlists page and AddRow, V6.10, window W9b), the page reads the fields. */
 const ENGINE_ONLY_FNS = new Set([
+  // how many songs a stopped run had done and how long a run took (V6.7/V6.8, E7d1b): the window reads the run's
+  // `stopped_after` and will read `took_text`
+  'stopped_after', 'took_text',
   // what a window that opens in the middle of a job is given (V6.7/V6.8, E7c2b): the engine drops what no longer
   // stands; the window has no such rule of its own, its reducer keeps the state it watched
   'last_events',

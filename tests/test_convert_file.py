@@ -150,6 +150,7 @@ def test_convert_an_mp3_with_cues(tmp_path, monkeypatch):
     r, state = run_file(env)
     root = env.paths.root
     assert (r.section, r.path, r.status, r.source) == ("converted", NEW, "not_lossless", "manual")
+    assert r.cutoff_hz == before_entry["cutoff_hz"]
     # files: the new AIFF with the clean name and tags, the old one mirrored into Superseded/ under its own name
     assert (root / env.superseded).read_bytes() == old_bytes and not (root / env.old).exists()
     assert env.superseded == "Superseded/A/Old Name.mp3"

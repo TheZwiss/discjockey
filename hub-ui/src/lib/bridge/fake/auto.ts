@@ -327,7 +327,7 @@ export function addPastAutoRun(s: FakeState, daysBack = 2): void {
   started.setDate(started.getDate() - daysBack);
   started.setHours(21, 32, 0, 0);
   const plan: PhasePlan = { batch: 3, order: tracks.map((t) => t.track_id), rows };
-  const run = runDetail(runId(started), started, 540, 0, phaseResults(rows, (id) => tracks.find((t) => t.track_id === id)), null,
+  const run = runDetail(runId(started), started, 540, 0, phaseResults(rows, (id) => tracks.find((t) => t.track_id === id)),
     s.tracks.filter((t) => t.upgrade).length, autoBlock(plan, rows, false, backupId(started)));
   s.runs = [...s.runs, run].sort((a, b) => (a.started < b.started ? 1 : -1));
 }

@@ -655,14 +655,15 @@ def _result(track_id: str, e: dict, op: dict) -> Result:
         check = op["check"]
         note = placed_words(PurePosixPath(op["new"]).name, repointed=check["repointed"], aligned=check["aligned"])
         return Result("placed_missing", e["folder"], e["artist"], e["title"], track_id, note,
-                      status=op["entry"].get("status"), source=op["entry"].get("source"), path=op["new"])
+                      status=op["entry"].get("status"), source=op["entry"].get("source"),
+                      cutoff_hz=op["entry"].get("cutoff_hz"), path=op["new"])
     note = f"new file {op['new']}, lined up with rekordbox; the old one moved to {op['superseded']}"
     extra = rbstep.NO_TRACK_NOTE if rb is None else kept_note(rb.get("kept") or [])
     if extra:
         note += f". {extra}"
     return Result("converted" if op.get("source") == "file" else "swapped", e["folder"], e["artist"], e["title"],
                   track_id, note, status=op["entry"].get("status"), source=op["entry"].get("source"),
-                  path=op["new"])
+                  cutoff_hz=op["entry"].get("cutoff_hz"), path=op["new"])
 
 
 def _finish(paths: Paths, state: dict, op: dict) -> Result:

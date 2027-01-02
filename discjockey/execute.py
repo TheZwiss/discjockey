@@ -262,7 +262,8 @@ class Executor:
             if res.kind == "missing":
                 self._set_entry(a.track_id, apply_outcome(e, a, Outcome("checked", rejected=tuple(res.rejected),
                                                                         free_downloads=found), self.now()))
-                return self._result(a, "checked", "no better version found yet", status=e["status"])
+                return self._result(a, "checked", "no better version found yet", status=e["status"],
+                                    cutoff_hz=e["cutoff_hz"])
             message = "; ".join(res.errors)
             self._set_entry(a.track_id, apply_outcome(e, a, Outcome("errored", rejected=tuple(res.rejected)),
                                                       self.now()))

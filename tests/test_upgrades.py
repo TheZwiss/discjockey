@@ -118,7 +118,7 @@ def test_add_as_new_file(env):
                                                   "relocate": True}  # the old file is an AIFF: Relocate takes the new one
     # the parked measurement goes with it when the files can't be measured now (these aren't audio)
     assert state["pending"] == [] and records(load_state(paths)) == records(state)
-    assert (r.section, r.path, r.status) == ("added_new", new, "lossless")
+    assert (r.section, r.path, r.status, r.cutoff_hz) == ("added_new", new, "lossless", None)
 
 
 def test_add_as_new_file_says_whether_rekordbox_can_relocate_to_it(env):
@@ -288,7 +288,7 @@ def test_a_256_kbps_version_added_as_new_stays_lossy(env):
     assert (paths.root / new).read_bytes() == b"new audio"
     assert (e["status"], e["path"], e["source"], e["source_kbps"], e["cutoff_hz"]) == (
         "not_lossless", new, "youtube_music", 256, 20000)
-    assert (r.section, r.status) == ("added_new", "not_lossless")
+    assert (r.section, r.status, r.cutoff_hz) == ("added_new", "not_lossless", 20000)
 
 
 def test_messages_name_the_256_kbps_version(env):

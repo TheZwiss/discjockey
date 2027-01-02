@@ -496,7 +496,7 @@ line's omitted `--extra-today`) keeps today's extra, 0 clears it. For an account
 Qobuz `days_to_load` is null.
 Shape: `WhatIf` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 
-`runs(since?)` → `Runs` (`{"runs": [RunSummary, newest first]}`); `since` (an ISO time, the command line's `--since` after it resolved the word) keeps the runs that started at or after it, a run with no readable time is kept; the window sends none. `run(run_id)` (the command line also says `report:<id>` or `last`, the newest report) → `RunAnswer` (`{"run": RunDetail}`), the end screen.
+`runs(since?)` → `Runs` (`{"runs": [RunSummary, newest first]}`); `since` (an ISO time, the command line's `--since` after it resolved the word) keeps the runs that started at or after it, a run with no readable time is kept; the window sends none. `run(run_id)` (the command line also says `report:<id>` or `last`, the newest report that reads) → `RunAnswer` (`{"run": RunDetail}`), the end screen; it reads that one report file only, and an id with no report file, or one whose file does not read, is `refused`.
 Shape: `RunAnswer` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).
 Every row with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null) and
 `badge` (`ResultBadge`, `views.result_badge`: `tone` and `quality` for the colour, `text`, `line_text`, and `picture`,

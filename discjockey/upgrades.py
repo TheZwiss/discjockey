@@ -222,7 +222,7 @@ def add_new(paths: Paths, state: dict, track_id: str, upgrade: dict, compare: Co
         entry = {**upgraded_entry(e, upgrade, new), "rekordbox_check": check}
         run_op(paths, state, track_id, [(e["path"], old), (upgrade["file"], new)], entry)
         return _result("added_new", track_id, e, f"new file {new}; the old one moved to {old}", status=status,
-                       source=upgrade["source"], path=new)
+                       source=upgrade["source"], cutoff_hz=entry["cutoff_hz"], path=new)
 
     workdir = paths.tmp / track_id
     staged = workdir / "new.aiff"
@@ -253,7 +253,7 @@ def add_new(paths: Paths, state: dict, track_id: str, upgrade: dict, compare: Co
     if keys is None:  # no undo (a file couldn't be read): the kept download has no use
         forget_undo(paths, {"held": held})
     return _result("added_new", track_id, e, f"new file {new}, lined up with the old one; the old one moved to {old}",
-                   status=status, source=upgrade["source"], path=new)
+                   status=status, source=upgrade["source"], cutoff_hz=entry["cutoff_hz"], path=new)
 
 
 def _lined_up_shift(old_file: Path, alignment: Alignment, offset: Offset | None) -> int | None:
@@ -282,7 +282,8 @@ def discard(paths: Paths, state: dict, track_id: str, upgrade: dict) -> Result:
                                      "upgrade": None}
     save_state(paths, state)
     name = SOURCE_NAMES.get(upgrade["source"], upgrade["source"])
-    return _result("discarded", track_id, e, f"this {name} file won't be offered again", status=e["status"])
+    return _result("discarded", track_id, e, f"this {name} file won't be offered again", status=e["status"],
+                   cutoff_hz=e["cutoff_hz"])
 
 
 # --- Swap: the lossless audio goes into the current file, which keeps its path, name and rekordbox entry ---
@@ -607,8 +608,8 @@ def swap(paths: Paths, state: dict, track_id: str, upgrade: dict, compare: Compa
         except Exception as err:  # e.g. the disk is full: finish or undo right now, not at the next start
             message, _ = recover_swap(paths, state, op, retry=False)
             raise UpgradeProblem(f"The swap did not work ({err}). {message}") from err
-    return _result("swapped", track_id, e, _swap_note(op, final), status=upgrade.get("status", "lossless"),
-                   source=upgrade["source"], path=final)
+    return _result("swapped", track_id, e, _swap_note(op, final), status=op["entry"]["status"],
+                   source=upgrade["source"], cutoff_hz=op["entry"]["cutoff_hz"], path=final)
 
 
 def _swap_note(op: dict, final: str) -> str:
@@ -893,7 +894,7 @@ def undo(paths: Paths, state: dict, track_id: str, *, session: Session | None = 
         note = f"your old audio is back in {before['path']}; the {what} waits in {parked} again"
         note += _undo_swap(paths, state, track_id, u, entry, session)
     return _result("upgrade_undone", track_id, e, note, status=before["status"], source=before["source"],
-                   path=before["path"])
+                   cutoff_hz=before.get("cutoff_hz"), path=before["path"])
 
 
 SWAP_TEXT_LEFT = (". rekordbox was opened meanwhile, so it still shows the new version's names; select the track in "

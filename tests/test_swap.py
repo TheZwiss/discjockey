@@ -79,6 +79,16 @@ def test_swap_keeps_the_file_and_moves_it_out_of_not_lossless(tmp_path):
     assert e["last_upgrade_check"] == "2026-10-10"
     assert state["pending"] == [] and records(load_state(paths)) == records(state)
     assert (r.section, r.path) == ("swapped", ROOT_NAME) and "23 ms" in r.note and BACKUP in r.note
+    assert (r.status, r.cutoff_hz) == ("lossless", None)
+
+
+@needs_ffmpeg
+def test_a_swap_for_a_better_stream_says_its_cutoff(tmp_path):
+    paths, state = setup_files(tmp_path, lowpass(X, 16000), shifted(23))
+    state["tracks"][TID]["upgrade"].update(source="youtube_music", source_id="m1", source_format="aac",
+                                           status="not_lossless", kbps=256, cutoff_hz=20000)
+    r = upgrades.swap(paths, state, TID, up(state))
+    assert (r.section, r.status, r.cutoff_hz) == ("swapped", "not_lossless", 20000)
 
 
 @needs_ffmpeg

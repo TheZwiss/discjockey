@@ -289,12 +289,12 @@ def _result(op: dict) -> Result:
     e, rb = op["entry"], op["rekordbox"]
     if op.get("chain"):  # the second half of a Convert: it says what the Convert said
         return Result("converted", e["folder"], e["artist"], e["title"], op["track_id"], op["chain"]["note"],
-                      status=e.get("status"), source=e.get("source"), path=op["new"])
+                      status=e.get("status"), source=e.get("source"), cutoff_hz=e.get("cutoff_hz"), path=op["new"])
     note = f"now named {PurePosixPath(op['new']).name}"
     if rb is None:
         note += f". {rbstep.NO_TRACK_NOTE}"
     return Result("renamed", e["folder"], e["artist"], e["title"], op["track_id"], note, status=e.get("status"),
-                  source=e.get("source"), path=op["new"])
+                  source=e.get("source"), cutoff_hz=e.get("cutoff_hz"), path=op["new"])
 
 
 def _finish(paths: Paths, state: dict, op: dict) -> Result:

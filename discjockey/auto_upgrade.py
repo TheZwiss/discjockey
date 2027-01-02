@@ -534,7 +534,7 @@ def _file(log: rep.RunLog, state: dict, rows: list[dict], where) -> None:
         if r["state"] == "done":
             section = "placed_missing" if r.get("action") == "place" else "upgraded"
             log.add(Result(section, folder, artist, title, key, r["message"] or "", status=e.get("status"),
-                           source=e.get("source"), path=e.get("path")))
+                           source=e.get("source"), cutoff_hz=e.get("cutoff_hz"), path=e.get("path")))
         elif r["state"] == "failed":
             log.add(Result("errors", folder, artist, title, key, r["message"] or "", error_kind="other"))
         else:

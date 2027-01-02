@@ -1,5 +1,6 @@
-// Fake mode only: a run as the fake files it, counted and said as the engine does it (views.py `run_counts` and
-// `run_detail`, words.py `run_did_text`; tests/fixtures/parity/sync.json pins both).
+// Fake mode only: a run as the fake files it, counted and said as the engine does it (views.py `run_counts`,
+// `stopped_after` and `run_detail`, words.py `run_did_text` and `took_text`; tests/fixtures/parity/sync.json pins them).
+import { minutesLong } from '../../format';
 import type { Result, RunCounts, RunDetail } from '../types';
 import { byQuality, isoLocal, PART_LABELS, PROBLEM_SECTIONS, SECTION_LABELS, type FakeRun, type FakeTrack } from './data';
 
@@ -11,6 +12,8 @@ const LOSSY_SECTIONS = ['new_not_lossless', 'fake'];
 const NEW_FILE_SECTIONS = ['new_lossless', 'new_not_lossless', 'fake', 'redownloaded', 'bought', 'replaced', 'added_new'];
 const UPGRADED_SECTIONS = ['swapped', 'upgraded', 'placed_missing'];
 const MOVED_SECTIONS = ['moved', 'adopted'];
+/** As report.UNHANDLED_SECTIONS: rows of songs the run did not work on. */
+const UNHANDLED_SECTIONS = ['queued', 'upgrade_waits', 'rekordbox_check', 'dropped', 'ambiguous'];
 const CHECKED_STATUSES = ['lossless', 'not_lossless', 'fake_lossless'];
 
 /** `views.run_counts`: what a run did, from its results. The newer counts are of songs, each once; the older three of rows. */
@@ -58,17 +61,28 @@ export function runDidText(counts: RunCounts): string {
   return parts.join(', ') || 'nothing changed';
 }
 
+/** `views.stopped_after`: how many different songs a stopped run had done. */
+export function stoppedAfter(results: Partial<Result>[]): number {
+  return new Set(results.filter((r) => r.track_id && !UNHANDLED_SECTIONS.includes(r.section ?? '')).map((r) => r.track_id)).size;
+}
+
+/** `words.took_text`: how long a run took; null when it isn't known, or it finished before it started. */
+export function tookText(seconds: number | null): string | null {
+  if (seconds === null || seconds < 0) return null;
+  return seconds < 60 ? 'under a minute' : minutesLong(seconds / 60);
+}
+
 /** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text` is added when it is answered). */
 export function runDetail(id: string, started: Date, duration_s: number, exit_code: number, results: Result[],
-  stopped_after: number | null, upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
+  upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
   const sections: Record<string, Result[]> = {};
   for (const r of results) (sections[r.section] ??= []).push(r);
   const newFiles = results.filter((r) => NEW_FILE_SECTIONS.includes(r.section) && r.path).map((r) => r.path!);
   return {
     run_id: id, id: `report:${id}`, kind: 'sync', started: isoLocal(started),
-    finished: isoLocal(new Date(started.getTime() + duration_s * 1000)), duration_s,
+    finished: isoLocal(new Date(started.getTime() + duration_s * 1000)), duration_s, took_text: tookText(duration_s),
     exit_code, counts: runCounts(results),
-    stopped_after, sections, needs_you: results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id),
+    stopped_after: exit_code === 130 ? stoppedAfter(results) : null, sections, needs_you: results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id),
     for_rekordbox: { new_files: newFiles.length, folders: [...new Set(newFiles.map((p) => p.slice(0, p.lastIndexOf('/'))))].sort() },
     upgrades_ready, report_md: `reports/${id}.md`, queued: results.filter((r) => r.section === 'queued').length,
     folder_order: [], auto_upgrade, section_labels: SECTION_LABELS, part_labels: PART_LABELS,

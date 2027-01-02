@@ -459,7 +459,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const runWhenNow = (started: string) => runWhenText(started, dateOnly(s.now));
   const summary = (r: (typeof s.runs)[number]) => ({ run_id: r.run_id, id: `report:${r.run_id}`, started: r.started, finished: r.finished,
     when_text: runWhenNow(r.started),
-    duration_s: r.duration_s, exit_code: r.exit_code, counts: r.counts, stopped_after: r.stopped_after,
+    duration_s: r.duration_s, took_text: r.took_text, exit_code: r.exit_code, counts: r.counts,
+    stopped_after: r.stopped_after,
     auto_upgrade: r.auto_upgrade, kind: 'sync' as const });
   const opResult = (t: FakeTrack, section: string, note: string, more: Partial<Result> = {}) => ({
     track_id: t.track_id, result: result(section, t, note, { status: t.status, source: t.source,
@@ -791,7 +792,6 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const run = rec.last.RunFinished;
     if (!run) return;
     const started = new Date(rec.started);
-    const stopped = run.exit_code === 130 ? results.length : null;   // before the phase's rows join the results
     const phase = endPhase(rec, plan, phaseReached, started);
     if (phase) {
       // the sync's own check parked these a moment ago (`upgrade_ready`); the phase's row replaces it (auto_upgrade._file)
@@ -799,7 +799,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       results.splice(0, results.length, ...results.filter((r) => !(r.section === 'upgrade_ready' && filed.has(r.track_id))), ...phase.results);
     }
     s.runs.unshift(runDetail(rid, started, Math.round((Date.now() - started.getTime()) / 1000), run.exit_code,
-      results, stopped, s.tracks.filter((t) => t.upgrade).length, phase?.block ?? null));
+      results, s.tracks.filter((t) => t.upgrade).length, phase?.block ?? null));
     const t5 = s.newTracks.find((t) => t.track_id === 't5');
     if (t5 && results.some((r) => r.track_id === 't5' && r.section === 'new_not_lossless')) {
       s.newTracks = s.newTracks.filter((t) => t.track_id !== 't5');

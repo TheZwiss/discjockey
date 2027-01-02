@@ -688,6 +688,31 @@ def test_runs_and_one_run(root):
     assert api.run("../../etc/passwd")["kind"] == "refused"
 
 
+def test_one_run_reads_its_own_report_file_and_last_the_newest_that_reads(root, monkeypatch):
+    root.reports.mkdir(parents=True, exist_ok=True)
+    report = json.dumps({"started": "2026-10-18T10:00:00", "exit_code": 0, "results": []})
+    for stamp, text in (("2026-10-17_100000", "{damaged"), ("2026-10-18_100000", report),
+                        ("2026-10-19_100000", report), ("2026-10-20_100000", "{damaged")):
+        (root.reports / f"{stamp}.json").write_text(text, encoding="utf-8")
+    api, _ = make_api(root)
+    opened = []
+    read = api._read_report
+    monkeypatch.setattr(api, "_read_report", lambda f: opened.append(f.stem) or read(f))
+    for asked in ("2026-10-18_100000", "report:2026-10-18_100000"):
+        assert api.run(asked)["run"]["run_id"] == "2026-10-18_100000"
+    assert opened == ["2026-10-18_100000"] * 2  # the damaged others are not looked at
+    opened.clear()
+    assert api.run("last")["run"]["run_id"] == "2026-10-19_100000"
+    assert opened == ["2026-10-20_100000", "2026-10-19_100000"]
+    gone = "That run report is not there any more."
+    for asked in ("2026-10-01_100000", "2026-10-20_100000", None):  # no such report; one that does not read
+        answer = api.run(asked)
+        assert (answer["kind"], answer["message"]) == ("refused", gone)
+    for f in root.reports.glob("*.json"):
+        f.write_text("{damaged", encoding="utf-8")
+    assert api.run("last")["message"] == "There is no run report yet."
+
+
 def test_spectrum_needs_a_file(root):
     import numpy as np
     api, _ = make_api(root, decode=lambda p: (np.zeros(44100, dtype=np.float32), 44100))
