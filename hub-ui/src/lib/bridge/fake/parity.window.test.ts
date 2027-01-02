@@ -11,13 +11,14 @@ import { readBlockIn } from '../../stores/hub';
 import { readingLine } from '../../stores/run';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ResultCounts, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
-  ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result, RunDetail } from '../types';
+  ProblemKind, ItemResult, AiffPlan, PreviewAction, Dashboard, EmptyKind, JobSnap, SourceHow, Result, RunDetail } from '../types';
+import { folderLine, healthCard } from '../../../pages/dashboard/dashboardModel';
 import { endModel, endTitle, lastSyncStats, otherDetail, upgradedDetail } from '../../../pages/sync/endModel';
 import { PROBLEM_SECTIONS } from './data';
 import { chipCounts, isLossless, isLossy, isProblem, rowBadge, type ListChip } from '../../../pages/sync/results';
 import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress, verdict } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
-import { artistTitle, duration } from '../../format';
+import { artistTitle, duration, percent } from '../../format';
 import { canNever, everyOff, inScope, isDownload, kindOf, kindShares, mayWaitToday, memberOn, sectionOf, sections,
   stripLine, weeklyItems, whyColumn, folderSwitch, planCounts, switchTip, KIND_SHARE, WHY, type KindKey, deferredChecksLine, readBlockLine, shouldAutoRead,
   waitingAnswersLine, chosenOf, leftOutBody, leftOutCount, downloadsInScope, nextSyncSet, runCount, runTime, runTotals, runsNothingToday, NOTHING_TODAY,
@@ -266,11 +267,17 @@ const ENGINE_ONLY_IDS = new Set([
   // dropped song that has none (V6.7/V6.8, E7d4a)
   'detail_needs_you', 'detail_needs_you_no_folder', 'detail_added', 'detail_added_no_note', 'detail_placed',
   'detail_rekordbox', 'detail_waits_no_block', 'detail_refused_other_reason', 'detail_refused_small_letter',
-  'detail_dropped_no_file']);
+  'detail_dropped_no_file',
+  // the library's health and a folder (E7e2b): the window writes a count without its thousands separator, says "no
+  // tracks yet" of songs that are only not checked, and "— lossless" of a folder with none checked
+  'health_thousands', 'health_none_checked', 'folder_count_thousands', 'folder_tip_none_checked']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
 type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Folder = Dashboard['folders'][number];
+type Tile = Dashboard['tiles']['lossless'];
+const NO_SONGS: Folder['by_quality'] = { lossless: 0, good_lossy: 0, weak: 0, fake: 0, missing: 0 };
 
 /** The window's `DayBar` as the engine's `day_bar` says it: the parts by kind, the whole in words and the caption. */
 const windowBar = (input: DayBarInput, empty: string) => {
@@ -305,6 +312,15 @@ const autoRowOf = (part: 'waiting' | 'refused', row: Result, auto: object) => en
 
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // the library's health and a folder in words (V6.7/V6.8, E7e2b): the Dashboard still words them until its window
+  // part reads `share_text`, `count_text` and `tip_text`
+  percent_text: percent,
+  health_line: (lossless: number, checked: number, _tracks: number, missing: number) => healthCard({ lossless,
+    total: checked, share: checked ? lossless / checked : null, by_quality: { ...NO_SONGS, missing } } as Tile, null).label,
+  folder_count: (tracks: number, share: number | null) => folderLine({ folder: '', tracks, lossless_share: share,
+    by_quality: NO_SONGS } as Folder).short,
+  folder_tip: (folder: string, tracks: number, share: number | null, missing: number) => folderLine({ folder, tracks,
+    lossless_share: share, by_quality: { ...NO_SONGS, missing } } as Folder).full,
   // the line while the playlists are read (V6.7/V6.8, E7c6a): the run store still makes it until W7c3 reads the
   // event's `text`
   reading_text: (index: number, total: number, folder: string) => readingLine({ index, total, folder }),

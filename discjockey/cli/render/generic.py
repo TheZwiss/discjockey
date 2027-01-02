@@ -21,7 +21,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from ... import words
 from ...hub.shapes.cli import Blocks
 from ...hub.shapes.common import Action, ByQuality, Outcome
-from ...hub.shapes.library import DashboardReady, Estimate
+from ...hub.shapes.library import DashboardFolder, DashboardLossless, DashboardReady, Estimate
 from ...hub.shapes.setup import AiffPlan, AiffPlanKind, AiffPlanSpace, Candidate
 from ...hub.shapes.todo import (CompareLine, FileSide, FreeDownload, QuestionPair, QuestionPairTrack, SwitchResult,
                               TrackLink)
@@ -120,6 +120,9 @@ READY_KEYS = frozenset(DashboardReady.__annotations__)
 NEXT_SYNC_KEYS = ("run_tracks", "time_value_text", "time_unit_text", "limit_reached", "blocked_text", "up_to_date_text")
 READY_REPEATS = frozenset(Estimate.__annotations__) | {"actions", *NEXT_SYNC_KEYS}
 DAY_KEYS = frozenset({"day_bar", "limits_text", "limits_tip_text"})  # its day card, said in lines of their own
+# the Dashboard's lossless tile and folder bars (`_lossless_parts`, `_folder_parts`)
+LOSSLESS_KEYS = frozenset(DashboardLossless.__annotations__)
+FOLDER_KEYS = frozenset(DashboardFolder.__annotations__)
 # the result of a switch job (`SwitchResult`): a toast's heading says `words` and the rows again
 SWITCH_KEYS = frozenset(SwitchResult.__annotations__)
 SWITCH_REPEATS = frozenset({"title_text"})
@@ -409,6 +412,22 @@ def _ready_parts(ready: Mapping) -> dict:
             **{k: v for k, v in ready.items() if k not in READY_REPEATS | DAY_KEYS}}
 
 
+def _lossless_parts(tile: Mapping) -> dict:
+    """The Dashboard's lossless tile as its page prints it: the share and the line under it as one (the line holds the
+    counts and what is not found), then the bar in words; no bar when it is empty."""
+    share, line = tile["share"], tile["share_text"]
+    bar = tile["by_quality_text"]
+    return {"share": line if share is None else f"{words.percent_text(share)} {line}",
+            **({} if bar is None else {"by_quality": bar})}
+
+
+def _folder_parts(folder: Mapping) -> dict:
+    """A folder of the Dashboard as its row prints it: the share and the bar in words, each once (`count_text` and
+    `tip_text` say the row again)."""
+    return {"folder": folder["folder"], "tracks": folder["tracks"],
+            "lossless": words.percent_text(folder["lossless_share"]), "by_quality": folder["by_quality_text"]}
+
+
 def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verbose: bool, limit: int,
               offset: int) -> list[Section]:
     """The scalar rows under `heading`, then a section per nested object and a table per list of objects."""
@@ -416,6 +435,8 @@ def _sections(payload: Mapping, heading: str | None, skip: Collection[str], verb
         payload = _plan_parts(payload)
     if not verbose and frozenset(payload) == READY_KEYS:
         payload = _ready_parts(payload)
+    if not verbose and frozenset(payload) == LOSSLESS_KEYS:
+        payload = _lossless_parts(payload)
     if not verbose and PREVIEW_KEYS <= frozenset(payload):
         repeated = PREVIEW_REPEATS | ({"counts"} if payload.get("kinds") else set())
         payload = {k: v for k, v in payload.items() if k not in repeated}
@@ -495,6 +516,8 @@ def object_list(rows: Sequence[Mapping], name: str, verbose: bool, limit: int, o
     nests deeper (an object of objects, a list of objects) is printed under the table as sections headed `name › the
     row's first two short words › the field`. A field every row nests is not a column; one only some rows nest is, and
     says "below" where a row nests it. One row's whole nested part is shown: the paging is the table's."""
+    if not verbose and rows and frozenset(rows[0]) == FOLDER_KEYS:
+        rows = [_folder_parts(r) for r in rows]
     rows = _flatten(rows)
     keys: list[str] = []
     for row in rows:

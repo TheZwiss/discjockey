@@ -5771,6 +5771,23 @@
           "description": "Its songs by quality class.",
           "x-shown": true
         },
+        "by_quality_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its quality bar in words; null for an empty bar.",
+          "x-shown": true
+        },
+        "count_text": {
+          "description": "Its number column: \"49 · 82 %\", \"empty\".",
+          "type": "string",
+          "x-shown": true
+        },
         "folder": {
           "description": "The playlist's folder name.",
           "type": "string",
@@ -5788,6 +5805,11 @@
           "description": "The share of its checked files that are lossless; null when none is checked.",
           "x-shown": true
         },
+        "tip_text": {
+          "description": "Its tooltip: \"Hard_Bounce · 49 tracks · 82 % lossless · 1 not found\", \"Hard_Bounce · empty\".",
+          "type": "string",
+          "x-shown": true
+        },
         "tracks": {
           "description": "Songs the playlist holds.",
           "type": "integer",
@@ -5798,7 +5820,10 @@
         "folder",
         "tracks",
         "lossless_share",
-        "by_quality"
+        "by_quality",
+        "by_quality_text",
+        "count_text",
+        "tip_text"
       ],
       "type": "object"
     },
@@ -5809,6 +5834,18 @@
         "by_quality": {
           "$ref": "#/$defs/ByQuality",
           "description": "The songs by quality class.",
+          "x-shown": true
+        },
+        "by_quality_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quality bar in words, \"9 lossless · 2 weak\"; null for an empty bar.",
           "x-shown": true
         },
         "lossless": {
@@ -5828,8 +5865,13 @@
           "description": "The share of the checked files that are lossless, 0 to 1; null when none is checked.",
           "x-shown": true
         },
+        "share_text": {
+          "description": "The line under the share: \"lossless · 1 of 3 tracks · 1 not found\", \"lossless · no tracks yet\", \"lossless · none checked yet\".",
+          "type": "string",
+          "x-shown": true
+        },
         "total": {
-          "description": "Songs counted.",
+          "description": "The songs whose sound is checked, which the share is of.",
           "type": "integer",
           "x-shown": true
         }
@@ -5838,7 +5880,9 @@
         "share",
         "lossless",
         "total",
-        "by_quality"
+        "by_quality",
+        "share_text",
+        "by_quality_text"
       ],
       "type": "object"
     },

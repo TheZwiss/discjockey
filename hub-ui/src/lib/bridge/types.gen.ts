@@ -2762,10 +2762,17 @@ export type DashboardLossless = {
   share: number | null;
   /** Songs that are lossless. */
   lossless: number;
-  /** Songs counted. */
+  /** The songs whose sound is checked, which the share is of. */
   total: number;
   /** The songs by quality class. */
   by_quality: ByQuality;
+  /**
+   * The line under the share: "lossless · 1 of 3 tracks · 1 not found", "lossless · no tracks yet", "lossless
+   * · none checked yet".
+   */
+  share_text: string;
+  /** The quality bar in words, "9 lossless · 2 weak"; null for an empty bar. */
+  by_quality_text: string | null;
 };
 /**
  * How long the rest of the downloads takes at the daily limit. All three are null before the playlists were
@@ -2895,6 +2902,12 @@ export type DashboardFolder = {
   lossless_share: number | null;
   /** Its songs by quality class. */
   by_quality: ByQuality;
+  /** Its quality bar in words; null for an empty bar. */
+  by_quality_text: string | null;
+  /** Its number column: "49 · 82 %", "empty". */
+  count_text: string;
+  /** Its tooltip: "Hard_Bounce · 49 tracks · 82 % lossless · 1 not found", "Hard_Bounce · empty". */
+  tip_text: string;
 };
 /**
  * The start page. `ready` is null until the playlists were read; `empty` says why the page has nothing to

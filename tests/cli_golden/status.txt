@@ -28,16 +28,8 @@ spotify  Spotify  no
 1 of 1 shown
 
 Dashboard › Tiles › Lossless
-Share     0.3333
-Lossless  1
-Total     3
-
-Dashboard › Tiles › Lossless › By quality
-Lossless    1
-Good lossy  0
-Weak        1
-Fake        0
-Missing     1
+Share       33 % lossless · 1 of 3 tracks · 1 not found
+By quality  1 lossless · 1 weak · 1 missing
 
 Dashboard › Tiles › Qobuz today
 Used        0
@@ -86,9 +78,9 @@ Not found  1
 Weak       1
 
 Dashboard › Folders
-Folder       Tracks  Lossless share  By quality lossless  By quality good lossy  By quality weak  By quality fake  By quality missing
-Hard_Bounce  3       0.3333          1                    0                      1                0                1
-Powertrance  0       none            0                    0                      0                0                0
+Folder       Tracks  Lossless  By quality
+Hard_Bounce  3       33 %      1 lossless · 1 weak · 1 missing
+Powertrance  0       —         none
 2 of 2 shown
 
 Nav

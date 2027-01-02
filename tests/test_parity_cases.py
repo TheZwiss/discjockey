@@ -380,6 +380,10 @@ REGISTRY = {
     "day_bar": views.day_bar,
     # which accounts count today, what they used and the day's sum (V6.7/V6.8, E7e2a)
     "day_limit": _day_limit,
+    "percent_text": words.percent_text,
+    "health_line": words.health_line,
+    "folder_count": words.folder_count,
+    "folder_tip": words.folder_tip,
 }
 
 

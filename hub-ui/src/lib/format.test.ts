@@ -43,6 +43,7 @@ describe('format', () => {
     expect(percent(0.7412)).toBe('74 %');
     expect(percent(null)).toBe('—');
     expect(percent(1)).toBe('100 %');
+    expect([percent(0), percent(0.003), percent(0.996)]).toEqual(['0 %', '1 %', '99 %']);
     expect(khz(16000)).toBe('16.0 kHz');
     expect(khz(20500)).toBe('20.5 kHz');
   });

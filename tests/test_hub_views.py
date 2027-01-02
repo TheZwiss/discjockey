@@ -81,6 +81,60 @@ def test_lossless_share_without_tracks_is_a_dash():
     assert views.lossless_share(state())["share"] is None
 
 
+@pytest.mark.parametrize("lossless,other,share", [(0, 0, None), (3, 0, 1.0), (0, 3, 0.0), (1, 2, 0.3333),
+                                                  (99999, 1, 0.9999), (1, 99999, 0.0001)])
+def test_a_share_is_rounded_to_all_or_none_only_when_it_is(lossless, other, share):
+    by = {"lossless": lossless, "good_lossy": other, "weak": 0, "fake": 0, "missing": 0}
+    assert views.share_of(by) == share
+
+
+def test_the_health_line_counts_songs_that_are_not_checked_yet_as_songs():
+    st = state(a=e(import_state="identified"), b=e(import_state="identified"))
+    tile = views.lossless_share(st)
+    assert (tile["share"], tile["total"], tile["share_text"], tile["by_quality_text"]) == \
+        (None, 0, "lossless · none checked yet", None)
+    assert views.lossless_share(state())["share_text"] == "lossless · no tracks yet"
+
+
+def test_each_folder_bar_says_its_own_songs_in_words():
+    st = state(a=e(), b=e("missing"), c=e("not_lossless", folder="B", cutoff=16000, import_state="identified"))
+    folders = {f["folder"]: f for f in views.folder_bars(st, ["A", "B", "Nothing {yet}"])}
+    assert (folders["A"]["count_text"], folders["A"]["by_quality_text"], folders["A"]["tip_text"]) == \
+        ("2 · 50 %", "1 lossless · 1 missing", "A · 2 tracks · 50 % lossless · 1 not found")
+    assert (folders["B"]["count_text"], folders["B"]["by_quality_text"], folders["B"]["tip_text"]) == \
+        ("1 · —", None, "B · 1 track · none checked yet")
+    assert (folders["Nothing {yet}"]["count_text"], folders["Nothing {yet}"]["tip_text"]) == \
+        ("empty", "Nothing {yet} · empty")
+
+
+def test_the_dashboard_and_the_library_say_the_same_quality_words():
+    st = state(a=e(), b=e("not_lossless", cutoff=16000), c=e("not_lossless", cutoff=20000), d=e("fake_lossless"),
+               f=e(folder="B"))
+    for key, entry in st["tracks"].items():
+        entry["path"] = f"Library/{entry['folder']}/{key}.aiff"
+    d = views.dashboard(st, Settings(), read_with([], st), [], ["A", "B"], SETUP_OK, TODAY, NOW, False)
+
+    def strip(view, key=None):
+        return views.library(st, view, key, "", "all", "artist", today=TODAY, lines=[])["summary"]["by_quality_text"]
+    assert d["tiles"]["lossless"]["by_quality_text"] == strip("all") == "2 lossless · 1 good lossy · 1 weak · 1 fake"
+    assert d["folders"][0]["by_quality_text"] == strip("folder", "Library/A")
+    assert d["folders"][1]["by_quality_text"] == strip("folder", "Library/B") == "1 lossless"
+
+
+def test_the_status_page_says_the_health_and_each_folder_once():
+    st = state(a=e(), b=e("missing"), c=e(folder="B", import_state="identified"))
+    d = views.dashboard(st, Settings(), read_with([], st), [], ["A", "B", "C"], SETUP_OK, TODAY, NOW, False)
+    text = layout.render(generic.page({"lossless": d["tiles"]["lossless"], "folders": d["folders"]}))
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    assert {"Share 50 % lossless · 1 of 2 tracks · 1 not found", "By quality 1 lossless · 1 missing",
+            "Folder Tracks Lossless By quality", "A 2 50 % 1 lossless · 1 missing", "B 1 — none",
+            "C 0 — none"} <= set(lines)
+    # nothing checked: the line alone, no share and no bar
+    empty = views.dashboard(state(), Settings(), read_with([]), [], [], SETUP_OK, TODAY, NOW, False)
+    text = layout.render(generic.page({"lossless": empty["tiles"]["lossless"]}))
+    assert [" ".join(line.split()) for line in text.splitlines()][-1] == "Share lossless · no tracks yet"
+
+
 @pytest.mark.parametrize("downloads,minutes", [(0, 0), (1, 5), (4, 5), (12, 15), (21, 25), (60, 70)])
 def test_run_minutes(downloads, minutes):
     assert views.run_minutes(downloads) == minutes

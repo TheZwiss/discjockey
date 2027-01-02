@@ -1,11 +1,12 @@
 // Fake mode only: the Dashboard's answer (`views.dashboard`) over the fake's state and the plan its preview shows.
 import type { Dashboard, PlanCounts, SyncEstimate, SyncOutlook, SyncPreview } from '../types';
 import { byQuality, qualityOf, readStatus, type FakeState } from './data';
-import { membersOf, round4, sidebarOf } from './library';
+import { membersOf, noShareLine, qualitySplit, shareOf, sidebarOf } from './library';
 import { budgetOf, cards, moneys } from './limits';
 import { dayLimit, dayLimitText, dayLimitTip, type DayLimit, type Money } from './limitsWords';
 import { howMany, numberPlan } from './plan';
 import { playlistsCount } from './playlists';
+import { count, percent } from '../../format';
 import { dayBar, syncOutlook, upToDateLine, upgradesReady, type OutlookRow } from './syncPlan';
 
 /** The plan as the fake's preview makes it, before its rows have ids. */
@@ -32,6 +33,41 @@ export function dayCard(outlook: SyncOutlook, day: DayLimit | null, upToDate: bo
     limits_text: dayLimitText(day.accounts.map((a) => a.name), day.allowance), limits_tip_text: dayLimitTip(day.accounts) };
 }
 
+const tracksText = (n: number): string => (n === 1 ? '1 track' : `${count(n)} tracks`);
+const notFound = (missing: number): string => (missing ? ` · ${count(missing)} not found` : '');
+
+/** words.health_line: the line under the lossless share. */
+export function healthLine(lossless: number, checked: number, tracks: number, missing: number): string {
+  return noShareLine(tracks, checked) ?? `lossless · ${count(lossless)} of ${tracksText(checked)}${notFound(missing)}`;
+}
+
+/** words.folder_count: a folder's number column. */
+export function folderCount(tracks: number, share: number | null): string {
+  return tracks ? `${count(tracks)} · ${percent(share)}` : 'empty';
+}
+
+/** words.folder_tip: a folder's tooltip. */
+export function folderTip(name: string, tracks: number, share: number | null, missing: number): string {
+  if (!tracks) return `${name} · empty`;
+  const said = share === null ? 'none checked yet' : `${percent(share)} lossless`;
+  return `${name} · ${tracksText(tracks)} · ${said}${notFound(missing)}`;
+}
+
+/** `views.lossless_share`: the lossless tile of the songs in playlists. */
+function losslessTile(songs: FakeState['tracks']): Dashboard['tiles']['lossless'] {
+  const by = byQuality(songs);
+  const checked = Object.values(by).reduce((n, c) => n + c, 0);
+  return { share: shareOf(by), lossless: by.lossless, total: checked, by_quality: by,
+    share_text: healthLine(by.lossless, checked, songs.length, by.missing), by_quality_text: qualitySplit(by, 0) };
+}
+
+/** `views.folder_bars`' row of one playlist folder. */
+function folderBar(folder: string, songs: FakeState['tracks']): Dashboard['folders'][number] {
+  const by = byQuality(songs), share = shareOf(by);
+  return { folder, tracks: songs.length, lossless_share: share, by_quality: by, by_quality_text: qualitySplit(by, 0),
+    count_text: folderCount(songs.length, share), tip_text: folderTip(folder, songs.length, share, by.missing) };
+}
+
 /** The plan's rows with their collections, ids and `left_out`, as the engine's `plan_rows` has them. */
 function planRows(s: FakeState, plan: Plan): OutlookRow[] {
   const members = membersOf(s, sidebarOf(s, 0, false));
@@ -54,25 +90,20 @@ export function dashboardOf(s: FakeState, { plan, stillToLoad, runs, setupComple
   plan: Plan; stillToLoad: Dashboard['tiles']['still_to_load']; runs: Dashboard['last_runs']; setupComplete: boolean;
 }): Dashboard {
   const inPl = s.tracks.filter((t) => t.in_playlists);
-  const lossless = inPl.filter((t) => qualityOf(t) === 'lossless').length;
   const upgrades = inPl.filter((t) => t.upgrade);
   const hour = new Date().getHours();
   return {
     greeting: hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening',
     read_status: readStatus(s),
-    tiles: { lossless: { share: inPl.length ? round4(lossless / inPl.length) : null, lossless, total: inPl.length,
-      by_quality: byQuality(inPl) }, qobuz_today: budgetOf(s.qobuz), still_to_load: stillToLoad,
+    tiles: { lossless: losslessTile(inPl), qobuz_today: budgetOf(s.qobuz),
+      still_to_load: s.previewRead ? stillToLoad : { count: null, days: null, fits_today: null },
       account_today: cards(s).find((c) => c.set_up) ?? null },
     ready: s.previewRead ? ready(s, plan) : null,
     needs_you: { upgrades: upgrades.length, upgrades_text: upgradesReady(upgrades.length),
       swappable: upgrades.filter((t) => t.upgrade?.swap_safe).length,
       not_found: inPl.filter((t) => qualityOf(t) === 'missing' && !t.hidden).length,
       weak: inPl.filter((t) => qualityOf(t) === 'weak' && !t.hidden).length },
-    folders: s.playlists.map((pl) => {
-      const ts = s.tracks.filter((t) => t.in_playlists && t.folder === pl.folder);
-      return { folder: pl.folder, tracks: ts.length, by_quality: byQuality(ts),
-        lossless_share: ts.length ? round4(ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length) : null };
-    }),
+    folders: s.playlists.map((pl) => folderBar(pl.folder, inPl.filter((t) => t.folder === pl.folder))),
     folders_text: playlistsCount(s.playlists.length),
     last_runs: runs.slice(0, 30), has_more_runs: runs.length > 30,
     next_checks: plan.counts.weekly_checks,

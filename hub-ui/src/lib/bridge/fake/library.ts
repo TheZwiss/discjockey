@@ -682,18 +682,34 @@ const downloadedOf = (withFile: number, listed: number): string => `${count(with
 /** words.quality_split's words, in the bar's order. */
 const SPLIT_WORDS: [Quality, string][] = [['lossless', 'lossless'], ['good_lossy', 'good lossy'], ['weak', 'weak'],
   ['fake', 'fake'], ['missing', 'missing']];
+/** words.quality_split: the quality bar in words; `waiting`: songs with no file yet. Null for an empty bar. */
+export function qualitySplit(by: Library['summary']['by_quality'], waiting: number): string | null {
+  const split = SPLIT_WORDS.filter(([q]) => by[q] > 0).map(([q, word]) => `${count(by[q])} ${word}`);
+  if (waiting) split.push(`${count(waiting)} waiting`);
+  return split.join(' · ') || null;
+}
+/** words._no_share_line: why there is no lossless share to say something about; null when there is one. */
+export function noShareLine(tracks: number, checked: number): string | null {
+  if (!tracks) return 'lossless · no tracks yet';
+  return checked ? null : 'lossless · none checked yet';
+}
+/** views.share_of: the share of the counted files that are lossless, to four places; rounding never makes it none or
+ *  all while it isn't. */
+export function shareOf(by: Library['summary']['by_quality']): number | null {
+  const counted = Object.values(by).reduce((n, c) => n + c, 0);
+  if (!counted) return null;
+  const share = round4(by.lossless / counted);
+  return by.lossless > 0 && by.lossless < counted ? Math.min(Math.max(share, 0.0001), 0.9999) : share;
+}
 /** views.strip_words: the strip's line under the share (words.checked_line) and the quality bar in words
  *  (words.quality_split), where a read playlist's songs without a file are "waiting". */
 export function stripWords(by: Library['summary']['by_quality'], tracks: number, songs: Library['songs'])
   : Pick<Library['summary'], 'lossless_share_text' | 'by_quality_text'> {
   const checked = Object.values(by).reduce((n, c) => n + c, 0);
-  const line = !tracks ? 'lossless · no tracks yet' : !checked ? 'lossless · none checked yet'
-    : `${count(by.lossless)} of ${count(checked)} checked${songs ? '' : ' tracks'}`;
+  const line = noShareLine(tracks, checked) ?? `${count(by.lossless)} of ${count(checked)} checked${songs ? '' : ' tracks'}`;
   const waiting = songs ? Math.max(0, songs.listed - songs.with_file) : 0;
-  const split = SPLIT_WORDS.filter(([q]) => by[q] > 0).map(([q, word]) => `${count(by[q])} ${word}`);
-  if (waiting) split.push(`${count(waiting)} waiting`);
   return { lossless_share_text: songs ? `${line} · ${downloadedOf(songs.with_file, songs.listed)}` : line,
-    by_quality_text: split.join(' · ') || null };
+    by_quality_text: qualitySplit(by, waiting) };
 }
 export function headerSubtitle(subtitle: string[], songs: Library['songs'], strip: boolean): string[] {
   if (!songs || subtitle.length < 2) return [...subtitle];
@@ -742,7 +758,7 @@ const SORTS: Record<string, (r: LibraryRow) => Key> = {
   folder: (r) => [!r.in_playlists, fold(r.folder), fold(r.artist), fold(r.title)],
 };
 /** Python's `round(x, 4)`: the nearer number of four places, an exact tie (an odd count of 32nds) to the even one. */
-export function round4(x: number): number {
+function round4(x: number): number {
   if (Math.abs((x * 32) % 2) !== 1) return Number(x.toFixed(4));
   const down = Math.floor(x * 10000);
   return (down + Math.abs(down % 2)) / 10000;
@@ -881,12 +897,11 @@ export function libraryOf(s: FakeState, asked_view: string, asked_key: string | 
   const have = entries.filter((e) => e.row.file_state !== 'no_file');
   const hasAnyFile = have.length > 0 || !!also?.length;   // before the search and the filter narrow them
   const by = byQuality(have.map((e) => e.t!));
-  const counted = Object.values(by).reduce((n, c) => n + c, 0);
   const notLossless = notLosslessOf(by);
   const listed = have.filter((e) => hasStateToDo(e.t, asked, s.never));
   const lossyListed = notLosslessOf(byQuality(listed.map((e) => e.t!)));
   const strip = stripWords(by, have.length, songs);
-  const summary = { tracks: have.length, lossless_share: counted ? round4(by.lossless / counted) : null,
+  const summary = { tracks: have.length, lossless_share: shareOf(by),
     lossless_share_text: strip.lossless_share_text, by_quality: by, by_quality_text: strip.by_quality_text,
     upgrades_ready: have.filter((e) => e.row.upgrade_ready).length,
     not_lossless: notLossless, to_do: listed.length, not_lossless_in_todo: lossyListed,

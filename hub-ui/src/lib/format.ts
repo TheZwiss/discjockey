@@ -61,10 +61,12 @@ export function sizeWords(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return NONE;
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
-/** 0.7412 → "74 %"; null → "—". */
+/** 0.7412 → "74 %"; null → "—". As the engine's `words.percent_text`: "0 %" and "100 %" are said only of none and of
+ *  all, so 0.996 is "99 %" and 0.003 is "1 %". */
 export function percent(share: number | null | undefined): string {
   if (share === null || share === undefined || !Number.isFinite(share)) return NONE;
-  return `${Math.round(share * 100)} %`;
+  const whole = Math.round(share * 100);
+  return `${share > 0 && share < 1 ? Math.min(Math.max(whole, 1), 99) : whole} %`;
 }
 /** 16000 → "16.0 kHz". */
 export function khz(hz: number | null | undefined): string {

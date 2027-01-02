@@ -447,8 +447,9 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
     const in_playlists = s.tracks.filter((t) => t.in_playlists).length + s.newTracks.length;
     return { groups, counts, actions, estimate, never, folders, in_playlists };
   }
+  // views.still_to_load: the new downloads of the plan (a weekly upgrade check loads nothing new)
   const stillToLoad = () => {
-    const count = preview().estimate.qobuz_needed, g = gate(s);
+    const count = preview().groups.flatMap((group) => group.actions).filter((a) => a.kind === 'acquire').length, g = gate(s);
     return { count, days: g ? daysToLoad(count, g.remaining, g.limit) : count ? 1 : 0,
       fits_today: !g || count <= g.remaining };
   };

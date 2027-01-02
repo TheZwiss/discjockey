@@ -130,8 +130,12 @@ switched-off collection or kind, or `up_to_date_text` while the plan holds no ac
 whole day of the accounts downloads count against (Qobuz alone when it is set up, else all of them): used by earlier runs,
 that choice's `today`, then what waits (`later`) or what is left (`free`); `limits_text` and `limits_tip_text` say whose
 limit it is, the bar's sum and where it comes from. Without a daily limit there is no `used`, `free` or limit words, and
-no bar at all while up to date. `tiles.account_today` is the first set-up card of `limits()` (Qobuz first, then YouTube
-Premium, then SoundCloud Go+), null when no service is set up.
+no bar at all while up to date. The lossless tile and each folder bar come in words too: `share_text` (the line under the
+share: the checked songs that are lossless and the songs not found, or why there is no share), `by_quality_text` (the
+bar, as the Library's strip words it; null while it is empty) and a folder's `count_text` and `tip_text`. A share is
+never rounded to "100 %" or "0 %" while it isn't all or none (`words.percent_text`). `tiles.account_today` is the
+first set-up card of `limits()` (Qobuz first, then YouTube Premium, then SoundCloud Go+), null when no service is set
+up.
 
 `sidebar()` — counts and lists for the sidebar (to-do badge, Favourites, one entry per `playlists.txt` line, the watched import folders with their crates, the Library folders no line uses, Not in a playlist).
 Shape: `Sidebar` (generated: `hub-ui/src/lib/bridge/types.gen.ts`, `discjockey help <command> --json`).

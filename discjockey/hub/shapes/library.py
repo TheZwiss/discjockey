@@ -355,8 +355,11 @@ class DashboardLossless(TypedDict):
     share: Annotated[float | None, F("The share of the checked files that are lossless, 0 to 1; null when none is "
                                      "checked.")]
     lossless: Annotated[int, F("Songs that are lossless.")]
-    total: Annotated[int, F("Songs counted.")]
+    total: Annotated[int, F("The songs whose sound is checked, which the share is of.")]
     by_quality: Annotated[ByQuality, F("The songs by quality class.")]
+    share_text: Annotated[str, F("The line under the share: \"lossless · 1 of 3 tracks · 1 not found\", \"lossless · no "
+                                 "tracks yet\", \"lossless · none checked yet\".")]
+    by_quality_text: Annotated[str | None, F("The quality bar in words, \"9 lossless · 2 weak\"; null for an empty bar.")]
 
 
 @shape
@@ -443,6 +446,10 @@ class DashboardFolder(TypedDict):
     lossless_share: Annotated[float | None, F("The share of its checked files that are lossless; null when none is "
                                               "checked.")]
     by_quality: Annotated[ByQuality, F("Its songs by quality class.")]
+    by_quality_text: Annotated[str | None, F("Its quality bar in words; null for an empty bar.")]
+    count_text: Annotated[str, F("Its number column: \"49 · 82 %\", \"empty\".")]
+    tip_text: Annotated[str, F("Its tooltip: \"Hard_Bounce · 49 tracks · 82 % lossless · 1 not found\", "
+                               "\"Hard_Bounce · empty\".")]
 
 
 @shape

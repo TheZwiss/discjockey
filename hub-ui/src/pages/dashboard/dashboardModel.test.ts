@@ -9,7 +9,8 @@ const EX: Dashboard = {
     offline: false, auto_read: true, problem_service: null, services: [], said: null, login_block: null, login_block_text: null, blocked: false, blocked_text: null },
   tiles: {
     lossless: { share: 0.3333, lossless: 1, total: 3,
-      by_quality: { lossless: 1, good_lossy: 0, weak: 1, fake: 0, missing: 1 } },
+      by_quality: { lossless: 1, good_lossy: 0, weak: 1, fake: 0, missing: 1 },
+      share_text: 'lossless · 1 of 3 tracks · 1 not found', by_quality_text: '1 lossless · 1 weak · 1 missing' },
     qobuz_today: { used: 0, allowance: 80, limit: 60, carry_over: 20, extra: 0, remaining: 80 },
     still_to_load: { count: 2, days: 1, fits_today: true },
     account_today: null,
@@ -117,13 +118,17 @@ describe('next sync (the panel)', () => {
   });
 });
 
+/** A folder's row with the facts `folderLine` reads; the engine's words for it are not its concern. */
+const folder = (f: Pick<Dashboard['folders'][number], 'folder' | 'tracks' | 'lossless_share' | 'by_quality'>) =>
+  ({ ...f, by_quality_text: null, count_text: '', tip_text: '' });
+
 describe('folders and runs', () => {
   it('folder line: short for the column, whole for the tooltip', () => {
-    expect(folderLine({ folder: 'A', tracks: 49, lossless_share: 0.82, by_quality: EX.tiles.lossless.by_quality }))
+    expect(folderLine(folder({ folder: 'A', tracks: 49, lossless_share: 0.82, by_quality: EX.tiles.lossless.by_quality })))
       .toEqual({ short: '49 · 82 %', full: 'A · 49 tracks · 82 % lossless · 1 not found' });
-    expect(folderLine({ folder: 'A', tracks: 49, lossless_share: 0.82,
-      by_quality: { ...EX.tiles.lossless.by_quality, missing: 0 } }).full).toBe('A · 49 tracks · 82 % lossless');
-    expect(folderLine({ folder: 'B', tracks: 0, lossless_share: null, by_quality: EX.tiles.lossless.by_quality }))
+    expect(folderLine(folder({ folder: 'A', tracks: 49, lossless_share: 0.82,
+      by_quality: { ...EX.tiles.lossless.by_quality, missing: 0 } })).full).toBe('A · 49 tracks · 82 % lossless');
+    expect(folderLine(folder({ folder: 'B', tracks: 0, lossless_share: null, by_quality: EX.tiles.lossless.by_quality })))
       .toEqual({ short: 'empty', full: 'B · empty' });
   });
   it('run line: when, length, counts, stopped', () => {

@@ -42,7 +42,7 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, type OutlookRow, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
-import { nextSync } from './dashboard';
+import { folderCount, folderTip, healthLine, nextSync } from './dashboard';
 import { addResult, doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
   secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
@@ -50,7 +50,7 @@ import { endDetail, endLists, endNotes, endNotesText, runCounts, runDidText, run
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
-import { duration } from '../../format';
+import { duration, percent } from '../../format';
 import { compareLines } from './folders';
 import { awayMark, batchTipText, groupAllIds, todoRow, todoRowState, type RowSource } from './todoRows';
 import { loginBlockLine, problemDetail, problemWords, readWords, sentence } from './problemWords';
@@ -90,6 +90,11 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
     return day && { used: day.used, allowance: day.allowance,
       text: dayLimitText(day.accounts.map((a) => a.name), day.allowance), tip_text: dayLimitTip(day.accounts) };
   },
+  // the library's health and a folder in words (E7e2b)
+  percent_text: percent,
+  health_line: healthLine,
+  folder_count: folderCount,
+  folder_tip: folderTip,
   // what the switches leave out, the line under the bar, the closed lists and up to date (V6.7/V6.8, E7b3)
   left_out_text: leftOutText,
   left_out_where: leftOutWhere,

@@ -44,9 +44,9 @@ from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATC
                      check_downloads, checked_line, checklist_text, clears_text, count as count_words, cutoff_label,
                      cutoff_text as cutoff_phrase, crate_tip, crates_too_many, crates_too_many_note, day_label, day_tooltip, day_unit, days_count,
                      days_to_load_text, downloaded_of, downloads_count, estimate_text, extra_label, file_state_text, files_count,
-                     folder_check_line,
+                     folder_check_line, folder_count, folder_tip,
                      folder_label, folder_state, folders_with_music, folders_change, folders_row_line, gain_caption, gain_line, gain_without_share,
-                     import_done, import_phase, import_share, import_stopped, in_place, in_todo_text, in_todo_tip, instead_of, keychain_hint,
+                     health_line, import_done, import_phase, import_share, import_stopped, in_place, in_todo_text, in_todo_tip, instead_of, keychain_hint,
                      ladder_chip_label, ladder_line, ladder_rung_text, last_download, library_empty_body, library_empty_text,
                      library_folder_tip,
                      library_place, liked_music_sub,
@@ -193,13 +193,25 @@ def _not_lossless(by: Mapping[str, int]) -> int:
 
 # --- formulas (spec 6.9) ---
 
+def share_of(by: Mapping[str, int]) -> float | None:
+    """The share of the counted files (`quality_counts`) that are lossless, to four places; None when none is counted.
+    Rounding never makes it none or all while it isn't (`words.percent_text` says "100 %" only of all)."""
+    counted = sum(by.values())
+    if not counted:
+        return None
+    share = round(by["lossless"] / counted, 4)
+    return min(max(share, 0.0001), 0.9999) if 0 < by["lossless"] < counted else share
+
+
 def lossless_share(state: dict) -> dict:
-    """Lossless tracks ÷ tracks in playlists (hidden ones count; a file whose sound isn't checked yet doesn't).
-    share is None when there are none ("—")."""
-    by = quality_counts([e for e in state["tracks"].values() if e.get("in_playlists")])
-    total = sum(by.values())
-    return {"share": round(by["lossless"] / total, 4) if total else None, "lossless": by["lossless"], "total": total,
-            "by_quality": by}
+    """The Dashboard's lossless tile (`DashboardLossless`): the lossless songs among those in playlists (hidden ones
+    count; a file whose sound isn't checked yet doesn't), with the line under the share and the bar in words."""
+    songs = [e for e in state["tracks"].values() if e.get("in_playlists")]
+    by = quality_counts(songs)
+    checked = sum(by.values())
+    return {"share": share_of(by), "lossless": by["lossless"], "total": checked, "by_quality": by,
+            "share_text": health_line(by["lossless"], checked, len(songs), by["missing"]),
+            "by_quality_text": quality_split(by, 0)}
 
 
 def run_minutes(downloads: int) -> int:
@@ -796,15 +808,19 @@ def greeting(now: datetime) -> str:
 
 
 def folder_bars(state: dict, folder_order: list[str]) -> list[dict]:
-    """Per playlist folder (playlists.txt order): tracks in playlists and their qualities."""
+    """Per playlist folder (playlists.txt order): tracks in playlists and their qualities (`DashboardFolder`)."""
+    songs: dict = {}
+    for e in state["tracks"].values():
+        if e.get("in_playlists"):
+            songs.setdefault(e.get("folder"), []).append(e)
     out = []
     for folder in folder_order:
-        entries = [e for e in state["tracks"].values() if e.get("in_playlists") and e.get("folder") == folder]
+        entries = songs.get(folder, [])
         by = quality_counts(entries)
-        counted = sum(by.values())
-        out.append({"folder": folder, "tracks": len(entries),
-                    "lossless_share": round(by["lossless"] / counted, 4) if counted else None,
-                    "by_quality": by})
+        share = share_of(by)
+        out.append({"folder": folder, "tracks": len(entries), "lossless_share": share, "by_quality": by,
+                    "by_quality_text": quality_split(by, 0), "count_text": folder_count(len(entries), share),
+                    "tip_text": folder_tip(folder, len(entries), share, by["missing"])})
     return out
 
 
@@ -2884,7 +2900,7 @@ def library(state: dict, view: str, key: str | None, query: str, filt: str, sort
     listed = [e for r, e in zip(have, entries) if has_state_to_do(r["track_id"], e, held, never)]
     lossy_listed = _not_lossless(quality_counts(listed))  # To-do also lists lossless files (a better version waits)
     strip = strip_words(by, len(have), songs)
-    summary = {"tracks": len(have), "lossless_share": round(by["lossless"] / counted, 4) if counted else None,
+    summary = {"tracks": len(have), "lossless_share": share_of(by),
                "lossless_share_text": strip["lossless_share_text"], "by_quality": by,
                "by_quality_text": strip["by_quality_text"], "upgrades_ready": sum(1 for r in have if r["upgrade_ready"]),
                "not_lossless": not_lossless, "to_do": len(listed), "not_lossless_in_todo": lossy_listed,

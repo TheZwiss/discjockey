@@ -1526,6 +1526,49 @@ def today_line(limit: int, carry_over: int, extra: int) -> str:
     return " + ".join([str(limit), *adds]) if adds else f"{limit} a day"
 
 
+def percent_text(share: float | None) -> str:
+    """A share (0 to 1) as people read it: "82 %", "—" when it isn't known. A half rounds up (Python's `round` does
+    not), and "0 %" and "100 %" are said only of none and of all: 99.6 % is "99 %", 0.3 % is "1 %"."""
+    if share is None:
+        return NO_VALUE
+    whole = math.floor(share * 100 + 0.5)
+    if 0 < share < 1:
+        whole = min(max(whole, 1), 99)
+    return f"{whole} %"
+
+
+def _no_share_line(tracks: int, checked: int) -> str | None:
+    """Why there is no lossless share to say something about; None when there is one."""
+    if not tracks:
+        return "lossless · no tracks yet"
+    return None if checked else "lossless · none checked yet"
+
+
+def _not_found(missing: int) -> str:
+    """" · 3 not found" after the words about playlist songs, which count those without a file; "" with none."""
+    return f" · {count(missing)} not found" if missing else ""
+
+
+def health_line(lossless: int, checked: int, tracks: int, missing: int) -> str:
+    """The line under the Dashboard's lossless share: "lossless · 1 of 3 tracks · 1 not found". `tracks`: the songs in
+    playlists; `checked`: those whose sound is checked, which the share is of; `missing`: not found, among them."""
+    return _no_share_line(tracks, checked) or (
+        f"lossless · {count(lossless)} of {plural(checked, '1 track', '{n:,} tracks')}{_not_found(missing)}")
+
+
+def folder_count(tracks: int, share: float | None) -> str:
+    """A playlist folder's number column on the Dashboard: "49 · 82 %", "empty"."""
+    return f"{count(tracks)} · {percent_text(share)}" if tracks else "empty"
+
+
+def folder_tip(name: str, tracks: int, share: float | None, missing: int) -> str:
+    """A playlist folder's tooltip on the Dashboard: "Hard_Bounce · 49 tracks · 82 % lossless · 1 not found"."""
+    if not tracks:
+        return f"{name} · empty"
+    said = "none checked yet" if share is None else f"{percent_text(share)} lossless"
+    return f"{name} · {plural(tracks, '1 track', '{n:,} tracks')} · {said}{_not_found(missing)}"
+
+
 def day_limit_text(names: Sequence[str], allowance: int) -> str:
     """The limit under the day card: "Qobuz · 80 today", "Both accounts · 70 today". `names`: the accounts that count
     (`views.day_limit`: one, or the two logged-in ones without Qobuz); `allowance`: the whole bar's sum."""
@@ -2956,12 +2999,7 @@ def checked_line(lossless: int, checked: int, tracks: int, songs: Mapping | None
     """Under the strip's lossless share: "290 of 460 checked tracks". A read playlist (`songs`: its `listed` and
     `with_file`) also says how many of its songs have a file, "9 of 13 checked · 13 of 18 downloaded". Without a share
     (no `tracks`, or none `checked` yet) the line names it: "lossless · none checked yet"."""
-    if not tracks:
-        line = "lossless · no tracks yet"
-    elif not checked:
-        line = "lossless · none checked yet"
-    else:
-        line = f"{count(lossless)} of {count(checked)} checked{'' if songs else ' tracks'}"
+    line = _no_share_line(tracks, checked) or f"{count(lossless)} of {count(checked)} checked{'' if songs else ' tracks'}"
     return f"{line} · {downloaded_of(songs['with_file'], songs['listed'])}" if songs else line
 
 
