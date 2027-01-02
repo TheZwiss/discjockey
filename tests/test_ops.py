@@ -603,7 +603,7 @@ def cut_add(monkeypatch, paths, src, at):
         elif at == "both_moved":
             m.setattr(library, "_finish_step", die)
         elif at == "adopted":
-            m.setattr(execute.Executor, "_drop_stale_upgrade", die)
+            m.setattr(execute.Executor, "_placed_result", die)
         with pytest.raises(PowerOff):
             add(paths, src)
 

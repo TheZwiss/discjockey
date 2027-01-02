@@ -1,7 +1,8 @@
-"""A run_op step of several renames that stops part way (docs/issues.md 67; the table of `library._recover_step`): its
-records are written only when every rename is where the step wanted it; else the files go back and the records keep
-saying what was there before, and the step is tried again or dropped. Real files, real refusals (folder permissions, a
-file in the way, a folder that is gone)."""
+"""A run_op step of several renames that stops part way (the table of `library._recover_step`): its records are written
+only when every rename is where the step wanted it; else the files go back and the records keep saying what was there
+before, and the step is tried again or dropped. And the waiting better version a step drops (`parked`): it goes exactly
+when the records are written. Real files, real refusals (folder permissions, a file in the way, a folder that is
+gone)."""
 import os
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -9,11 +10,16 @@ from datetime import date, datetime
 import pytest
 
 from discjockey import auto_upgrade, db, library, missing, ops, upgrades
+from discjockey.acquire import AcquireResult
 from discjockey.hub import jobs
 from discjockey.library import Paths, StepPending, empty_state, load_state, run_op, save_state
+from discjockey.execute import Executor
 from discjockey.models import FetchedPlaylist, PlaylistLine, SourceTrack
-from discjockey.planner import plan
+from discjockey.planner import ENTRY_KEYS, plan
+from discjockey.report import RunLog
 from discjockey.settings import Settings
+from test_execute import FakeAcquirer, act, ready
+from test_ops import NOW, QC, FakeSource, budget_for, fake_process
 
 NEW = ".discjockey/.tmp/t1/new.aiff"
 PARKED = "Upgrades ready/A/S.aiff"
@@ -363,3 +369,208 @@ def test_a_sync_plans_nothing_for_a_pending_song(waiting):
     due = {**waiting, "tracks": {**waiting["tracks"], "t1": {**waiting["tracks"]["t1"], "upgrade": None}}}
     assert ids({**due, "pending": []}) == {"t1", "t2"}
     assert ids(due) == {"t2"}
+
+
+# --- the waiting better version a step drops: part of the step (`run_op`'s `parked`) ---
+
+OTHER = "Library/B/T.aiff"
+# the renames of a step that drops the waiting version: none (the records and the file only), or a replacement
+DROPS = {"none": [], "two": [(SONG, "Superseded/A/S.aiff"), (NEW, SONG)]}
+CUTS = [("none", "journaled"), ("none", "deleted"), ("two", "journaled"), ("two", "half"), ("two", "moved"),
+        ("two", "deleted")]
+
+
+class PowerOff(BaseException):
+    """The Mac went off: nothing after it runs."""
+
+
+def parked_song(paths, path=SONG, **kw):
+    """t1 with a file at `path` (None: none) and a better version waiting."""
+    if path:
+        touch(paths, path, b"old audio")
+    touch(paths, PARKED, b"better audio")
+    state = empty_state()
+    state["tracks"]["t1"] = {**dict.fromkeys(ENTRY_KEYS), **entry(
+        path, "not_lossless" if path else "missing", rejected_sources=[],
+        upgrade={"file": PARKED, "source": "qobuz", "source_id": "q1", "alignment": {"result": "exact"}}), **kw}
+    save_state(paths, state)
+    return load_state(paths)
+
+
+def drop_step(paths, shape):
+    """The state, renames and entry of a step that drops t1's waiting version."""
+    state = parked_song(paths)
+    if DROPS[shape]:
+        touch(paths, NEW, b"new audio")
+    return state, DROPS[shape], {**state["tracks"]["t1"], "upgrade": None, "status": "lossless"}
+
+
+def journal(paths, state, renames, new, parked, done=0):
+    """The step as run_op journals it, cut off after `done` renames."""
+    library.journal_op(paths, state, {"kind": db.STEP, "track_id": "t1", "renames": [list(r) for r in renames],
+                                      "entry": new, **({"parked": parked} if parked else {})})
+    for src, dst in renames[:done]:
+        library.safe_rename(paths.root, src, dst)
+
+
+def waiting_version(paths):
+    e = load_state(paths)["tracks"]["t1"]
+    return (e.get("upgrade") or {}).get("file")
+
+
+def assert_dropped(paths):
+    state = load_state(paths)
+    assert not (paths.root / PARKED).exists() and state["tracks"]["t1"]["upgrade"] is None and not state["pending"]
+
+
+def assert_kept(paths):
+    assert (paths.root / PARKED).read_bytes() == b"better audio" and waiting_version(paths) == PARKED
+
+
+@pytest.mark.parametrize("shape, cut", CUTS)
+def test_a_crash_at_any_point_of_a_dropping_step_is_finished_with_the_file_gone(paths, monkeypatch, shape, cut):
+    state, renames, new = drop_step(paths, shape)
+    if cut == "deleted":  # after the file went, before the records were committed: they roll back
+        real = library.delete_parked
+
+        def delete_then_die(*a):
+            real(*a)
+            raise PowerOff
+
+        with monkeypatch.context() as m:
+            m.setattr(library, "delete_parked", delete_then_die)
+            with pytest.raises(PowerOff):
+                run_op(paths, state, "t1", renames, new, parked=PARKED)
+        assert not (paths.root / PARKED).exists()
+    else:
+        journal(paths, state, renames, new, PARKED, done={"journaled": 0, "half": 1, "moved": len(renames)}[cut])
+        assert (paths.root / PARKED).exists()
+    assert waiting_version(paths) == PARKED and load_state(paths)["pending"]  # the step still holds both
+    messages, _ = start(paths)
+    assert messages == FINISHED
+    assert_dropped(paths)
+    assert start(paths)[0] == []  # once
+
+
+def test_a_step_that_runs_through_drops_the_file(paths):
+    state, renames, new = drop_step(paths, "two")
+    run_op(paths, state, "t1", renames, new, parked=PARKED)
+    assert_dropped(paths)
+
+
+def test_a_step_taken_back_keeps_the_waiting_version(paths):
+    state, renames, new = drop_step(paths, "two")
+    journal(paths, state, renames, new, PARKED, done=1)
+    (paths.root / NEW).unlink()
+    start(paths)
+    assert not load_state(paths)["pending"]
+    assert_kept(paths)
+
+
+def test_a_pending_step_keeps_the_waiting_version_until_it_is_finished(paths):
+    state, renames, new = drop_step(paths, "two")
+    journal(paths, state, renames, new, PARKED, done=1)
+    with locked(paths, parent(NEW)):
+        start(paths)
+        assert load_state(paths)["pending"]
+        assert_kept(paths)
+    start(paths)
+    assert_dropped(paths)
+
+
+def test_a_step_the_records_refuse_keeps_the_waiting_version(paths):
+    state, renames, new = drop_step(paths, "two")
+    another_song(paths, state)
+    with pytest.raises(db.SharedFile):
+        run_op(paths, state, "t1", renames, {**new, "path": OTHER}, parked=PARKED)
+    assert_kept(paths)
+    journal(paths, load_state(paths), renames, {**new, "path": OTHER}, PARKED, done=2)
+    start(paths)
+    assert_kept(paths)
+
+
+def test_a_file_that_cannot_be_deleted_takes_the_step_back_until_it_can(paths):
+    state, renames, new = drop_step(paths, "two")
+    before = files(paths)
+    with locked(paths, parent(PARKED)):
+        with pytest.raises(PermissionError):
+            run_op(paths, state, "t1", renames, new, parked=PARKED)
+        assert files(paths) == before and load_state(paths)["pending"]
+        messages, _ = start(paths)
+        assert len(messages) == 1 and not messages[0][1] and f"could not delete {PARKED}" in messages[0][0]
+        assert files(paths) == before
+        assert_kept(paths)
+    assert start(paths)[0] == FINISHED
+    assert_dropped(paths)
+
+
+@pytest.mark.parametrize("named", [OTHER, f"Upgrades ready/../{OTHER}", "absolute"])
+def test_a_journal_naming_a_file_outside_upgrades_ready_deletes_nothing(paths, named):
+    state, renames, new = drop_step(paths, "two")
+    touch(paths, OTHER, b"somebody's music")
+    journal(paths, state, renames, new, str(paths.root / OTHER) if named == "absolute" else named, done=2)
+    assert start(paths)[0] == FINISHED
+    assert (paths.root / OTHER).read_bytes() == b"somebody's music" and (paths.root / PARKED).exists()
+    assert not load_state(paths)["pending"] and waiting_version(paths) is None
+
+
+def test_a_version_another_song_names_as_waiting_is_not_deleted(paths):
+    state, renames, new = drop_step(paths, "two")
+    another_song(paths, state)
+    state["tracks"]["t2"]["upgrade"] = dict(state["tracks"]["t1"]["upgrade"])
+    save_state(paths, state)
+    run_op(paths, state, "t1", renames, new, parked=PARKED)
+    assert (paths.root / PARKED).exists() and waiting_version(paths) is None
+
+
+def test_a_journal_from_before_the_field_is_finished_as_before(paths):
+    state, renames, new = drop_step(paths, "two")
+    journal(paths, state, renames, new, None, done=1)
+    assert start(paths)[0] == FINISHED
+    assert (paths.root / PARKED).exists() and waiting_version(paths) is None  # it names no file to delete
+
+
+def acquire(paths, state, result):
+    ex = Executor(paths, state, RunLog(NOW), FakeAcquirer(result), lambda p: ("pcm_s16le", None), now=lambda: NOW)
+    ex.run([act("acquire", tid="t1", title="S", reason="retry")])
+
+
+def use(paths, state):
+    source = FakeSource()
+    ops.use_candidate(paths, state, "t1", QC, qobuz=source, fallback=source, budget=budget_for(state, 0, paths),
+                      process=fake_process(), now=lambda: NOW)
+
+
+def add_bought(paths, state):
+    bought = paths.root.parent / "bought.wav"
+    bought.write_bytes(b"bought audio")
+    ops.add_bought_file(paths, state, "t1", bought, analyze=lambda p: ("pcm_s16le", None), now=lambda: NOW)
+
+
+# every way a song's waiting version is dropped: (the song's file before, the call)
+CALLERS = {
+    "none of these": (SONG, lambda paths, state: ops.reject_current(paths, state, "t1", gap=None)),
+    "use this": (SONG, use),
+    "bought file": (SONG, add_bought),
+    "discard": (SONG, lambda paths, state: upgrades.discard(paths, state, "t1", state["tracks"]["t1"]["upgrade"])),
+    "downloaded": (None, lambda paths, state: acquire(paths, state, ready())),
+    "not found": (None, lambda paths, state: acquire(paths, state, AcquireResult("missing"))),
+}
+
+
+@pytest.mark.parametrize("caller", CALLERS)
+def test_a_crash_before_the_records_are_written_leaves_no_waiting_version_behind(paths, monkeypatch, caller):
+    path, call = CALLERS[caller]
+    state = parked_song(paths, path)
+
+    def die(*a):
+        raise PowerOff
+
+    with monkeypatch.context() as m:
+        m.setattr(library, "_finish_step", die)
+        m.setattr(db, "drop_pending", lambda conn, op_id: 0)  # nothing cleans up after a power cut
+        with pytest.raises(PowerOff):
+            call(paths, state)
+    assert_kept(paths)
+    start(paths)
+    assert_dropped(paths)

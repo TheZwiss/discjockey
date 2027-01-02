@@ -725,6 +725,11 @@ def _prune_backups(paths: Paths, state: dict) -> None:
     backup.prune(paths, keep)
 
 
+def waiting_file(entry: Mapping | None) -> str | None:
+    """The file in Upgrades ready/ that a song's record names as its waiting better version, or None."""
+    return ((entry or {}).get("upgrade") or {}).get("file") or None
+
+
 def delete_parked(paths: Paths, rel: str | None) -> None:
     """Deletes one of Discjockey's own parked downloads in Upgrades ready/, and refuses any other path."""
     if not rel:
@@ -735,10 +740,22 @@ def delete_parked(paths: Paths, rel: str | None) -> None:
     (paths.root / rel).unlink(missing_ok=True)
 
 
+def _drop_parked(paths: Paths, records: Mapping[str, Mapping], rel: str | None) -> None:
+    """Deletes the waiting version a run_op step drops, unless one of `records` (as they are after the step) still
+    names it as a waiting version. A path delete_parked refuses (the step's journal is read back from the disk) is
+    left where it is: the step goes on."""
+    if not rel or any(fold(waiting_file(e) or "") == fold(rel) for e in records.values()):
+        return
+    try:
+        delete_parked(paths, rel)
+    except ValueError as err:
+        log.warning("%s", err)
+
+
 def _names_held(e: Mapping) -> set[str]:
     """The names a song's record holds, folded: its file, its parked better version (in Upgrades ready/) and the
     places an upgrade's undo puts its files back."""
-    held = [e.get("path"), (e.get("upgrade") or {}).get("file")]
+    held = [e.get("path"), waiting_file(e)]
     if (u := upgrade_undo(e)) is not None:
         held += undo_paths(u)
     return {fold(p) for p in held if p}
@@ -1034,13 +1051,19 @@ def deferred_interrupt():
 
 
 def run_op(paths: Paths, state: dict, track_id: str, renames: list[tuple[str, str]], entry: dict | None, *,
-           entries: Mapping[str, dict] | None = None, label: str | None = None) -> None:
+           entries: Mapping[str, dict] | None = None, label: str | None = None, parked: str | None = None) -> None:
     """A step that changes songs together with their files (issue 25: past the entry view, as move_files): the step
     is journaled in library.db first (db.journal_step: the renames, `entry` for `track_id`, `entries` (state key ->
     entry; a folder move changes many songs' paths in one step), `label` (names the step in recover_pending's
-    messages) only when given, and `staged` and `size` (journal_crossings) only when a rename crosses drives), then
-    each rename (move_path), then db.finish_step writes those entries, only their songs and file rows, and ends the
-    journal entry, in one transaction. Crash-safe: recover_pending finishes it.
+    messages) only when given, `parked` only when given, and `staged` and `size` (journal_crossings) only when a
+    rename crosses drives), then each rename (move_path), then _finish_step writes those entries, only their songs and
+    file rows, and ends the journal entry, in one transaction. Crash-safe: recover_pending finishes it.
+
+    `parked`: the waiting better version (in Upgrades ready/) that the step's entries no longer name. It is part of
+    the step (there may be no renames beside it): deleted inside that last transaction, once the records are accepted,
+    so it goes exactly when they are written. A stop before the delete leaves record and file; one between the delete
+    and the commit leaves the step journaled, and the next start writes the records. A caller never deletes it itself:
+    a crash after the step would leave a file no record names.
 
     `state` is the caller's snapshot, which it goes on saving: it must be current (else StateError STALE, nothing
     moved, as its save would be refused), and it follows each write here: the new generation, and the entries once
@@ -1059,6 +1082,8 @@ def run_op(paths: Paths, state: dict, track_id: str, renames: list[tuple[str, st
             op["entries"] = dict(entries)
         if label is not None:
             op["label"] = label
+        if parked:
+            op["parked"] = parked
         staged, size = journal_crossings(paths.root, renames)
         if staged:
             op.update(staged=staged, size=size)
@@ -1071,7 +1096,7 @@ def run_op(paths: Paths, state: dict, track_id: str, renames: list[tuple[str, st
                 move_path(paths.root, src, dst, staged.get(str(i)), roots)
                 done += 1
             with _records(paths) as conn:
-                state["generation"] = _finish_step(paths, conn, op)
+                state["generation"] = _finish_step(paths, conn, state, op, db.step_entries(op))
         except BaseException as err:
             _stopped_step(paths, state, op, done, err, roots)
             raise
@@ -1085,12 +1110,14 @@ _NEVER_AGAIN = (FileExistsError, FileNotFoundError, SourceKept)
 def _stopped_step(paths: Paths, state: dict, op: dict, done: int, err: BaseException,
                   roots: Collection[Path]) -> None:
     """A run_op step that stopped while the program runs, after `done` renames (the table of `_recover_step`). Nothing
-    moved: the step is dropped. A rename the system refused, or a result the records refuse, after that: the renames
+    moved or deleted: the step is dropped. A rename the system refused, or a result the records refuse, after that: the renames
     are taken back, so the records say what is on the disk; the step is dropped when it can't work as it is, else it
     stays pending for the next start, as it does when a rename can't be taken back. Anything else (Ctrl-C, a power
     cut, records that can't be written just now) leaves it pending as it is: the next start finishes it."""
     from . import db
-    if done:
+    # a step without renames has only its delete to show that it happened
+    deleted = not op["renames"] and bool(op.get("parked")) and not (paths.root / op["parked"]).exists()
+    if done or deleted:
         state.setdefault("pending", []).append(op)
         refused = isinstance(err, (db.SharedFile, ValueError))
         if not (refused or isinstance(err, OSError)):
@@ -1136,25 +1163,28 @@ def _records(paths: Paths):
         raise db.unreadable(e) from None
 
 
-def _finish_step(paths: Paths, conn: sqlite3.Connection, op: dict) -> int:
-    """db.finish_step for a run_op step whose renames are done: the files it put into Library/ are read again
-    (their audio may be new under an unchanged entry). Returns the new generation."""
-    from . import db
-    return _end_step(paths, conn, op["op_id"], db.step_entries(op), [dst for _, dst in op["renames"]])
+def _finish_step(paths: Paths, conn: sqlite3.Connection, state: dict, op: dict,
+                 entries: Mapping[str, dict]) -> int:
+    """The end of a run_op step whose renames are done, in one transaction: `entries` written, the files it put into
+    Library/ read again (their audio may be new under an unchanged entry), and the waiting version it drops
+    (`op["parked"]`; none in a journal from before the field) deleted (`run_op`). Returns the new generation."""
+    drop = functools.partial(_drop_parked, paths, {**state["tracks"], **entries}, op.get("parked"))
+    return _end_step(paths, conn, op["op_id"], entries, [dst for _, dst in op["renames"]], last=drop)
 
 
 def _end_step(paths: Paths, conn: sqlite3.Connection, op_id: str, tracks: Mapping[str, dict],
               rekeyed: Collection[str], *, item: tuple[int, int, object] | None = None,
               app_placed: Collection[str] = (), audio: Mapping[str, FileAudio] | None = None,
-              placed_by: Mapping[str, str] | None = None, missing: Mapping[str, dict] | None = None) -> int:
-    """db.end_step with this library's facts; of `rekeyed`, only files in Library/ (as save_state). `item` and
+              placed_by: Mapping[str, str] | None = None, missing: Mapping[str, dict] | None = None,
+              last: Callable[[], None] | None = None) -> int:
+    """db.end_step with this library's facts; of `rekeyed`, only files in Library/ (as save_state). `last`, `item` and
     `app_placed` go through (an AIFF batch's item done with the step; files Discjockey placed). Returns the new
     generation."""
     from . import db
     indexed = [p for p in rekeyed if p.startswith("Library/")]  # Superseded/ and .tmp/ have no rows
     return db.end_step(conn, op_id, tracks, library=paths.library, facts=file_facts(paths), now=datetime.now(),
                        rekeyed=indexed, item=item, app_placed=app_placed, audio=audio, placed_by=placed_by,
-                       missing=missing)
+                       missing=missing, last=last)
 
 
 # --- a step that keeps its journal entry in the caller's snapshot while it runs (the upgrade swap and its undo,
@@ -1458,7 +1488,7 @@ def _settle_step(paths: Paths, op: dict, roots: Collection[Path],
     r = recover_renames(paths.root, op, roots, unneeded=_unneeded(op))
     gone = " and ".join(f"{src} isn't there any more" for src in r.gone)
     if not r.problem:
-        if not r.done_any:  # every file it was to move is gone
+        if gone and not r.done_any:  # every file it was to move is gone
             return "drop", (NOT_FINISHED.format(name=name, problem=gone), False)
         if gone:
             return "write", (f"Finished an interrupted step for {name}, but {gone}", False)
@@ -1483,10 +1513,13 @@ def _recover_step(paths: Paths, state: dict, op: dict,
     wanted it; else the records keep saying what was there before it, and the files are put back so that this is
     true. For the rename that can't be finished:
 
+    The waiting version a step drops (`op["parked"]`) counts as its last action, after the renames: deleted as the
+    records are written, kept while the step is pending and when it is dropped (`run_op`).
+
     | what stands in its way | the renames before it | the step |
     |---|---|---|
     | nothing: it is done, or can be done now | | goes on; records written after the last |
-    | it can work later: a drive away, a permission, a file in use, a full drive | taken back | stays pending |
+    | it can work later: a drive away, a permission, a file in use, a full drive (also: the parked file can't be deleted) | taken back | stays pending |
     | it can't work as it is: the target is another file's, the source can't be removed, the file is gone, the records refuse the result | taken back | dropped |
     | the file is gone and only was to be put away (Superseded/, the undo folder) | | goes on |
     | either, and they can't be taken back (a drive away, another file at the old place) | as they are | stays pending |
@@ -1509,7 +1542,12 @@ def _recover_step(paths: Paths, state: dict, op: dict,
             entries[key] = {**e, **{k: now[k] for k in _DECIDED_SINCE if k in now}}
         try:
             with _records(paths) as conn:
-                _end_step(paths, conn, op["op_id"], entries, [dst for _, dst in op["renames"]])
+                _finish_step(paths, conn, state, op, entries)
+        except OSError as err:  # the waiting version it drops can't be deleted now
+            problem = f"could not delete {op.get('parked')} ({err})"
+            stuck, blocker = _take_back(paths.root, op["renames"], len(op["renames"]), roots)
+            said = _half_way(name, problem, stuck, blocker) if stuck else None
+            return Waits(name, Recovered(problem, False, True), holds_scan(op, paths.root, roots), said), False
         except (db.SharedFile, ValueError) as err:  # the records refuse it: the same answer at every start
             stuck, blocker = _take_back(paths.root, op["renames"], len(op["renames"]), roots)
             if stuck:

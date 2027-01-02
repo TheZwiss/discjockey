@@ -14,7 +14,7 @@ from .align import Alignment, compare_files
 from .events import (
     ActionFinished, ActionStarted, Cancelled, CancelToken, Emit, PlannedAction, Result, RunStarted, Tracker, error_kind, no_emit,
 )
-from .library import NameReserver, Paths, delete_parked, run_op, save_state, watched_root
+from .library import NameReserver, Paths, run_op, save_state, waiting_file, watched_root
 from .models import Action, Outcome, Placed
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .planner import (apply_outcome, folder_dir, replacement_dir, searched_since_check, superseded_dir,
@@ -110,16 +110,15 @@ class Executor:
         self.downloads += 1
         return False
 
-    def _set_entry(self, track_id: str, entry: dict | None) -> None:
-        if entry is not None:
+    def _set_entry(self, track_id: str, entry: dict | None, parked: str | None = None) -> None:
+        """Saves `entry`; with `parked` (the waiting version `entry` drops) as a journaled step (library.run_op)."""
+        if entry is None:
+            return
+        if parked:
+            run_op(self.paths, self.state, track_id, [], entry, parked=parked)
+        else:
             self.state["tracks"][track_id] = entry
             save_state(self.paths, self.state)
-
-    def _drop_stale_upgrade(self, before: dict | None) -> None:
-        """The entry got a new file (or none) another way, so its parked better version is not needed any more.
-        apply_outcome already cleared the record; this deletes the file in Upgrades ready/."""
-        if before and before.get("upgrade"):
-            delete_parked(self.paths, before["upgrade"]["file"])
 
     def _placed_result(self, a: Action, section: str, note: str) -> Result:
         e = self._entry(a)
@@ -151,8 +150,8 @@ class Executor:
             self.names.taken.add(fold(dst))
         placed = Placed(dst, status, "manual", None, codec, cutoff)
         entry = apply_outcome(e, a, Outcome("placed", placed), self.now())
-        run_op(self.paths, self.state, a.track_id, renames, entry)
-        self._drop_stale_upgrade(e)
+        # a parked version of the file that goes is not needed any more
+        run_op(self.paths, self.state, a.track_id, renames, entry, parked=waiting_file(e))
         return self._placed_result(a, "bought", quality_line("manual", codec, status, cutoff))
 
     def _acquire(self, a: Action) -> Result:
@@ -187,16 +186,14 @@ class Executor:
                                         a.track_id)
                 placed = Placed(dst, r.status, r.source, r.source_id, r.source_format, r.cutoff_hz, r.kbps, r.how or None)
                 entry = apply_outcome(e, a, Outcome("placed", placed, rejected_now, free_downloads=found), self.now())
-                run_op(self.paths, self.state, a.track_id, [(self._rel(r.path), dst)], entry)
+                run_op(self.paths, self.state, a.track_id, [(self._rel(r.path), dst)], entry, parked=waiting_file(e))
                 released = None  # the row moved to the new file; the old name is free
-                self._drop_stale_upgrade(e)
                 section = "redownloaded" if a.reason == "redownload" else NEW_SECTION[r.status]
                 return self._placed_result(a, section, r.comment)
             if res.kind == "missing":
                 entry = apply_outcome(e, a, Outcome("missing", rejected=rejected_now, free_downloads=found), self.now())
-                self._set_entry(a.track_id, entry)
-                if not entry.get("upgrade"):  # (a redownload of a missing row keeps its parked upgrade, D8)
-                    self._drop_stale_upgrade(e)
+                # (a redownload of a missing row keeps its parked upgrade, D8)
+                self._set_entry(a.track_id, entry, None if entry.get("upgrade") else waiting_file(e))
                 return self._result(a, "missing", f"{buy_links(artist, title)} · a bought copy goes to "
                                                   f"Library/{a.folder}/{expected_stem(artist, title)}.wav",
                                     status="missing", error_kind="not_found")

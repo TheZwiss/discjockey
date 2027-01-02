@@ -213,17 +213,6 @@ def test_drop_parked(env):
     assert state["tracks"]["t1aaaaaaa"]["upgrade"]  # the caller decides when to store it
 
 
-def test_discard_deletes_the_parked_file_before_saving(env, monkeypatch):
-    """A crash in between must not leave a parked file nobody knows about (a missing one is handled)."""
-    paths, state = env
-    seen = []
-    real = upgrades.save_state
-    monkeypatch.setattr(upgrades, "save_state",
-                        lambda path, s: seen.append((paths.root / PARKED).exists()) or real(path, s))
-    upgrades.discard(paths, state, "t1aaaaaaa", up(state))
-    assert seen == [False]
-
-
 ROOT_NAME = "Library/A/Artist - Song.aiff"
 
 

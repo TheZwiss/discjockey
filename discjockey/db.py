@@ -2194,12 +2194,16 @@ def finish_step(conn: sqlite3.Connection, op: dict, *, library: Path, facts: Fac
 def end_step(conn: sqlite3.Connection, op_id: str, tracks: Mapping[str, dict], *, library: Path, facts: Facts,
              now: datetime, rekeyed: Collection[str] = (), item: tuple[int, int, object] | None = None,
              app_placed: Collection[str] = (), audio: Mapping[str, FileAudio] | None = None,
-             placed_by: Mapping[str, str] | None = None, missing: Mapping[str, dict] | None = None) -> int:
+             placed_by: Mapping[str, str] | None = None, missing: Mapping[str, dict] | None = None,
+             last: Callable[[], None] | None = None) -> int:
     """The end of a journaled step (run_op's, the upgrade swap's and its undo's), in one transaction: `tracks`
     (song key -> entry; none for a step that changed no entry) as save writes them, but only those songs and their
     file rows (a new song is inserted; `rekeyed` as in save); the pending row `op_id` goes. A file a song outside
     the step keeps is StateError (SHARED), a path in no watched folder ValueError; either leaves every row as it
     was. Returns the new generation.
+
+    `last` is run as the transaction's last action, once the records are accepted (nothing refuses them after it): the
+    step's file removal (run_op's parked version). If it raises, nothing is written.
 
     `item` = (AIFF batch, seq, result): the batch's item becomes `done` with that result in the same transaction, so
     a crash never leaves a finished step beside a `planned` item (Resume would skip it as having no upgrade); an item
@@ -2235,7 +2239,10 @@ def end_step(conn: sqlite3.Connection, op_id: str, tracks: Mapping[str, dict], *
         conn.execute(_BY_OP_ID, (op_id,))
         if item is not None:
             _set_aiff_item(conn, item[0], item[1], "done", None, item[2])
-        return _bump(conn)
+        generation = _bump(conn)
+        if last is not None:
+            last()
+        return generation
 
 
 def replace_pending(conn: sqlite3.Connection, op: dict) -> int:

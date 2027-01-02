@@ -280,13 +280,11 @@ def discard(paths: Paths, state: dict, track_id: str, upgrade: dict) -> Result:
     is only declined (declined_streams): rejected_sources means the wrong song, and that is the version kept."""
     e = precondition(paths, state, track_id, upgrade, need_current=False)
     key = f"{upgrade['source']}:{upgrade['source_id']}"
-    delete_parked(paths, upgrade["file"])  # first: a crash before saving leaves a record whose file is gone (handled)
     if key == own_key(e):
-        state["tracks"][track_id] = {**declined(e, {key}), "upgrade": None}
+        entry = {**declined(e, {key}), "upgrade": None}
     else:
-        state["tracks"][track_id] = {**e, "rejected_sources": sorted(set(e.get("rejected_sources") or []) | {key}),
-                                     "upgrade": None}
-    save_state(paths, state)
+        entry = {**e, "rejected_sources": sorted(set(e.get("rejected_sources") or []) | {key}), "upgrade": None}
+    run_op(paths, state, track_id, [], entry, parked=upgrade["file"])  # the record and the file go in one step
     name = SOURCE_NAMES.get(upgrade["source"], upgrade["source"])
     return _result("discarded", track_id, e, f"this {name} file won't be offered again", status=e["status"])
 

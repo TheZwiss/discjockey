@@ -3,6 +3,16 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
+## 69. A file in `Upgrades ready/` can be left that no record names (found by issue 39 phase 6, fix part FX3-E9b, 2027-01-02)
+
+- **Left behind already:** before the fix of the replacements' drop (it is now part of their journaled step), a crash or a
+  step finished at a later start could leave the waiting version's file with no record. Nothing removes those files.
+- **Still possible:** Don't want it and Move to Trash save first and delete the parked file after
+  (`forget.apply`), so a crash between the two leaves it. Removing a song isn't a `run_op` step.
+- Harmless apart from the space: Discjockey never reads such a file, and a new download takes another name.
+- Recommended: no automatic deleting (the folder could hold a file a person put there). The sync's log names the files
+  in `Upgrades ready/` that no record, no check's undo and no pending step names, and the person removes them in Finder.
+
 ## 66. A bought file that takes the old file's name leaves no rekordbox reminder and no undo (found by issue 39 phase 6, fix part FX3-E8, 2027-01-02)
 
 - `version add-file` and the drop zone replace a file under its own name (a file outside a playlist folder, or a bought
@@ -19,11 +29,6 @@ committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when
 - `folders.PENDING_HERE` ("Connect its drive and open Discjockey again") also answers for a step that waits because the
   system refused a move (a permission, a file in use). The start's own message names the real cause; this one should not
   name a drive unless one is away.
-
-## 67. A crash during a replacement can leave a waiting version behind (found by issue 39 phase 6, fix part FX3-E8, 2027-01-02)
-
-- A crash between such a step and `delete_parked` (every replacement that drops a waiting better version) leaves that
-  file in `Upgrades ready/` with no record, which nothing removes.
 
 ## 63. Opening a report or a web page drops the engine's refusal (found by issue 39 phase 6, fix part FX3-W2a1, 2027-01-01)
 

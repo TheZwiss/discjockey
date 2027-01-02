@@ -28,7 +28,7 @@ from .candidates import current_key, mark_protected
 from .events import AccountUsage, CancelToken, Emit, Result, SourceChosen, Tracker, no_emit
 from .execute import Executor, bought_place
 from .fallback import short_error
-from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
+from .library import NameReserver, Paths, full_fsync, run_op, waiting_file
 from .models import Action, Candidate, FileAudio, Protected, SourceTrack, song_name, track_of
 from .names import expected_stem, fold, split_name, strip_id_suffix
 from .pacing import SharedPacer
@@ -299,10 +299,10 @@ def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
 
 
 def bought_deletes(e: Mapping) -> str | None:
-    """The waiting better version that `add_bought_file` deletes with the record (`Executor._drop_stale_upgrade`), also
-    for a song whose file is missing; None without one, or for a song that takes no file (`bought_dest`). The one rule of
+    """The waiting better version that `add_bought_file` deletes with the record (`Executor.place_bought`), also for a
+    song whose file is missing; None without one, or for a song that takes no file (`bought_dest`). The one rule of
     `version add-file`'s dry run and the drop zone's line."""
-    return (e.get("upgrade") or {}).get("file") if e["status"] in NOT_LOSSLESS_YET else None
+    return waiting_file(e) if e["status"] in NOT_LOSSLESS_YET else None
 
 
 def _probed(path: Path) -> FileAudio | None:
@@ -343,9 +343,8 @@ def _move_away(paths: Paths, state: dict, track_id: str, e: dict, today: str, ds
     run_op(paths, state, track_id, [(e["path"], dst)], {
         **e, "path": None, "status": "missing", "source": None, "source_id": None, "source_format": None,
         "cutoff_hz": None, "source_kbps": None, "source_how": None, "rejected_sources": rejected, "last_attempt": None, "upgrade": None,
-        "rekordbox_check": {"reason": "wrong_song", "since": today}})
-    if e.get("upgrade"):  # a parked better version of the wrong song is stale too
-        delete_parked(paths, e["upgrade"]["file"])
+        "rekordbox_check": {"reason": "wrong_song", "since": today}},
+        parked=waiting_file(e))  # a better version of the wrong song is stale too
     return dst
 
 
@@ -473,9 +472,9 @@ def use_candidate(paths: Paths, state: dict, track_id: str, cand: Candidate, *, 
             "source_how": "chosen",
             "rejected_sources": sorted(rejected),
             "last_attempt": today, "last_upgrade_check": today, "upgrade": None,
-            "rekordbox_check": state["tracks"][track_id].get("rekordbox_check")})
-        if e.get("upgrade"):  # stale now: the track got a new file another way (already gone if moved away above)
-            delete_parked(paths, e["upgrade"]["file"])
+            "rekordbox_check": state["tracks"][track_id].get("rekordbox_check")},
+            # stale now: the song gets a new file another way (none left if moving the old one away dropped it)
+            parked=waiting_file(state["tracks"][track_id]))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     note = ready.comment + (f"; the old file is kept as {old}" if old else "")
