@@ -9,6 +9,7 @@ Every operation runs through `run_single`, while the caller holds the run lock:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sqlite3
 from collections.abc import Iterable, Mapping
@@ -25,7 +26,7 @@ from .accounts import ACCOUNT_OF, signal_of
 from .acquire import Acquirer, make_ready
 from .candidates import current_key, mark_protected
 from .events import AccountUsage, CancelToken, Emit, Result, SourceChosen, Tracker, no_emit
-from .execute import Executor
+from .execute import Executor, bought_place
 from .fallback import short_error
 from .library import NameReserver, Paths, delete_parked, full_fsync, run_op
 from .models import Action, Candidate, FileAudio, Protected, SourceTrack, song_name, track_of
@@ -45,6 +46,7 @@ TO_AIFF = (".flac", ".mp3")
 QOBUZ_PAUSED = ("Not downloaded: Qobuz is paused, because several Qobuz requests in a row failed (a warning sign for "
                 "the account). Discjockey sends Qobuz nothing more until the next sync starts. A YouTube Music or "
                 "SoundCloud version still works.")
+ADD_STOPPED = "Adding the file stopped before it was done ({reason}). Discjockey finishes it at your next sync."
 NO_ACCESS = ("macOS didn't let Discjockey read this file. Move it to Downloads, or allow access in System Settings → "
              "Privacy & Security → Files and Folders.")
 
@@ -193,8 +195,11 @@ def _taken(dest: str) -> OpProblem:
 
 
 def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
-    """The checks `add_bought_file` makes on the record and the file before it copies anything, and where the copy
-    goes (relative to the music folder). Raises OpProblem; changes nothing."""
+    """The checks `add_bought_file` makes on the record and the file before it copies anything, and the expected name
+    where a lossless replacement of the song's file goes (relative to the music folder). That name may be the song's
+    own file's: it moves to Superseded/ in the same step (or isn't there), so only another song's file, or a file of no
+    song, takes it. Refused too while the drive or folder that name is in is away, and for the song's own file given as
+    the bought one. Raises OpProblem; changes nothing."""
     e = state["tracks"][track_id]
     if e["status"] not in NOT_LOSSLESS_YET:
         raise OpProblem("This track is lossless already, so it needs no bought file.")
@@ -204,8 +209,18 @@ def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
     if not src.is_file():
         raise OpProblem("That file is not there any more.")
     name = f"{expected_stem(e['artist'], e['title'])}{'.aiff' if ext in TO_AIFF else ext}"
-    dest = f"{replacement_dir(e, 'lossless')}/{name}"  # the planner looks there too, should a crash come next
-    if NameReserver(paths.root, state).is_taken(dest):
+    dest = f"{replacement_dir(e, 'lossless')}/{name}"
+    roots = library.watched_roots(paths)
+    if not library.online(paths.root / dest, roots):  # no folder is ever made where a drive or a watched folder was
+        from . import missing, trash  # at call time: both import this module (missing through forget)
+        away = "folder_missing" if library.folder_not_found(paths.root / dest, roots) else "offline"
+        raise OpProblem(trash.REASONS[missing.AWAY_REASONS[away]])
+    old = e.get("path")
+    if old and (paths.root / old).is_file() and os.path.samefile(src, paths.root / old):
+        raise OpProblem(CURRENT_VERSION)
+    names = NameReserver(paths.root, state)
+    names.release_song(state, track_id)
+    if names.is_taken(dest, leaving=old):
         raise _taken(dest)
     return dest
 
@@ -213,37 +228,29 @@ def bought_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
 def bought_final_dest(paths: Paths, state: dict, track_id: str, src: Path) -> str:
     """Where `add_bought_file` leaves the file when it is done, as far as it can be known before the file is judged: for a
     WAV, AIFF or FLAC `bought_dest` (the lossless place; a file found not lossless goes elsewhere, which only the sound
-    check can tell). An MP3 is always judged lossy: `Executor._adopt_bought` moves it to the song's not lossless place
-    (`replacement_dir`), under the old file's name when the old file is there and leaves that name in the same step.
+    check can tell). An MP3 is always judged lossy, so it goes where `execute.bought_place` puts a not lossless one.
     Raises what `bought_dest` raises; changes nothing."""
     dest = bought_dest(paths, state, track_id, src)
     if src.suffix.lower() != ".mp3":
         return dest
-    e = state["tracks"][track_id]
-    home = replacement_dir(e, "not_lossless")
-    name = PurePosixPath(dest).name
-    if fold(str(PurePosixPath(dest).parent)) == fold(home):
-        return dest  # the same folder: the file stays where it was placed
-    target = f"{home}/{name}"
-    old = e.get("path")
-    if old and (paths.root / old).exists() and fold(old) == fold(target):
-        return target  # the old file leaves this name in the same step: no suffix
-    stem, ext = split_name(strip_id_suffix(name, track_id))
-    return NameReserver(paths.root, state).choose(home, stem, ext, track_id)
+    return bought_place(paths, state, track_id, PurePosixPath(dest).name, "not_lossless",
+                        NameReserver(paths.root, state))
 
 
 def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
                     analyze: Callable[[Path], tuple[str, int | None]] = quality.inspect,
                     now: Callable[[], datetime] = datetime.now) -> Result:
     """A file the user bought, dropped into the window. Copied (never moved or changed) into .tmp/<track_id>/, FLAC
-    and MP3 turned into AIFF there (an MP3 is judged before, so it stays lossy), then placed under the expected name
-    where a lossless replacement of the current file goes (`replacement_dir`: next to it, out of a playlist folder's
-    not_lossless/; without a file Library/<Folder>/) through run_op (refused if that name is taken) and adopted like a
-    bought file the user put there by hand."""
+    and MP3 turned into AIFF there (an MP3 is judged before, so it stays lossy), then adopted in one step
+    (`Executor.place_bought`): under the expected name where a replacement of its quality goes (`replacement_dir`: next
+    to the current file, out of a playlist folder's not_lossless/; without a file Library/<Folder>/), the current file
+    to Superseded/ in the same step, so the bought one can take its name. Refused (`bought_dest`) if another file holds
+    the expected name. A crash leaves nothing changed, or a journaled step that the next start finishes
+    (library.recover_pending). A file the user puts into the library by hand under the expected name is the sync's to
+    adopt, the same way (planner rules 2a and 5a)."""
     e = state["tracks"][track_id]
     dest = bought_dest(paths, state, track_id, src)
     ext = src.suffix.lower()
-    taken = _taken(dest)
     workdir = paths.tmp / track_id
     workdir.mkdir(parents=True, exist_ok=True)
     try:
@@ -264,20 +271,20 @@ def add_bought_file(paths: Paths, state: dict, track_id: str, src: Path, *,
             raise
         except Exception as err:
             raise OpProblem(f"Discjockey could not use this file ({err}).") from None
+        bought_dest(paths, state, track_id, src)  # again: the check can take long enough for a file to appear there
+        ex = Executor(paths, state, rep.RunLog(now()), None, analyze, now=now)
+        action = Action("adopt_bought", track_id, e["folder"], track_of(track_id, e), (0, 0))
         try:
-            run_op(paths, state, track_id, [(staged.relative_to(paths.root).as_posix(), dest)], None)
-        except FileExistsError:  # a file with that name appeared meanwhile: it is left alone
-            raise taken from None
+            result = ex.place_bought(action, staged.relative_to(paths.root).as_posix(), PurePosixPath(dest).name, *found)
+        except Exception as err:
+            if fold(track_id) in library.pending_tmp(paths, state):  # the current file has moved; recovery does the rest
+                raise OpProblem(ADD_STOPPED.format(reason=err), "failed") from None
+            if isinstance(err, FileExistsError):  # a file appeared meanwhile: it is left alone
+                raise _taken(dest) from None
+            raise
     finally:
-        shutil.rmtree(workdir, ignore_errors=True)
-    # from here on the file is in place under its bought-file name; a crash now leaves exactly what the next sync
-    # adopts by itself (planner rules 2a and 5a; an MP3 would then be judged by its AIFF)
-    ex = Executor(paths, state, rep.RunLog(now()), None, lambda path: found, now=now)
-    ex.run([Action("adopt_bought", track_id, e["folder"], track_of(track_id, e), (0, 0), src=dest)])
-    result = ex.log.results[-1]
-    if result.section == "errors":
-        raise OpProblem(f"The file is in {dest}, but adding it did not work ({result.note}). The next sync tries "
-                        "again.", "failed")
+        if fold(track_id) not in library.pending_tmp(paths, state):  # a pending step still needs its file
+            shutil.rmtree(workdir, ignore_errors=True)
     if audio_facts is not None:
         _store_file_facts(paths, result.path, audio_facts)
     return result

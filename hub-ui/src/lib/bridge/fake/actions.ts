@@ -117,8 +117,10 @@ export function trackActions(detail: ActionsDetail, group: TodoGroupKey | null, 
     if (hasFile && never) offered.push(action('never_download', 'Allow downloads', typed('track download', id)));
   }
   if (wantsBoughtFile(detail)) {
+    // `ops.bought_dest`: nothing is written where the song's drive or watched folder is away
+    const away = detail.file_state === 'offline' || detail.file_state === 'folder_missing';
     offered.push(action('add_bought_file', missing ? 'Put its file back' : 'Get a lossless file',
-      typed('version add-file', id, 'PATH')));
+      typed('version add-file', id, 'PATH'), { blocked_text: away ? fileStateText(detail.file_state) : null }));
   }
   if (group === 'other' && detail.file_state === 'here') {
     offered.push(action('show_in_finder', 'Show in Finder', typed('open file', id),

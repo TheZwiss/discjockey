@@ -595,15 +595,18 @@ def op_paths(op: dict) -> list[str]:
     return out
 
 
+def pending_tmp(paths: Paths, state: dict) -> set[str]:
+    """The folders of .tmp/ that a step still pending in `state` names (a file it moves waits there), as `names.fold`
+    of their names: ask for `fold(name)`."""
+    prefix = fold(paths.tmp.relative_to(paths.root).as_posix()) + "/"
+    return {fold(p)[len(prefix):].split("/")[0] for op in state.get("pending", []) for p in op_paths(op)
+            if fold(p).startswith(prefix)}
+
+
 def clear_tmp(paths: Paths, state: dict | None = None) -> None:
     """Empties .tmp/, except the folders of steps still pending in `state`: their downloaded file waits there
     for the next attempt to finish the step."""
-    prefix = fold(paths.tmp.relative_to(paths.root).as_posix()) + "/"
-    keep = set()
-    for op in (state or {}).get("pending", []):
-        for p in op_paths(op):
-            if fold(p).startswith(prefix):
-                keep.add(fold(p)[len(prefix):].split("/")[0])
+    keep = pending_tmp(paths, state or {})
     if paths.tmp.is_dir():
         for child in paths.tmp.iterdir():
             if fold(child.name) in keep:
@@ -709,6 +712,15 @@ def delete_parked(paths: Paths, rel: str | None) -> None:
     (paths.root / rel).unlink(missing_ok=True)
 
 
+def _names_held(e: Mapping) -> set[str]:
+    """The names a song's record holds, folded: its file, its parked better version (in Upgrades ready/) and the
+    places an upgrade's undo puts its files back."""
+    held = [e.get("path"), (e.get("upgrade") or {}).get("file")]
+    if (u := upgrade_undo(e)) is not None:
+        held += undo_paths(u)
+    return {fold(p) for p in held if p}
+
+
 class NameReserver:
     """Picks final file names at execution time; never reuses a name on disk, in state or from this run. `watched`
     (`watched_lookup`): the import folder of a path, for a caller that asks about many files."""
@@ -718,17 +730,18 @@ class NameReserver:
         self.watched = watched
         self.taken: set[str] = set()
         for e in state["tracks"].values():
-            if e.get("path"):
-                self.taken.add(fold(e["path"]))
-            if e.get("upgrade"):  # a parked better version keeps its name in Upgrades ready/
-                self.taken.add(fold(e["upgrade"]["file"]))
-            if (u := upgrade_undo(e)) is not None:  # an upgrade's undo puts its files back there
-                self.taken.update(fold(p) for p in undo_paths(u))
+            self.taken.update(_names_held(e))
         for op in state.get("pending", []):
             self.taken.update(fold(p) for p in op_paths(op))
 
-    def is_taken(self, rel: str) -> bool:
-        return fold(rel) in self.taken or (self.root / rel).exists()
+    def is_taken(self, rel: str, *, leaving: str | None = None) -> bool:
+        """`leaving`: a file that the same step moves away first, so that it being on disk doesn't take its name
+        (a name that is reserved stays taken)."""
+        if fold(rel) in self.taken:
+            return True
+        if leaving is not None and fold(rel) == fold(leaving):
+            return False
+        return (self.root / rel).exists()
 
     def fork(self) -> NameReserver:
         """A reserver that knows the same names as taken and reserves on its own, without reading the records again (a
@@ -744,15 +757,24 @@ class NameReserver:
     def release(self, rel: str) -> None:
         self.taken.discard(fold(rel))
 
-    def choose(self, dest_dir: str, stem: str, ext: str, track_id: str) -> str:
+    def release_song(self, state: dict, track_id: str) -> None:
+        """Frees the names only this song's record holds, for the file that takes the song's place. A name another
+        song's record or a pending step holds too stays taken. A file on disk is still there (`is_taken`'s
+        `leaving`)."""
+        others = {name for key, e in state["tracks"].items() if key != track_id for name in _names_held(e)}
+        others.update(fold(p) for op in state.get("pending", []) for p in op_paths(op))
+        self.taken -= _names_held(state["tracks"][track_id]) - others
+
+    def choose(self, dest_dir: str, stem: str, ext: str, track_id: str, *, leaving: str | None = None) -> str:
         """The stem, else with the song's ID tag (names.id_tags; none when `track_id` is "": a file of no song). In
-        Superseded/ a counter follows ("<stem> (2)", ...), so a replaced file always finds a place there."""
+        Superseded/ a counter follows ("<stem> (2)", ...), so a replaced file always finds a place there. `leaving`:
+        `is_taken`'s."""
         names = [stem, *(f"{stem} {tag}" for tag in id_tags(track_id))]
         if fold(dest_dir).split("/")[0] == "superseded":
             names = itertools.chain(names, (f"{stem} ({n})" for n in itertools.count(2)))
         for candidate in names:
             rel = f"{dest_dir}/{candidate}{ext}"
-            if not self.is_taken(rel):
+            if not self.is_taken(rel, leaving=leaving):
                 self.taken.add(fold(rel))
                 return rel
         raise FileExistsError(f"no free file name for {stem}{ext} in {dest_dir}")

@@ -1582,6 +1582,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const t = track(track_id);
       if (!t) return fail('changed', CHANGED);
       if (typeof path !== 'string' || !path.startsWith('/')) return fail('refused', `There is no file at ${path}.`);
+      const away = undoAway(t.away);
+      if (away) return fail('refused', away[1]);
       return startJob('add_bought_file', track_id, (finish) => setTimeout(() => {
         const name = path.slice(path.lastIndexOf('/') + 1);
         Object.assign(t, { status: 'lossless', cutoff_hz: null, source: 'manual', codec: 'wav', upgrade: null });

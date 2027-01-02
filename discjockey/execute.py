@@ -26,6 +26,23 @@ FALLBACK_SOURCES = ("youtube_music", "soundcloud", "youtube")
 NEW_SECTION = {"lossless": "new_lossless", "not_lossless": "new_not_lossless", "fake_lossless": "fake"}
 
 
+def bought_place(paths: Paths, state: dict, track_id: str, name: str, status: str, names: NameReserver,
+                 at: str | None = None) -> str:
+    """Where a bought file of `status`, called `name`, goes as the song's file (relative to the music folder): where a
+    replacement of that status goes (`replacement_dir`: next to the current file, without one the placement folder),
+    under `name`, the song's ID added only when another file holds it. The song's own file (it moves to Superseded/ in
+    the same step) and the names only its record reserves are free for it. `at`: where the bought file is already; in
+    that folder it stays as it is. Changes nothing, `names` included."""
+    e = state["tracks"][track_id]
+    home = replacement_dir(e, status)
+    if at is not None and fold(str(PurePosixPath(at).parent)) == fold(home):
+        return at
+    names = names.fork()
+    names.release_song(state, track_id)
+    stem, ext = split_name(strip_id_suffix(name, track_id))
+    return names.choose(home, stem, ext, track_id, leaving=e.get("path"))
+
+
 @dataclass
 class Executor:
     paths: Paths
@@ -112,23 +129,26 @@ class Executor:
     # --- actions (each returns the Result for the report) ---
 
     def _adopt_bought(self, a: Action) -> Result:
-        e = self._entry(a)
         codec, cutoff = self.analyze_file(self.paths.root / a.src)
+        return self.place_bought(a, a.src, PurePosixPath(a.src).name, codec, cutoff)
+
+    def place_bought(self, a: Action, src: str, name: str, codec: str, cutoff: int | None) -> Result:
+        """Makes the bought file at `src` (judged: `codec`, `cutoff`) the song's file called `name`, in one run_op: the
+        current file, when it is there, moves to Superseded/ first, so the bought file can take its name; the bought
+        file goes to `bought_place`; the record says so in the same step, so a crash leaves nothing changed or a step
+        that recover_pending finishes. The one way a bought file is adopted: the sync's (`src` is the file the user put
+        into the library) and `version add-file`'s (`src` is the copy in .tmp/)."""
+        e = self._entry(a)
         status = verdict(is_lossless_codec(codec), cutoff)
         renames = []
         old = e.get("path")
         if old and (self.paths.root / old).exists():
             renames.append((old, self._choose_for(superseded_dir(old, watched_root(self.paths, old)),
                                                   PurePosixPath(old).name, a.track_id)))
-        home = replacement_dir(e, status)  # next to the current file (option A), else the placement folder
-        dst = a.src
-        if fold(str(PurePosixPath(a.src).parent)) != fold(home):
-            target = f"{home}/{PurePosixPath(a.src).name}"
-            if renames and fold(old) == fold(target):  # the old file leaves this name in the same step: no suffix
-                dst = target
-            else:
-                dst = self._choose_for(home, PurePosixPath(a.src).name, a.track_id)
-            renames.append((a.src, dst))
+        dst = bought_place(self.paths, self.state, a.track_id, name, status, self.names, at=src)
+        if dst != src:
+            renames.append((src, dst))
+            self.names.taken.add(fold(dst))
         placed = Placed(dst, status, "manual", None, codec, cutoff)
         entry = apply_outcome(e, a, Outcome("placed", placed), self.now())
         run_op(self.paths, self.state, a.track_id, renames, entry)

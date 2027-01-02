@@ -1,12 +1,13 @@
 import json
 import re
 import shutil
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 
-from discjockey import library, models, ops
+from discjockey import library, models, ops, quality
 from discjockey.acquire import Ready
 from discjockey.events import AccountUsage, Cancelled, CancelToken, Result, SourceChosen
 from hub_helpers import records
@@ -417,6 +418,249 @@ def test_through_run_single(paths, tmp_path):
     assert done.result.section == "bought" and oplog(paths)[-1]["result"] == "done"
     assert "Every track in your playlists is lossless." in paths.not_lossless_md.read_text()
 
+
+# --- a bought file under the name the song's own file has ---
+
+OWN = "Library/Sets/2024/Artist - Song.wav"  # outside a playlist folder: a replacement goes beside the file
+AIFF_NAME = "Library/A/not_lossless/Artist - Song.aiff"
+
+
+def keep(paths, path=OWN, data=b"old audio", **kw):
+    """The song's record points at `path`; its file holds `data` (None: the file is gone)."""
+    state = load_state(paths)
+    state["tracks"]["t1aaaaaaa"] = make_entry(path=path, **kw)
+    save_state(paths, state)
+    (paths.root / LOSSY).unlink(missing_ok=True)
+    if data is not None:
+        touch(paths, path, data)
+
+
+def mark_missing(paths):
+    from discjockey import db
+    with db.connect(paths.db_file) as conn:
+        conn.execute("UPDATE files SET missing_since = '2026-11-10T09:00:00'")
+
+
+@pytest.mark.parametrize("old, superseded", [
+    (OWN, "Superseded/Sets/2024/Artist - Song.wav"),
+    ("Library/Sets/2024/artist - SONG.wav", "Superseded/Sets/2024/artist - SONG.wav"),  # this disk ignores case
+])
+def test_a_bought_file_takes_the_name_of_the_songs_own_file(paths, tmp_path, old, superseded):
+    keep(paths, old)
+    result, state = add(paths, bought(tmp_path))
+    e = load_state(paths)["tracks"]["t1aaaaaaa"]
+    assert result.section == "bought" and (e["path"], e["status"], e["source"]) == (OWN, "lossless", "manual")
+    assert (paths.root / OWN).read_bytes() == b"RIFF bought audio"
+    assert [p.name for p in (paths.root / "Library/Sets/2024").iterdir()] == ["Artist - Song.wav"]  # no suffix
+    assert (paths.root / superseded).read_bytes() == b"old audio"
+    assert load_state(paths)["pending"] == [] and not (paths.tmp / "t1aaaaaaa").exists()
+
+
+def test_the_songs_own_name_is_found_however_its_accents_are_stored(paths, tmp_path):
+    decomposed = unicodedata.normalize("NFD", "Library/Sets/Artist - Sóng.wav")
+    keep(paths, decomposed, title="Sóng")
+    result, state = add(paths, bought(tmp_path))
+    assert result.section == "bought" and unicodedata.normalize("NFC", result.path) == "Library/Sets/Artist - Sóng.wav"
+    assert (paths.root / result.path).read_bytes() == b"RIFF bought audio"
+    assert [p.read_bytes() for p in (paths.root / "Superseded/Sets").iterdir()] == [b"old audio"]
+
+
+@pytest.mark.parametrize("marked", [False, True])  # gone since the last scan, or already marked missing by it
+def test_a_bought_file_puts_a_missing_file_back_under_its_own_name(paths, tmp_path, marked):
+    keep(paths, data=None)
+    if marked:
+        mark_missing(paths)
+    assert ops.bought_dest(paths, load_state(paths), "t1aaaaaaa", bought(tmp_path)) == OWN
+    result, state = add(paths, bought(tmp_path))
+    e = load_state(paths)["tracks"]["t1aaaaaaa"]
+    assert result.section == "bought" and e["path"] == OWN and not e.get("missing_since")
+    assert (paths.root / OWN).read_bytes() == b"RIFF bought audio"
+    assert not (paths.root / "Superseded").exists()
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("there", [True, False])  # the old file is replaced, or is missing
+def test_a_bought_mp3_takes_the_name_of_a_lossy_file_in_one_step_without_a_suffix(paths, tmp_path, there):
+    if not there:
+        (paths.root / LOSSY).unlink()
+        mark_missing(paths)
+    src = bought(tmp_path, "x.mp3", (Path(__file__).parent / "fixtures" / "noise-128k.mp3").read_bytes())
+    assert ops.bought_final_dest(paths, load_state(paths), "t1aaaaaaa", src) == AIFF_NAME
+    result, state = add(paths, src, analyze=quality.inspect)
+    assert result.path == AIFF_NAME and result.status == "not_lossless"
+    assert (paths.root / AIFF_NAME).is_file() and (paths.root / "Superseded").exists() == there
+
+
+def other_song(paths, **kw):
+    state = load_state(paths)
+    state["tracks"]["t2bbbbbbb"] = make_entry(artist="Other", **kw)
+    save_state(paths, state)
+
+
+@pytest.mark.parametrize("theirs", [
+    {"path": "Library/Sets/2024/Other - Song.wav", "upgrade": {"file": OWN, "source": "qobuz"}},
+    {"path": "Library/Sets/2024/Other - Song.wav", "rekordbox_check": {
+        "reason": "swapped", "since": "2026-10-19", "undo": {"kind": "swap", "before": {"path": OWN}}}},
+])
+def test_a_name_another_song_reserves_stays_taken_though_it_is_this_songs_too(paths, tmp_path, theirs):
+    keep(paths, data=None)
+    other_song(paths, **theirs)
+    with pytest.raises(OpProblem, match="already taken"):
+        add(paths, bought(tmp_path))
+    assert not (paths.root / OWN).exists()
+
+
+def test_the_name_the_songs_own_undo_record_reserves_is_the_songs(paths, tmp_path):
+    keep(paths, "Library/Sets/2024/Artist - Song.aiff", rekordbox_check={
+        "reason": "converted", "since": "2026-10-19", "undo": {"kind": "convert", "before": {"path": OWN},
+                                                             "old": "Superseded/Sets/2024/Artist - Song.wav"}})
+    result, state = add(paths, bought(tmp_path))
+    assert result.path == OWN
+
+
+def test_the_songs_own_file_is_not_a_bought_file(paths):
+    keep(paths)
+    with pytest.raises(OpProblem, match="This is the version you have now."):
+        add(paths, paths.root / OWN)
+    assert (paths.root / OWN).read_bytes() == b"old audio" and not (paths.root / "Superseded").exists()
+
+
+# --- a bought file while the song's drive or watched folder is away ---
+
+def watched(tmp_path):
+    """A song of the user's own in a watched folder beside the music folder. Returns (paths, its file)."""
+    from discjockey import db
+    p = Paths(tmp_path / "music", support=tmp_path / ".support")
+    p.data.mkdir(parents=True)
+    stick = tmp_path / "Stick"
+    stick.mkdir()
+    save_state(p, empty_state())
+    with db.connect(p.db_file) as conn:
+        db.add_watched_folder(conn, stick, NOW)
+    file = stick / "Artist - Song.wav"
+    file.write_bytes(b"own audio")
+    state = load_state(p)
+    state["tracks"]["t1aaaaaaa"] = make_entry(path=file.as_posix())
+    save_state(p, state)
+    return p, file
+
+
+@pytest.mark.parametrize("unplugged, words", [
+    (False, "Its folder isn't found; put it back first."),
+    (True, "Its drive isn't connected; plug it in first."),
+])
+def test_nothing_is_written_where_the_songs_drive_or_folder_was(tmp_path, monkeypatch, unplugged, words):
+    from discjockey import scanner
+    p, file = watched(tmp_path)
+    if unplugged:  # a /Volumes drive that is not mounted; its folder as the Mac left it doesn't matter
+        volume_of = scanner.volume_of
+        monkeypatch.setattr(scanner, "volume_of",
+                            lambda path: "Example Stick" if path == file.parent else volume_of(path))
+    else:
+        file.parent.rename(tmp_path / "Renamed")
+    before = load_state(p)
+    with pytest.raises(OpProblem) as refused:
+        add(p, bought(tmp_path))
+    assert str(refused.value) == words and refused.value.kind == "refused"
+    assert load_state(p) == before and not p.tmp.exists()
+    assert file.parent.exists() == unplugged and not (p.root / "Superseded").exists()
+
+
+def test_a_bought_file_replaces_a_file_in_a_watched_folder_under_the_same_name(tmp_path):
+    p, file = watched(tmp_path)
+    result, state = add(p, bought(tmp_path))
+    assert result.path == file.as_posix() and file.read_bytes() == b"RIFF bought audio"
+    assert [f.read_bytes() for f in (p.root / "Superseded").rglob("*.wav")] == [b"own audio"]
+
+
+# --- a crash at every cut point of adding a bought file that takes the old file's name ---
+
+class PowerOff(BaseException):
+    """The Mac went off: nothing after it runs."""
+
+
+def cut_add(monkeypatch, paths, src, at):
+    """Runs the add and stops the process at `at`: no clean-up runs (neither run_op's nor add_bought_file's)."""
+    from discjockey import db, execute
+
+    def die(*a, **k):
+        raise PowerOff
+
+    with monkeypatch.context() as m:
+        m.setattr(db, "drop_pending", lambda conn, op_id: 0)
+        m.setattr(ops.shutil, "rmtree", lambda *a, **k: None)
+        if at == "converted":
+            m.setattr(db, "journal_step", die)
+        elif at in ("journaled", "old_moved"):
+            real, calls = library.move_path, []
+
+            def move(*a, **k):
+                calls.append(a)
+                if len(calls) == (1 if at == "journaled" else 2):
+                    raise PowerOff
+                real(*a, **k)
+            m.setattr(library, "move_path", move)
+        elif at == "both_moved":
+            m.setattr(library, "_finish_step", die)
+        elif at == "adopted":
+            m.setattr(execute.Executor, "_drop_stale_upgrade", die)
+        with pytest.raises(PowerOff):
+            add(paths, src)
+
+
+def next_start(paths):
+    state = load_state(paths)
+    library.clear_tmp(paths, state)
+    messages = library.recover_pending(paths, state)
+    library.clear_tmp(paths, state)
+    return messages
+
+
+@pytest.mark.parametrize("at", ["converted", "journaled", "old_moved", "both_moved", "adopted"])
+def test_a_crash_while_adding_a_bought_file_leaves_the_song_as_it_was_or_finished(paths, tmp_path, monkeypatch, at):
+    keep(paths)
+    src = bought(tmp_path)
+    before = load_state(paths)
+    cut_add(monkeypatch, paths, src, at)
+    messages = next_start(paths)
+    state = load_state(paths)
+    assert state["pending"] == [] and not (paths.tmp / "t1aaaaaaa").exists()
+    assert src.read_bytes() == b"RIFF bought audio"  # the user's own file is only read
+    if at == "converted":  # nothing was journaled: nothing changed
+        assert messages == [] and state == before
+        assert (paths.root / OWN).read_bytes() == b"old audio" and not (paths.root / "Superseded").exists()
+    else:
+        assert messages == ([] if at == "adopted" else [("Finished an interrupted step for Artist – Song", True)])
+        e = state["tracks"]["t1aaaaaaa"]
+        assert (e["path"], e["status"], e["source"]) == (OWN, "lossless", "manual")
+        assert (paths.root / OWN).read_bytes() == b"RIFF bought audio"
+        assert (paths.root / "Superseded/Sets/2024/Artist - Song.wav").read_bytes() == b"old audio"
+    found = library.scan_library(paths, analyze=lambda p: ("pcm_s16le", None))  # what the next sync's scan finds
+    assert (found.replaced, found.missing, found.new, found.moved) == (0, 0, 0, 0)
+
+
+def test_a_step_that_stops_halfway_keeps_the_new_file_for_the_next_start(paths, tmp_path, monkeypatch):
+    keep(paths)
+    tid = "4uLU6hMCjMI75M1A2tKUQC"  # a Spotify id has capitals; .tmp/ folders are looked up ignoring case
+    state = load_state(paths)
+    state["tracks"][tid] = state["tracks"].pop("t1aaaaaaa")
+    save_state(paths, state)
+    real, calls = library.move_path, []
+
+    def move(*a, **k):
+        calls.append(a)
+        if len(calls) == 2:
+            raise PermissionError("not allowed")
+        real(*a, **k)
+
+    with monkeypatch.context() as m:
+        m.setattr(library, "move_path", move)
+        with pytest.raises(OpProblem, match="finishes it at your next sync") as stopped:
+            add(paths, bought(tmp_path), tid=tid)
+    assert stopped.value.kind == "failed" and (paths.tmp / tid).is_dir()
+    assert next_start(paths) == [("Finished an interrupted step for Artist – Song", True)]
+    assert (paths.root / OWN).read_bytes() == b"RIFF bought audio"
+    assert (paths.root / "Superseded/Sets/2024/Artist - Song.wav").read_bytes() == b"old audio"
 
 # --- "Wrong song?": use another version, or none of these ---
 

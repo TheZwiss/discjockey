@@ -889,7 +889,11 @@ They are for scripts and agents; the window's buttons are the way for everyone e
   clean name), and each points rekordbox's track at the new name itself.
 - When you add a bought copy, the old lossy file moves to `Superseded/`, and rekordbox's entry
   (with your cue points) goes with it. The bought file is a new entry: set the cues again,
-  then remove the old entry.
+  then remove the old entry. One case is different: when your copy gets exactly the old file's
+  name in the same folder, rekordbox's entry now plays your copy, with the old cues and grid. Analyse
+  it again in rekordbox and check that the cues sit on the beat.
+- Discjockey can't add your copy while the song's drive isn't connected, or while the watched folder
+  it is in isn't found.
 - A better version still waiting for that song in `Upgrades ready/` is deleted when you add your copy; the
   place you drop it on says so beforehand.
 - A lossless version from Qobuz replaces your file when you decide on the To-do page, or at the end of a sync while

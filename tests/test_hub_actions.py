@@ -143,7 +143,7 @@ def test_the_rules_hold_for_every_mix_of_facts():
         ("rename", None, True, None), (None, "rekordbox_unreadable", True, None),
         ("convert", "cloud", False, None), ("rename", "rename_blocked", False, None), (None, "away", False, None)))]
     mixes = itertools.product(
-        ("lossless", "not_lossless", "missing"), ("here", "file_missing", "no_file"), (None, {"kind": "check"}), steps,
+        ("lossless", "not_lossless", "missing"), ("here", "offline", "folder_missing", "file_missing", "no_file"), (None, {"kind": "check"}), steps,
         (None, {"action": "download_again"}, {"action": "dont_want"}), (False, True), (False, True),
         (None, "cdj", "other", "weak"), (None, "no_playlist", "never", "switched_off", "sync_off", "retry_off"),
         (False, True))
@@ -159,6 +159,9 @@ def test_the_rules_hold_for_every_mix_of_facts():
         # for it as things stand (`views.search_gap`), or its file isn't there
         assert bool(none) == (status != "missing" and not missing and gap != "no_playlist"), detail
         assert all(a["blocked"] == (gap is not None or file_state != "here") and not a["primary"] for a in none), detail
+        # a bought file can take a missing file's place, but nothing is written where a drive or folder is away
+        assert all(a["blocked"] == (file_state in ("offline", "folder_missing")) for a in offered
+                   if a["id"] == "add_bought_file"), detail
         assert not decision or not {a["id"] for a in offered} & {"convert", "rename", "todo"}, detail
         assert not decision or not any(a["primary"] for a in offered), detail
         allow = [a for a in offered if a["id"] == "never_download"]  # for a song with a file that is on Never download

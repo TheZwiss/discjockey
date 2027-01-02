@@ -3,12 +3,26 @@
 Bugs, wishes and open checks that are noted but not done yet. The newest go at the top. Remove an entry once its fix is
 committed. Moved here from `docs/archive/pre-public/2026-10-16-hub-plan.md` when that plan was archived (2026-10-20).
 
-## 65. A bought file can be refused as "already taken" by the song's own file (found by issue 39 phase 6, fix part FX3-W2b2, 2027-01-01)
+## 66. A bought file that takes the old file's name leaves no rekordbox reminder and no undo (found by issue 39 phase 6, fix part FX3-E8, 2027-01-02)
 
-- `ops.bought_dest` counts the song's own recorded path as taken. When the expected name is the file's present place (a
-  file outside a playlist folder, and a bought file of the same extension), `version add-file` and the drop zone answer
-  "… is already taken by another file. Move or rename that file first.", also while that file is missing, where the
-  button says "Put the file back". An MP3 that replaces a file of its name is the one case `_adopt_bought` handles.
+- `version add-file` and the drop zone replace a file under its own name (a file outside a playlist folder, or a bought
+  MP3 for a lossy AIFF). rekordbox's track keeps its path and plays the new file with the old cues, grid and analysis,
+  and nothing says so: `Executor.place_bought` leaves no `rekordbox_check` (the sync's adoption of a file put in by hand
+  never did). Nothing undoes it either; the old file is in `Superseded/`.
+- Proposed: a check of its own for that one case ("rekordbox's track plays your copy now: analyse it again and check its
+  cues"), as `placed_missing` leaves one for a file under the missing file's name. It is a new reminder on To-do, so it
+  is the person's decision.
+- An open check from an earlier step stays as it was after any replacement, with its words about the file before.
+
+## 67. A step of several renames that stops after the first can be recorded as done (found by issue 39 phase 6, fix part FX3-E8, 2027-01-02)
+
+- `library._recover_step` writes the step's records as soon as one rename happened, also when a later one can't run: a
+  target taken by another file in between ("both … exist": the song's record then names that file), or a move the
+  system refuses ("could not move": the record names a file that isn't there, and the step is not tried again although
+  the message says it stays pending). Nothing is lost (the old file is in `Superseded/`), but the song needs help by
+  hand. Steps with two renames: New track, its undo, and a bought file that replaces one.
+- A crash between such a step and `delete_parked` (every replacement that drops a waiting better version) leaves that
+  file in `Upgrades ready/` with no record, which nothing removes.
 
 ## 63. Opening a report or a web page drops the engine's refusal (found by issue 39 phase 6, fix part FX3-W2a1, 2027-01-01)
 

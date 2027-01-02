@@ -636,7 +636,7 @@ def test_a_bought_file_next_to_the_current_file_is_adopted():
 
 
 def test_a_bought_file_in_the_current_playlist_folder_is_adopted():
-    # add_bought_file puts it there (replacement_dir); a crash before the adopt leaves exactly this
+    # the user's own bought file, put by hand where `version add-file` would put it (replacement_dir)
     s = st(t1=entry(status="not_lossless", path="Library/B/not_lossless/x.aiff"))
     files = ["Library/B/not_lossless/x.aiff", "Library/B/Artist - Title t1.aiff"]
     p = plan([pl("A", tr("t1"))], s, files, TODAY)

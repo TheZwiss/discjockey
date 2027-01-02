@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from .. import aiff_plan, words
+from ..missing import AWAY_REASONS
 from ..upgrades import LOSSLESS_VERSION
 from . import catalog, ids
 from .shapes.common import ActionId
@@ -130,8 +131,11 @@ def track_actions(detail: Mapping, group: str | None, rb_state: str, running: bo
         if has_file and never:
             offered.append(_action("never_download", words.ALLOW_DOWNLOADS, catalog.typed("track download", key)))
     if _wants_bought_file(detail):
+        # `ops.bought_dest`: nothing is written where the song's drive or watched folder is away
+        away = detail["file_state"] in AWAY_REASONS
         offered.append(_action("add_bought_file", words.PUT_FILE_BACK if missing else words.GET_LOSSLESS_FILE,
-                               catalog.typed("version add-file", key, "PATH")))
+                               catalog.typed("version add-file", key, "PATH"),
+                               blocked_text=words.file_state_text(detail["file_state"]) if away else None))
     if group == "other" and detail["file_state"] == "here":
         offered.append(_action("show_in_finder", words.SHOW_IN_FINDER, catalog.typed("open file", key),
                                primary=free and not any(a["primary"] for a in offered)))

@@ -2909,6 +2909,29 @@ def test_add_file_preview_names_what_the_job_then_does(root, tmp_path):
     assert api._result_words("add_bought_file", f.result) == {"message": engine_words.BOUGHT_ADDED.format(path=dry["to"])}
 
 
+@pytest.mark.parametrize("there", [True, False])
+def test_add_file_takes_the_name_of_the_songs_own_file_as_its_checks_say(root, tmp_path, there):
+    own = "Library/Sets/2024/Armin Hermann - Get Naughty.wav"  # the expected name is the file's present place
+    state = load_state(root)
+    state["tracks"]["t2"]["path"] = own
+    save_state(root, state)
+    (root.root / own).parent.mkdir(parents=True)
+    (root.root / own).write_bytes(b"old audio")
+    if not there:
+        (root.root / own).unlink()
+    api, rec = make_api(root, api_class=CliApi, analyze=lambda p: ("pcm_s16le", None))
+    src = a_bought_file(tmp_path)
+    assert api.prejob_add_bought_file("t2", str(src)) == {"ok": True}
+    dry = api.add_file_preview("t2", str(src))
+    assert (dry["to"], dry["current"]) == (own, own if there else None)
+    assert (engine_words.ADD_FILE_DRY_CURRENT.format(current=own) in dry["words"]) == there
+    f = wait_job(api, rec, api.add_bought_file("t2", str(src), dry["rev"]))
+    assert f.ok and f.result["result"]["path"] == own
+    assert (root.root / own).read_bytes() == b"RIFF bought"
+    kept = root.root / "Superseded/Sets/2024/Armin Hermann - Get Naughty.wav"
+    assert kept.read_bytes() == b"old audio" if there else not (root.root / "Superseded").exists()
+
+
 needs_ffmpeg = pytest.mark.skipif(__import__("shutil").which("ffmpeg") is None, reason="ffmpeg not installed")
 
 

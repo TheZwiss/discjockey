@@ -88,8 +88,8 @@ export const DISCARD_MISSING_DONT_WANT = "Its file is missing: put it back, or u
 export const discardSkipped = (reason: string, downloadAgain: boolean): string =>
   (reason === 'no_upgrade' ? NO_NEW_VERSION : downloadAgain ? DISCARD_MISSING_DOWNLOAD : DISCARD_MISSING_DONT_WANT);
 
-/** `batches._away_undo` with Move to Trash's words (`trash.REASONS`): why a step can't be undone while its folder or
- *  drive isn't there, as [reason, words]; null when it is. */
+/** Why a file step can't run while the song's folder or drive isn't there (`batches._away_undo` and `ops.bought_dest`,
+ *  in Move to Trash's words, `trash.REASONS`), as [reason, words]; null when it is. */
 export function undoAway(away: string | null | undefined): [string, string] | null {
   if (away === 'offline') return ['away', "Its drive isn't connected; plug it in first."];
   if (away === 'folder_missing') return ['folder_missing', "Its folder isn't found; put it back first."];
