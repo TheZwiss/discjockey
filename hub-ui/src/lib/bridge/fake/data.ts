@@ -175,7 +175,7 @@ export type FakeImport = {
 export const emptyImport = (): FakeImport => ({ folders: [], nextId: 2, unreadable: [], stopped: false, skipped: false,
   questions: [], duplicates: [], deferred: 0, phase: null });
 /** A run as the fake keeps it: `when_text` is said when it is answered, since it follows the fake's clock. */
-export type FakeRun = Omit<RunDetail, 'when_text'>;
+export type FakeRun = Omit<RunDetail, 'when_text' | 'sync_rest'>;
 export type FakePlaylist = { folder: string; link: string; enabled: boolean; info: PlaylistInfo | null };
 export type FakeState = {
   scenario: string;

@@ -858,6 +858,12 @@ class HubApi:
                 return f.stem, data
         return None
 
+    def _synced_since(self, run_id: str) -> bool:
+        """Whether a sync ran after the run `run_id`, by the reports filed after it. An Auto-upgrade alone is none: it
+        takes up no waiting song. A report that does not read counts as one: what that run did is not known."""
+        return any((data := self._read_report(f)) is None or data.get("kind") != rep.AUTO_UPGRADE_ONLY
+                   for f in self._report_files() if f.stem > run_id)
+
     def _last_report(self) -> dict | None:
         """`_newest_report`'s content."""
         newest = self._newest_report()
@@ -2075,7 +2081,8 @@ class HubApi:
             if found is None:
                 raise OpProblem("That run report is not there any more.", "refused")
         return {"run": views.run_detail(text, found, self._state(), self._today(),
-                                        cover=self._cover(self._images(self._plan())), folder_order=self._folders())}
+                                        cover=self._cover(self._images(self._plan())), folder_order=self._folders(),
+                                        synced_since=functools.partial(self._synced_since, text))}
 
     @bridge
     def spectrum(self, track_id: str, which: str = "current") -> dict:

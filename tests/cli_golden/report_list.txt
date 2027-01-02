@@ -1,4 +1,4 @@
 Runs
-Run id             Id                        Started              Finished             Duration s  Exit code  Kind  Counts lossless  Counts lossy  Counts problems  Counts moved  Counts added  Counts by quality                                    Counts upgraded  Counts needs you  Counts not found  Stopped after  Auto upgrade
-2026-11-10_110000  report:2026-11-10_110000  2026-11-10T11:00:00  2026-11-10T11:05:00  300         0          sync  2                0             0                0             2             Lossless 2, Good lossy 0, Weak 0, Fake 0, Missing 0  0                0                 0                 none           none
+Id                        Started              Finished             Duration s  Exit code  Ended          Note  Kind  Counts lossless  Counts lossy  Counts problems  Counts moved  Counts added  Counts by quality                                    Counts upgraded  Counts needs you  Counts not found  Stopped after  Auto upgrade
+report:2026-11-10_110000  2026-11-10T11:00:00  2026-11-10T11:05:00  300         0          Sync finished  none  sync  2                0             0                0             2             Lossless 2, Good lossy 0, Weak 0, Fake 0, Missing 0  0                0                 0                 none           none
 1 of 1 shown

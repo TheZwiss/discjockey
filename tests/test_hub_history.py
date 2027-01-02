@@ -14,11 +14,11 @@ BUILT = {("batch_undo", "batch undo"), ("undo_upgrade", "track undo")}  # what t
 UNDOABLE = {"path": "Library/A - B.aiff", "rekordbox_check": {"undo": {"file": "Library/A - B.aiff"}}}
 
 
-def run(stamp="2026-11-10_110000", kind="sync", line=None):
+def run(stamp="2026-11-10_110000", kind="sync", line=None, state="finished", counts=None):
     day, clock = stamp.split("_")
     return {"id": f"report:{stamp}", "run_id": stamp, "started": f"{day}T{clock[:2]}:{clock[2:4]}:00", "kind": kind,
-            "counts": {"added": 3, "upgraded": 1, "moved": 0, "needs_you": 2},
-            "auto_upgrade": {"line": line} if line else None}
+            "counts": {"added": 3, "upgraded": 1, "moved": 0, "needs_you": 2, **(counts or {})},
+            "end": {"state": state}, "auto_upgrade": {"line": line} if line else None}
 
 
 def aiff(n=1, started="2026-11-10T09:00:00", ended="2026-11-10T09:01:00", what="upgrade", started_by="user",
@@ -76,6 +76,32 @@ def test_a_run_lists_what_it_did_and_says_a_download_stays():
         "run", "report:2026-11-10_110000", "2026-11-10T11:00:00", None, words.RUN_CANT)
     assert e["text"] == "Sync: 3 added, 1 upgraded, 2 need you"
     assert (e["track_id"], e["artist"], e["title"]) == (None, None, None)
+
+
+NONE_COUNTED = {"added": 0, "upgraded": 0, "needs_you": 0}
+
+
+@pytest.mark.parametrize("state, counts, text", [
+    ("nothing", NONE_COUNTED, "Sync: nothing changed"),
+    ("finished", NONE_COUNTED, "Sync: nothing changed"),  # only songs checked or waiting
+    ("problems", {}, "Sync: 3 added, 1 upgraded, 2 need you"),
+    ("problems", NONE_COUNTED, "Sync finished with some problems"),  # its errors name no song
+    ("problems", {"needs_you": 0}, "Sync finished with some problems: 3 added, 1 upgraded"),
+    ("stopped", {}, "Sync stopped: 3 added, 1 upgraded, 2 need you"),
+    ("stopped", NONE_COUNTED, "Sync stopped"),
+    ("crashed", {"upgraded": 0, "needs_you": 0}, "Sync didn't finish: 3 added"),
+    ("crashed", NONE_COUNTED, "Sync didn't finish")])
+def test_a_runs_line_says_how_it_ended_where_what_it_did_does_not(state, counts, text):
+    assert one(make(runs=[run(state=state, counts=counts)]))["text"] == text
+
+
+@pytest.mark.parametrize("state, line, text", [
+    ("problems", "1 upgrade couldn't go in.", "Auto-upgrade alone: 1 upgrade couldn't go in."),
+    ("problems", None, "Auto-upgrade finished with some problems"),
+    ("stopped", "Upgraded 2 tracks.", "Auto-upgrade stopped: Upgraded 2 tracks."),
+    ("crashed", None, "Auto-upgrade didn't finish")])
+def test_an_auto_upgrade_only_runs_line_says_how_it_ended(state, line, text):
+    assert one(make(runs=[run(kind="auto_upgrade_only", line=line, state=state)]))["text"] == text
 
 
 def test_an_auto_upgrade_only_run_says_its_line_or_that_there_was_nothing():

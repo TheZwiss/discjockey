@@ -24,11 +24,12 @@ from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
                       PlaylistRecord, Question, WatchedFolder, file_missing, is_own, rev as record_rev, split_token, track_link as key_link)
-from ..pacing import KEEP_SIGNALS, Budget, streak_stopped
+from ..pacing import KEEP_SIGNALS, LIMIT_WAITS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
-from ..report import (DONE_SECTIONS, PART_LABELS, PLAN_LABELS, PROBLEM_SECTIONS, SECTIONS, UNHANDLED_SECTIONS,
-                      auto_upgrade_line, check_text, result_folder)
+from ..report import (CRASH_MESSAGE, DONE_SECTIONS, LEFT_OUT, PART_LABELS, PLAN_LABELS,
+                      PROBLEM_SECTIONS, QUIET_SECTIONS, SECTIONS, SYNC, UNHANDLED_SECTIONS, auto_upgrade_line, check_text,
+                      result_folder)
 from ..settings import MAX_EXTRA, SCOPE_KINDS, Settings
 from ..words import (ASKED_NO_FILE_TEXT, ASKED_WAIT_TIP, AUTO_BATCH_DETAIL, BATCH_CLEAN_NAME, BATCH_MADE_AIFF,
                      BATCH_PLACED, CHECK_CHOICE, CHECK_NEXT_SYNC,
@@ -463,6 +464,43 @@ def stopped_after(results: Sequence[Mapping]) -> int:
                 if r.get("track_id") and r.get("section") not in UNHANDLED_SECTIONS})
 
 
+# the waits a sync today would meet again: left out by the user's choice, or over a service's daily limit
+NOT_TAKEN_UP = frozenset({LEFT_OUT}) | LIMIT_WAITS
+
+
+def still_waiting(results: Sequence[Mapping]) -> int:
+    """How many different songs the next sync takes up: those a run left `queued`, without `NOT_TAKEN_UP`'s."""
+    return len({r["track_id"] for r in results
+                if r.get("section") == "queued" and r.get("note") not in NOT_TAKEN_UP})
+
+
+def run_state(exit_code: int | None, crashed: bool) -> str:
+    """How a run ended, as its exit code and a crash tell it: the first of "crashed", "stopped", "problems" and
+    "finished" that fits. Whether a finished run found nothing to do only its rows tell (`run_end`)."""
+    if crashed:
+        return "crashed"
+    if exit_code == 130:
+        return "stopped"
+    if exit_code == 1:
+        return "problems"
+    return "finished"
+
+
+def run_end(data: Mapping, after: int | None) -> dict:
+    """How the run of the report `data` ended (the shape `RunEnd`); `after`: `stopped_after` of a stopped one. A
+    finished run whose rows all say nothing (`report.QUIET_SECTIONS`) ended with "nothing"."""
+    results = data.get("results") or []
+    state = run_state(data.get("exit_code"), bool(data.get("crashed")))
+    if state == "finished" and all(r.get("section") in QUIET_SECTIONS for r in results):
+        state = "nothing"
+    note = None
+    if state == "stopped":
+        note = words.stopped_text(after, still_waiting(results))
+    elif state == "nothing":
+        note = words.RUN_NOTHING_NOTE
+    return {"state": state, "title_text": words.run_end_title(state, data.get("kind") or SYNC), "note_text": note}
+
+
 def run_summary(run_id: str, data: dict, today: date) -> dict:
     results = data.get("results") or []
     started, finished = data.get("started"), data.get("finished")
@@ -471,12 +509,13 @@ def run_summary(run_id: str, data: dict, today: date) -> dict:
         span = int((datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds())
         seconds = span if span >= 0 else None  # a clock set back: how long it ran isn't known
     code = data.get("exit_code")
+    after = stopped_after(results) if code == 130 else None
     return {"run_id": run_id, "id": f"report:{run_id}", "started": started, "finished": finished, "duration_s": seconds,
-            "took_text": took_text(seconds), "exit_code": code,
+            "took_text": took_text(seconds), "exit_code": code, "end": run_end(data, after),
             "when_text": run_when(started, today) if started else None,
             "kind": data.get("kind") or "sync",
             "counts": run_counts(results),
-            "stopped_after": stopped_after(results) if code == 130 else None,
+            "stopped_after": after,
             "auto_upgrade": auto_upgrade_view(data.get("auto_upgrade"))}
 
 
@@ -486,12 +525,14 @@ def runs(reports: list[tuple[str, dict]], today: date) -> list[dict]:
 
 
 def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | None = None,
-               folder_order: list[str] | None = None) -> dict:
+               folder_order: list[str] | None = None, synced_since: Callable[[], bool] = lambda: False) -> dict:
     """The end screen of a run: totals, what needs the user, what changed for rekordbox, upgrades waiting. Every row
     that is shown one by one (not the tracks still waiting) gets its `badge`, and its `cover_url` with `cover`;
     `folder_order`: the playlist folders in playlists.txt order, for the groups. `section_labels`: the report's own title
     of every section (`report.SECTIONS`) and `part_labels` the titles of the Auto-upgrade parts that hold more than one
-    section (`report.PART_LABELS`), so the window prints the engine's words."""
+    section (`report.PART_LABELS`), so the window prints the engine's words. `said`: a crashed run's problem, in the
+    words of its job's end. `synced_since`: whether a sync ran after this run, asked only when the rest of a stopped
+    one could be offered (`sync_rest`)."""
     def shown(r: dict) -> dict:
         if not r.get("track_id") or r.get("section") == "queued":
             return r
@@ -507,7 +548,10 @@ def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | N
     needs = [r for r in results if r.get("section") in PROBLEM_SECTIONS and r.get("track_id")]
     new_files = [r["path"] for r in results if r.get("section") in NEW_FILE_SECTIONS and r.get("path")]
     folders = sorted({p.rsplit("/", 1)[0] for p in new_files})
-    return {**run_summary(run_id, data, today), "sections": sections, "needs_you": needs,
+    summary = run_summary(run_id, data, today)
+    return {**summary, "sections": sections, "needs_you": needs,
+            "said": words.problem_words("crashed", CRASH_MESSAGE, None) if data.get("crashed") else None,
+            "sync_rest": summary["end"]["state"] == "stopped" and still_waiting(results) > 0 and not synced_since(),
             "for_rekordbox": {"new_files": len(new_files), "folders": folders},
             "upgrades_ready": sum(1 for e in state["tracks"].values() if e.get("upgrade") and e.get("in_playlists")),
             "report_md": f"reports/{run_id}.md", "queued": len(sections.get("queued", [])),

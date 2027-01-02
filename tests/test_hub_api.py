@@ -688,6 +688,24 @@ def test_runs_and_one_run(root):
     assert api.run("../../etc/passwd")["kind"] == "refused"
 
 
+@pytest.mark.parametrize("newer, offered", [
+    ([], True), ([None], False), (["sync"], False), (["auto_upgrade_only"], True),
+    (["auto_upgrade_only", "sync"], False), (["damaged"], False)])
+def test_a_stopped_run_offers_its_rest_until_a_sync_has_run_since(root, newer, offered):
+    root.reports.mkdir(parents=True, exist_ok=True)
+    waiting = {"section": "queued", "folder": "A", "artist": "X", "title": "1", "track_id": "t1",
+               "note": "stopped before this track was done", "status": None, "source": None, "cutoff_hz": None,
+               "path": None, "error_kind": None}
+    stopped = {"started": "2026-10-18T10:00:00", "exit_code": 130, "results": [waiting]}
+    (root.reports / "2026-10-18_100000.json").write_text(json.dumps(stopped), encoding="utf-8")
+    for n, kind in enumerate(newer):  # None: a sync's report, which has no `kind`
+        report = {"started": "2026-10-19T10:00:00", "exit_code": 0, "results": [], **({"kind": kind} if kind else {})}
+        (root.reports / f"2026-10-19_10000{n}.json").write_text(
+            "{damaged" if kind == "damaged" else json.dumps(report), encoding="utf-8")
+    api, _ = make_api(root)
+    assert api.run("2026-10-18_100000")["run"]["sync_rest"] is offered
+
+
 def test_one_run_reads_its_own_report_file_and_last_the_newest_that_reads(root, monkeypatch):
     root.reports.mkdir(parents=True, exist_ok=True)
     report = json.dumps({"started": "2026-10-18T10:00:00", "exit_code": 0, "results": []})

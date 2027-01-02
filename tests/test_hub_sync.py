@@ -304,6 +304,10 @@ def crash_on(track_id, monkeypatch):
     monkeypatch.setattr(run.rep.RunLog, "add", broken)
 
 
+def filed_said(paths, report: dict) -> dict:
+    return views.run_detail("x", report, load_state(paths), date.today())["said"]
+
+
 def main_text(md: str) -> str:
     return md.split("## Details for a bug report")[0]
 
@@ -327,6 +331,7 @@ def test_a_crash_during_the_run_files_a_crash_note_as_the_runs_report(env, monke
     assert [r["track_id"] for r in data["results"] if r["section"] == "new_lossless"] == ["t1"]
     assert [(e.exit_code, e.report_path) for e in rec.events if isinstance(e, RunFinished)] == [(1, result["report"])]
     assert [a.track_id for a in plan().plan.actions] == ["t3"]  # t2 was in place before the crash: saved state
+    assert filed_said(paths, data) == finished.said  # the run opened later says what the job's end said
 
 
 def test_a_crash_before_the_run_starts_still_files_a_note(env, monkeypatch):
@@ -342,6 +347,7 @@ def test_a_crash_before_the_run_starts_still_files_a_note(env, monkeypatch):
     finished = rec.finished()
     assert (finished.ok, finished.problem) == (False, "crashed") and finished.message == run.rep.CRASH_MESSAGE
     note = main_text(open(finished.result["report"], encoding="utf-8").read())
+    assert filed_said(paths, json.loads(open(finished.result["report"].replace(".md", ".json")).read())) == finished.said
     assert "reading your playlists" in note and "RuntimeError" not in note
     assert "RuntimeError: bad plan" in open(finished.result["report"], encoding="utf-8").read()
     assert finished.result["actions"] == 0 and finished.result["exit_code"] == 1
@@ -375,7 +381,7 @@ def test_an_action_whose_target_moved_is_not_run_and_is_listed_as_new(env):
     assert rec.finished().result["new_since_plan"] == ["act:acquire:t1:1"] and rec.finished().result["actions"] == 2
     report = json.loads(open(rec.finished().result["report"].replace(".md", ".json")).read())
     assert {r["track_id"]: r["note"] for r in report["results"] if r["section"] == "queued"} == {
-        "t1": run.NEW_SINCE_PREVIEW}
+        "t1": run.rep.NEW_SINCE_PREVIEW}
 
 
 def test_a_sync_runs_only_the_ids_it_is_given_in_any_order(env):

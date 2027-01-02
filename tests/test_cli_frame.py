@@ -6,6 +6,7 @@ import json
 import re
 import shlex
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -845,6 +846,20 @@ def test_a_free_download_says_what_it_is_once_on_the_track_page():
     verbose, = [b for k, b in _track_page({**SONG, "free_downloads": [found]}, verbose=True).items()
                 if k.endswith("Free downloads")]
     assert "Direct" in verbose[0].split() and "no" in verbose[1].split()
+
+
+def test_a_reports_pages_say_how_the_run_ended_in_words():
+    from discjockey.cli.render import layout, report
+    from discjockey.hub import views
+    data = {"started": "2026-10-19T21:47:00", "exit_code": 1, "results": [], "crashed": "the report's note"}
+    run = views.run_detail("2026-10-19_214700", data, {"tracks": {}, "files": {}}, date(2026, 10, 20))
+    shown = layout.render(report.page({"run": run}))
+    assert "Sync didn't finish" in shown and "State" not in shown and "Sync rest" not in shown
+    assert "The sync stopped unexpectedly. Everything done up to then is saved" in " ".join(shown.split())
+    listed = layout.render(report.page({"runs": views.runs([("2026-10-19_214700", data)], date(2026, 10, 20))}))
+    assert "Sync didn't finish" in listed and "crashed" not in listed
+    everything = layout.render(report.page({"run": run}, verbose=True))
+    assert "crashed" in everything and "Sync rest" in everything
 
 
 def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():

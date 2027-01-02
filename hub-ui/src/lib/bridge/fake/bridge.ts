@@ -47,7 +47,7 @@ import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, to
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { resultBadge, secondsLeftText, withWords } from './runWords';
-import { runDetail } from './runs';
+import { runDetail, syncRest } from './runs';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -459,7 +459,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
   const runWhenNow = (started: string) => runWhenText(started, dateOnly(s.now));
   const summary = (r: (typeof s.runs)[number]) => ({ run_id: r.run_id, id: `report:${r.run_id}`, started: r.started, finished: r.finished,
     when_text: runWhenNow(r.started),
-    duration_s: r.duration_s, took_text: r.took_text, exit_code: r.exit_code, counts: r.counts,
+    duration_s: r.duration_s, took_text: r.took_text, exit_code: r.exit_code, end: r.end, counts: r.counts,
     stopped_after: r.stopped_after,
     auto_upgrade: r.auto_upgrade, kind: 'sync' as const });
   const opResult = (t: FakeTrack, section: string, note: string, more: Partial<Result> = {}) => ({
@@ -1139,7 +1139,8 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const shown = (x: Result) => x.track_id && x.section !== 'queued'
         ? { ...x, badge: resultBadge(x), cover_url: coverUri(track(x.track_id)?.cover ?? null) } : x;
       const sections = Object.fromEntries(Object.entries(r.sections).map(([k, v]) => [k, v.map(shown)]));
-      return ok({ run: { ...r, when_text: runWhenNow(r.started), sections, needs_you: r.needs_you.map(shown),
+      return ok({ run: { ...r, when_text: runWhenNow(r.started), sync_rest: syncRest(r, s.runs), sections,
+        needs_you: r.needs_you.map(shown),
         queued: r.sections.queued?.length ?? 0, folder_order: folderList(s).map((f) => f.folder) } });
     },
     async spectrum(track_id: string, which: Which) {

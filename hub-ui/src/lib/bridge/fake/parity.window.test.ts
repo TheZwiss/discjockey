@@ -12,7 +12,7 @@ import { readingLine } from '../../stores/run';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result, RunDetail } from '../types';
-import { lastSyncStats } from '../../../pages/sync/endModel';
+import { endModel, endTitle, lastSyncStats } from '../../../pages/sync/endModel';
 import { PROBLEM_SECTIONS } from './data';
 import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress, verdict } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
@@ -242,7 +242,13 @@ const ENGINE_ONLY_IDS = new Set([
   'badge_fake_no_cutoff', 'badge_upgraded',
   // the window's stat cards count a song once per row, keep the first quality of a song that was added and then upgraded
   // in the same run, and call a file whose report stored no quality "good lossy" (V6.7/V6.8, E7d1a)
-  'counts_song_two_rows', 'counts_upgraded_not_added', 'counts_no_status']);
+  'counts_song_two_rows', 'counts_upgraded_not_added', 'counts_no_status',
+  // the window's end screen knows an exit code only: it heads a crashed run and an Auto-upgrade alone as a sync, says
+  // nothing under a run that found nothing, counts the left out and the over the limit as waiting and a stop before the
+  // first song as "after 0 tracks", and writes a count without its thousands separator (V6.7/V6.8, E7d2a)
+  'end_nothing', 'end_nothing_no_rows', 'end_stopped_some_wait', 'end_stopped_none_wait', 'end_stopped_at_once',
+  'end_sync_crashed', 'end_crashed_beats_problems', 'end_phase_alone', 'end_phase_alone_stopped',
+  'stopped_thousands', 'waiting_many']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -265,6 +271,13 @@ const joined = (parts: { text: string; strong: boolean }[]) => parts.reduce<type
   return last && !last.strong && !p.strong ? [...out.slice(0, -1), { text: last.text + p.text, strong: false }] : [...out, p];
 }, []);
 
+/** The end screen of a run that ended with `exit_code` and left `queued` rows: what `endModel` reads of `run`. */
+const endOf = (exit_code: number, stopped_after: number | null, queued: number) => endModel({ exit_code, stopped_after,
+  queued, started: '2026-10-19T21:23:00', finished: null, duration_s: null, sections: {}, needs_you: [],
+  upgrades_ready: 0, auto_upgrade: null, folder_order: [], section_labels: {},
+  part_labels: { upgraded: '', waiting: '', refused: '' } } as unknown as RunDetail, null, 0);
+const noteOf = (m: ReturnType<typeof endModel>, test: string) => m.notes.find((n) => n.test === test)?.text ?? null;
+
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
   // the line while the playlists are read (V6.7/V6.8, E7c6a): the run store still makes it until W7c3 reads the
@@ -284,6 +297,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   done_share: (done: number, total: number) => upgradeProgress({ done, total, name: null }).share,
   usage_text: (service: string, used: number, allowance: number) =>
     liveUsage(null, { [service]: { used, allowance } })[0],
+  // how a run ended (V6.7/V6.8, E7d2a): the end screen's title, its line of a stop and the one of the songs that wait
+  run_end: (report: { exit_code: number; results: Result[] }, after: number | null) => {
+    const m = endOf(report.exit_code, after, report.results.filter((r) => r.section === 'queued').length);
+    return { title_text: endTitle(report.exit_code), note_text: noteOf(m, 'sync-stopped-line') };
+  },
+  stopped_text: (after: number | null, waiting: number) => noteOf(endOf(130, after, waiting), 'sync-stopped-line'),
+  waiting_text: (n: number) => noteOf(endOf(0, null, n), 'sync-waits'),
   // what a run did (V6.7/V6.8, E7d1a): the stat cards, from the run as `run` answers it
   run_counts: (results: Result[]) => {
     const sections: Record<string, Result[]> = {};

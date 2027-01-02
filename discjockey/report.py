@@ -48,6 +48,12 @@ SECTIONS = [
 # still waiting (`queued`, `upgrade_waits`), the checks still open from earlier runs (`write_run` files them with every
 # report) and what the read of the playlists only found (`dropped`, `ambiguous`)
 UNHANDLED_SECTIONS = frozenset({"queued", "upgrade_waits", "rekordbox_check", "dropped", "ambiguous"})
+# The sections that say nothing happened: a report with no other rows found nothing to do. The checks still open from
+# earlier runs are filed with every report, and every read of the playlists skips the same items again
+QUIET_SECTIONS = frozenset({"rekordbox_check", "skipped"})
+# The notes of the `queued` rows of the songs the user's plan did not run (`run.select_actions`)
+LEFT_OUT = "left out of this run by you"
+NEW_SINCE_PREVIEW = "new since the preview, next run"
 # The sections of the songs something stands in the way of: the end screen's "need you", a red badge
 PROBLEM_SECTIONS = ("missing", "errors", "conflicts", "ambiguous")
 # The sections whose results mean the sync got something done (the command line's `partial` outcome: a run with errors

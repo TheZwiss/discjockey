@@ -2429,6 +2429,24 @@ export type RunAutoUpgrade = AutoUpgradeBlock & {
    */
   line: string | null;
 };
+/** How a run ended, as its page and its line say it. */
+export type RunEnd = {
+  /**
+   * The first that fits: "crashed" (an unexpected error stopped it), "stopped" (by the user), "problems"
+   * (something failed), "nothing" (it went well and found nothing to do) and "finished".
+   */
+  state: 'finished' | 'nothing' | 'problems' | 'stopped' | 'crashed';
+  /**
+   * The headline: "Sync finished", "Sync finished with some problems", "Sync stopped", "Sync didn't finish";
+   * "Auto-upgrade" for "Sync" when the run was that phase alone.
+   */
+  title_text: string;
+  /**
+   * What the headline leaves open: what a stopped run had done and what waits, or "Nothing changed."; null for
+   * the other ends.
+   */
+  note_text: string | null;
+};
 /** One run of the sync as the history lists it (`reports/<run_id>.json`). */
 export type RunSummary = {
   /** The run's id, the report's stamp. */
@@ -2453,6 +2471,8 @@ export type RunSummary = {
   took_text: string | null;
   /** How it ended: 0 well, 1 some failed, 130 stopped. */
   exit_code: number;
+  /** How it ended, in words. */
+  end: RunEnd;
   /** What it did. */
   counts: RunCounts;
   /**
@@ -2500,7 +2520,14 @@ export type RunDetail = RunSummary & {
   upgrades_ready: number;
   /** The report's file, relative to the support folder. */
   report_md: string;
-  /** How many tracks wait for the next sync (stopped before, left out, over the limit). */
+  /** A crashed run's problem as a card says it, the words its job's end said; null for every other run. */
+  said: ProblemWords | null;
+  /**
+   * True when the run was stopped, songs it left wait for the next sync and no sync has run since: the window
+   * then offers to sync the rest. Songs left out by the user or over a service's daily limit don't count.
+   */
+  sync_rest: boolean;
+  /** How many rows of tracks the run left for later (stopped before, left out, over the limit). */
   queued: number;
   /** The playlist folders in playlists.txt order, for grouping the rows. */
   folder_order: string[];

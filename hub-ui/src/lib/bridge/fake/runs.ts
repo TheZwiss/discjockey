@@ -1,7 +1,9 @@
 // Fake mode only: a run as the fake files it, counted and said as the engine does it (views.py `run_counts`,
-// `stopped_after` and `run_detail`, words.py `run_did_text` and `took_text`; tests/fixtures/parity/sync.json pins them).
+// `stopped_after`, `still_waiting`, `run_end` and `run_detail`, words.py `run_did_text`, `took_text`, `run_end_title`,
+// `stopped_text` and `waiting_text`; tests/fixtures/parity/sync.json pins them).
 import { minutesLong } from '../../format';
-import type { Result, RunCounts, RunDetail } from '../types';
+import type { Result, RunCounts, RunDetail, RunEnd } from '../types';
+import { SERVICE_TITLES } from './accountWords';
 import { byQuality, isoLocal, PART_LABELS, PROBLEM_SECTIONS, SECTION_LABELS, type FakeRun, type FakeTrack } from './data';
 
 /** As views.py: the sections of a file that is lossless or lossy when the run got it. */
@@ -15,6 +17,11 @@ const MOVED_SECTIONS = ['moved', 'adopted'];
 /** As report.UNHANDLED_SECTIONS: rows of songs the run did not work on. */
 const UNHANDLED_SECTIONS = ['queued', 'upgrade_waits', 'rekordbox_check', 'dropped', 'ambiguous'];
 const CHECKED_STATUSES = ['lossless', 'not_lossless', 'fake_lossless'];
+/** As report.QUIET_SECTIONS: rows that say nothing happened. */
+const QUIET_SECTIONS = ['rekordbox_check', 'skipped'];
+/** As views.NOT_TAKEN_UP: the waits a sync today would meet again (report.LEFT_OUT, pacing.LIMIT_WAITS). */
+const NOT_TAKEN_UP = ['left out of this run by you',
+  ...Object.values(SERVICE_TITLES).map((name) => `daily ${name} limit reached`)];
 
 /** `views.run_counts`: what a run did, from its results. The newer counts are of songs, each once; the older three of rows. */
 export function runCounts(results: Partial<Result>[]): RunCounts {
@@ -72,17 +79,69 @@ export function tookText(seconds: number | null): string | null {
   return seconds < 60 ? 'under a minute' : minutesLong(seconds / 60);
 }
 
-/** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text` is added when it is answered). */
+const trackCount = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'track' : 'tracks'}`;
+
+/** `words.waiting_text`. */
+export function waitingText(n: number): string {
+  return `${trackCount(n)} ${n === 1 ? 'waits' : 'wait'} for the next sync`;
+}
+
+/** `words.stopped_text`: what a stop left behind. */
+export function stoppedText(after: number | null, waiting: number): string {
+  const when = after === null ? '' : after === 0 ? ' before the first track' : ` after ${trackCount(after)}`;
+  return `Stopped by you${when}. Nothing is half done; ${waiting ? waitingText(waiting) : 'the next sync continues'}.`;
+}
+
+/** `views.still_waiting`: how many different songs the next sync takes up. */
+export function stillWaiting(results: Partial<Result>[]): number {
+  return new Set(results.filter((r) => r.section === 'queued' && !NOT_TAKEN_UP.includes(r.note ?? ''))
+    .map((r) => r.track_id)).size;
+}
+
+const END_WORDS: Record<RunEnd['state'], string> = { finished: 'finished', nothing: 'finished',
+  problems: 'finished with some problems', stopped: 'stopped', crashed: "didn't finish" };
+
+/** `views.run_state`. */
+export function runState(exit_code: number, crashed: boolean): Exclude<RunEnd['state'], 'nothing'> {
+  if (crashed) return 'crashed';
+  if (exit_code === 130) return 'stopped';
+  return exit_code === 1 ? 'problems' : 'finished';
+}
+
+/** `words.run_end_title`. */
+export function runEndTitle(state: RunEnd['state'], kind: string): string {
+  return `${kind === 'auto_upgrade_only' ? 'Auto-upgrade' : 'Sync'} ${END_WORDS[state]}`;
+}
+
+/** `views.run_end`: how a run ended, from its report; `after`: `stoppedAfter` of a stopped one. */
+export function runEnd(report: { results: Partial<Result>[]; exit_code: number; kind?: string; crashed?: string },
+  after: number | null): RunEnd {
+  let state: RunEnd['state'] = runState(report.exit_code, !!report.crashed);
+  if (state === 'finished' && report.results.every((r) => QUIET_SECTIONS.includes(r.section ?? ''))) state = 'nothing';
+  const note_text = state === 'stopped' ? stoppedText(after, stillWaiting(report.results))
+    : state === 'nothing' ? 'Nothing changed.' : null;
+  return { state, title_text: runEndTitle(state, report.kind ?? 'sync'), note_text };
+}
+
+/** `views.run_detail`'s `sync_rest`: a stopped run with songs waiting that no later run has had (the fake files syncs only). */
+export function syncRest(run: FakeRun, runs: FakeRun[]): boolean {
+  return run.end.state === 'stopped' && stillWaiting(Object.values(run.sections).flat()) > 0
+    && !runs.some((r) => r.run_id > run.run_id);
+}
+
+/** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text` and `sync_rest` are added when it
+ *  is answered). */
 export function runDetail(id: string, started: Date, duration_s: number, exit_code: number, results: Result[],
   upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
   const sections: Record<string, Result[]> = {};
   for (const r of results) (sections[r.section] ??= []).push(r);
   const newFiles = results.filter((r) => NEW_FILE_SECTIONS.includes(r.section) && r.path).map((r) => r.path!);
+  const after = exit_code === 130 ? stoppedAfter(results) : null;
   return {
     run_id: id, id: `report:${id}`, kind: 'sync', started: isoLocal(started),
     finished: isoLocal(new Date(started.getTime() + duration_s * 1000)), duration_s, took_text: tookText(duration_s),
-    exit_code, counts: runCounts(results),
-    stopped_after: exit_code === 130 ? stoppedAfter(results) : null, sections, needs_you: results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id),
+    exit_code, end: runEnd({ results, exit_code }, after), said: null, counts: runCounts(results),
+    stopped_after: after, sections, needs_you: results.filter((r) => PROBLEM_SECTIONS.includes(r.section) && r.track_id),
     for_rekordbox: { new_files: newFiles.length, folders: [...new Set(newFiles.map((p) => p.slice(0, p.lastIndexOf('/'))))].sort() },
     upgrades_ready, report_md: `reports/${id}.md`, queued: results.filter((r) => r.section === 'queued').length,
     folder_order: [], auto_upgrade, section_labels: SECTION_LABELS, part_labels: PART_LABELS,

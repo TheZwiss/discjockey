@@ -16606,6 +16606,11 @@
           "description": "How long it ran, in seconds; null when start or finish is not known, and when the finish is before the start (a clock set back).",
           "x-shown": true
         },
+        "end": {
+          "$ref": "#/$defs/RunEnd",
+          "description": "How it ended, in words.",
+          "x-shown": true
+        },
         "exit_code": {
           "description": "How it ended: 0 well, 1 some failed, 130 stopped.",
           "type": "integer",
@@ -16663,7 +16668,7 @@
           "x-shown": true
         },
         "queued": {
-          "description": "How many tracks wait for the next sync (stopped before, left out, over the limit).",
+          "description": "How many rows of tracks the run left for later (stopped before, left out, over the limit).",
           "type": "integer",
           "x-shown": true
         },
@@ -16676,6 +16681,18 @@
           "description": "The run's id, the report's stamp.",
           "type": "string",
           "x-shown": false
+        },
+        "said": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProblemWords"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A crashed run's problem as a card says it, the words its job's end said; null for every other run.",
+          "x-shown": true
         },
         "section_labels": {
           "additionalProperties": {
@@ -16711,6 +16728,11 @@
             }
           ],
           "description": "For a stopped run: how many different songs it had done before the stop, not those still waiting or only found by reading the playlists; null otherwise.",
+          "x-shown": true
+        },
+        "sync_rest": {
+          "description": "True when the run was stopped, songs it left wait for the next sync and no sync has run since: the window then offers to sync the rest. Songs left out by the user or over a service's daily limit don't count.",
+          "type": "boolean",
           "x-shown": true
         },
         "took_text": {
@@ -16752,6 +16774,7 @@
         "duration_s",
         "took_text",
         "exit_code",
+        "end",
         "counts",
         "stopped_after",
         "kind",
@@ -16761,6 +16784,8 @@
         "for_rekordbox",
         "upgrades_ready",
         "report_md",
+        "said",
+        "sync_rest",
         "queued",
         "folder_order",
         "section_labels",
@@ -16789,6 +16814,46 @@
       "required": [
         "new_files",
         "folders"
+      ],
+      "type": "object"
+    },
+    "RunEnd": {
+      "additionalProperties": false,
+      "description": "How a run ended, as its page and its line say it.",
+      "properties": {
+        "note_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the headline leaves open: what a stopped run had done and what waits, or \"Nothing changed.\"; null for the other ends.",
+          "x-shown": true
+        },
+        "state": {
+          "description": "The first that fits: \"crashed\" (an unexpected error stopped it), \"stopped\" (by the user), \"problems\" (something failed), \"nothing\" (it went well and found nothing to do) and \"finished\".",
+          "enum": [
+            "finished",
+            "nothing",
+            "problems",
+            "stopped",
+            "crashed"
+          ],
+          "x-shown": true
+        },
+        "title_text": {
+          "description": "The headline: \"Sync finished\", \"Sync finished with some problems\", \"Sync stopped\", \"Sync didn't finish\"; \"Auto-upgrade\" for \"Sync\" when the run was that phase alone.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "state",
+        "title_text",
+        "note_text"
       ],
       "type": "object"
     },
@@ -16852,6 +16917,11 @@
           "description": "How long it ran, in seconds; null when start or finish is not known, and when the finish is before the start (a clock set back).",
           "x-shown": true
         },
+        "end": {
+          "$ref": "#/$defs/RunEnd",
+          "description": "How it ended, in words.",
+          "x-shown": true
+        },
         "exit_code": {
           "description": "How it ended: 0 well, 1 some failed, 130 stopped.",
           "type": "integer",
@@ -16938,6 +17008,7 @@
         "duration_s",
         "took_text",
         "exit_code",
+        "end",
         "counts",
         "stopped_after",
         "kind",

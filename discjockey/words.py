@@ -358,9 +358,9 @@ BATCH_MADE_AIFF = "Made AIFF"  # the sub of the To-do item of a Convert batch's 
 AUTO_BATCH_DETAIL = "Upgraded during your sync"  # the sub of the To-do item of an Auto-upgrade batch's checks, and a history entry's
 BATCH_CLEAN_NAME = "Clean name"  # the sub of a batch that only gave clean names, in the To-do list and in `history`
 BATCH_PLACED = "Better versions put in during your sync"  # ... of a batch of placements only (issue 43), in both
-HISTORY_RUN = {report.SYNC: "Sync: {did}",  # `run_did_text`
-               report.AUTO_UPGRADE_ONLY: "Auto-upgrade alone: {line}"}  # by the report's kind
-HISTORY_RUN_NOTHING = "nothing to do"
+HISTORY_RUN = {report.SYNC: "Sync: {did}",  # `history_run_text`, by the report's kind
+               report.AUTO_UPGRADE_ONLY: "Auto-upgrade alone: {did}"}
+HISTORY_RUN_NOTHING = "nothing to do"  # an Auto-upgrade alone without a line
 HISTORY_AIFF = {"upgrade": "Better versions put in", "convert": BATCH_MADE_AIFF,
                 "mixed": "Better versions put in and made AIFF"}
 HISTORY_AIFF_DONE = "{what} · {done} of {total} done"
@@ -2315,13 +2315,65 @@ def tidy_only_yours(n: int) -> str:
     return plural(n, TIDY_ONLY_YOURS_ONE, TIDY_ONLY_YOURS)
 
 
-def run_did_text(counts: Mapping) -> str:
-    """What a run did, in one line (`views.run_counts`): "12 added, 2 upgraded, 1 moved, 3 need you"; a part with
-    nothing to count is left out, and "nothing changed" stands when all are."""
+def _run_did(counts: Mapping) -> str:
+    """The parts of `run_did_text`; "" when there is nothing to count."""
     parts = [f"{count(counts[key])} {key}" for key in ("added", "upgraded", "moved") if counts[key]]
     if needs := counts["needs_you"]:
         parts.append(f"{count(needs)} {'needs' if needs == 1 else 'need'} you")
-    return ", ".join(parts) or "nothing changed"
+    return ", ".join(parts)
+
+
+def run_did_text(counts: Mapping) -> str:
+    """What a run did, in one line (`views.run_counts`): "12 added, 2 upgraded, 1 moved, 3 need you"; a part with
+    nothing to count is left out, and "nothing changed" stands when all are."""
+    return _run_did(counts) or "nothing changed"
+
+
+def history_run_text(kind: str, state: str, counts: Mapping, line: str | None) -> str:
+    """A run's line in `history`: what it did, "Sync: 3 added, 1 needs you". A run that stopped or crashed is headed by
+    how it ended ("Sync stopped: 3 added"), and so is one with problems that its parts don't name ("Sync finished with
+    some problems"). `state`: `views.run_end`'s; `line`: the Auto-upgrade's own (`report.auto_upgrade_line`), what an
+    Auto-upgrade alone did."""
+    alone = kind == report.AUTO_UPGRADE_ONLY
+    did = (line or "") if alone else _run_did(counts)
+    names_them = bool(line) if alone else bool(counts["needs_you"])
+    if state in ("stopped", "crashed") or (state == "problems" and not names_them):
+        head = run_end_title(state, kind)
+        return f"{head}: {did}" if did else head
+    template = HISTORY_RUN.get(kind, HISTORY_RUN[report.SYNC])  # a kind this version does not know reads as a sync
+    return template.format(did=did or (HISTORY_RUN_NOTHING if alone else run_did_text(counts)))
+
+
+# how a run ended (`views.run_state`, `views.run_end`), by what it was
+RUN_NAMES = {report.SYNC: "Sync", report.AUTO_UPGRADE_ONLY: "Auto-upgrade"}
+RUN_END_TITLES = {"finished": "{run} finished", "nothing": "{run} finished",
+                  "problems": "{run} finished with some problems", "stopped": "{run} stopped",
+                  "crashed": "{run} didn't finish"}
+RUN_NOTHING_NOTE = "Nothing changed."
+
+
+def run_end_title(state: str, kind: str) -> str:
+    """The headline of a run that ended: "Sync finished", "Sync stopped". `state`: `views.run_state`'s, or "nothing";
+    `kind`: the report's (one this version does not know reads as a sync)."""
+    return RUN_END_TITLES[state].format(run=RUN_NAMES.get(kind, RUN_NAMES[report.SYNC]))
+
+
+def waiting_text(n: int) -> str:
+    """"1 track waits for the next sync", "1,240 tracks wait for the next sync"."""
+    return f"{tracks_count(n)} {'waits' if n == 1 else 'wait'} for the next sync"
+
+
+def stopped_text(after: int | None, waiting: int) -> str:
+    """What a stop left behind. `after`: the songs the run had done (`views.stopped_after`, None when not known);
+    `waiting`: those the next sync takes up (`views.still_waiting`)."""
+    if after is None:
+        when = ""
+    elif after == 0:
+        when = " before the first track"
+    else:
+        when = f" after {tracks_count(after)}"
+    rest = waiting_text(waiting) if waiting else "the next sync continues"
+    return f"Stopped by you{when}. Nothing is half done; {rest}."
 
 
 def run_when(iso: str, today: date) -> str:

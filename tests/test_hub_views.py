@@ -447,6 +447,42 @@ def test_a_stopped_run_counts_a_song_once_and_none_it_did_not_work_on():
     assert views.run_summary("x", data, TODAY)["stopped_after"] == 2
 
 
+def test_a_run_says_how_it_ended():
+    assert views.run_summary("x", REPORT, TODAY)["end"] == {
+        "state": "problems", "title_text": "Sync finished with some problems", "note_text": None}
+    rows = [{"section": "new_lossless", "track_id": "t1"},
+            {"section": "queued", "track_id": "t2", "note": "stopped before this track was done"}]
+    assert views.run_summary("x", {"exit_code": 130, "results": rows}, TODAY)["end"] == {
+        "state": "stopped", "title_text": "Sync stopped",
+        "note_text": "Stopped by you after 1 track. Nothing is half done; 1 track waits for the next sync."}
+
+
+def test_a_crashed_run_says_its_problem_as_the_jobs_end_did():
+    data = {"exit_code": 1, "results": [], "crashed": "an old report's note"}
+    d = views.run_detail("x", data, state(), TODAY)
+    assert d["said"] == words.problem_words("crashed", report.CRASH_MESSAGE, None)
+    assert (d["end"]["state"], d["sync_rest"]) == ("crashed", False)
+    assert views.run_detail("x", {"exit_code": 1, "results": []}, state(), TODAY)["said"] is None
+
+
+def test_the_rest_of_a_stopped_run_is_offered_until_a_sync_has_run_since():
+    waiting = {"section": "queued", "track_id": "t1", "note": "stopped before this track was done"}
+    asked = []
+
+    def offered(code, rows, later=False):
+        def since():
+            asked.append(1)
+            return later
+        return views.run_detail("x", {"exit_code": code, "results": rows}, state(), TODAY, synced_since=since)["sync_rest"]
+
+    assert offered(130, [waiting]) is True
+    assert offered(130, [waiting], later=True) is False
+    assert len(asked) == 2
+    for code, rows in ((0, [waiting]), (130, []), (130, [{**waiting, "note": "left out of this run by you"}])):
+        assert offered(code, rows) is False
+    assert len(asked) == 2  # nothing else is looked at where nothing waits
+
+
 @pytest.mark.parametrize("finished, seconds, text", [
     ("2026-10-19T22:11:00", 1440, "24 min"), ("2026-10-19T21:47:20", 20, "under a minute"),
     (None, None, None), ("2026-10-19T20:47:00", None, None),  # never finished; a clock set back

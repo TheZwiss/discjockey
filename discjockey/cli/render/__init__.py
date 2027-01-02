@@ -11,7 +11,7 @@ from . import generic, report, todo, track, upgrade
 
 HAND_PAGES: dict[str, Callable] = {"todo list": todo.page, "upgrade list": todo.page, "check list": todo.page,
                                    "missing list": todo.page,
-                                   "track show": track.page, "report show": report.page}
+                                   "track show": track.page, "report show": report.page, "report list": report.page}
 # the generic page with a change of its own: these keep the headline the shape marks
 ON_GENERIC: dict[str, Callable] = {"upgrade apply": upgrade.page, "upgrade discard": upgrade.page, "track undo": upgrade.page}
 

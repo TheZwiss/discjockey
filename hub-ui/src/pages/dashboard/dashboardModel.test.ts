@@ -27,6 +27,7 @@ const NO_COUNTS = { lossless: 0, lossy: 0, problems: 0, moved: 0, added: 0, by_q
   not_found: 0 };
 const run = (over: Partial<RunSummary> = {}): RunSummary => ({ run_id: '2026-10-19_214700', id: 'report:2026-10-19_214700',
   started: '2026-10-19T21:47:00', finished: '2026-10-19T22:11:00', when_text: 'Yesterday 21:47', duration_s: 1440, took_text: '24 min', exit_code: 0,
+  end: { state: 'finished', title_text: 'Sync finished', note_text: null },
   counts: { ...NO_COUNTS, lossless: 9, lossy: 2, problems: 0, moved: 3 }, stopped_after: null, auto_upgrade: null, kind: 'sync', ...over });
 
 describe('needs you', () => {

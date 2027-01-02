@@ -24,6 +24,15 @@ KEEP_SIGNALS = 200
 AUTO_STOP_AFTER = 3
 
 
+def limit_wait(name: str) -> str:
+    """Why a song waits when the service `name` has made all its downloads of the day: the note of its `queued` row."""
+    return f"daily {name} limit reached"
+
+
+# The one wait that a sync today would meet again (a paused service is tried again by the next sync)
+LIMIT_WAITS = frozenset(limit_wait(name) for name in SERVICE_NAMES.values())
+
+
 def usage(state: dict, service: str = "qobuz") -> dict:
     return state.setdefault(f"{service}_usage", {"days": {}, "signals": []})
 
@@ -120,7 +129,7 @@ class Budget:
     def why_exhausted(self) -> str:
         if self.stopped:
             return f"{self.name} paused after {AUTO_STOP_AFTER} failed requests in a row"
-        return f"daily {self.name} limit reached"
+        return limit_wait(self.name)
 
     def count(self) -> None:
         days = usage(self.state, self.service)["days"]

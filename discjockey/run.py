@@ -316,10 +316,6 @@ def link_only(paths: Paths, prep: Prepared, emit: Emit = no_emit) -> Prepared:
     return fresh
 
 
-LEFT_OUT = "left out of this run by you"
-NEW_SINCE_PREVIEW = "new since the preview, next run"
-
-
 def action_key(a: Action) -> tuple[str, str, str]:
     """How the hub recognises an action of its preview in the fresh plan: a move whose target changed meanwhile is
     a different action, so it is never run unseen."""
@@ -382,7 +378,7 @@ def select_actions(prep: Prepared, previewed: set[tuple[str, str, str]], ticked:
         e = prep.state["tracks"].get(a.track_id)
         artist, title = (e["artist"], e["title"]) if e else (a.track.first_artist, a.track.title)
         prep.log.add(Result("queued", rep.result_folder(a, e, where), artist, title, a.track_id,
-                            LEFT_OUT if key in previewed else NEW_SINCE_PREVIEW))
+                            rep.LEFT_OUT if key in previewed else rep.NEW_SINCE_PREVIEW))
     prep.plan.actions = kept
 
 

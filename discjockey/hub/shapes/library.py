@@ -126,6 +126,19 @@ class RunAutoUpgrade(AutoUpgradeBlock):
 
 
 @shape
+class RunEnd(TypedDict):
+    """How a run ended, as its page and its line say it."""
+    state: Annotated[Literal["finished", "nothing", "problems", "stopped", "crashed"], F(
+        "The first that fits: \"crashed\" (an unexpected error stopped it), \"stopped\" (by the user), \"problems\" "
+        "(something failed), \"nothing\" (it went well and found nothing to do) and \"finished\".")]
+    title_text: Annotated[str, F("The headline: \"Sync finished\", \"Sync finished with some problems\", \"Sync "
+                                 "stopped\", \"Sync didn't finish\"; \"Auto-upgrade\" for \"Sync\" when the run was "
+                                 "that phase alone.")]
+    note_text: Annotated[str | None, F("What the headline leaves open: what a stopped run had done and what waits, or "
+                                       "\"Nothing changed.\"; null for the other ends.")]
+
+
+@shape
 class RunSummary(TypedDict):
     """One run of the sync as the history lists it (`reports/<run_id>.json`)."""
     run_id: Annotated[str, F("The run's id, the report's stamp.", shown=False)]
@@ -141,6 +154,7 @@ class RunSummary(TypedDict):
     took_text: Annotated[str | None, F("`duration_s` in few words: \"24 min\", \"1 h 5 min\", \"under a minute\"; "
                                        "null with it.")]
     exit_code: Annotated[int, F("How it ended: 0 well, 1 some failed, 130 stopped.")]
+    end: Annotated[RunEnd, F("How it ended, in words.")]
     counts: Annotated[RunCounts, F("What it did.")]
     stopped_after: Annotated[int | None, F("For a stopped run: how many different songs it had done before the "
                                            "stop, not those still waiting or only found by reading the playlists; null "
@@ -176,7 +190,12 @@ class RunDetail(RunSummary):
     for_rekordbox: Annotated[RunDetailForRekordbox, F("What changed for rekordbox.")]
     upgrades_ready: Annotated[int, F("Upgrades waiting now.")]
     report_md: Annotated[str, F("The report's file, relative to the support folder.", shown=False)]
-    queued: Annotated[int, F("How many tracks wait for the next sync (stopped before, left out, over the limit).")]
+    said: Annotated[ProblemWords | None, F(
+        "A crashed run's problem as a card says it, the words its job's end said; null for every other run.")]
+    sync_rest: Annotated[bool, F(
+        "True when the run was stopped, songs it left wait for the next sync and no sync has run since: the window then "
+        "offers to sync the rest. Songs left out by the user or over a service's daily limit don't count.")]
+    queued: Annotated[int, F("How many rows of tracks the run left for later (stopped before, left out, over the limit).")]
     folder_order: Annotated[list[str], F("The playlist folders in playlists.txt order, for grouping the rows.")]
     section_labels: Annotated[dict[str, str], F(
         "The report's own title of every section (`report.SECTIONS`; the end part of the placements reads "
