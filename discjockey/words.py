@@ -784,6 +784,12 @@ def after_this_text(left: int) -> str:
     return f"after that {count(left)} more" if left else "last one"
 
 
+# A source in a few words, where a row, a badge or a panel has no room for its full name (`models.SOURCE_NAMES`).
+SHORT_SOURCE = {"qobuz": "Qobuz", "youtube_music": "YT Music", "soundcloud": "SoundCloud", "youtube": "YouTube",
+                "manual": "bought"}
+SHORT_OWN = "own file"  # SHORT_SOURCE["manual"] for a file the import found
+
+
 # A finished song's badge and the few words beside it (`views.result_badge`).
 PROBLEM_BADGES = {"network": "NO INTERNET", "qobuz": "QOBUZ PROBLEM"}  # by `error_kind`; any other says "PROBLEM"
 RESULT_LINES = {"lossless": "full spectrum up to 22 kHz", "good_lossy": "lossy, hard to hear",
@@ -803,6 +809,16 @@ def result_badge_text(section: str, quality_label: str | None, error_kind: str |
     if section in report.PROBLEM_SECTIONS:
         return PROBLEM_BADGES.get(error_kind, "PROBLEM")
     return quality_label or section.replace("_", " ").upper()
+
+
+def result_row_text(text: str, chip: str | None, source_name: str | None, error_kind: str | None) -> str:
+    """The badge `text` as a list of songs says it: a lossy one with where its file is from, and a song the internet
+    kept from its run with what happens next. `chip`: the filter the result falls under (`views.result_badge`)."""
+    if chip == "problems" and error_kind == "network":
+        return f"{PROBLEM_BADGES['network']} · retried next run"
+    if chip == "lossy" and source_name:
+        return f"{text} · {source_name}"
+    return text
 
 
 def result_line_text(section: str, quality: str | None, error_kind: str | None) -> str | None:

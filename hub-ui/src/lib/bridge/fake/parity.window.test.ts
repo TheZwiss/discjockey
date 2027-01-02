@@ -10,10 +10,11 @@ import { gate, split } from './limitsWords';
 import { readBlockIn } from '../../stores/hub';
 import { readingLine } from '../../stores/run';
 import { accountBlocked } from '../../components/accountModel';
-import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
+import type { PlaylistService, ResultCounts, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result, RunDetail } from '../types';
 import { endModel, endTitle, lastSyncStats, otherDetail, upgradedDetail } from '../../../pages/sync/endModel';
 import { PROBLEM_SECTIONS } from './data';
+import { chipCounts, isLossless, isLossy, isProblem, rowBadge, type ListChip } from '../../../pages/sync/results';
 import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress, verdict } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
 import { artistTitle, duration } from '../../format';
@@ -338,12 +339,24 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
     const s = lastSyncStats({ sections, needs_you } as RunDetail);
     return { added: s.added, moved: s.moved, needs_you: s.needs, by_quality: s.byQuality };
   },
-  // a finished song's badge (V6.7/V6.8, E7c4a): the card's `verdict`. The card fetches the current file's picture for
-  // every line with a file, the engine names the parked one for a better version found, so that picture is not compared
+  // a finished song's badge (V6.7/V6.8, E7c4a): the card's `verdict`, the list's `rowBadge` and its filters. The card
+  // fetches the current file's picture for every line with a file, the engine names the parked one for a better version
+  // found, so that picture is not compared. A moved file has no filter in the engine, whatever the status of its result
   result_badge: (result: Result) => {
     const v = verdict(result);
-    return { tone: v.tone, quality: v.quality, text: v.label, line_text: v.line || null,
+    const chip = result.section === 'moved' ? null
+      : isProblem(result) ? 'problems' : isLossless(result) ? 'lossless' : isLossy(result) ? 'lossy' : null;
+    return { tone: v.tone, quality: v.quality, text: v.label, row_text: rowBadge(result).text, chip,
+      line_text: v.line || null,
       ...(result.section === 'upgrade_ready' ? {} : { picture: v.hasFile ? 'current' : null }) };
+  },
+  // the counts of the results so far (V6.7/V6.8, E7d5): the list's `chipCounts` of one result of that filter, added on
+  add_result: (before: ResultCounts | null, chip: ListChip | null) => {
+    const one = { lossless: ['new_lossless', 'lossless'], lossy: ['new_not_lossless', 'not_lossless'],
+      problems: ['errors', null], none: ['dropped', null] } as const;
+    const [section, status] = one[chip === null || chip === 'all' ? 'none' : chip];
+    const added = chipCounts([{ section, status } as Result]);
+    return Object.fromEntries(Object.entries(added).map(([k, n]) => [k, n + (before?.[k as ListChip] ?? 0)]));
   },
   // the note under Start (V6.7/V6.8, E7a6b): the window asks per state of rekordbox and names the note by its kind. Who
   // holds the library and why Start is off, which `startNote` also says, are other fields of the engine

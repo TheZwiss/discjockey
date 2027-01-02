@@ -50,6 +50,7 @@ class Executor:
         """Raises events.Cancelled when the token is set; everything finished before is saved."""
         from . import words  # at the call: `words` imports `ops`, which imports this module
         self.emit(RunStarted(len(actions), tuple(self._planned(a) for a in actions)))
+        counts = None  # of the results so far (`ActionFinished.counts`)
         for i, a in enumerate(actions, 1):
             try:
                 self.token.check()
@@ -61,7 +62,9 @@ class Executor:
             except Exception as e:  # one bad file must not stop this run or every later one
                 result = self._result(a, "errors", note=f"{type(e).__name__}: {e}", error_kind="other")
             self.log.add(result)
-            self.emit(ActionFinished(a, result, share=words.done_share(i, len(actions))))
+            finished = ActionFinished(a, result, share=words.done_share(i, len(actions)), counts_before=counts)
+            counts = finished.counts
+            self.emit(finished)
 
     # --- helpers ---
 

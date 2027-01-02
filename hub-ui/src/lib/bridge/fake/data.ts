@@ -289,7 +289,7 @@ export function coverUri(i: number | null): string | null {
 }
 export const SOURCE_NAMES: Record<Source, string> = { qobuz: 'Qobuz', youtube_music: 'YT Music',
   soundcloud: 'SoundCloud', youtube: 'YouTube', manual: 'bought' };
-/** As views.SHORT_OWN / models.OWN_FILE. */
+/** As words.SHORT_OWN / models.OWN_FILE. */
 const OWN_SHORT = 'own file';
 const OWN_FULL = 'your own file';
 const khz = (hz: number) => `${(hz / 1000).toFixed(1)} kHz`;

@@ -10,15 +10,15 @@ front end words it again. A log written before such a field still reads: the sch
 `__post_init__` runs on the thread that emits, a download's too, so it only words what it was given: no I/O, no lock.
 Some fields an event cannot know from itself, so its emitter gives them: `Progress.left_text` (how long a download
 still takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one
-amount), `ActionStarted.downloads_left` and `ActionFinished.share` (how much is still to do and how far the run is come
-from the run, which the `Executor` counts), `RunFinished.kind` and `crashed` (what the run was and whether its report
-holds a crash note: whoever filed the report knows).
+amount), `ActionStarted.downloads_left`, `ActionFinished.share` and `ActionFinished.counts_before` (how much is still to
+do, how far the run is come and what its results so far were, which the `Executor` counts), `RunFinished.kind` and
+`crashed` (what the run was and whether its report holds a crash note: whoever filed the report knows).
 """
 from __future__ import annotations
 
 import threading
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import InitVar, asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -287,16 +287,24 @@ class ActionFinished:
     """A song is done. `steps`: as at its start, so that its finished bar can stand once the next song has begun.
     `badge`: what its card says of the result (`views.result_badge`, the `ResultBadge` shape), the same a run's row gets
     when the run is read; it belongs to the event, not to the `Result` a report stores. `share`: 0..1 of the run behind
-    with this song, as `ActionStarted.share` says it before; the `Executor` gives it (module docstring)."""
+    with this song, as `ActionStarted.share` says it before; the `Executor` gives it (module docstring).
+    `counts`: how many of the run's results so far fall under each filter (`ResultCounts`), this song included. The
+    `Executor` passes `counts_before` (the `counts` of the song before; None for the first) and the event adds its own
+    filter; a line read back brings `counts` itself."""
     action: Action
     result: Result
     steps: tuple[str, ...] = _own(())
     badge: dict = _own(None)
     share: float | None = field(default=None, metadata={"may_be_absent": True})
+    counts: dict = field(default=None, metadata={"may_be_absent": True})
+    counts_before: InitVar[dict | None] = None
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, counts_before: dict | None) -> None:
+        views = _views()
         object.__setattr__(self, "steps", _words().step_names(self.action.kind))
-        object.__setattr__(self, "badge", _views().result_badge(asdict(self.result)))
+        object.__setattr__(self, "badge", views.result_badge(asdict(self.result)))
+        if self.counts is None:
+            object.__setattr__(self, "counts", views.add_result(counts_before, self.badge["chip"]))
 
 
 @dataclass(frozen=True)

@@ -394,6 +394,9 @@
             "number",
             "null"
           ]
+        },
+        "counts": {
+          "type": "object"
         }
       },
       "required": [

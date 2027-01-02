@@ -563,8 +563,8 @@ def test_run_detail_gives_each_row_shown_one_by_one_its_badge_and_leaves_the_rep
     stored = copy.deepcopy(data)
     d = views.run_detail("x", data, state(), TODAY)
     assert d["sections"]["new_lossless"][0]["badge"] == {
-        "tone": "lossless", "quality": "lossless", "text": "LOSSLESS", "line_text": "full spectrum up to 22 kHz",
-        "picture": "current"}
+        "tone": "lossless", "quality": "lossless", "text": "LOSSLESS", "row_text": "LOSSLESS", "chip": "lossless",
+        "line_text": "full spectrum up to 22 kHz", "picture": "current"}
     assert [r["badge"]["text"] for r in _listed(d, "needs_you")] == ["NOT FOUND", "NO INTERNET"]
     assert "badge" not in d["sections"]["queued"][0] and "badge" not in d["sections"]["recovered"][0]
     assert data == stored

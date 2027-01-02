@@ -23,6 +23,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -53,6 +54,8 @@ from pace_helpers import FakeClock  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 SHOWN_ROOT = "/Users/you/Music/Discjockey"
+# a recorded run's report, named after its fake day and not the wall clock, so a new recording changes nothing else
+REPORT_NAME = "2026-10-16_214700"
 ID1, ID2 = "0DiscjockeyExampleList", "3DiscjockeyExampleList"
 SECONDS = 12  # every track is this long (31 for the one with a weekly check: alignment needs 30 s)
 # What the fake services send, in bytes: each file is padded to its size, so the download's numbers and the stream's
@@ -217,7 +220,8 @@ class Recorder:
         # the window's alone and in no job's file: the fake replays these streams as a job's and works its own out
         if isinstance(event, jobs.BlocksChanged):
             return
-        self.lines.append(jobs.event_json(event).replace(json.dumps(self.root)[1:-1], SHOWN_ROOT))
+        line = jobs.event_json(event).replace(json.dumps(self.root)[1:-1], SHOWN_ROOT)
+        self.lines.append(re.sub(r"reports/\d{4}-\d\d-\d\d_\d{6}", f"reports/{REPORT_NAME}", line))
         if self.stop_at and isinstance(event, ev.ActionStarted) and event.index == self.stop_at:
             self.api_ref[0].stop()  # "Stop safely" pressed while the third action starts
 
@@ -285,7 +289,7 @@ def upgrading_events() -> list[object]:
     `run.execute`, `auto_upgrade.run_phase`, `batches.run`): the engine's own events, their words its own. The song's
     waits and download progress are left out (they change no fact of the run). No run, no file, no ffmpeg."""
     job = ids.fmt("job", "00000001")
-    report = f"{SHOWN_ROOT}/.discjockey/reports/2026-10-16_214700.md"
+    report = f"{SHOWN_ROOT}/.discjockey/reports/{REPORT_NAME}.md"
     action = Action("acquire", GIMME.id, "Hard_Bounce", GIMME, (0, 0), reason="new")
     result = ev.Result("new_lossless", action.folder, GIMME.first_artist, GIMME.title, GIMME.id,
                        "Qobuz FLAC · verified lossless", status="lossless", source="qobuz",

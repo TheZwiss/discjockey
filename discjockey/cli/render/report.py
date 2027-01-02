@@ -26,7 +26,9 @@ HIDDEN = ("run_id",  # the same fact as `id`, without its kind
           "sections", "needs_you", "section_labels", "part_labels", "folder_order", "queued", "for_rekordbox",
           "upgrades_ready",  # the window's count; a note says what To-do has ready
           "lists", "rest", "notes")  # printed by `_parts` and `page`
-BADGE_DRAWING = ("tone", "quality", "picture")  # a person reads the badge's `text` and `line_text`
+# a person reads the badge's `text` and `line_text`: `row_text` is `text` with the Source column's word, and `chip` the
+# window's filter
+BADGE_DRAWING = ("tone", "quality", "picture", "row_text", "chip")
 
 
 def _row(row: Mapping, without: Collection[str] = ()) -> Mapping:

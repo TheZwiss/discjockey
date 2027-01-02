@@ -144,6 +144,14 @@ def test_every_recorded_finished_song_has_the_badge_of_its_result(name):
     assert finished and all(e["badge"] == views.result_badge(e["result"]) for e in finished)
 
 
+@pytest.mark.parametrize("name", script.SYNC_RECORDINGS)
+def test_every_recorded_finished_song_counts_the_badges_up_to_it(name):
+    finished = [e for e in lines(name) if e["type"] == "ActionFinished"]
+    for n, event in enumerate(finished, 1):
+        chips = [e["badge"]["chip"] for e in finished[:n]]
+        assert event["counts"] == {"all": n, **{k: chips.count(k) for k in ("lossless", "lossy", "problems")}}
+
+
 def test_the_stopped_sync_ends_with_130():
     events = lines("hub_events_stopped.jsonl")
     assert [e["exit_code"] for e in events if e["type"] == "RunFinished"] == [130]

@@ -2,13 +2,14 @@
 // `SourceChosen`, `Checked`, `AccountUsage`, `Progress`, `BatchProgress.share`, a job's progress line), as
 // discjockey/words.py makes it (parity cases `song_*`, `position_*`, `line_*`, `step_*`, `from_*`, `length_*`,
 // `usage_*`, `progress_*`, `share_*`, `left_*`, `reading_*`), and the badge of a finished song (`ActionFinished.badge`, a run's
-// rows; `badge_*`). A replayed event brings its own words from the recorded log.
+// rows; `badge_*`) and the counts of a run's results so far (`tally_*`). A replayed event brings its own words from the
+// recorded log.
 import { sourceHowWords } from '../../copy';
 import { artistTitle, duration } from '../../format';
 import type { HubEvent, Step } from '../events';
-import type { Quality, Result, ResultBadge, SourceHow } from '../types';
+import type { Quality, Result, ResultBadge, ResultCounts, SourceHow } from '../types';
 import { SERVICE_TITLES } from './accountWords';
-import { PROBLEM_SECTIONS, qualityLabel, qualityOf, SOURCE_FULL, type FakeTrack } from './data';
+import { PROBLEM_SECTIONS, qualityLabel, qualityOf, SOURCE_FULL, SOURCE_NAMES, type FakeTrack } from './data';
 import { estimateText } from './limitsWords';
 import { runMinutes } from './minutes';
 
@@ -122,7 +123,27 @@ const PROBLEM_BADGES: Record<string, string> = { network: 'NO INTERNET', qobuz: 
 const RESULT_LINES: Record<Quality, string | null> = { lossless: 'full spectrum up to 22 kHz',
   good_lossy: 'lossy, hard to hear', weak: 'audibly lossy', fake: 'not really lossless', missing: null };
 
-/** `views.result_badge`: a finished song's badge, the words beside it and the file its picture is of. */
+/** `views.QUALITY_CHIPS`: the filter of a live list a quality falls under. */
+const QUALITY_CHIPS: Record<Quality, ResultBadge['chip']> = { lossless: 'lossless', good_lossy: 'lossy', weak: 'lossy',
+  fake: 'lossy', missing: null };
+
+/** `words.result_row_text`: the badge as a list of songs says it. */
+function rowText(text: string, chip: ResultBadge['chip'], source: string | null | undefined,
+  errorKind: string | null | undefined): string {
+  if (chip === 'problems' && errorKind === 'network') return `${PROBLEM_BADGES.network} · retried next run`;
+  if (chip === 'lossy' && source) return `${text} · ${(SOURCE_NAMES as Record<string, string>)[source] ?? source}`;
+  return text;
+}
+
+/** `views.add_result`: the counts of a run's results so far with one more of filter `chip`. */
+export function addResult(before: ResultCounts | null | undefined, chip: ResultBadge['chip']): ResultCounts {
+  const counts = { ...(before ?? { all: 0, lossless: 0, lossy: 0, problems: 0 }) };
+  counts.all += 1;
+  if (chip) counts[chip] += 1;
+  return counts;
+}
+
+/** `views.result_badge`: a finished song's badge, its words, its filter and the file its picture is of. */
 export function resultBadge(res: Pick<Result, 'section'> & Partial<Result>): ResultBadge {
   const { section, status, error_kind: errorKind } = res;
   const upgrade = section === 'upgrade_ready';
@@ -146,7 +167,9 @@ export function resultBadge(res: Pick<Result, 'section'> & Partial<Result>): Res
   let line = quality ? RESULT_LINES[quality] : null;
   if (upgrade) line = 'a better version waits for you';
   else if (problem) line = section !== 'missing' && errorKind === 'network' ? 'tried again next run' : null;
-  return { tone: quality ?? (section === 'moved' ? 'other' : 'muted'), quality, text, line_text: line,
+  const chip = problem ? 'problems' : quality ? QUALITY_CHIPS[quality] : null;
+  return { tone: quality ?? (section === 'moved' ? 'other' : 'muted'), quality, text,
+    row_text: rowText(text, chip, res.source, errorKind), chip, line_text: line,
     picture: res.track_id && FILE_SECTIONS.has(section) ? (upgrade ? 'upgrade' : 'current') : null };
 }
 
@@ -158,8 +181,10 @@ export function withWords(event: HubEvent): HubEvent {
       return { ...event, ...songStart(event.action.kind, event.action.track.artists, event.action.track.title,
         event.index, event.total), downloads_left, ...runPosition(event.index, event.total, downloads_left) };
     }
-    case 'ActionFinished':   // `share` comes from the run, so it is the maker's (the engine's Executor), null without one
-      return { ...event, badge: resultBadge(event.result), share: event.share ?? null };
+    case 'ActionFinished': {   // `share` and `counts` come from the run, so they are the maker's (the Executor's);
+      const badge = resultBadge(event.result);   // without them: no share, and the counts of this result alone
+      return { ...event, badge, share: event.share ?? null, counts: event.counts ?? addResult(null, badge.chip) };
+    }
     case 'StepChanged':
       return { ...event, ...stepWords(event.step) };
     case 'ReadingPlaylist':

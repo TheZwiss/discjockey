@@ -1,5 +1,6 @@
 // Engine and hub events, exactly as tests/fixtures/hub_events.schema.json (spec §6.4, contract "Events").
-import type { AppUpdate, Blocks, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result, ResultBadge } from './types';
+import type { AppUpdate, Blocks, Browser, LoginOffer, PlannedAction, PlaylistService, ProblemKind, ProblemWords, Result,
+  ResultBadge, ResultCounts } from './types';
 
 export type SourceTrack = { id: string; title: string; artists: string[]; album: string; image_url: string | null;
   duration_ms: number; isrc: string | null; service: string; link: string | null; streamable: boolean;
@@ -44,9 +45,10 @@ export type HubEvent =
   /** `text`: "Qobuz 12 of 60 today" (a log written before it lacks it) */
   | { type: 'AccountUsage'; service: string; used: number; allowance: number; text?: string }
   /** `steps`: as at the song's start; `badge`: what the finished song's card says of the result, as `run()`'s rows
-   *  carry it; `share`: 0..1 of the run behind with this song (a log written before them lacks all three) */
+   *  carry it; `share`: 0..1 of the run behind with this song; `counts`: how many of the run's results so far fall
+   *  under each filter, this song included, so that the newest stands (a log written before them lacks all four) */
   | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[]; badge?: ResultBadge;
-      share?: number | null }
+      share?: number | null; counts?: ResultCounts }
   /** the run is over and its report filed: `kind` the report's, `crashed` whether it holds a crash note, `title_text` how
    *  it ended ("Sync stopped"), the run's `end.title_text` (a log written before them lacks all three) */
   | { type: 'RunFinished'; exit_code: number; report_path: string; kind?: string; crashed?: boolean; title_text?: string }
@@ -102,7 +104,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   SourceChosen: ['type', 'track_id', 'source', 'query_kind', 'title', 'duration_s', 'source_name', 'from_text'],
   Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok', 'text'],
   AccountUsage: ['type', 'service', 'used', 'allowance', 'text'],
-  ActionFinished: ['type', 'action', 'result', 'steps', 'badge', 'share'],
+  ActionFinished: ['type', 'action', 'result', 'steps', 'badge', 'share', 'counts'],
   RunFinished: ['type', 'exit_code', 'report_path', 'kind', 'crashed', 'title_text'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder', 'text'],

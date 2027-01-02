@@ -231,6 +231,19 @@ class AwayMark(TypedDict):
 
 
 @shape
+class ResultCounts(TypedDict):
+    """How many of a running job's results so far fall under each filter of its live list (`ActionFinished.counts`,
+    `views.add_result`). It counts results as they come, one for each action of the run (the Auto-upgrade at a run's end
+    sends none). `RunCounts` counts the filed report: its `problems` also what no action made (what the read of the
+    playlists found), and a better version found is under neither its `lossless` nor its `lossy`. So for one run the two
+    can differ: don't show both under the same words."""
+    all: Annotated[int, F("Every result.")]
+    lossless: Annotated[int, F("Results whose file is lossless.")]
+    lossy: Annotated[int, F("Results whose file is lossy, a fake lossless one included.")]
+    problems: Annotated[int, F("Results that need the user.")]
+
+
+@shape
 class ResultBadge(TypedDict):
     """A finished song's badge, the few words beside it and which file's picture is its own (`views.result_badge`): what
     a finished song's card and a run's row say."""
@@ -240,6 +253,11 @@ class ResultBadge(TypedDict):
     quality: Annotated[Quality | None, F("The quality the badge speaks of, or null when it speaks of none (moved, "
                                          "dropped, …).", shown=False)]
     text: Annotated[str, F("The badge's words (\"LOSSLESS\", \"FAKE · 16.0 kHz\", \"UPGRADE READY\").")]
+    row_text: Annotated[str, F("The badge in a list of songs: `text`, for a lossy file with its source (\"20.0 kHz · "
+                               "YT Music\"), for no internet \"NO INTERNET · retried next run\".", shown=False)]
+    chip: Annotated[Literal["lossless", "lossy", "problems"] | None, F(
+        "The filter of a live list the line falls under, by the quality the badge speaks of (`problems`: a line that "
+        "needs the user); null for one that is in \"All\" alone (moved, dropped, …).", shown=False)]
     line_text: Annotated[str | None, F("The few words beside it (\"audibly lossy\"), or null.")]
     picture: Annotated[Which | None, F("Which file's spectrum belongs to the line (`spectrum`'s `which`): the parked "
                                        "version's for a better version found, the song's own for every other line with "

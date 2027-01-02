@@ -321,6 +321,8 @@ REGISTRY = {
     "seconds_left_text": words.seconds_left_text,
     # a finished song's badge, line and picture (V6.7/V6.8, E7c4a)
     "result_badge": views.result_badge,
+    # the counts of a run's results so far, as each result carries them (V6.7/V6.8, E7d5)
+    "add_result": views.add_result,
     "run_counts": views.run_counts,
     # a run's rows as the end screen lists and counts them (V6.7/V6.8, E7d3a)
     "end_lists": views.end_lists,

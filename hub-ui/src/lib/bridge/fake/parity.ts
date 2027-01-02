@@ -41,7 +41,7 @@ import { autoReadDue, collectionTips, deferredChecksText, inScope, planKinds, pl
   runTime, startBlockedText, syncOutlook, waitingAnswersText, dayBar, leftOutText, leftOutWhere, limitsLine, planFold,
   upToDateLine, upgradesReady } from './syncPlan';
 import { howMany } from './plan';
-import { doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
+import { addResult, doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
   secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
 import { endDetail, endLists, endNotes, endNotesText, runCounts, runDidText, runEnd, stoppedAfter, stoppedText, tookText, waitingText } from './runs';
@@ -104,6 +104,8 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   seconds_left_text: secondsLeftText,
   // a finished song's badge, line and picture (V6.7/V6.8, E7c4a)
   result_badge: resultBadge,
+  // the counts of a run's results so far (V6.7/V6.8, E7d5)
+  add_result: addResult,
   // what a run did, counted once (V6.7/V6.8, E7d1a)
   run_counts: runCounts,
   // a run's rows as the end screen lists and counts them (V6.7/V6.8, E7d3a)

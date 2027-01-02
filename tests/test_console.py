@@ -30,6 +30,14 @@ def test_action_lines():
 @pytest.mark.parametrize("result, said", [
     # the badge and the words beside it, as the window's card says them
     (dict(section="new_not_lossless", status="not_lossless", cutoff_hz=16000), "16.0 kHz · audibly lossy"),
+    # a lossy file's source, as the window's list of songs says it; not twice where the note or the words say it
+    (dict(section="checked", status="not_lossless", cutoff_hz=16000, source="youtube_music"),
+     "no better version yet · 16.0 kHz · YT Music · audibly lossy"),
+    (dict(section="new_not_lossless", status="not_lossless", cutoff_hz=16000, source="youtube_music",
+          note="YouTube Music AAC · 16.0 kHz cutoff"),
+     "16.0 kHz · audibly lossy (YouTube Music AAC · 16.0 kHz cutoff)"),
+    (dict(section="bought", status="not_lossless", cutoff_hz=16000, source="manual"),
+     "bought file added · 16.0 kHz · audibly lossy"),
     (dict(section="errors", error_kind="network"), "NO INTERNET · tried again next run"),
     (dict(section="missing", status="missing", error_kind="not_found"), "NOT FOUND"),
     # and what happened, where the badge only speaks of the quality

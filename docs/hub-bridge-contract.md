@@ -525,9 +525,11 @@ The report's `.json` has `unread` (a list of lines, "<folder>: <why>", absent wh
 paused today or the read met a warning sign (today only YouTube Music's Liked music); a Liked music line that is switched
 off in Settings is the user's choice and is not listed.
 Every row of `lists`, `sections` and `needs_you` with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null) and
-`badge` (`ResultBadge`, `views.result_badge`: `tone` and `quality` for the colour, `text`, `line_text`, and `picture`,
-the `which` of `spectrum` for the line's file, null without one); both are made when the run is read, the report holds
-neither.
+`badge` (`ResultBadge`, `views.result_badge`: `tone` and `quality` for the colour, `text`, `row_text` (the badge in a
+list of songs: for a lossy file with its source, "20.0 kHz · YT Music", for no internet "NO INTERNET · retried next
+run"), `chip` (`"lossless"`, `"lossy"`, `"problems"` or null: the filter of a live list the row falls under, null for one
+that is in "All" alone), `line_text`, and `picture`, the `which` of `spectrum` for the line's file, null without one);
+both are made when the run is read, the report holds neither.
 `section_labels` are the report's own title of every section (`report.SECTIONS`; the end screen's part of the placements
 reads `placed_missing`) and `part_labels` the titles of the Auto-upgrade parts that hold rows of more than one section
 (`report.PART_LABELS`: `upgraded`, `waiting`, `refused`); the window prints them as they are.
@@ -986,10 +988,10 @@ Events are dataclasses (`discjockey/events.py`; the hub's own in `discjockey/hub
 An event that says something in words fills it itself from its own fields, through `words` (`ActionStarted.name`,
 `Checked.text`, `JobFinished.said`, and `ActionFinished.badge` through `views.result_badge`): the emitter never passes
 it, no event goes out without it, and the window prints it as it is. A log written before such a field lacks it, so the
-schema does not require it and events.ts types it optional. Three fields an event cannot know from itself, so its
+schema does not require it and events.ts types it optional. Four fields an event cannot know from itself, so its
 emitter passes them: `Progress.left_text` (a download's rate is measured where its bytes arrive, `events.Tracker`, and one
-event holds only one amount), `ActionStarted.downloads_left` and `ActionFinished.share` (the run counts its songs,
-`execute.Executor`).
+event holds only one amount), `ActionStarted.downloads_left`, `ActionFinished.share` and `ActionFinished.counts` (the run
+counts its songs and results, `execute.Executor`).
 
 | type | fields |
 |---|---|
@@ -1009,7 +1011,7 @@ event holds only one amount), `ActionStarted.downloads_left` and `ActionFinished
 | `SourceChosen` | `track_id`, `source`, `query_kind` `exact|isrc|name|fallback|chosen|upload` (`exact`: the Qobuz id the playlist track carries, "exact Qobuz track"; `upload`: the playlist's own upload, "the playlist's own upload" (W20), whether its free download, the account's stream or the free stream is the one tried), `title`, `duration_s`\|null, `source_name` (the source by name: "Qobuz", "YouTube Music", "SoundCloud", "YouTube"), `from_text` (the name with how it was found, "SoundCloud · the playlist's own upload", "Qobuz · found by ISRC"; the name alone without a how). `progress.from_text` is the newest one's of the song in work, null from its `ActionStarted` until its source is chosen (`job show` prints it as "From") — sent before the protection pause (`Waiting` `between`/`break`) that precedes a Qobuz download, so the pause card can name the next source |
 | `Checked` | `track_id`, `file_duration_s`, `track_duration_s` (the playlist track's length, whichever service; was `spotify_duration_s`), `codec`, `ok`, `text`\|null (the check as a line, `ok` its colour: "Length matches (3:12 = playlist 3:12)", "Length differs (3:12, playlist 3:20)"; null when one of the two lengths is not known, 0) |
 | `AccountUsage` | `service`, `used`, `allowance`, `text` (under the account's name: "Qobuz 42 of 80 today", "YouTube Premium 3 of 30 today") — after each download that counts toward a service's daily limit, and Qobuz's once at the start of a sync that has Qobuz set up (as `limits()` counts it: not "I don't have Qobuz"), before `RunStarted`, also when nothing is to be downloaded. A download job of one song sends only the former |
-| `ActionFinished` | `action` (as above), `result` Result, `steps` (as at its `ActionStarted`: the finished song's bar stands when the next song has begun), `badge` `ResultBadge` (the finished song's badge, the words beside it and which file's picture is its own, as `run()`'s rows carry it; a field of the event, not of `result`, so no report stores it), `share` number\|null (0..1 of the run behind with this song, 1 after the last; a stop leaves the share where it was) — Problems = sections missing/errors/conflicts/ambiguous; `error_kind: network` → "NO INTERNET" |
+| `ActionFinished` | `action` (as above), `result` Result, `steps` (as at its `ActionStarted`: the finished song's bar stands when the next song has begun), `badge` `ResultBadge` (the finished song's badge, the words beside it and which file's picture is its own, as `run()`'s rows carry it; a field of the event, not of `result`, so no report stores it), `share` number\|null (0..1 of the run behind with this song, 1 after the last; a stop leaves the share where it was), `counts` `ResultCounts {all, lossless, lossy, problems}` (how many of the run's results so far fall under each `badge.chip`, this one included, so that the newest event says them all, also to a window opened mid-run and a followed run; only the run's own actions send this event, not the Auto-upgrade at its end. `run()`'s `counts` (`RunCounts`) counts the filed report, by song, so the two can differ) — `chip` `"problems"` = sections missing/errors/conflicts/ambiguous; `error_kind: network` → "NO INTERNET" |
 | `RunFinished` | `exit_code` (0, 1, 130), `report_path` (.md), `kind` (the report's, `sync` \| `auto_upgrade_only`), `crashed` bool (the report holds a crash note), `title_text` (how the run ended, as `run(run_id)`'s `end.title_text`: "Sync finished", "Sync stopped"; a job's `progress.message` from here on, while `progress.line` counts the songs) (a log written before them lacks all three) — then `run(run_id)` with the report's stem for the end screen; also sent for a crashed sync (1, its crash note), before its `JobFinished` |
 | `Message` | `level` `info|warning|debug`, `text` (hide debug) |
 | `ReadingPlaylist` | `index`, `total`, `folder`, `text` ("Reading your playlists · 2 of 7 · Powertrance") — before each playlist is read (a refresh, or a sync's start) |

@@ -76,9 +76,6 @@ SECONDS_PER_DOWNLOAD = 70  # average per acquisition or upgrade check: pause, do
 WEAK_HZ = 17_000  # a lossy cutoff at or below this is audible: "weak"
 QUALITIES = ("lossless", "good_lossy", "weak", "fake", "missing")
 SIGNAL_DAYS = 14
-SHORT_SOURCE = {"qobuz": "Qobuz", "youtube_music": "YT Music", "soundcloud": "SoundCloud", "youtube": "YouTube",
-                "manual": "bought"}
-SHORT_OWN = "own file"  # SHORT_SOURCE["manual"] for a file the import found
 LOSSLESS_SECTIONS = ("new_lossless", "redownloaded", "bought", "replaced", "swapped", "added_new", "upgraded",
                      "placed_missing")
 LOSSY_SECTIONS = ("new_not_lossless", "fake")
@@ -86,6 +83,8 @@ MOVED_SECTIONS = ("moved", "adopted")
 NEW_FILE_SECTIONS = ("new_lossless", "new_not_lossless", "fake", "redownloaded", "bought", "replaced", "added_new")
 UPGRADED_SECTIONS = ("swapped", "upgraded", "placed_missing")  # a song the library had got a better version
 CHECKED_STATUSES = ("lossless", "not_lossless", "fake_lossless")  # what the sound check says of a file a run made
+# the filter of a run's live list a quality falls under (`result_badge`)
+QUALITY_CHIPS = {"lossless": "lossless", "good_lossy": "lossy", "weak": "lossy", "fake": "lossy"}
 # the sections whose line has a file to picture: what got something done, a fake lossless download, a found better
 # version, and `adopted` (past runs only)
 FILE_SECTIONS = DONE_SECTIONS | {"fake", "upgrade_ready", "adopted"}
@@ -137,9 +136,9 @@ def _checked(result: Mapping) -> dict | None:
 
 
 def result_badge(result: Mapping) -> dict:
-    """A finished song's badge, the few words beside it and the file its picture is of, from its result (a `Result` as
-    a dict, also one from a report of any earlier version): the one place that turns a result into a quality. A line
-    that speaks of no sound check (dropped, moved, …) has no quality."""
+    """A finished song's badge, its words, the filter it falls under and the file its picture is of, from its result (a
+    `Result` as a dict, also one from a report of any earlier version): the one place that turns a result into a
+    quality. A line that speaks of no sound check (dropped, moved, …) has no quality, and no filter but "All"."""
     section, error_kind = result.get("section") or "", result.get("error_kind")
     quality = label = None
     if section == "upgrade_ready":  # the found file's quality; `status` is still the current file's
@@ -153,9 +152,23 @@ def result_badge(result: Mapping) -> dict:
     picture = None
     if result.get("track_id") and section in FILE_SECTIONS:
         picture = "upgrade" if section == "upgrade_ready" else "current"
-    return {"tone": quality or ("other" if section == "moved" else "muted"), "quality": quality,
-            "text": words.result_badge_text(section, label, error_kind, result.get("folder") or ""),
+    chip = "problems" if section in PROBLEM_SECTIONS else QUALITY_CHIPS.get(quality)
+    text = words.result_badge_text(section, label, error_kind, result.get("folder") or "")
+    source = result.get("source")
+    source_name = words.SHORT_SOURCE.get(source, source) if source else None
+    return {"tone": quality or ("other" if section == "moved" else "muted"), "quality": quality, "text": text,
+            "row_text": words.result_row_text(text, chip, source_name, error_kind), "chip": chip,
             "line_text": words.result_line_text(section, quality, error_kind), "picture": picture}
+
+
+def add_result(before: Mapping | None, chip: str | None) -> dict:
+    """The counts of a run's results so far (the shape `ResultCounts`) with one more of filter `chip` (`ResultBadge`'s)
+    than `before` has; without `before`, of that result alone."""
+    counts = dict(before) if before else {"all": 0, "lossless": 0, "lossy": 0, "problems": 0}
+    counts["all"] += 1
+    if chip:
+        counts[chip] += 1
+    return counts
 
 
 def sound_checked(e: dict) -> bool:
@@ -1470,7 +1483,7 @@ def track_row(track_id: str, e: dict, cover: Url | None = None) -> dict:
             "duration_s": round((e.get("duration_ms") or 0) / 1000, 1), "status": e["status"],
             "quality": quality_class(e), "quality_label": quality_label(e), "cutoff_hz": e.get("cutoff_hz"),
             "source": source,
-            "source_name": (SHORT_OWN if is_own_file(e) else SHORT_SOURCE.get(source)) if source else None,
+            "source_name": (words.SHORT_OWN if is_own_file(e) else words.SHORT_SOURCE.get(source)) if source else None,
             "in_playlists": bool(e.get("in_playlists")), "own": is_own_file(e), "hidden": bool(e.get("hidden")),
             "upgrade_ready": bool(e.get("upgrade")), "path": e.get("path"), "added": added,
             "cover_url": cover(track_id, e) if cover else None, "rev": record_rev(e)}
@@ -1854,7 +1867,7 @@ def upgrade_block(up: dict | None, media: Url | None, track_id: str, e: dict,
     alignment = up.get("alignment") or {"result": "unknown"}
     why_not = same_track_reason(e, rb, present)
     waits = auto_waits_mark(up, auto_on, why_not)
-    block = {"file": up["file"], "source": up["source"], "source_name": SHORT_SOURCE.get(up["source"]),
+    block = {"file": up["file"], "source": up["source"], "source_name": words.SHORT_SOURCE.get(up["source"]),
              "source_id": up.get("source_id"), "found": up.get("found"),
              "what": upgrade_name(up),
              "quality_line": quality_line(up["source"], up.get("source_format") or "flac", up.get("status", "lossless"),
@@ -3248,7 +3261,7 @@ def _detail(group: str, e: dict, today: date, other: str | None, rb: RekordboxSt
     if group == "other":
         return other or ""
     # the badge already says the kHz: where it came from, and how many kbps for a lossy download
-    source = SHORT_OWN if is_own_file(e) else SHORT_SOURCE.get(e.get("source") or "", "")
+    source = words.SHORT_OWN if is_own_file(e) else words.SHORT_SOURCE.get(e.get("source") or "", "")
     kbps = f"{e['source_kbps']} kbps" if e.get("source_kbps") and e["status"] == "not_lossless" else ""
     return " · ".join(x for x in (source, kbps) if x)
 
@@ -4334,7 +4347,7 @@ def _service_use(row: Mapping) -> dict:
     text, short = words.service_use(row)
     uses, left = row["uses"], row["left"]
     share = None if uses is None else uses / left if left else 1.0
-    return {"service": row["service"], "name": SHORT_SOURCE[row["service"]], "text": text, "short_text": short,
+    return {"service": row["service"], "name": words.SHORT_SOURCE[row["service"]], "text": text, "short_text": short,
             "share": share}
 
 

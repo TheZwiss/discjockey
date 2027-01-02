@@ -611,7 +611,11 @@ def test_each_song_s_events_say_where_the_run_stands(env):
     started = [e for e in events if isinstance(e, ActionStarted)]
     assert [(e.position_text, e.share) for e in started] == [("1 of 3", 0), ("2 of 3", 1 / 3), ("3 of 3", 2 / 3)]
     assert [planned[e.index - 1].track_id for e in started] == [e.action.track_id for e in started]
-    assert [e.share for e in events if isinstance(e, ActionFinished)] == [1 / 3, 2 / 3, 1]
+    finished = [e for e in events if isinstance(e, ActionFinished)]
+    assert [e.share for e in finished] == [1 / 3, 2 / 3, 1]
+    # each result says how many there are so far; a queued one is under no filter
+    assert [(e.counts["all"], e.counts["lossless"], e.counts["problems"]) for e in finished] == [
+        (1, 1, 0), (2, 1, 0), (3, 1, 0)]
 
 
 @pytest.mark.parametrize("limit, room, left", [
