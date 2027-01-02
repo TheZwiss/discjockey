@@ -1,1 +1,0 @@
-import{f as t,aM as e,R as n,eE as s,j as r}from"./index-DP9AgVr7.js";import{E as i}from"./EmptyState-DkdNqeJv.js";function h(a,o){t(o,!1),e(()=>n("unknown")),s(),i(a,{title:"Nothing here.",action:{label:"Go to the Dashboard →",href:"#/"}}),r()}export{h as default};
