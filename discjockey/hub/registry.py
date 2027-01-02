@@ -386,7 +386,8 @@ class ProgressReducer:
     is chosen), how many of how many are done, which song of a sync is in work
     (`position_text`, and `left_text`: how long the downloads still to come take, both `ActionStarted`'s; null when no
     song is), the item in work, `message`: the newest thing the run said that still stands (an info or warning
-    `Message`, or the playlist being read; a song's start and end take it away, a debug message never comes in) and
+    `Message`, or the playlist being read; a song's start and end take it away, a debug message never comes in; once the
+    run is over, how it ended, `RunFinished.title_text`) and
     `line`, the one line that says it all (`words.job_line`). Only what changed is handed to `JobFiles.update`,
     which rate-limits the write. The worker's job and the window's jobs both use it."""
 
@@ -414,7 +415,8 @@ class ProgressReducer:
             f.update(step=None, step_text=event.text, from_text=None, done=event.index - 1, total=event.total,
                      position_text=event.position_text, left_text=event.left_text, item=event.name, message=None)
         elif isinstance(event, ev.RunFinished):  # no song is in work: the line counts the finished ones
-            f.update(step=None, step_text=None, from_text=None, position_text=None, left_text=None, item=None)
+            f.update(step=None, step_text=None, from_text=None, position_text=None, left_text=None, item=None,
+                     message=event.title_text)
         elif isinstance(event, ev.ActionFinished):
             f.update(done=(f["done"] or 0) + 1, message=None)
         elif isinstance(event, ev.StepChanged):

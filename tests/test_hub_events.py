@@ -97,9 +97,24 @@ assert "discjockey.hub.views" not in sys.modules
 action = Action("acquire", "t1", "A", SourceTrack("t1", "T", ("X",), "", None, 0, None), (0, 0))
 print(events.ActionStarted(1, 1, action, downloads_left=1).left_text)
 print(events.ActionFinished(action, events.Result("missing", "A", "X", "T", "t1")).badge["text"])
+print(events.RunFinished(0, "/r.md").title_text)
 """
     done = subprocess.run([sys.executable, "-c", code], cwd=FIXTURES.parents[1], capture_output=True, text=True)
-    assert (done.returncode, done.stdout) == (0, "~5 min left\nNOT FOUND\n"), done.stderr
+    assert (done.returncode, done.stdout) == (0, "~5 min left\nNOT FOUND\nSync finished\n"), done.stderr
+
+
+def test_a_run_s_last_event_says_how_it_ended():
+    assert events.RunFinished(0, "/r.md").title_text == "Sync finished"
+    assert events.RunFinished(1, "/r.md", crashed=True).title_text == "Sync didn't finish"
+    alone = events.RunFinished(130, "/r.md", "auto_upgrade_only")
+    assert alone.title_text == "Auto-upgrade stopped"
+    line = json.loads(jobs.event_json(alone))
+    assert (line["kind"], line["crashed"], line["title_text"]) == ("auto_upgrade_only", False, "Auto-upgrade stopped")
+    assert follow.revive(line) == alone
+    del line["kind"], line["crashed"], line["title_text"]  # a log written before them still reads
+    assert follow.revive(line).exit_code == 130
+    defs = json.loads((FIXTURES / "hub_events.schema.json").read_text(encoding="utf-8"))["$defs"]
+    assert defs["RunFinished"]["required"] == ["type", "exit_code", "report_path"]
 
 
 def test_a_step_carries_its_words():

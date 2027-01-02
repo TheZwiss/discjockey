@@ -4,6 +4,7 @@ import stoppedRaw from '$fixtures/hub_events_stopped.jsonl?raw';
 import type { HubEvent } from '../events';
 import type { JobSnap } from '../types';
 import { jobFinished } from './problemWords';
+import { runEndTitle } from './runs';
 
 /** Fixture Spotify ids → the fake library's ids (same tracks, see data.ts). */
 export const ID_MAP: Record<string, string> = {
@@ -206,7 +207,8 @@ export class Replay {
 
   private crash(): void {
     const report = this.o.reportPath;
-    this.o.emit({ type: 'RunFinished', exit_code: 1, report_path: report });
+    this.o.emit({ type: 'RunFinished', exit_code: 1, report_path: report, kind: 'sync', crashed: true,
+      title_text: runEndTitle('crashed', 'sync') });
     this.o.emit(jobFinished({ job_id: this.o.jobId, kind: 'sync', ok: false, problem: 'crashed',
       message: "The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.",
       result: { exit_code: 1, report, actions: this.actions(), new_since_plan: [] }, service: null }));

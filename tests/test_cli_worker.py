@@ -324,6 +324,7 @@ def test_the_progress_line_says_the_song_in_work_until_the_next_one_or_the_run_s
     assert now(ev.ActionStarted(5, 5, action)) == ("5 of 5 · Artist – T", "5 of 5")
     now(finished)
     assert now(ev.RunFinished(0, "/r.md")) == ("5 of 5", None)  # no song is in work
+    assert reducer.fields["message"] == "Sync finished"  # how it ended, not the last thing said on the way
     # the time left goes with the position: said at a song's start, gone with the run's end and a batch's first line
     song = ev.ActionStarted(5, 5, action, downloads_left=1)
     assert left(song) == "~5 min left" and left(ev.StepChanged("t1", "download")) == "~5 min left"

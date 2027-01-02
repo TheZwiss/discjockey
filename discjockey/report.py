@@ -12,7 +12,7 @@ from urllib.parse import quote_plus
 from .events import Result
 from .library import Paths
 from . import models
-from .models import SERVICE_NAMES, SOURCE_NAMES, Action
+from .models import AUTO_UPGRADE_ONLY, SERVICE_NAMES, SOURCE_NAMES, SYNC, Action
 from .names import expected_stem
 
 SECTIONS = [
@@ -156,7 +156,6 @@ def buy_links(artist: str, title: str) -> str:
     return f"[Beatport](https://www.beatport.com/search?q={q}) · [Bandcamp](https://bandcamp.com/search?q={q})"
 
 
-SYNC, AUTO_UPGRADE_ONLY = "sync", "auto_upgrade_only"  # a run's kinds (`RunLog.kind`, the report's `.json` `kind`)
 RUN_TITLES = {SYNC: "Discjockey run", AUTO_UPGRADE_ONLY: "Discjockey Auto-upgrade run"}
 
 

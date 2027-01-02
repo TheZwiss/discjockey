@@ -1549,7 +1549,36 @@ def test_a_crash_in_the_phase_of_a_quiet_sync_is_filed_the_same_way(tmp_path, mo
     with pytest.raises(run.RunCrashed) as crashed:
         run.finish_quietly(prepared(lib), events.append, rekordbox=services(lib))
     assert "while upgrading at the end of the sync." in report_json(crashed.value.report)["crashed"]
-    assert events[-1] == RunFinished(1, str(crashed.value.report))
+    assert events[-1] == RunFinished(1, str(crashed.value.report), crashed=True)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("way, title", [
+    ("finished", "Auto-upgrade finished"), ("problems", "Auto-upgrade finished with some problems"),
+    ("stopped", "Auto-upgrade stopped"), ("crashed", "Auto-upgrade didn't finish")])
+def test_the_phase_alone_says_how_it_ended_in_the_words_of_its_filed_run(tmp_path, monkeypatch, way, title):
+    from discjockey import upgrades
+    lib = make_lib(tmp_path, monkeypatch, ["aiff"])
+    token = CancelToken()
+
+    def broken(*a, **k):
+        raise RuntimeError("power cut")
+
+    if way == "problems":
+        monkeypatch.setattr(upgrades, "swap", broken)
+    elif way == "stopped":
+        token.cancel()
+    elif way == "crashed":
+        monkeypatch.setattr(batches, "run", broken)
+    events = []
+    try:
+        report = run.auto_upgrade_only(lib.paths, Settings(), emit=events.append, token=token,
+                                       rekordbox=services(lib)).report
+    except run.RunCrashed as e:
+        report = e.report
+    filed = report_json(report)
+    assert (events[-1].kind, events[-1].crashed) == ("auto_upgrade_only", way == "crashed")
+    assert events[-1].title_text == views.run_end(filed, None)["title_text"] == title
 
 
 @needs_ffmpeg

@@ -43,6 +43,7 @@ import { addPastAutoRun, readyTracks, seedUpgrades } from '$lib/bridge/fake/auto
 import { sampleQuestions } from '$lib/bridge/fake/folders';
 import { setConsole } from '$lib/bridge/fake/console';
 import { STREAMS, SYNC_LINES, SYNC_START_LINE } from '$lib/bridge/fake/replay';
+import { runEndTitle } from '$lib/bridge/fake/runs';
 import { withWords } from '$lib/bridge/fake/runWords';
 import type { SyncPreview } from '$lib/bridge/types';
 import { DOWNLOAD_AGAIN_LABEL } from './planModel';
@@ -227,7 +228,8 @@ export const overrides: PageFake['overrides'] = {
         // carries that report like a finished sync
         const report = `${FAKE_MUSIC}/.discjockey/reports/${runId(new Date())}.md`;
         setTimeout(() => {
-          ctx.emit({ type: 'RunFinished', exit_code: 1, report_path: report });
+          ctx.emit({ type: 'RunFinished', exit_code: 1, report_path: report, kind: 'sync', crashed: true,
+            title_text: runEndTitle('crashed', 'sync') });
           finish(false, { exit_code: 1, report, actions: 9, new_since_plan: [] }, 'crashed',
             "The sync stopped unexpectedly. Everything done up to then is saved, and the next sync carries on from there.");
         }, 800 / ctx.speed);

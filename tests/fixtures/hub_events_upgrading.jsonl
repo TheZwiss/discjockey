@@ -18,5 +18,5 @@
 {"type": "BatchProgress", "batch_id": 1, "done": 1, "total": 3, "track_id": "7ouMYWpwJ422jRcDASZB7P", "name": "Armin Hermann \u2013 Get Naughty", "lead": "Upgrading", "count": "1 of 3 upgraded", "share": 0.3333333333333333}
 {"type": "BatchProgress", "batch_id": 1, "done": 2, "total": 3, "track_id": "3n3Ppam7vgaVa1iaRUc9Lp", "name": "torbentorben \u2013 non stop", "lead": "Upgrading", "count": "2 of 3 upgraded", "share": 0.6666666666666666}
 {"type": "BatchProgress", "batch_id": 1, "done": 3, "total": 3, "track_id": null, "name": null, "lead": "Upgrading", "count": "3 of 3 upgraded", "share": 1.0}
-{"type": "RunFinished", "exit_code": 0, "report_path": "/Users/you/Music/Discjockey/.discjockey/reports/2026-10-16_214700.md"}
+{"type": "RunFinished", "exit_code": 0, "report_path": "/Users/you/Music/Discjockey/.discjockey/reports/2026-10-16_214700.md", "kind": "sync", "crashed": false, "title_text": "Sync finished"}
 {"type": "JobFinished", "job_id": "job:00000001", "kind": "sync", "ok": true, "problem": null, "message": "", "result": {"exit_code": 0, "report": "/Users/you/Music/Discjockey/.discjockey/reports/2026-10-16_214700.md", "actions": 1, "new_since_plan": []}, "service": null, "said": null}

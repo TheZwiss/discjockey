@@ -47,7 +47,9 @@ export type HubEvent =
    *  carry it; `share`: 0..1 of the run behind with this song (a log written before them lacks all three) */
   | { type: 'ActionFinished'; action: Action; result: Result; steps?: string[]; badge?: ResultBadge;
       share?: number | null }
-  | { type: 'RunFinished'; exit_code: number; report_path: string }
+  /** the run is over and its report filed: `kind` the report's, `crashed` whether it holds a crash note, `title_text` how
+   *  it ended ("Sync stopped"), the run's `end.title_text` (a log written before them lacks all three) */
+  | { type: 'RunFinished'; exit_code: number; report_path: string; kind?: string; crashed?: boolean; title_text?: string }
   | { type: 'Message'; level: 'info' | 'warning' | 'debug'; text: string }
   /** `text`: "Reading your playlists · 2 of 7 · Powertrance" (a log written before it lacks it) */
   | { type: 'ReadingPlaylist'; index: number; total: number; folder: string; text?: string }
@@ -101,7 +103,7 @@ export const EVENT_FIELDS: { [T in HubEvent['type']]: readonly (keyof EventOf<T>
   Checked: ['type', 'track_id', 'file_duration_s', 'track_duration_s', 'codec', 'ok', 'text'],
   AccountUsage: ['type', 'service', 'used', 'allowance', 'text'],
   ActionFinished: ['type', 'action', 'result', 'steps', 'badge', 'share'],
-  RunFinished: ['type', 'exit_code', 'report_path'],
+  RunFinished: ['type', 'exit_code', 'report_path', 'kind', 'crashed', 'title_text'],
   Message: ['type', 'level', 'text'],
   ReadingPlaylist: ['type', 'index', 'total', 'folder', 'text'],
   MovesProgress: ['type', 'batch_id', 'done', 'total', 'job_done', 'job_total', 'outcome'],

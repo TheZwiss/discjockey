@@ -20,6 +20,8 @@ SOURCE_NAMES = {
 OWN_FILE = "your own file"  # what SOURCE_NAMES["manual"] reads as for a file the import found (placed_by "import")
 
 
+SYNC, AUTO_UPGRADE_ONLY = "sync", "auto_upgrade_only"  # a run's kinds (a report's and its last event's `kind`)
+
 # Playlist services (where a playlist and its tracks are read from); SOURCE_NAMES above names the download sources.
 # Registry order: it is the order the words list the services in (sources.service_list).
 SERVICE_NAMES = {"spotify": "Spotify", "qobuz": "Qobuz", "soundcloud": "SoundCloud", "youtube_music": "YouTube Music"}

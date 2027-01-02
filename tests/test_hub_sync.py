@@ -1,5 +1,7 @@
 import json
 from datetime import date, datetime
+from pathlib import Path
+from types import SimpleNamespace
 import threading
 import time
 from contextlib import contextmanager
@@ -14,6 +16,7 @@ from discjockey.events import RunFinished
 from discjockey.hub import jobs
 from discjockey.hub import views
 from discjockey.hub.jobs import Jobs
+from discjockey.hub.registry import ProgressReducer
 from discjockey.library import Paths, empty_state, load_state, save_state
 from discjockey.settings import load_settings
 from discjockey.models import FetchedPlaylist, PlaylistInfo, SourceTrack
@@ -843,3 +846,52 @@ def test_a_queued_terminal_sync_is_the_last_sync_by_its_method(hub):
         "roots": {"music": str(paths.root)}, "started": "2099-01-01T00:00:00"}))
     last = api.job_status()["last_sync"]  # its kind is its method name until it runs
     assert last["job"] == "job:0badc0de" and last["args"] == {"plan_id": "plan:0123456789ab", "selected": ["act:acquire:t1:1"]}
+
+
+def reduced(events: list) -> dict:
+    """The `progress` of a job that said `events` (`ProgressReducer`)."""
+    reducer = ProgressReducer(SimpleNamespace(update=lambda **fields: None))
+    for event in events:
+        reducer(event)
+    return reducer.fields
+
+
+@pytest.mark.parametrize("way, title", [
+    ("finished", "Sync finished"), ("problems", "Sync finished with some problems"), ("stopped", "Sync stopped"),
+    ("crashed", "Sync didn't finish"), ("crashed_before_the_plan", "Sync didn't finish"),
+    ("quiet", "Sync finished"), ("quiet_problems", "Sync finished with some problems"),
+    ("quiet_stopped", "Sync stopped"), ("quiet_crashed", "Sync didn't finish")])
+def test_a_syncs_last_event_says_how_it_ended_in_the_words_of_its_filed_run(env, monkeypatch, way, title):
+    """Quiet: nothing is ticked, so the run is `finish_quietly`'s. The words stay as the job's progress message."""
+    paths, js, plan, rec, acq, logins, tracks = env
+    refresh(js, paths)
+    planned = planned_of(plan)
+
+    def broken(*a, **k):
+        raise RuntimeError("power cut")
+
+    if way.endswith("problems"):  # a song that failed: the run's log holds it
+        monkeypatch.setattr(run, "upgrade_phase", lambda prep, **k: prep.log.add_text("errors", "Nothing fits."))
+    elif way == "stopped":
+        def stop_on_second(track, rejected, workdir, lossless_only, tracker, exact=None, upload=None):
+            if track.id == "t2":
+                js.stop()
+                tracker.progress(1, 10, "bytes")
+            return FakeAcquirer.acquire(acq, track, rejected, workdir, lossless_only, tracker)
+
+        monkeypatch.setattr(acq, "acquire", stop_on_second)
+    elif way == "quiet_stopped":
+        monkeypatch.setattr(run, "fill_kbps", lambda *a, **k: js.stop() and 0)  # Stop before the last phase
+    elif way == "quiet_crashed":
+        monkeypatch.setattr(run, "upgrade_phase", broken)
+    elif way == "crashed":
+        crash_on("t2", monkeypatch)
+    elif way == "crashed_before_the_plan":
+        monkeypatch.setattr(run.planner, "plan", broken)
+    sync(js, paths, planned, set() if way.startswith("quiet") else None)
+
+    [last] = [e for e in rec.events if isinstance(e, RunFinished)]
+    filed = json.loads(Path(rec.finished().result["report"]).with_suffix(".json").read_text(encoding="utf-8"))
+    assert (last.kind, last.crashed) == ("sync", "crashed" in filed)
+    assert last.title_text == views.run_end(filed, None)["title_text"] == title
+    assert reduced(rec.events)["message"] == title

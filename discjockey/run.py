@@ -586,7 +586,7 @@ def finish_quietly(prep: Prepared, emit: Emit = no_emit, token: CancelToken | No
     if crash is None:
         return code, rep.write_run(prep.paths, prep.log, datetime.now(), code, prep.state)
     path = rep.write_crash(prep.paths, prep.log, datetime.now(), auto_upgrade.STEP, crash, prep.state)
-    emit(RunFinished(code, str(path)))
+    emit(RunFinished(code, str(path), prep.log.kind, crashed=True))
     raise RunCrashed(crash, path) from crash
 
 
@@ -671,7 +671,7 @@ def auto_upgrade_only(paths: Paths, settings: Settings, *, emit: Emit = no_emit,
         path = rep.write_run(paths, log, datetime.now(), code, state)
     else:
         path = rep.write_crash(paths, log, datetime.now(), auto_upgrade.STEP, crash, state)
-    emit(RunFinished(code, str(path)))
+    emit(RunFinished(code, str(path), log.kind, crashed=crash is not None))
     if crash is not None:
         raise RunCrashed(crash, path) from crash
     return PhaseRun(code, path, outcome, tuple(recovered))
@@ -752,7 +752,7 @@ def execute(prep: Prepared, qobuz, *, emit: Emit = no_emit, token: CancelToken |
             path = rep.write_run(paths, prep.log, datetime.now(), code, state)
         else:
             path = rep.write_crash(paths, prep.log, datetime.now(), step, crash, state)
-        emit(RunFinished(code, str(path)))
+        emit(RunFinished(code, str(path), prep.log.kind, crashed=crash is not None))
     if crash is not None:
         raise RunCrashed(crash, path) from crash
     return code, path

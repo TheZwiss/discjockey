@@ -8,10 +8,11 @@ take by `hub.views`, the rules' home). So every emitter keeps its call, no event
 front end words it again. A log written before such a field still reads: the schema does not require it
 (`may_be_absent`).
 `__post_init__` runs on the thread that emits, a download's too, so it only words what it was given: no I/O, no lock.
-Three fields an event cannot know from itself, so its emitter gives them: `Progress.left_text` (how long a download
+Some fields an event cannot know from itself, so its emitter gives them: `Progress.left_text` (how long a download
 still takes comes from its rate, which the `Tracker` measures where the bytes arrive, and one event holds only one
 amount), `ActionStarted.downloads_left` and `ActionFinished.share` (how much is still to do and how far the run is come
-from the run, which the `Executor` counts).
+from the run, which the `Executor` counts), `RunFinished.kind` and `crashed` (what the run was and whether its report
+holds a crash note: whoever filed the report knows).
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
 
-from .models import Action
+from .models import SYNC, Action
 
 STEPS = ("search", "download", "check", "convert", "analyse", "compare")
 
@@ -39,7 +40,8 @@ def _words():
 
 
 def _views():
-    """`hub.views`, for an event that needs one of its rules (a finished song's badge, the minutes downloads take).
+    """`hub.views`, for an event that needs one of its rules (a finished song's badge, the minutes downloads take, how a
+    run ended).
     Imported at the call like `words`: `views` imports most of the engine, which imports this module, and a process that
     only reads events needs none of it."""
     from .hub import views
@@ -299,8 +301,18 @@ class ActionFinished:
 
 @dataclass(frozen=True)
 class RunFinished:
+    """The run is over and its report filed. `kind` is the report's (`models.SYNC`, or `AUTO_UPGRADE_ONLY` for the last
+    phase alone), `crashed` whether it holds a crash note. `title_text`: how the run ended, the headline the filed run
+    has too ("Sync stopped"; `views.run_end`, which says "nothing changed" in its note and not in the title)."""
     exit_code: int  # 0 ok, 1 some tracks failed, 130 stopped
     report_path: str
+    kind: str = field(default=SYNC, metadata={"may_be_absent": True})
+    crashed: bool = field(default=False, metadata={"may_be_absent": True})
+    title_text: str = _own("")
+
+    def __post_init__(self) -> None:
+        state = _views().run_state(self.exit_code, self.crashed)
+        object.__setattr__(self, "title_text", _words().run_end_title(state, self.kind))
 
 
 @dataclass(frozen=True)

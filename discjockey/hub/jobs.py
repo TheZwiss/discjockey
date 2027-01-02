@@ -1199,7 +1199,7 @@ def sync_work(paths: Paths, planned: Mapping[str, tuple[str, str, str]], selecte
                 step = "saving the results"
                 code, report = run.finish_quietly(prep, emit=ctx.emit, token=ctx.token, rekordbox=rekordbox,
                                                   where=where)
-                ctx.emit(ev.RunFinished(code, str(report)))
+                ctx.emit(ev.RunFinished(code, str(report), prep.log.kind))
             else:
                 step = "signing in to Qobuz"
                 qobuz_source = run.open_qobuz(prep)
@@ -1211,11 +1211,12 @@ def sync_work(paths: Paths, planned: Mapping[str, tuple[str, str, str]], selecte
         except Exception as e:
             if problem_of(e)[0] != "crashed":  # a setup problem, offline, ...: not a crash, nothing to file
                 raise
+            log = prep.log if prep else rep.RunLog(started)
             try:
-                report = rep.write_crash(paths, prep.log if prep else rep.RunLog(started), now(), step, e)
+                report = rep.write_crash(paths, log, now(), step, e)
             except OSError:  # reports/ can't be written: the crash itself is what the window shows
                 raise e from None
-            ctx.emit(ev.RunFinished(1, str(report)))
+            ctx.emit(ev.RunFinished(1, str(report), log.kind, crashed=True))
             ctx.failed_result = outcome(1, report)
             raise run.RunCrashed(e, report) from e
         return outcome(code, report)

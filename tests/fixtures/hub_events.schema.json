@@ -414,6 +414,15 @@
         },
         "report_path": {
           "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "crashed": {
+          "type": "boolean"
+        },
+        "title_text": {
+          "type": "string"
         }
       },
       "required": [
