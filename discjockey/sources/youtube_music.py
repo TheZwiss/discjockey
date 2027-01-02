@@ -57,6 +57,8 @@ SETTING_OFF = "Reading your Liked music is off. Turn it on in Settings."
 LIKED_UNREADABLE = ("YouTube Music doesn't show your Liked music. Check that you are signed in to YouTube in your "
                     "browser (Settings, YouTube Premium) and try again.")
 LIKED_PAUSED = "YouTube asked Discjockey to slow down, so your Liked music was not read this time."
+# a run's words for the line it leaves out because the account is paused (`PAUSED_OUT` of the source contract)
+PAUSED_OUT = "Your YouTube account is resting after a warning sign today, so your Liked music was not read this time."
 LIKED_LOGIN = ("Discjockey couldn't read your YouTube login to read your Liked music. Check it in Settings, "
                "YouTube Premium.")
 LIKED_RESTING = "Your YouTube account is resting after a warning sign today. Try reading your Liked music tomorrow."

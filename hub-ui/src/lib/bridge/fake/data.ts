@@ -176,7 +176,7 @@ export const emptyImport = (): FakeImport => ({ folders: [], nextId: 2, unreadab
   questions: [], duplicates: [], deferred: 0, phase: null });
 /** A run as the fake keeps it: its report's rows in the order they came, and what follows from them when it is answered
  *  (`when_text` follows the fake's clock, `lists` and `rest` the covers and the folders of that moment). */
-export type FakeRun = Omit<RunDetail, 'when_text' | 'sync_rest' | 'lists' | 'rest'> & { results: Result[] };
+export type FakeRun = Omit<RunDetail, 'when_text' | 'sync_rest' | 'notes' | 'lists' | 'rest'> & { results: Result[] };
 export type FakePlaylist = { folder: string; link: string; enabled: boolean; info: PlaylistInfo | null };
 export type FakeState = {
   scenario: string;

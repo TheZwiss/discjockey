@@ -7534,6 +7534,50 @@
       ],
       "type": "object"
     },
+    "EndNote": {
+      "additionalProperties": false,
+      "description": "Something the end of a run says in a line of its own, which its numbers can't.",
+      "properties": {
+        "act_text": {
+          "anyOf": [
+            {
+              "const": "Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The button that opens To-do's ready upgrades (`upgrades` only); null for the other notes.",
+          "x-shown": true
+        },
+        "key": {
+          "description": "What the line is about: the Auto-upgrade's own account; an error that names no song; a playlist left unread; upgrades ready in To-do; songs waiting for a service paused after failed requests, or over its daily limit; songs new since the preview; songs checked for a better version; the other songs that wait. `trouble`, `unread`, `paused` and `limit` can stand more than once.",
+          "enum": [
+            "auto_upgrade",
+            "trouble",
+            "unread",
+            "upgrades",
+            "paused",
+            "limit",
+            "new_since",
+            "checked",
+            "waiting"
+          ],
+          "x-shown": false
+        },
+        "text": {
+          "description": "The line.",
+          "type": "string",
+          "x-shown": true
+        }
+      },
+      "required": [
+        "key",
+        "text",
+        "act_text"
+      ],
+      "type": "object"
+    },
     "EndPart": {
       "additionalProperties": false,
       "description": "One block of songs the end of a run shows (a playlist folder, \"Upgraded\", \"Needs you\"), or the rows of a section it only counts.",
@@ -16923,6 +16967,14 @@
           "type": "array",
           "x-shown": true
         },
+        "notes": {
+          "description": "What the numbers can't say, in the screen's order; each song is counted in one note. The upgrades ready and the songs new since the preview are told only by the newest report.",
+          "items": {
+            "$ref": "#/$defs/EndNote"
+          },
+          "type": "array",
+          "x-shown": true
+        },
         "part_labels": {
           "$ref": "#/$defs/RunPartLabels",
           "description": "The titles of the Auto-upgrade parts: the window prints them as they are.",
@@ -17050,6 +17102,7 @@
         "auto_upgrade",
         "lists",
         "rest",
+        "notes",
         "sections",
         "needs_you",
         "for_rekordbox",

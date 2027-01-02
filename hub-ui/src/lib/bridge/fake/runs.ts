@@ -2,7 +2,7 @@
 // `stopped_after`, `still_waiting`, `run_end` and `run_detail`, words.py `run_did_text`, `took_text`, `run_end_title`,
 // `stopped_text` and `waiting_text`; tests/fixtures/parity/sync.json pins them).
 import { minutesLong } from '../../format';
-import type { EndList, EndPart, Result, RunCounts, RunDetail, RunEnd } from '../types';
+import type { EndList, EndNote, EndPart, Result, RunCounts, RunDetail, RunEnd } from '../types';
 import { SERVICE_TITLES } from './accountWords';
 import { REASONS, syncLine } from './checks';
 import { byName, compare } from './library';
@@ -22,9 +22,15 @@ const UNHANDLED_SECTIONS = ['queued', 'upgrade_waits', 'rekordbox_check', 'dropp
 const CHECKED_STATUSES = ['lossless', 'not_lossless', 'fake_lossless'];
 /** As report.QUIET_SECTIONS: rows that say nothing happened. */
 const QUIET_SECTIONS = ['rekordbox_check', 'skipped'];
-/** As views.NOT_TAKEN_UP: the waits a sync today would meet again (report.LEFT_OUT, pacing.LIMIT_WAITS). */
-const NOT_TAKEN_UP = ['left out of this run by you',
-  ...Object.values(SERVICE_TITLES).map((name) => `daily ${name} limit reached`)];
+const LEFT_OUT = 'left out of this run by you';
+const NEW_SINCE_PREVIEW = 'new since the preview, next run';
+/** As pacing.AUTO_STOP_AFTER, and pacing.LIMIT_WAITS and PAUSED_WAITS: why a song waits, and for which service. */
+const AUTO_STOP_AFTER = 3;
+const LIMIT_WAITS = new Map(Object.values(SERVICE_TITLES).map((name) => [`daily ${name} limit reached`, name]));
+const PAUSED_WAITS = new Map(Object.values(SERVICE_TITLES).map((name) =>
+  [`${name} paused after ${AUTO_STOP_AFTER} failed requests in a row`, name]));
+/** As views.NOT_TAKEN_UP: the waits a sync today would meet again. */
+const NOT_TAKEN_UP = [LEFT_OUT, ...LIMIT_WAITS.keys()];
 
 /** `views.run_counts`: what a run did, from its results. The newer counts are of songs, each once; the older three of rows. */
 export function runCounts(results: Partial<Result>[]): RunCounts {
@@ -256,8 +262,65 @@ export function endButton(part: string, r: Result, listed: (part: string) => boo
   return act && listed(part) ? act : null;
 }
 
-/** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text`, `sync_rest`, `lists` and `rest`
- *  are added when it is answered). */
+/** `words.end_notes_text`: `n` the songs (`trouble`: the errors only counted), `name` the service. */
+export function endNotesText(key: EndNote['key'], n: number, name: string | null): string {
+  const many = (one: string, more: string) => (n === 1 ? one : `${countText(n)} ${more}`);
+  if (key === 'trouble') return many("1 more error is in the run's report", "more errors are in the run's report");
+  if (key === 'upgrades') return many('1 upgrade ready to review', 'upgrades ready to review');
+  if (key === 'paused') return `${name} was paused after ${AUTO_STOP_AFTER} failed requests in a row; ${waitingText(n)}`;
+  if (key === 'limit') return `The daily ${name} limit was reached; ${trackCount(n)} ${n === 1 ? 'waits' : 'wait'} for another day`;
+  if (key === 'new_since') {
+    return many('1 new since the check, it waits for the next sync', 'new since the check, they wait for the next sync');
+  }
+  if (key === 'checked') return `${trackCount(n)} checked, nothing better yet`;
+  return waitingText(n);
+}
+
+/** As views.TROUBLE_SHOWN. */
+const TROUBLE_SHOWN = 5;
+
+/** `views.end_notes`: what the numbers of a run's end can't say, each song counted in one note. */
+export function endNotes(results: Partial<Result>[], auto: { line?: string | null } | null, upgrades: number,
+  newest: boolean, stopped = false, unread: string[] = []): EndNote[] {
+  const notes: EndNote[] = [];
+  const note = (key: EndNote['key'], text: string, act_text: EndNote['act_text'] = null) => notes.push({ key, text, act_text });
+  const counted = (key: EndNote['key'], n: number, name: string | null = null, act: EndNote['act_text'] = null) => {
+    if (n) note(key, endNotesText(key, n, name), act);
+  };
+  if (auto?.line) note('auto_upgrade', auto.line);
+  const errors = results.filter((r) => r.section === 'errors' && !r.track_id && r.note).map((r) => r.note!);
+  const shown = errors.length <= TROUBLE_SHOWN ? errors.length : TROUBLE_SHOWN - 1;
+  for (const text of errors.slice(0, shown)) note('trouble', text);
+  counted('trouble', errors.length - shown);
+  for (const said of unread) note('unread', said);
+  if (newest) counted('upgrades', upgrades, null, 'Review');
+
+  const waits = new Map<string, string>();
+  for (const r of results) {
+    if (r.section === 'queued' && r.note !== LEFT_OUT && !waits.has(r.track_id!)) waits.set(r.track_id!, r.note ?? '');
+  }
+  const paused = new Map<string, number>();
+  const limit = new Map<string, number>();
+  const add = (into: Map<string, number>, name: string) => into.set(name, (into.get(name) ?? 0) + 1);
+  let newSince = 0;
+  let waiting = 0;
+  for (const why of waits.values()) {
+    if (LIMIT_WAITS.has(why)) add(limit, LIMIT_WAITS.get(why)!);
+    else if (stopped) continue;
+    else if (PAUSED_WAITS.has(why)) add(paused, PAUSED_WAITS.get(why)!);
+    else if (why === NEW_SINCE_PREVIEW && newest) newSince++;
+    else waiting++;
+  }
+  for (const name of Object.values(SERVICE_TITLES)) counted('paused', paused.get(name) ?? 0, name);
+  for (const name of Object.values(SERVICE_TITLES)) counted('limit', limit.get(name) ?? 0, name);
+  counted('new_since', newSince);
+  counted('checked', new Set(results.filter((r) => r.section === 'checked' && r.track_id).map((r) => r.track_id)).size);
+  counted('waiting', waiting);
+  return notes;
+}
+
+/** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text`, `sync_rest`, `notes`, `lists`
+ *  and `rest` are added when it is answered). */
 export function runDetail(id: string, started: Date, duration_s: number, exit_code: number, results: Result[],
   upgrades_ready: number, auto_upgrade: RunDetail['auto_upgrade'] = null): FakeRun {
   const sections: Record<string, Result[]> = {};

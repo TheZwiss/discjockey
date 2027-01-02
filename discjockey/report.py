@@ -168,6 +168,7 @@ class RunLog:
     auto_upgrade: dict | None = None  # the Auto-upgrade phase's block (auto_upgrade.Outcome.to_dict); None: switch off
     crash_details: str = ""  # the error and its traceback, for a bug report: below the note, never in it
     kind: str = SYNC  # what the run was: a whole sync, or only its Auto-upgrade phase (`sync run --auto-upgrade-only`)
+    unread: list[str] = field(default_factory=list)  # the playlists left unread, as the run said it (`sources.read`)
 
     def add(self, result: Result) -> None:
         self.results.append(result)
@@ -217,6 +218,8 @@ def render_report(log: RunLog, finished: datetime) -> str:
         out += [f"## {CRASHED}", "", log.crashed, ""]
     if line := auto_upgrade_line(log.auto_upgrade):
         out += [line, ""]
+    if log.unread:
+        out += [f"## {UNREAD} ({len(log.unread)})", "", *(f"- {said}" for said in log.unread), ""]
     for key, heading in SECTIONS:
         items = log.section(key)
         if items:
@@ -231,6 +234,7 @@ def render_report(log: RunLog, finished: datetime) -> str:
 
 
 CRASHED = "The sync stopped unexpectedly"
+UNREAD = "Playlists not read this time"
 # plan stage C §3 (binding)
 UPGRADE_BACKUP = "Backup of your rekordbox library from before these upgrades: {id}"
 
@@ -333,6 +337,8 @@ def write_run(paths: Paths, log: RunLog, finished: datetime, exit_code: int, sta
         data["crashed"] = log.crashed
     if log.auto_upgrade is not None:
         data["auto_upgrade"] = log.auto_upgrade
+    if log.unread:
+        data["unread"] = log.unread
     stem.with_suffix(".json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
     return md
 

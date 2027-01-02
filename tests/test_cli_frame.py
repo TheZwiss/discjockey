@@ -862,6 +862,21 @@ def test_a_reports_pages_say_how_the_run_ended_in_words():
     assert "crashed" in everything and "Sync rest" in everything
 
 
+def test_a_reports_notes_are_lines_under_its_head_and_say_nothing_twice():
+    from discjockey.cli.render import layout, report
+    from discjockey.hub import views
+    block = {"done": 2, "refused": 0, "results": []}
+    data = {"started": "2026-10-19T21:47:00", "exit_code": 0, "auto_upgrade": block,
+            "results": [{"section": "checked", "folder": "A", "artist": "X", "title": "a", "track_id": "a",
+                         "note": "no better version found yet"}]}
+    run = views.run_detail("2026-10-19_214700", data, {"tracks": {}, "files": {}}, date(2026, 10, 20))
+    line = run["auto_upgrade"]["line"]
+    blocks = layout.render(report.page({"run": run})).split("\n\n")
+    assert blocks[0].startswith("Run\n")
+    assert blocks[1] == f"Run › Notes\n{line}\n1 track checked, nothing better yet"
+    assert "\n\n".join(blocks).count(line) == 1
+
+
 def test_a_rev_prints_only_with_verbose_in_rows_and_in_table_columns():
     from discjockey.cli.render import generic, layout
     payload = {"rev": "0123456789", "artist": "A",

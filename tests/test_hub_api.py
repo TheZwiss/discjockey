@@ -735,7 +735,13 @@ def test_one_run_reads_its_own_report_file_and_last_the_newest_that_reads(root, 
     opened.clear()
     assert api.run("last")["run"]["run_id"] == "2026-10-19_100000"
     assert opened == ["2026-10-20_100000", "2026-10-19_100000"]
+    # only the newest report tells the upgrades ready; a later one that does not read is still the later one
+    keys = lambda asked: [note["key"] for note in api.run(asked)["run"]["notes"]]
+    assert "upgrades" not in keys("2026-10-19_100000")
+    (root.reports / "2026-10-20_100000.json").unlink()
+    assert "upgrades" in keys("2026-10-19_100000")
     gone = "That run report is not there any more."
+    (root.reports / "2026-10-20_100000.json").write_text("{damaged", encoding="utf-8")
     for asked in ("2026-10-01_100000", "2026-10-20_100000", None):  # no such report; one that does not read
         answer = api.run(asked)
         assert (answer["kind"], answer["message"]) == ("refused", gone)

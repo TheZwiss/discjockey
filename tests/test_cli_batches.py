@@ -3,6 +3,7 @@ built read are in tests/test_cli_golden.py (they run these entries too, on `with
 particular to them: the typed ids of the two batch kinds, newest first with `total`, the items' paths and rekordbox
 part, a bare number refused, and the report ids (`last`, `report:<stamp>`)."""
 import json
+import re
 from datetime import date, datetime
 
 import pytest
@@ -218,7 +219,7 @@ def test_report_show_prints_the_id_once_and_verbose_prints_both_forms(lib, capsy
     stamp = with_report(lib)
     assert cli.main(["report", "show", "last"]) == 0
     text = capsys.readouterr().out
-    assert f"Id              report:{stamp}" in text and "Run id" not in text
+    assert re.search(rf"^Id +report:{stamp}$", text, re.M) and "Run id" not in text
     assert cli.main(["report", "show", "last", "--verbose"]) == 0
     verbose = capsys.readouterr().out
     assert "Run id" in verbose and f"report:{stamp}" in verbose

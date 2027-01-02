@@ -47,7 +47,7 @@ import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, to
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { resultBadge, secondsLeftText, withWords } from './runWords';
-import { endButton, endDetail, endLists, runDetail, syncRest } from './runs';
+import { endButton, endDetail, endLists, endNotes, runDetail, syncRest } from './runs';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -1152,7 +1152,10 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
         return { ...row, detail_text: endDetail(part, row, phase.get(row.track_id!) ?? null, !!t && !t.fileGone && !!pathOf(t)),
           act_text: endButton(part, row, (p) => (p === 'rekordbox' ? !!t?.rekordbox_check : inTodo(row.track_id!, t, asked, s.never))) };
       };
-      return ok({ run: { ...held, when_text: runWhenNow(r.started), sync_rest: syncRest(r, s.runs), sections,
+      // like the hub: To-do's Upgrade ready songs, and whether this is still the newest run (the fake files syncs only)
+      const ready = s.tracks.filter((t) => !t.hidden && todoListed(t, asked, s.never) && todoGroup(t) === 'upgrade_ready').length;
+      const notes = endNotes(r.results, r.auto_upgrade, ready, !s.runs.some((x) => x.run_id > r.run_id), r.end.state === 'stopped');
+      return ok({ run: { ...held, when_text: runWhenNow(r.started), sync_rest: syncRest(r, s.runs), notes, sections,
         needs_you: r.needs_you.map(shown), queued: r.sections.queued?.length ?? 0, folder_order: order, rest,
         lists: lists.map((l) => ({ ...l, parts: l.parts.map((p) => ({ ...p,
           rows: p.rows.map((x) => endRow(l.key === 'auto_upgrade' ? p.key : l.key, x)) })) })) } });

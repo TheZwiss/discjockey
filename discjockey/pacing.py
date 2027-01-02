@@ -29,8 +29,16 @@ def limit_wait(name: str) -> str:
     return f"daily {name} limit reached"
 
 
-# The one wait that a sync today would meet again (a paused service is tried again by the next sync)
-LIMIT_WAITS = frozenset(limit_wait(name) for name in SERVICE_NAMES.values())
+def paused_wait(name: str) -> str:
+    """Why a song waits when the service `name` is paused after failed requests in a row: the note of its `queued` row."""
+    return f"{name} paused after {AUTO_STOP_AFTER} failed requests in a row"
+
+
+# A run's report holds only those two sentences of why a song waits, so they are also how it is told apart later: each
+# sentence and its service's name, in `SERVICE_NAMES`' order. The limit is the one wait that a sync today would meet
+# again (a paused service is tried again by the next sync)
+LIMIT_WAITS = {limit_wait(name): name for name in SERVICE_NAMES.values()}
+PAUSED_WAITS = {paused_wait(name): name for name in SERVICE_NAMES.values()}
 
 
 def usage(state: dict, service: str = "qobuz") -> dict:
@@ -128,7 +136,7 @@ class Budget:
 
     def why_exhausted(self) -> str:
         if self.stopped:
-            return f"{self.name} paused after {AUTO_STOP_AFTER} failed requests in a row"
+            return paused_wait(self.name)
         return limit_wait(self.name)
 
     def count(self) -> None:

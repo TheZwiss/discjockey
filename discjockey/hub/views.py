@@ -24,10 +24,10 @@ from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
                       AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
                       PlaylistRecord, Question, WatchedFolder, file_missing, is_own, rev as record_rev, split_token, track_link as key_link)
-from ..pacing import KEEP_SIGNALS, LIMIT_WAITS, Budget, streak_stopped
+from ..pacing import KEEP_SIGNALS, LIMIT_WAITS, PAUSED_WAITS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
 from ..quality import quality_line
-from ..report import (CRASH_MESSAGE, DONE_SECTIONS, LEFT_OUT, PART_LABELS, PLAN_LABELS,
+from ..report import (CRASH_MESSAGE, DONE_SECTIONS, LEFT_OUT, NEW_SINCE_PREVIEW, PART_LABELS, PLAN_LABELS,
                       PROBLEM_SECTIONS, QUIET_SECTIONS, SECTIONS, SYNC, UNHANDLED_SECTIONS, auto_upgrade_line, check_text,
                       result_folder)
 from ..settings import MAX_EXTRA, SCOPE_KINDS, Settings
@@ -465,7 +465,7 @@ def stopped_after(results: Sequence[Mapping]) -> int:
 
 
 # the waits a sync today would meet again: left out by the user's choice, or over a service's daily limit
-NOT_TAKEN_UP = frozenset({LEFT_OUT}) | LIMIT_WAITS
+NOT_TAKEN_UP = frozenset({LEFT_OUT, *LIMIT_WAITS})
 
 
 def still_waiting(results: Sequence[Mapping]) -> int:
@@ -637,18 +637,81 @@ def end_button(part: str, row: Mapping, state: dict, held: Collection[str]) -> s
     return act if listed else None
 
 
+# how many errors without a song the end screen says one by one; with more, the last of them is a count of the rest
+TROUBLE_SHOWN = 5
+
+
+def end_notes(results: Sequence[Mapping], auto: Mapping | None, upgrades: int, newest: bool, stopped: bool = False,
+              unread: Sequence[str] = ()) -> list[dict]:
+    """What the numbers of a run's end can't say (the shape `EndNote`), in the screen's order: the Auto-upgrade's line;
+    what went wrong (errors that name no song, the playlists left unread: `unread`, as the run said it); the upgrades
+    To-do has ready (`upgrades`, how many now); and the songs that wait or were only checked. A song is counted in one
+    note. `newest`: this is the newest report, which alone tells the upgrades and the songs new since the preview; in an
+    older run the latter wait like any other. A stopped run's own note already counts what the next sync takes up
+    (`run_end`), so of the songs that wait only those over a daily limit are told here."""
+    notes: list[dict] = []
+
+    def note(key: str, text: str, act: str | None = None) -> None:
+        notes.append({"key": key, "text": text, "act_text": act})
+
+    def counted(key: str, n: int, name: str | None = None, act: str | None = None) -> None:
+        if n:
+            note(key, words.end_notes_text(key, n, name), act)
+
+    if line := (auto or {}).get("line"):
+        note("auto_upgrade", line)
+    errors = [r["note"] for r in results if r.get("section") == "errors" and not r.get("track_id") and r.get("note")]
+    shown = len(errors) if len(errors) <= TROUBLE_SHOWN else TROUBLE_SHOWN - 1
+    for text in errors[:shown]:
+        note("trouble", text)
+    counted("trouble", len(errors) - shown)
+    for said in unread:
+        note("unread", said)
+    if newest:
+        counted("upgrades", upgrades, act=words.END_REVIEW)
+
+    # why each song waits is its `queued` row's note; those the user left out are not news to them
+    waits: dict[str, str] = {}
+    for r in results:
+        if r.get("section") == "queued" and r.get("note") != LEFT_OUT:
+            waits.setdefault(r["track_id"], r.get("note"))
+    paused, limit = Counter(), Counter()
+    new_since = waiting = 0
+    for why in waits.values():
+        if why in LIMIT_WAITS:
+            limit[LIMIT_WAITS[why]] += 1
+        elif stopped:
+            continue
+        elif why in PAUSED_WAITS:
+            paused[PAUSED_WAITS[why]] += 1
+        elif why == NEW_SINCE_PREVIEW and newest:
+            new_since += 1
+        else:
+            waiting += 1
+    for name in SERVICE_NAMES.values():
+        counted("paused", paused[name], name)
+    for name in SERVICE_NAMES.values():
+        counted("limit", limit[name], name)
+    counted("new_since", new_since)
+    counted("checked", len({r["track_id"] for r in results if r.get("section") == "checked" and r.get("track_id")}))
+    counted("waiting", waiting)
+    return notes
+
+
 def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | None = None,
                folder_order: list[str] | None = None, synced_since: Callable[[], bool] = lambda: False,
-               folder_there: Callable[[str], bool] = lambda path: True, held: Collection[str] = ()) -> dict:
+               folder_there: Callable[[str], bool] = lambda path: True, held: Collection[str] = (),
+               newest: bool = True) -> dict:
     """The end screen of a run: totals, its lists and the rows it only counts (`end_lists`), what changed for rekordbox,
     upgrades waiting. Every row that is shown one by one (not the tracks still waiting, not those of `rest`) gets its
     `badge`, and its `cover_url` with `cover`; `folder_order`: the playlist folders in playlists.txt order, for the
     groups; `folder_there`: whether a folder of the music folder is on the disk. `section_labels`: the report's own title
     of every section (`report.SECTIONS`) and `part_labels` the titles of the Auto-upgrade parts that hold more than one
     section (`report.PART_LABELS`), so the window prints the engine's words. `said`: a crashed run's problem, in the
-    words of its job's end. `synced_since`: whether a sync ran after this run, asked only when the rest of a stopped
-    one could be offered (`sync_rest`). Each row of the lists has its line (`detail_text`) and its button (`act_text`);
-    `held`: the songs an open question waits on (`held_songs`), which To-do lists."""
+    words of its job's end. `notes`: `end_notes`; `newest`: no report is filed after this run's. `synced_since`: whether
+    a sync ran after this run, asked only when the rest of a stopped one could be offered (`sync_rest`). Each row of the
+    lists has its line (`detail_text`) and its button (`act_text`); `held`: the songs an open question waits on
+    (`held_songs`), which To-do lists."""
     def shown(r: dict) -> dict:
         if not r.get("track_id") or r.get("section") == "queued":
             return r
@@ -681,9 +744,12 @@ def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | N
         for part in found["parts"]:
             kind = part["key"] if found["key"] == "auto_upgrade" else found["key"]
             part["rows"] = [end_row(kind, r) for r in part["rows"]]
-    return {**summary, "lists": lists, "rest": rest, "sections": sections, "needs_you": needs,
+    stopped = summary["end"]["state"] == "stopped"
+    notes = end_notes(raw, summary["auto_upgrade"], len(upgrade_ready_keys(state, held)), newest, stopped,
+                      data.get("unread") or ())
+    return {**summary, "lists": lists, "rest": rest, "notes": notes, "sections": sections, "needs_you": needs,
             "said": words.problem_words("crashed", CRASH_MESSAGE, None) if data.get("crashed") else None,
-            "sync_rest": summary["end"]["state"] == "stopped" and still_waiting(results) > 0 and not synced_since(),
+            "sync_rest": stopped and still_waiting(results) > 0 and not synced_since(),
             "for_rekordbox": {"new_files": len(new_files), "folders": folders},
             "upgrades_ready": sum(1 for e in state["tracks"].values() if e.get("upgrade") and e.get("in_playlists")),
             "report_md": f"reports/{run_id}.md", "queued": len(sections.get("queued", [])),

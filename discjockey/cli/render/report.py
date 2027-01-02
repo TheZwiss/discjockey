@@ -4,6 +4,9 @@ note), the report's id is printed once and a row's badge by its words alone. The
 (`run_id`, the file's stem) and as the id commands take (`id`, `report:<stamp>`); the page keeps `id`. A badge's colour
 and picture and a row's cover are how the window draws it, and `sync_rest` its button.
 
+A run's `notes` are plain lines under its head; what one of them says is not said a second time above (the
+Auto-upgrade's line, the upgrades ready).
+
 A run's rows (`lists` and `rest`) are a section each part, headed by its title and count, with the folder Show in Finder
 opens. A row says one line, its note (the whole sentence); where it has none, the window's short line (`detail_text`)
 unless the row's folder or badge says that already. The window's button (`act_text`) is the column "To do". What says
@@ -21,7 +24,8 @@ HIDDEN = ("run_id",  # the same fact as `id`, without its kind
           "sync_rest",  # the window's button; the note says what waits
           # said by the parts of `lists` and `rest`: the rows again, their headings' words and order, their counts
           "sections", "needs_you", "section_labels", "part_labels", "folder_order", "queued", "for_rekordbox",
-          "lists", "rest")  # printed by `_parts`
+          "upgrades_ready",  # the window's count; a note says what To-do has ready
+          "lists", "rest", "notes")  # printed by `_parts` and `page`
 BADGE_DRAWING = ("tone", "quality", "picture")  # a person reads the badge's `text` and `line_text`
 
 
@@ -65,6 +69,8 @@ def _run(run: Mapping) -> dict:
     for key, value in run.items():
         if key == "end":
             out.update(_ended(run))
+        elif key == "auto_upgrade" and value:
+            out[key] = {k: v for k, v in value.items() if k != "line"}  # a note
         elif key not in HIDDEN:
             out[key] = value
     return out
@@ -85,5 +91,7 @@ def page(payload: Mapping, *, message: str | None = None, verbose: bool = False,
     page = generic.page({key: _shown(value) for key, value in payload.items()}, message=message, limit=limit,
                         offset=offset)
     if run := payload.get("run"):
+        if notes := run.get("notes"):  # under the run's head, the page's first section
+            page.sections.insert(1, Section("Run › Notes", lines=[note["text"] for note in notes]))
         page.sections += _parts(run, limit, offset)
     return page

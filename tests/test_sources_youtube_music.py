@@ -789,16 +789,20 @@ def test_sources_read_leaves_out_an_off_or_paused_liked_music_line(liked, paths)
 
     liked.calls.clear()
     liked.created.clear()
-    got = sources.read(paths, lines, paused=frozenset({"youtube"}))
+    unread, messages = [], []
+    got = sources.read(paths, lines, paused=frozenset({"youtube"}), emit=messages.append, unread=unread)
     assert [fp.line for fp in got] == [ALBUM_LINE]
+    said = f"{LM_LINE.folder}: {source.PAUSED_OUT}"
+    assert unread == [(LM_LINE, said)] and [m.text for m in messages if getattr(m, "level", "") == "warning"] == [said]
     assert [url.split("list=")[1] for url, *_ in liked.calls] == [ALBUM_ID]
     assert all("cookiesfrombrowser" not in o for o in liked.created)
 
     set_liked_music(paths, on=False)
     liked.calls.clear()
     liked.created.clear()
-    got = sources.read(paths, [LM_LINE])  # only that line: no reader is even opened
-    assert got == [] and liked.calls == [] and liked.created == []
+    unread = []
+    got = sources.read(paths, [LM_LINE], unread=unread)  # only that line: no reader is even opened
+    assert got == [] and unread == [] and liked.calls == [] and liked.created == []
 
 
 def test_the_reader_itself_never_asks_liked_music_while_the_account_is_paused(liked, paths):

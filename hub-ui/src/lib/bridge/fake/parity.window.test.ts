@@ -46,6 +46,9 @@ const ENGINE_ONLY_FNS = new Set([
   // a run's rows in the end screen's lists (V6.7/V6.8, E7d3a): `groupByFolder` and `autoRows` make only parts of it, by
   // other rules (a song with two problems twice); W7d1 reads the engine's lists in their place
   'end_lists',
+  // what a run's numbers can't say (V6.7/V6.8, E7d4b): `endModel`'s notes count other things (a song new since the
+  // preview twice, no paused service, no daily limit, no error without a song); W7d1 reads the engine's `notes`
+  'end_notes', 'end_notes_text',
   // what a window that opens in the middle of a job is given (V6.7/V6.8, E7c2b): the engine drops what no longer
   // stands; the window has no such rule of its own, its reducer keeps the state it watched
   'last_events',

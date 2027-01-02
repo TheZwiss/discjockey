@@ -510,6 +510,20 @@ says was refused). `placed`: `placed_missing`. `other`: every other section with
 `rekordbox`: every open check. `rest`: `checked`, `queued`, `skipped`, `recovered` and every row that names no song,
 one part a section, without cover and badge. `sections`, `needs_you`, `for_rekordbox`, `folder_order`, `queued`,
 `upgrades_ready`, `section_labels` and `part_labels` stay until the window reads the lists.
+`RunDetail.notes` (`views.end_notes`, `EndNote {key, text, act_text}`) is what the numbers can't say, in this order:
+`auto_upgrade` (the block's `line`), `trouble` (the note of each `errors` row that names no song; past five, four and a
+count of the rest), `unread` (each playlist the run left unread, as the report's `unread` holds it), `upgrades` (the
+songs of To-do's Upgrade ready list; `act_text` "Review" opens them), `paused` and `limit` (one a service: songs
+waiting because it was paused after failed requests, or was over its daily limit), `new_since` (songs new since the
+preview), `checked` (songs checked for a better version) and `waiting` (the other songs the next sync takes up). A
+waiting song is told apart by the note of its `queued` row and counted in one note; those the user left out are in none.
+`upgrades` and `new_since` stand only in the newest report, which the files' names tell without reading one (an older
+run's new songs count under `waiting`). A
+stopped run has no `paused`, `new_since` or `waiting`: its `end.note_text` counts those songs.
+The report's `.json` has `unread` (a list of lines, "<folder>: <why>", absent when every playlist was read) and its
+`.md` the section "Playlists not read this time". A run leaves a playlist unread, and goes on, when its account is
+paused today or the read met a warning sign (today only YouTube Music's Liked music); a Liked music line that is switched
+off in Settings is the user's choice and is not listed.
 Every row of `lists`, `sections` and `needs_you` with a `track_id` except `queued` carries `cover_url` (the file's own cover, else Spotify's, else null) and
 `badge` (`ResultBadge`, `views.result_badge`: `tone` and `quality` for the colour, `text`, `line_text`, and `picture`,
 the `which` of `spectrum` for the line's file, null without one); both are made when the run is read, the report holds
@@ -638,7 +652,7 @@ playlists is called {name}.", "A place in your playlists goes from 1 to {n}.", â
 nobody read is `bad_args` (`usage`) with the same `next`, one whose playlist is read takes its suggested folder.
 Only with `read_unread` (the window sends `true`): a running sync refuses the preview (`sync_running`), and a switched-on
 line whose playlist was not read yet is read once, through its own service's reader; a service that
-isn't connected, or a playlist its service won't show, is skipped without an error (that line then counts as unread). A Liked music line while the choice is off or the YouTube account is paused is not read either.
+isn't connected, or a playlist its service won't show, is skipped without an error (that line then counts as unread). A Liked music line while the choice is off or the YouTube account is paused is not read either; for the paused account the read says so (a warning, and in a run's report).
 Without `read_unread` nothing goes to the network and library.db is not written: an unread line is in `unknown`, and `next`
 holds `playlist check <link>` for each. With `op` (and no `lines`) and no `problem`, `next` then ends with the line that makes the
 change (`playlist â€¦ --if-version <version>`, the version the preview read; with `tidy`, two lines: `--files move` and `--files leave`),

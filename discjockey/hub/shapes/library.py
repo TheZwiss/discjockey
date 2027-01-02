@@ -222,6 +222,20 @@ class RunPartLabels(TypedDict):
 
 
 @shape
+class EndNote(TypedDict):
+    """Something the end of a run says in a line of its own, which its numbers can't."""
+    key: Annotated[Literal["auto_upgrade", "trouble", "unread", "upgrades", "paused", "limit", "new_since", "checked",
+                           "waiting"], F(
+        "What the line is about: the Auto-upgrade's own account; an error that names no song; a playlist left unread; "
+        "upgrades ready in To-do; songs waiting for a service paused after failed requests, or over its daily limit; "
+        "songs new since the preview; songs checked for a better version; the other songs that wait. `trouble`, "
+        "`unread`, `paused` and `limit` can stand more than once.", shown=False)]
+    text: Annotated[str, F("The line.")]
+    act_text: Annotated[Literal["Review"] | None, F(
+        "The button that opens To-do's ready upgrades (`upgrades` only); null for the other notes.")]
+
+
+@shape
 class RunDetail(RunSummary):
     """The end screen of a run: its summary, the lists it shows (`lists`) and the rows it only counts (`rest`), which
     together hold every row of the report once, what changed for rekordbox and the upgrades waiting. Every row with a
@@ -229,6 +243,9 @@ class RunDetail(RunSummary):
     lists: Annotated[list[EndList], F("The lists the end screen shows, in its order; one with no song is left out.")]
     rest: Annotated[list[EndPart], F("The rows it only counts, one part a section: `checked`, `queued`, `skipped`, "
                                      "`recovered`, and the rows that name no song. No covers, no badges.")]
+    notes: Annotated[list[EndNote], F(
+        "What the numbers can't say, in the screen's order; each song is counted in one note. The upgrades ready and "
+        "the songs new since the preview are told only by the newest report.")]
     sections: Annotated[dict[str, list[Result]], F("The report's rows by section (`report.SECTIONS`).")]
     needs_you: Annotated[list[Result], F("The rows that need the user.")]
     for_rekordbox: Annotated[RunDetailForRekordbox, F("What changed for rekordbox.")]

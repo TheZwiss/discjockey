@@ -116,18 +116,20 @@ def prepare(paths: Paths, *, read_only: bool = False, emit: Emit = no_emit,
         raise SetupProblem(str(e), "config_invalid") from None
     emit(Message("info", f"{words.READING}..."))
     signs: list[tuple[str, str, str]] = []  # warning signs a login-using read met (Liked music), recorded below
-    unread: list[PlaylistLine] = []  # lines not read because of a pause: like a failed read, their songs stay in
+    left: list[tuple[PlaylistLine, str]] = []  # lines not read because of a pause, each with what was said of it
     read_started = datetime.now()
     try:
         fetched = sources.read(paths, lines, emit=emit, token=token, want_info=want_info,
                                paused=paused_now(paths, state, date.today()),
-                               on_signal=lambda *sign: signs.append(sign), unread=unread)
+                               on_signal=lambda *sign: signs.append(sign), unread=left)
     except sources.SourceError as e:
         raise SetupProblem(str(e), e.kind, e.service) from None
     finally:
         if signs:
             state = record_signs(paths, state, signs, lock, read_only)
     token.check()  # a read stopped meanwhile (a slow request answered late) stores nothing
+    unread = [line for line, _ in left]  # like a failed read, their songs stay in
+    log.unread = [said for _, said in left]
     read_id = store_read(paths, StoredRead("sync", read_started, fetched, lines, [line.ref for line in unread]),
                          keep=_listed_refs(paths))
     for fp in fetched:

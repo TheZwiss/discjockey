@@ -15,7 +15,7 @@ from batch_helpers import Lib, make_lib, needs_ffmpeg, prepared, services
 from discjockey import auto_upgrade, batches, db, library, run
 from discjockey.hub import views
 from discjockey.pacing import Budget
-from discjockey.sources import spotify
+from discjockey.sources import spotify, youtube_music
 from discjockey.acquire import AcquireResult, Ready
 from discjockey.events import (
     AccountUsage, ActionFinished, ActionStarted, BatchProgress, Cancelled, CancelToken, Message, ReadingPlaylist, Result,
@@ -1095,6 +1095,7 @@ def test_a_run_with_liked_music_off_finishes_without_a_problem_and_keeps_its_fil
     assert (liked.root / LM_FILE).read_bytes() == b"audio"
     assert prep.state["tracks"][LM_KEY]["path"] == LM_FILE
     assert not any(isinstance(e, Message) and e.level == "warning" for e in events)
+    assert prep.log.unread == []  # the person's own choice: the report says nothing of it
     assert LM_KEY in prep.plan.dropped and prep.state["tracks"][LM_KEY]["in_playlists"] is False  # acts as an #off# line
 
 
@@ -1114,10 +1115,24 @@ def test_a_run_never_reads_liked_music_while_the_youtube_account_is_paused(liked
     state = library.load_state(liked)
     pacing.record_signal(state, "auto_stop", "3 requests failed", datetime.now(), "youtube")
     save_state(liked, state)
-    prep = run.prepare(liked)
+    events = []
+    prep = run.prepare(liked, emit=events.append)
     assert LikedYDL.created == [] and LikedYDL.requested == []
     assert [fp.line.folder for fp in prep.fetched] == ["Hard_Bounce"]
+    said = f"Liked_music: {youtube_music.PAUSED_OUT}"
+    assert Message("warning", said) in events and prep.log.unread == [said]
+    report = run.finish_quietly(prep)[1]  # the run's report keeps it
+    assert said in report.read_text() and json.loads(report.with_suffix(".json").read_text())["unread"] == [said]
     assert (liked.root / LM_FILE).exists() and prep.state["tracks"][LM_KEY]["path"] == LM_FILE
+
+
+def test_a_run_says_in_its_report_that_youtube_asked_it_to_leave_liked_music(liked):
+    set_liked(liked)
+    LikedYDL.error = Exception("Sign in to confirm you're not a bot")
+    events = []
+    prep = run.prepare(liked, emit=events.append)
+    said = f"Liked_music: {youtube_music.LIKED_PAUSED}"
+    assert Message("warning", said) in events and prep.log.unread == [said]
     assert_kept_like_a_failed_read(prep)
 
 

@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
-from . import convert, missing, ops, playlist_words, rbstep, rename, report, scanner
+from . import convert, missing, ops, pacing, playlist_words, rbstep, rename, report, scanner
 from .accounts import SERVICE_NAMES as SERVICE_TITLES  # where a panel or row names a source: the one list of names
 from .hub.outcomes import LIBRARY_JOB, PLAN_OUTDATED, person_step
 from .hub.shapes.common import ProblemAction, ProblemWords, TextPart
@@ -2409,6 +2409,26 @@ def end_detail(part: str, row: Mapping, auto: Mapping | None, has_file: bool) ->
     if part == "other":
         return other_detail(row, has_file)
     return row.get("note") or None  # added, placed, rekordbox
+
+
+def end_notes_text(key: str, n: int, name: str | None) -> str:
+    """A note of the end screen of a run (`views.end_notes`, shape `EndNote`), by its `key`: `n` the songs it is about
+    (`trouble`: the errors it only counts), `name` the service of a pause or a daily limit. The other notes are said in
+    the words of the report: the Auto-upgrade's line, an error's note, what was said of a playlist left unread."""
+    if key == "trouble":
+        return plural(n, "1 more error is in the run's report", "{n:,} more errors are in the run's report")
+    if key == "upgrades":
+        return plural(n, "1 upgrade ready to review", "{n:,} upgrades ready to review")
+    if key == "paused":
+        return f"{name} was paused after {pacing.AUTO_STOP_AFTER} failed requests in a row; {waiting_text(n)}"
+    if key == "limit":
+        return f"The daily {name} limit was reached; {tracks_count(n)} {'waits' if n == 1 else 'wait'} for another day"
+    if key == "new_since":
+        return plural(n, "1 new since the check, it waits for the next sync",
+                      "{n:,} new since the check, they wait for the next sync")
+    if key == "checked":
+        return f"{tracks_count(n)} checked, nothing better yet"
+    return waiting_text(n)  # "waiting"
 
 
 def section_title(section: str) -> str:

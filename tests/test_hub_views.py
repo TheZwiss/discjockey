@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from discjockey import models, report, words
+from discjockey import accounts, models, pacing, report, words
 from discjockey.hub import actions, views
 from discjockey.rekordbox.master import Status
 from discjockey.models import (Action, BatchResult, BatchRow, FetchedPlaylist, MoveRow, Plan, PlannedMove, PlaylistInfo,
@@ -21,6 +21,7 @@ from discjockey.playlists_file import Loaded, Row
 from discjockey import tidy
 from discjockey.tidy import rename_offer
 from discjockey.run import Prepared
+from discjockey.library import empty_state
 from discjockey.settings import Account, Settings
 
 TODAY = date(2026, 10, 20)
@@ -483,6 +484,34 @@ def test_the_rest_of_a_stopped_run_is_offered_until_a_sync_has_run_since():
     for code, rows in ((0, [waiting]), (130, []), (130, [{**waiting, "note": "left out of this run by you"}])):
         assert offered(code, rows) is False
     assert len(asked) == 2  # nothing else is looked at where nothing waits
+
+
+def test_the_upgrades_ready_and_the_songs_new_since_the_preview_are_told_by_the_newest_report_alone():
+    upgrade = {"file": "Upgrades ready/A/x.aiff", "alignment": {"result": "exact"}}
+    st = state(u=e("not_lossless", upgrade=upgrade), q=e("not_lossless", upgrade=upgrade),
+               h=e("not_lossless", upgrade=upgrade, hidden=True))
+
+    def notes(newest, results):
+        d = views.run_detail("x", {"exit_code": 0, "results": results}, st, TODAY, newest=newest)
+        return [(n["key"], n["text"], n["act_text"]) for n in d["notes"]]
+
+    rows = [{"section": "queued", "track_id": "t1", "note": report.NEW_SINCE_PREVIEW}]
+    assert notes(True, rows) == [("upgrades", "2 upgrades ready to review", "Review"),
+                                 ("new_since", "1 new since the check, it waits for the next sync", None)]
+    assert notes(False, rows) == [("waiting", "1 track waits for the next sync", None)]
+    st["tracks"] = {"h": st["tracks"]["h"]}  # only a hidden one is left: To-do has none ready
+    assert notes(True, []) == []
+
+
+@pytest.mark.parametrize("service", ["qobuz", "youtube", "soundcloud"])
+def test_the_notes_know_a_wait_by_the_sentence_the_budget_wrote(service):
+    budget = pacing.Budget(empty_state(), lambda: None, Settings(), service=service)
+    name = accounts.SERVICE_NAMES[service]
+    rows = [{"section": "queued", "track_id": "t1", "note": budget.why_exhausted()}]
+    budget.stopped = True
+    rows.append({"section": "queued", "track_id": "t2", "note": budget.why_exhausted()})
+    assert [(n["key"], name in n["text"]) for n in views.end_notes(rows, None, 0, True)] == [
+        ("paused", True), ("limit", True)]
 
 
 @pytest.mark.parametrize("finished, seconds, text", [

@@ -671,7 +671,8 @@ After every run, Discjockey writes a report to `.discjockey/reports/` in your mu
 summary. Each section of the report says what happened: new lossless tracks, new tracks
 that are not lossless, fake lossless, lossless versions found and waiting for you, moved, no
 longer in any playlist, not found anywhere, waiting for the next run (the Qobuz limit was
-reached), and errors (tried again next run).
+reached), and errors (tried again next run). It also names a playlist the run had to leave
+unread, such as your Liked music while your YouTube account is resting.
 
 `.discjockey/not_lossless.md` lists every track that isn't lossless yet, with buy links.
 If you buy one, save it under the exact name shown (as `.wav` or `.aiff`) in its folder. The
@@ -960,7 +961,7 @@ remove it.
 
 Reading your **Liked music** signs in to YouTube with your browser's login.
 Many reads in a row can set off YouTube's bot check. Discjockey then leaves Liked music unread until tomorrow; its
-songs stay where they are. With YouTube Premium it also pauses YouTube downloads for the rest of the day (Download
+songs stay where they are, and the run's report says so. With YouTube Premium it also pauses YouTube downloads for the rest of the day (Download
 limits shows the warning sign). Leave the setting off, or read it rarely, if that worries you.
 
 ## Licence

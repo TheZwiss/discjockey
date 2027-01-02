@@ -313,3 +313,14 @@ def test_the_json_carries_the_block_only_when_the_phase_ran(tmp_path):
     assert data["auto_upgrade"] == block(done=1)
     assert [s for s, _ in SECTIONS].index("upgraded") == [s for s, _ in SECTIONS].index("added_new") + 1
     assert [s for s, _ in SECTIONS].index("upgrade_waits") == [s for s, _ in SECTIONS].index("upgraded") + 1
+
+
+def test_a_playlist_left_unread_is_a_line_and_a_field_of_the_report(tmp_path):
+    paths = Paths(tmp_path, support=tmp_path / ".support")
+    log = RunLog(STARTED, unread=["Liked_music: not read this time."])
+    md = write_run(paths, log, FINISHED, 0)
+    assert "## Playlists not read this time (1)\n\n- Liked_music: not read this time.\n" in md.read_text()
+    assert json.loads(md.with_suffix(".json").read_text())["unread"] == ["Liked_music: not read this time."]
+    log.unread = []
+    md = write_run(paths, log, FINISHED, 0)
+    assert "not read" not in md.read_text() and "unread" not in json.loads(md.with_suffix(".json").read_text())

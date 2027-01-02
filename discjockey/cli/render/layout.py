@@ -30,6 +30,7 @@ class Section:
     rows: list[Row] = field(default_factory=list)
     table: Table | None = None
     lead: str | None = None  # a line under the heading (a group's hint)
+    lines: list[str] = field(default_factory=list)  # whole sentences, one a line
 
 
 @dataclass
@@ -65,6 +66,7 @@ def render(page: Page, *, color: bool = False) -> str:
         lines = [section.heading] if section.heading else []
         if section.lead:
             lines.append(section.lead)
+        lines += section.lines
         if section.rows:
             width = max(len(r.label) for r in section.rows)
             lines += [f"{r.label.ljust(width)}  {r.value}".rstrip() for r in section.rows]

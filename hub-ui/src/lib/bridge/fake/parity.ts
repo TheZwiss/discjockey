@@ -44,7 +44,7 @@ import { howMany } from './plan';
 import { doneShare, fromText, jobLine, lengthCheckText, progressText, readingText, resultBadge, runPosition,
   secondsLeftText, songStart, stepWords, usageText } from './runWords';
 import { noteLine, startNotes } from './auto';
-import { endDetail, endLists, runCounts, runDidText, runEnd, stoppedAfter, stoppedText, tookText, waitingText } from './runs';
+import { endDetail, endLists, endNotes, endNotesText, runCounts, runDidText, runEnd, stoppedAfter, stoppedText, tookText, waitingText } from './runs';
 import { blocksOf } from './console';
 import type { Money } from './limitsWords';
 import { sourceHowWords } from '../../copy';
@@ -113,6 +113,9 @@ export const PARITY: Record<string, (...args: any[]) => unknown> = {
   },
   // the line under a song's name on the end screen (V6.7/V6.8, E7d4a)
   end_detail: endDetail,
+  // what the numbers of a run's end can't say (V6.7/V6.8, E7d4b)
+  end_notes: endNotes,
+  end_notes_text: endNotesText,
   run_did_text: runDidText,
   stopped_after: stoppedAfter,
   took_text: tookText,

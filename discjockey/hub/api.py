@@ -2085,7 +2085,8 @@ class HubApi:
                                         folder_order=self._folders(),
                                         synced_since=functools.partial(self._synced_since, text),
                                         folder_there=lambda rel: (self._paths.root / rel).is_dir(),
-                                        held=self._held(state, prep))}
+                                        held=self._held(state, prep),
+                                        newest=all(f.stem <= text for f in self._report_files()))}
 
     @bridge
     def spectrum(self, track_id: str, which: str = "current") -> dict:

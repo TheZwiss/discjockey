@@ -2562,6 +2562,20 @@ export type RunPartLabels = {
   /** The title of the refused part. */
   refused: string;
 };
+/** Something the end of a run says in a line of its own, which its numbers can't. */
+export type EndNote = {
+  /**
+   * What the line is about: the Auto-upgrade's own account; an error that names no song; a playlist left
+   * unread; upgrades ready in To-do; songs waiting for a service paused after failed requests, or over its
+   * daily limit; songs new since the preview; songs checked for a better version; the other songs that wait.
+   * `trouble`, `unread`, `paused` and `limit` can stand more than once.
+   */
+  key: 'auto_upgrade' | 'trouble' | 'unread' | 'upgrades' | 'paused' | 'limit' | 'new_since' | 'checked' | 'waiting';
+  /** The line. */
+  text: string;
+  /** The button that opens To-do's ready upgrades (`upgrades` only); null for the other notes. */
+  act_text: 'Review' | null;
+};
 /**
  * The end screen of a run: its summary, the lists it shows (`lists`) and the rows it only counts (`rest`),
  * which together hold every row of the report once, what changed for rekordbox and the upgrades waiting. Every
@@ -2575,6 +2589,11 @@ export type RunDetail = RunSummary & {
    * that name no song. No covers, no badges.
    */
   rest: EndPart[];
+  /**
+   * What the numbers can't say, in the screen's order; each song is counted in one note. The upgrades ready
+   * and the songs new since the preview are told only by the newest report.
+   */
+  notes: EndNote[];
   /** The report's rows by section (`report.SECTIONS`). */
   sections: Record<string, Result[]>;
   /** The rows that need the user. */
