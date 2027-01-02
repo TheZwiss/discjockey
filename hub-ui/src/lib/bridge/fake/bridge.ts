@@ -943,6 +943,7 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
           return { folder: pl.folder, tracks: ts.length, by_quality: byQuality(ts),
             lossless_share: ts.length ? round4(ts.filter((t) => qualityOf(t) === 'lossless').length / ts.length) : null };
         }),
+        folders_text: playlistsCount(s.playlists.length),
         last_runs: s.runs.slice(0, 30).map(summary), has_more_runs: s.runs.length > 30,
         next_checks: p.counts.weekly_checks,
         empty: !setupOf(s).complete ? 'not_set_up' : !s.playlists.length ? 'no_playlists' : null,

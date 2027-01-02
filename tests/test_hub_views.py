@@ -194,6 +194,49 @@ def test_sync_preview_says_why_where_and_whether_each_row_is_left_out():
     assert views.sync_preview(views.ReadView(), st, Settings(), TODAY, NOW, False)["sections"] == []
 
 
+def mixed_plan():
+    """A plan with every group, an own song's weekly check, a song without a file and one set to "never download"."""
+    lines = [PlaylistLine("A", "pa", 1), PlaylistLine("B", "pb", 2)]
+    st = state(old=e("missing"), gone=e(path=None), mine=e("not_lossless", path="Library/A/z.aiff"),
+               own=e("not_lossless", folder="", path="/Volumes/Ex/Techno/x.mp3", in_playlists=False))
+    st["never"] = {"never": {"artist": "Artist", "title": "x", "folder": "B", "at": "2026-10-18"}}
+    fetched = [FetchedPlaylist(lines[0], [t("new"), t("old"), t("bought")], []),
+               FetchedPlaylist(lines[1], [t("gone"), t("mine"), t("never")], [])]
+    actions = [Action("adopt_bought", "bought", "A", t("bought"), (0, 0), src="Library/A/y.wav"),
+               a("acquire", "new", "new"), a("acquire", "old", "retry"),
+               Action("acquire", "gone", "B", t("gone"), (1, 0), reason="redownload"),
+               Action("acquire", "never", "B", t("never"), (1, 2), reason="new"),
+               Action("upgrade", "mine", "B", t("mine"), (1, 1)), Action("upgrade", "own", "", t("own"), (2, 0))]
+    watched = [WatchedFolder(1, Path("/m/Library"), "library"), WatchedFolder(2, Path("/Volumes/Ex/Techno"), "import")]
+    places = views.song_places(st, [Row(ln.folder, f"https://open.spotify.com/playlist/{ln.playlist_id}", True)
+                                    for ln in lines], watched, {})
+    read = views.ReadView(Prepared(None, st, Settings(), Plan(st, actions, [], []), None, lines, fetched), NOW)
+    return read, st, places
+
+
+def test_plan_rows_say_the_six_facts_of_every_row_of_the_preview():
+    read, st, places = mixed_plan()
+    settings = Settings(scope_off=("playlist:pb",), weekly_off=("retry",))
+    where = lambda path: "Techno"
+    p = views.sync_preview(read, st, settings, TODAY, NOW, False, where=where, places=places)
+    shown = [r for g in p["groups"] for r in g["actions"]]
+    todo, never = views.planned(read.prep, st)
+    rows = views.plan_rows(read.prep, todo, settings.scope_off, settings.weekly_off,
+                           views.plan_index(read.prep, places), where)
+    assert rows == [{k: r[k] for k in ("id", "kind", "in", "run", "left_out", "section")} for r in shown]
+    assert [g["key"] for g in p["groups"]] == ["acquire:new", "acquire:retry", "acquire:redownload", "adopt_bought",
+                                              "upgrade"]
+    assert {r["track_id"]: (r["run"], r["section"], r["left_out"]) for r in shown} == {
+        "bought": (0, "A", False), "new": (1, "A", False), "old": (2, "A", True), "gone": (3, "B", True),
+        "mine": (4, "B", True), "own": (5, "Techno", False)}
+    assert [r["track_id"] for r in p["never"]] == ["never"] and p["never"][0]["id"] not in {r["id"] for r in rows}
+    # the order a row's fields have had on the wire
+    assert list(shown[0])[-6:] == ["why", "id", "in", "run", "section", "left_out"]
+    # only the own song's section is read from `where`
+    bare = views.plan_rows(read.prep, todo, settings.scope_off, settings.weekly_off, views.plan_index(read.prep, places))
+    assert [r["id"] for r, b in zip(rows, bare) if r != b] == [shown[-1]["id"]]
+
+
 def test_sync_preview_says_its_kinds_and_scope_line():
     lines = [PlaylistLine("A", "pa", 1)]
     st = state()
@@ -750,7 +793,7 @@ def test_dashboard():
     assert d["ready"]["counts"]["new"] == 1 and d["ready"]["duration_min"] == 5 and d["ready"]["actions"] == 3
     assert d["needs_you"] == {"upgrades": 1, "upgrades_text": "1 upgrade ready", "swappable": 1, "not_found": 1,
                               "weak": 1}
-    assert d["folders"][0]["folder"] == "A" and d["folders"][0]["tracks"] == 4
+    assert d["folders"][0]["folder"] == "A" and d["folders"][0]["tracks"] == 4 and d["folders_text"] == "1 playlist"
     assert d["last_runs"][0]["run_id"] == "2026-10-19_214700" and d["next_checks"] == 1
 
 

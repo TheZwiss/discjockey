@@ -19,7 +19,7 @@ const EX: Dashboard = {
     accounts: [{ service: 'qobuz', name: 'Qobuz', uses: 2, left: 80, limit: 60, about: false }],
     left: 80, limit: 60 },
   needs_you: { upgrades: 1, upgrades_text: '1 upgrade ready', swappable: 1, not_found: 1, weak: 1 },
-  folders: [],
+  folders: [], folders_text: '0 playlists',
   last_runs: [], has_more_runs: false, next_checks: 0, empty: 'not_set_up',
 };
 // the counts of a run that did nothing; a case gives the ones it is about

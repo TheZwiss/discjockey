@@ -22,7 +22,7 @@ from ..accounts import (ACCOUNTS, BROWSERS, DEFAULT_LIMITS, MAX_LIMIT, PREMIUM_M
 from ..accounts import (ZONE_TONES, assessment as service_assessment, zone_index, zones as service_zones)
 from ..names import expected_stem, fold, search_fold
 from ..models import (CONTAINER_NAMES, FORMAT_NAMES, OWN_FILE, SERVICE_NAMES as PLAYLIST_SERVICES, SOURCE_NAMES,
-                      AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
+                      Action, AiffBatchRow, BatchResult, BatchRow, DupFile, DuplicateGroup, ImportCounts, MoveRow, PlannedMove,
                       PlaylistRecord, Question, WatchedFolder, file_missing, is_own, rev as record_rev, split_token, track_link as key_link)
 from ..pacing import KEEP_SIGNALS, LIMIT_WAITS, PAUSED_WAITS, Budget, streak_stopped
 from ..planner import KIND_RANK, WAIT_DAYS, TidyRow, never_tokens, out_of_place, replacement_dir, tidy_rows
@@ -804,6 +804,8 @@ def needs_you(state: dict) -> dict:
 def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tuple[str, dict]], folder_order: list[str],
               setup: dict, today: date, now: datetime, reading: bool, logins: Sequence[tuple[str, bool]] = (),
               lines: Sequence[pf.Row] = ()) -> dict:
+    """The start page. `reports`: the `LAST_RUNS` + 1 newest are enough (`runs`): what `last_runs` lists and
+    `has_more_runs` asks."""
     money = budget(state, settings, today)
     m = moneys(state, settings, today)
     prep = read.prep
@@ -813,6 +815,7 @@ def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tup
         ready = {"counts": plan_counts(todo), "actions": len(todo),
                  **estimate(todo, gate(m), split(downloads_in(todo), m))}
     history = runs(reports, today)
+    folders = folder_bars(state, folder_order)
     empty = None
     if not setup["playlists"]:
         empty = "no_playlists"
@@ -824,7 +827,8 @@ def dashboard(state: dict, settings: Settings, read: ReadView, reports: list[tup
             "tiles": {"lossless": lossless_share(state), "qobuz_today": money,
                       "still_to_load": still_to_load(prep, gate(m), state),
                       "account_today": next((c for c in limit_cards(state, settings, today) if c["set_up"]), None)},
-            "ready": ready, "needs_you": needs_you(state), "folders": folder_bars(state, folder_order),
+            "ready": ready, "needs_you": needs_you(state), "folders": folders,
+            "folders_text": playlists_count(len(folders)),
             "last_runs": history[:LAST_RUNS], "has_more_runs": len(history) > LAST_RUNS,
             "next_checks": sum(1 for a in todo if a.kind == "upgrade") if prep else None,
             "empty": empty}
@@ -4468,6 +4472,50 @@ def note_line(note: Mapping | None) -> str | None:
     return " ".join(t for t in (note["text"], note["place_text"]) if t) if note else None
 
 
+def plan_groups(todo: Sequence) -> list[tuple[str, str, list]]:
+    """The actions of a plan in the groups of `PLAN_LABELS`, as (key, label, actions), each in the order the sync works
+    through them; a group without an action is left out."""
+    groups: dict[str, list] = {}
+    for a in todo:
+        groups.setdefault(f"acquire:{a.reason}" if a.kind == "acquire" else a.kind, []).append(a)
+    return [(key, label, groups[key]) for key, label in PLAN_LABELS if key in groups]
+
+
+class PlanIndex(NamedTuple):
+    """What the rows of one plan are looked up in, worked out once for all of them (`plan_index`)."""
+    members: Callable[[str], list[str]]  # a song's key -> the targets of the collections it belongs to (`_members`)
+    names: Mapping[str, str]  # a target -> its name; `members` adds a folder's as it first meets it
+    id_of: Callable[[Action], str]  # an action's id on the wire (`run.action_ids`)
+
+
+def plan_index(prep, places: Places | None) -> PlanIndex:
+    """`places`: `song_places`, the folders a file sits in."""
+    from .. import run  # at call time: run imports this module
+    members, names = _members(prep, prep.state, places)
+    ids = run.action_ids(prep)
+    return PlanIndex(members, names, lambda a: ids[run.action_key(a)])
+
+
+def plan_rows(prep, todo: Sequence, off: Collection[str], weekly_off: Collection[str], index: PlanIndex,
+              where: Callable[[str], str] | None = None) -> list[dict]:
+    """A plan's rows as far as the choice and the outlook need them (`how_many`, `sync_outlook`), without names, covers
+    and words: `id`, `kind`, `in` (the collections its song belongs to), `run` (its place in `todo`, the order the sync
+    works through), `left_out` (the switches `off` and `weekly_off` leave it out) and `section` (what it stands under).
+    In the order the page groups them (`plan_groups`). `todo`: `planned`'s actions to do. `where`: as `action_row`'s;
+    only the `section` of an own song's row reads it, so a caller that shows no section passes none."""
+    order = {id(a): i for i, a in enumerate(todo)}
+    rows = []
+    for _, _, actions in plan_groups(todo):
+        for a in actions:
+            held = index.members(a.track_id)
+            row = {"kind": a.kind, "reason": a.reason or None, "in": held,
+                   "folder": action_folder(a, prep.state["tracks"].get(a.track_id), where)}
+            rows.append({"id": index.id_of(a), "kind": a.kind, "in": held, "run": order[id(a)],
+                         "left_out": not in_scope(row, off, weekly_off),
+                         "section": plan_section(row, index.names, off)})
+    return rows
+
+
 def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, now: datetime, reading: bool,
                  cover: Url | None = None, logins: Sequence[tuple[str, bool]] = (),
                  where: Callable[[str], str] | None = None, places: Places | None = None,
@@ -4496,28 +4544,23 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
                 "read_id": read.read_id, "plan_id": None, "presets": [], "default_how_many": None, "search": None,
                 "sections": [], "kinds": [], "weekly_kinds": [], "scope_tracks": 0, "scope_text": "",
                 "collections_text": {}}
-    from .. import run  # at call time: run imports this module
     plan_state = prep.state
-    members, names = _members(prep, plan_state, places)
-    ids = run.action_ids(prep)
+    index = plan_index(prep, places)
+    names = index.names
 
-    def row(a) -> dict:
+    def row(a, row_id: str, held: list[str]) -> dict:
         shown = action_row(a, plan_state, cover, where)
-        return {**shown, "why": plan_why(shown), "id": ids[run.action_key(a)], "in": members(a.track_id)}
-
-    def planned_row(a) -> dict:
-        shown = {**row(a), "run": run_index[id(a)]}
-        return {**shown, "section": plan_section(shown, names, settings.scope_off),
-                "left_out": not in_scope(shown, settings.scope_off, settings.weekly_off)}
+        return {**shown, "why": plan_why(shown), "id": row_id, "in": held}
     m = moneys(state, settings, today)
     todo, never = planned(prep, state)
-    groups: dict[str, list] = {}
-    for a in todo:
-        groups.setdefault(f"acquire:{a.reason}" if a.kind == "acquire" else a.kind, []).append(a)
+    facts = iter(plan_rows(prep, todo, settings.scope_off, settings.weekly_off, index, where))  # in `plan_groups`' order
+
+    def planned_row(a) -> dict:
+        f = next(facts)
+        return {**row(a, f["id"], f["in"]), "run": f["run"], "section": f["section"], "left_out": f["left_out"]}
     in_playlists = {t.key for fp in prep.fetched for t in fp.tracks}
-    run_index = {id(a): i for i, a in enumerate(todo)}  # the order the sync works through them
-    grouped = [{"key": key, "label": label, "actions": [planned_row(a) for a in groups[key]]}
-               for key, label in PLAN_LABELS if key in groups]
+    grouped = [{"key": key, "label": label, "actions": [planned_row(a) for a in actions]}
+               for key, label, actions in plan_groups(todo)]
     size = sync_estimate(todo, m)
     rows = [r for g in grouped for r in g["actions"]]
     folders = [line.folder for line in prep.lines]
@@ -4527,7 +4570,7 @@ def sync_preview(read: ReadView, state: dict, settings: Settings, today: date, n
     scope_tracks, scope_text = plan_scope(rows, names, settings.scope_off)
     empty = None if todo else "up_to_date"
     waiting = len({q.song_key for q in prep.plan.questions})
-    never_rows = [row(a) for a in never]
+    never_rows = [row(a, index.id_of(a), index.members(a.track_id)) for a in never]
     ambiguous = [{"track_id": key, "artist": t.first_artist, "title": t.title, "folder": folder, "files": files}
                  for key, t, folder, files in prep.plan.ambiguous]
     dropped = [{"track_id": k, "artist": plan_state["tracks"][k]["artist"], "title": plan_state["tracks"][k]["title"],

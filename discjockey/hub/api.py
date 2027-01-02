@@ -842,21 +842,27 @@ class HubApi:
 
     @staticmethod
     def _read_report(f: Path) -> dict | None:
-        """A report file's content, None when it doesn't read."""
+        """A report file's content, None when it doesn't read or holds no report (a report is an object)."""
         try:
-            return json.loads(f.read_text(encoding="utf-8"))
+            data = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+        return data if isinstance(data, dict) else None
 
-    def _reports(self) -> list[tuple[str, dict]]:
-        return [(f.stem, data) for f in self._report_files() if (data := self._read_report(f)) is not None]
+    def _reports(self, newest: int | None = None) -> list[tuple[str, dict]]:
+        """The reports that read, as (run id, content), oldest first. `newest`: only that many of the newest ones, read
+        from the newest file back, so no older file is opened."""
+        found = ((f.stem, data) for f in reversed(self._report_files()) if (data := self._read_report(f)) is not None)
+        return list(itertools.islice(found, newest))[::-1]
+
+    def _report(self, run_id: str) -> dict | None:
+        """The content of the run `run_id`'s report, None without one that reads; no other report is opened."""
+        file = next((f for f in self._report_files() if f.stem == run_id), None)
+        return None if file is None else self._read_report(file)
 
     def _newest_report(self) -> tuple[str, dict] | None:
-        """The newest report that reads, as (run id, content), None without one: read from the newest back."""
-        for f in reversed(self._report_files()):
-            if (data := self._read_report(f)) is not None:
-                return f.stem, data
-        return None
+        """The newest report that reads, as (run id, content), None without one."""
+        return next(iter(self._reports(1)), None)
 
     def _synced_since(self, run_id: str) -> bool:
         """Whether a sync ran after the run `run_id`, by the reports filed after it. An Auto-upgrade alone is none: it
@@ -1335,7 +1341,8 @@ class HubApi:
     def _dashboard_view(self) -> dict:
         """The Dashboard's answer: the window's `dashboard` and the command line's `status` both carry it."""
         rows = self._playlist_rows()
-        return views.dashboard(self._shown_state(), self._settings(), self._read_view(), self._reports(), self._folders(),
+        reports = self._reports(views.LAST_RUNS + 1)  # every refresh: the older ones show nowhere on this page
+        return views.dashboard(self._shown_state(), self._settings(), self._read_view(), reports, self._folders(),
                                setup_status(self._support, self._paths, self._music_status(), self._svc.which),
                                self._today(), self._svc.now(),
                                self._reading(), self._logins(rows), rows)
@@ -2076,8 +2083,7 @@ class HubApi:
                 raise OpProblem(engine_words.NO_REPORT_YET, "refused")
             text, found = newest
         else:
-            file = next((f for f in self._report_files() if f.stem == text), None)
-            found = None if file is None else self._read_report(file)
+            found = self._report(text)
             if found is None:
                 raise OpProblem("That run report is not there any more.", "refused")
         state, prep = self._state(), self._plan()
@@ -6685,12 +6691,12 @@ class CliApi(HubApi):
         """`report show`, `open report`: `report:<stamp>`, the bare stamp or `last` (the newest report) as the bare
         stamp. Another kind of id is `bad_id_kind`; a stamp with no report, or `last` with none at all, `unknown_id`."""
         found = parse_id(text, ("report",))
-        stamps = [stamp for stamp, _ in self._reports()]
         if found.value == "last":
-            if not stamps:
+            newest = self._newest_report()
+            if newest is None:
                 raise BadId("unknown_id", engine_words.NO_REPORT_YET)
-            return max(stamps)
-        if found.value not in stamps:
+            return newest[0]
+        if self._report(str(found.value)) is None:
             raise BadId("unknown_id", engine_words.NO_REPORT.format(stamp=found.value))
         return str(found.value)
 

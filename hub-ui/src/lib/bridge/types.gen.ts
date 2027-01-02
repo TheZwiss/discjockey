@@ -2842,6 +2842,8 @@ export type Dashboard = {
   needs_you: DashboardNeedsYou;
   /** One bar per playlist folder, in playlists.txt order. */
   folders: DashboardFolder[];
+  /** How many `folders` lists: "1 playlist", "5 playlists". */
+  folders_text: string;
   /** The newest runs. */
   last_runs: RunSummary[];
   /** There are more runs than `last_runs` lists. */

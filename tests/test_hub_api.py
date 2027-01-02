@@ -750,6 +750,33 @@ def test_one_run_reads_its_own_report_file_and_last_the_newest_that_reads(root, 
     assert api.run("last")["message"] == "There is no run report yet."
 
 
+def test_the_dashboard_opens_only_the_reports_it_lists_and_passes_over_a_damaged_one(root, monkeypatch):
+    root.reports.mkdir(parents=True, exist_ok=True)
+    report = json.dumps({"started": "2026-10-18T10:00:00", "exit_code": 0, "results": []})
+    stamps = [f"2026-09-01_1000{n:02}" for n in range(40)]
+    for stamp in stamps:
+        (root.reports / f"{stamp}.json").write_text(report, encoding="utf-8")
+    (root.reports / f"{stamps[-1]}.json").write_text("{damaged", encoding="utf-8")
+    (root.reports / f"{stamps[-3]}.json").write_text("[]", encoding="utf-8")  # JSON, but no report
+    api, _ = make_api(root, api_class=CliApi)  # `_resolve_report` is the command line's
+    opened = []
+    read = api._read_report
+    monkeypatch.setattr(api, "_read_report", lambda f: opened.append(f.stem) or read(f))
+    d = api.dashboard()
+    listed = [r["run_id"] for r in d["last_runs"]]
+    assert len(listed) == views.LAST_RUNS == 30 and d["has_more_runs"]
+    assert listed[:2] == [stamps[-2], stamps[-4]] and len(opened) == 33  # 31 that read and the two that don't
+    assert len(api.runs()["runs"]) == 38  # "All runs" has every one that reads
+    # naming one run opens that one file, `last` the newest up to the first that reads
+    opened.clear()
+    assert api._resolve_report(f"report:{stamps[5]}") == stamps[5] and opened == [stamps[5]]
+    opened.clear()
+    assert api._resolve_report("last") == stamps[-2] and opened == [stamps[-1], stamps[-2]]
+    for stamp in stamps[:10]:
+        (root.reports / f"{stamp}.json").unlink()
+    assert len(api.dashboard()["last_runs"]) == 28 and not api.dashboard()["has_more_runs"]
+
+
 def test_spectrum_needs_a_file(root):
     import numpy as np
     api, _ = make_api(root, decode=lambda p: (np.zeros(44100, dtype=np.float32), 44100))

@@ -410,6 +410,7 @@ class Dashboard(TypedDict):
     ready: Annotated[DashboardReady | None, F("What the next sync would do; null until the playlists were read.")]
     needs_you: Annotated[DashboardNeedsYou, F("What waits for the user.")]
     folders: Annotated[list[DashboardFolder], F("One bar per playlist folder, in playlists.txt order.")]
+    folders_text: Annotated[str, F("How many `folders` lists: \"1 playlist\", \"5 playlists\".")]
     last_runs: Annotated[list[RunSummary], F("The newest runs.")]
     has_more_runs: Annotated[bool, F("There are more runs than `last_runs` lists.")]
     next_checks: Annotated[int | None, F("Weekly checks in the preview; null until the playlists were read.")]

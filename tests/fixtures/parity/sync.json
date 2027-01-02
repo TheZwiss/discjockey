@@ -159,6 +159,8 @@
     {"id": "fold_empty", "fn": "plan_fold", "args": ["never", 0], "expect": null},
     {"id": "up_to_date_line", "fn": "up_to_date_line", "args": [5, 49], "expect": "5 playlists · 49 tracks"},
     {"id": "up_to_date_one", "fn": "up_to_date_line", "args": [1, 1], "expect": "1 playlist · 1 track"},
+  {"id": "playlists_one", "fn": "playlists_count", "args": [1], "expect": "1 playlist"},
+  {"id": "playlists_many", "fn": "playlists_count", "args": [5], "expect": "5 playlists"},
     {"id": "upgrades_none", "fn": "upgrades_ready", "args": [0], "expect": null},
     {"id": "upgrades_one", "fn": "upgrades_ready", "args": [1], "expect": "1 upgrade ready"},
     {"id": "upgrades_many", "fn": "upgrades_ready", "args": [1200], "expect": "1,200 upgrades ready"},

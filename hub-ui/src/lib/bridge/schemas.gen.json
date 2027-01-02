@@ -5684,6 +5684,11 @@
           "type": "array",
           "x-shown": true
         },
+        "folders_text": {
+          "description": "How many `folders` lists: \"1 playlist\", \"5 playlists\".",
+          "type": "string",
+          "x-shown": true
+        },
         "greeting": {
           "description": "Good morning, afternoon or evening.",
           "type": "string",
@@ -5749,6 +5754,7 @@
         "ready",
         "needs_you",
         "folders",
+        "folders_text",
         "last_runs",
         "has_more_runs",
         "next_checks",

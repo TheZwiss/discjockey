@@ -5,6 +5,7 @@ Jobs  none
 Dashboard
 Greeting       Good evening
 Ready          none
+Folders        2 playlists
 Last runs      none
 Has more runs  no
 Next checks    none
