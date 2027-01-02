@@ -53,6 +53,33 @@ describe('PreviewRead', () => {
     expect(read.of(['a', 'b'])).toMatchObject({ phase: 'loading', one: { words: 'one of a' }, two: { words: 'two of a' } });
   });
 
+  it('a selection that shares no song with the last one starts without its answers', async () => {
+    const { read, answer } = held();
+    const first = read.read(['a']);
+    answer(['a']);
+    await first;
+    void read.read(['z']);
+    expect(read.of(['z'])).toMatchObject({ phase: 'loading', one: null, two: null });
+  });
+
+  it('a panel\'s follow watches the songs asked, unless it is paused or none is picked', async () => {
+    const asked: string[] = [];
+    const read = new PreviewRead<'one', Answer>(['one'], async (ids) => { asked.push(ids.join('+')); return { ok: true, words: '' }; });
+    expect(read.follow('', false)).toBeUndefined();
+    expect(read.follow('a\nb', true)).toBeUndefined();
+    await settled();
+    expect(asked).toEqual([]);
+    const stop = read.follow('a\nb', false)!;
+    await settled();
+    bumpData();
+    await settled();
+    expect(asked).toEqual(['a+b', 'a+b']);
+    stop();
+    bumpData();
+    await settled();
+    expect(asked).toHaveLength(2);
+  });
+
   it('the first answer coming last leaves the second one\'s', async () => {
     const { read, answer } = held();
     const first = read.read(['a']);

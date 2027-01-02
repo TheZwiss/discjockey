@@ -1,7 +1,7 @@
 // The dry runs a selection panel reads of the engine before a press (several upgrades, several missing songs): one
 // answer per button set (`keys`), asked together. Only the newest read's answers are kept, and an answer stays in
-// place while a later read is out (`loading`), so the panel's words don't flicker and its buttons wait. `of` gives the
-// answers only for the songs selected now.
+// place while a later read about some of its songs is out (`loading`), so the panel's words don't flicker and its
+// buttons wait. `of` gives the record read for the songs selected now.
 import { CRASHED } from '$lib/bridge/client';
 import type { Res } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
@@ -24,7 +24,9 @@ export class PreviewRead<K extends string, A> {
 
   async read(ids: string[]): Promise<void> {
     const ticket = this.#reads.next();
-    const kept = this.value;
+    const last = this.value;
+    // the last answers stay drawn only while they are about some of these songs: another selection starts without them
+    const kept = last && ids.some((id) => last.ids.includes(id)) ? last : null;
     this.value = this.#record(ids, 'loading', '', (key) => kept?.[key] ?? null);
     const answers = await Promise.all(this.#keys.map(async (key) => {
       try { return await this.#ask(ids, key); } catch { return { ...CRASHED, message: '' }; }
@@ -40,8 +42,14 @@ export class PreviewRead<K extends string, A> {
   watch(ids: string[]): () => void {
     return filesVersion.subscribe(() => void this.read(ids));
   }
-  /** The answers only while they are for exactly these songs, in this order: after the selection changed (a failed or
-   *  pending read) the old answer's buttons would act on songs that are no longer selected. */
+  /** What a panel's effect does: watches the songs of `asked` (their ids, one per line, so the effect runs again only
+   *  when they change), unless it is `paused` or none is picked. Returns what stops the watch. */
+  follow(asked: string, paused: boolean): (() => void) | undefined {
+    if (paused || !asked) return undefined;
+    return this.watch(asked.split('\n'));
+  }
+  /** The record read for exactly these songs, in this order, else null. While it is `loading` its answers may still be
+   *  the last selection's, so a press checks `phase` too. */
   of(ids: string[]): Previews<K, A> | null {
     const v = this.value;
     return v && v.ids.length === ids.length && v.ids.every((id, i) => id === ids[i]) ? v : null;

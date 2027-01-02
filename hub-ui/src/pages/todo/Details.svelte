@@ -23,7 +23,7 @@
   // Download again its `also`, "Don't want it…" under it (issue 51); each off with its own engine reason as its tip and
   // a Hint under it. After the job the song leaves the group and the page's selection moves on (MissingFlow, no hold:
   // there is nothing left to decide here); one song's words come as a toast.
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { get } from 'svelte/store';
   import { dropTarget } from '$lib/stores/drag';
   import type { Fail, MissingAlso, MissingView, TodoItem, TrackDetail } from '$lib/bridge/types';
@@ -102,9 +102,9 @@
     // both read before the job: the details fetched after it say the song is hidden, and may be another song's
     const id = track.track_id;
     const hiding = !track.hidden;
-    flow.busy = 'hide';
+    const job = flow.start('hide');
     const r = await runJob(api.hide([id], hiding, track.rev));
-    flow.busy = null;
+    job.end();
     if (r.ok && hiding) onhidden(id);
   }
   // A track without a drop zone (e.g. lossless): BoughtFile isn't there and the shell skips To-do, so an
@@ -118,15 +118,14 @@
 
   // Download again / Don't want it… for this song; the pressed button spins, and only for the song it was pressed for
   const missingFlow = new MissingFlow();
-  let missingFor = $state<string | null>(null);
+  $effect(() => missingFlow.follow(track.track_id));
   async function missingAct(b: MissingView | MissingAlso) {
-    if (b.why_not !== null || missingFlow.busy) return;
+    if (b.why_not !== null) return;
     const id = track.track_id;
-    missingFor = id;
     await (b.action === 'dont_want' ? missingFlow.dontWant([id]) : missingFlow.downloadAgain([id]));
-    if (missingFor === id) missingFor = null;
   }
-  const missingBusy = $derived(missingFor === track.track_id ? missingFlow.busy : null);
+  // a question still being read when the panel goes is not asked over what came instead
+  onDestroy(() => { flow.leave(); missingFlow.clear(); });
   const offline = $derived($networkReadsAllowed ? undefined : NOT_WHILE_SYNC);
 </script>
 
@@ -248,7 +247,7 @@
 <!-- one of the missing song's buttons as sent (`missing` or `missing.also`), its `foot_note` as its tip and under it;
      while one runs the other waits -->
 {#snippet missingButton(b: MissingView | MissingAlso, test: string, whyTest: string)}
-  <WriteButton variant={b.tone} wide busy={missingBusy === b.action} disabled={b.why_not !== null || (!!missingBusy && missingBusy !== b.action)}
+  <WriteButton variant={b.tone} wide busy={missingFlow.busy === b.action} disabled={b.why_not !== null || (!!missingFlow.busy && missingFlow.busy !== b.action)}
     title={b.foot_note ?? undefined} onclick={() => missingAct(b)} data-test={test} data-action={b.action}>{b.label}</WriteButton>
   {#if b.foot_note}<div class="reason"><Hint text={b.foot_note} wrap data-test={whyTest} /></div>{/if}
 {/snippet}

@@ -20,7 +20,7 @@
   // count of the songs that are not hidden, and it selects those; a song that can't act now too), no Resume (there is no
   // batch). Two or more selected show the selection panel (lib/decisions MissingSelection: one job per press, Download
   // again or Don't want it), kept with the job's words until the next pick (`missingPinned`).
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { api } from '$lib/bridge/client';
   import { isBatch, isDuplicate, isQuestion } from '$lib/bridge/types';
   import { hub } from '$lib/stores/hub';
@@ -115,6 +115,8 @@
   const missingG = $derived(groupOf(data, 'missing_file'));
   let missingPinned = $state(false);
   const missingFlow = new MissingFlow({ onact: () => (missingPinned = true) });
+  // the page goes: a job still running says what came of it in a toast, a question still being read is not asked
+  onDestroy(() => { missingFlow.clear(); checksFlow.leave(); });
   const missingRun = $derived(missingPinned && (!!missingFlow.busy || !!missingFlow.ended));
   // a batch's panel with its progress or result, kept until the next pick: it comes before the checks' panel, which the
   // finished batch's own check row (another group, picked by position) would otherwise put in its place

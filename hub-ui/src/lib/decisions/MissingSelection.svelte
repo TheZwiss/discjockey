@@ -37,7 +37,8 @@
     ondone: () => void;
   } = $props();
 
-  // while a job runs the rows stay as they were pressed: the list may fetch again under it as the songs leave the group
+  // while the job pressed on these songs runs the rows stay as they were: the list may fetch again under it as the
+  // songs leave the group (after another pick `busy` is null and the panel shows that one)
   let pressed = $state<TodoItem[] | null>(null);
   const rows = $derived(flow.busy && pressed ? pressed : items);
   // the engine is asked again when the selection changes and after a job or a change on disk (not while a job of this
@@ -47,10 +48,10 @@
   const current = $derived(flow.previews.of(items.map((i) => i.track_id)));
   const download = $derived(current?.download_again ?? null);
   const dontWant = $derived(current?.dont_want ?? null);
+  const paused = $derived(!!flow.busy || !!flow.ended);
   $effect(() => {
-    const now = asked;
-    if (flow.busy || flow.ended || !now) return;
-    return untrack(() => flow.previews.watch(now.split('\n')));
+    const now = asked, off = paused;
+    return untrack(() => flow.previews.follow(now, off));
   });
   // a press waits for the answer about the selection as it is now
   const reading = $derived(!current || current.phase === 'loading');

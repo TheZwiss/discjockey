@@ -94,4 +94,19 @@ describe('several upgrades selected: the panel', () => {
     expect([p.replace, p.discard]).toEqual([null, null]);
     expect(p.body).toContain('It broke.');
   });
+
+  it('no button works while Discard reads its question', async () => {
+    const flow = new UpgradeBatchFlow();
+    const selected = items.slice(0, 3);
+    await flow.previews.read(selected.map((i) => i.track_id));
+    let let_go = () => {};
+    vi.spyOn(fake, 'upgrade_preview').mockImplementation(() =>
+      new Promise((resolve) => { let_go = () => resolve(failed('busy', 'Wait.') as never); }));
+    const pressed = flow.discard(selected, nameOf);
+    await new Promise((r) => setTimeout(r, 0));        // the read is out
+    const p = draw(flow, selected);
+    expect([p.replace?.disabled, p.discard?.disabled]).toEqual([true, true]);
+    let_go();
+    await pressed;
+  });
 });

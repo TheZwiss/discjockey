@@ -26,6 +26,7 @@
   // picture would say it, the facts of the file it last had (no cutoff, spectrum or player: there is nothing to measure
   // or play; an offline drive keeps its picture, which says to connect it), and Open in To-do in the foot, to its Missing
   // files item: the actions are decided there, the Library draws none of its own for it.
+  import { onDestroy } from 'svelte';
   import {
     Button, EmptyState, KeyValue, MiddleText, MiniPlayer, NoteCard, ProblemCard, QualityBadge, Skeleton,
     Spectrum, StatCard, Surface, TrackHead, envelope,
@@ -85,6 +86,8 @@
   // the decisions' state (the "In rekordbox" pick, the file that stays, the running job), as in To-do's panel
   const upFlow = new UpgradeFlow({ onact: () => onacted?.(null) });
   const dupFlow = new DuplicateFlow({ onact: (keep) => onacted?.(keep) });
+  // a question still being read when the panel goes is not asked over what came instead
+  onDestroy(() => upFlow.leave());
   $effect(() => { if (t) upFlow.follow(t.track_id); });
   const check = $derived(t?.decision?.kind === 'check' ? t.decision.item : null);
   const dup = $derived(t?.decision?.kind === 'duplicate' ? t.decision.item : null);

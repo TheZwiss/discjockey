@@ -16,7 +16,7 @@
   import {
     Button, Cover, Hint, ListRow, ListSection, NoteCard, ProgressBar, Spinner, StatCard, StatusMark, Surface, WriteButton,
   } from '$lib/components';
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { Panel } from '$lib/frames';
   import { writeBlockedReason } from '$lib/stores/hub';
   import {
@@ -48,14 +48,16 @@
   const view = $derived(flow.view);
   const blocked = $derived($writeBlockedReason);
 
-  // the engine's dry run of the selection, read again when the songs change and after a job or a change on disk
+  // the engine's dry run of the selection, read again when the songs change and after a job or a change on disk (not
+  // while a batch shows: its songs leave the group one by one, and nothing of the dry run is drawn)
   const ids = $derived(items.map((i) => i.track_id));
   const asked = $derived(ids.join('\n'));
+  const paused = $derived(!!view);
   $effect(() => {
-    const now = asked;
-    if (!now) return;
-    return untrack(() => flow.previews.watch(now.split('\n')));
+    const now = asked, off = paused;
+    return untrack(() => flow.previews.follow(now, off));
   });
+  onDestroy(() => flow.leave());
   // drawn: the last answer, also while a later read is out; pressed: only an answer for the songs selected now
   const drawn = $derived(flow.previews.value);
   const ready = $derived(flow.previews.of(ids)?.phase === 'ready');
@@ -65,8 +67,8 @@
   const replaceButton = $derived(ways?.options.find((o) => o.way === way)?.button ?? null);
   const discardButton = $derived(answer?.discard ?? null);
   const failed = $derived(drawn?.phase === 'error' ? drawn.message : null);
-  const replaceOff = $derived(!ready || !!replaceButton?.blocked);
-  const discardOff = $derived(!ready || !!discardButton?.blocked);
+  const replaceOff = $derived(!ready || flow.asking || !!replaceButton?.blocked);
+  const discardOff = $derived(!ready || flow.asking || !!discardButton?.blocked);
   const before = $derived(answer?.before_text ?? null);
   /** The picked way's answer about one song (its few words, whether it runs). */
   const answerFor = (track_id: string) => answer?.items.find((x) => x.key === track_id) as UpgradePreviewItem | undefined;
@@ -223,7 +225,7 @@
       <WriteButton variant="filled" wide disabled={replaceOff}
         title={replaceButton.blocked_text ?? replaceButton.tip_text ?? undefined} onclick={replace}
         data-test="selection-replace" data-mode={way}>{replaceButton.label}</WriteButton>
-      <WriteButton wide disabled={discardOff}
+      <WriteButton wide busy={flow.asking} disabled={discardOff}
         title={discardButton.blocked_text ?? discardButton.tip_text ?? undefined} onclick={discard}
         data-test="selection-discard">{discardButton.label}</WriteButton>
     {/if}

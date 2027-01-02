@@ -247,10 +247,13 @@ describe('UpgradeBatchFlow', () => {
       const r = await real(asked, mode, all) as { ok: true };
       return mode === 'discard' ? { ...r, confirm: null } as any : r as any;
     });
+    await flow.previews.read(ids);                     // as the panel does for the songs it shows
+    preview.mockClear();
     const asked = press(true);
     await flow.discard(items, name);
     await until(() => flow.previews.value?.phase === 'ready');
     expect([asked, run.mock.calls]).toEqual([[], []]);
+    expect(preview.mock.calls.map((c) => c[1])).toEqual(['discard', 'same_track', 'new_track']);
     expect(flow.previews.of(ids)).not.toBeNull();
     preview.mockResolvedValue(failed('crashed', 'It broke.') as any);
     await flow.discard(items, name);
@@ -1336,5 +1339,221 @@ describe('AllowFlow', () => {
     await flow.run('t2');
     expect(get(toasts)).toMatchObject([{ tone: 'problem', title: problemTitle('busy', null, null), body: 'Wait.' }]);
     expect(flow.busy).toBe(false);
+  });
+});
+
+/** Holds every call of one dry run until `answer()` lets them go with the fake's own answers. */
+function heldRead<K extends 'upgrade_preview' | 'missing_files_preview'>(f: ReturnType<typeof setup>['f'], method: K) {
+  const real = (f[method] as (...a: unknown[]) => Promise<unknown>).bind(f);
+  const gates: (() => void)[] = [];
+  const spy = vi.spyOn(api, method).mockImplementation(((...a: unknown[]) =>
+    new Promise((resolve) => gates.push(() => resolve(real(...a))))) as never);
+  return { spy, answer: () => { for (const go of gates.splice(0)) go(); } };
+}
+/** Every question asked while it listens, each answered no. */
+function questions() {
+  const got: string[] = [];
+  const stop = confirmRequest.subscribe((p) => { if (p) { got.push(p.title); queueMicrotask(() => answerConfirm(false)); } });
+  return { got, stop };
+}
+
+describe('a press that reads its question first (Discard, the details\' Don\'t want it)', () => {
+  it('Discard: the button waits during the read, so no Replace starts under the question; the dialog has no spinner', async () => {
+    const { f, ready } = setup();
+    const [a] = await ready();
+    const read = heldRead(f, 'upgrade_preview');
+    const run = vi.spyOn(api, 'upgrade');
+    const flow = new UpgradeFlow();
+    const whileAsked: (string | null)[] = [];
+    const stop = confirmRequest.subscribe((p) => { if (p) { whileAsked.push(flow.busy); queueMicrotask(() => answerConfirm(false)); } });
+    const pressed = flow.upgrade(a.track_id, 'discard', a.rev);
+    expect(flow.busy).toBe('discard');
+    await flow.upgrade(a.track_id, 'same_track', a.rev);
+    await flow.upgrade(a.track_id, 'discard', a.rev);
+    read.answer();
+    await pressed;
+    stop();
+    expect(read.spy).toHaveBeenCalledTimes(1);
+    expect(whileAsked).toEqual([null]);
+    expect(flow.busy).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Discard: a panel that has moved on to another song, or is gone, is not asked', async () => {
+    const { f, ready } = setup();
+    const [a, b] = await ready();
+    const read = heldRead(f, 'upgrade_preview');
+    const run = vi.spyOn(api, 'upgrade');
+    const q = questions();
+    const moved = new UpgradeFlow();
+    moved.follow(a.track_id);
+    const one = moved.upgrade(a.track_id, 'discard', a.rev);
+    moved.follow(b.track_id);
+    expect(moved.busy).toBeNull();
+    read.answer();
+    await one;
+    const gone = new UpgradeFlow();
+    const two = gone.upgrade(a.track_id, 'discard', a.rev);
+    gone.leave();
+    read.answer();
+    await two;
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Discard of a version that is gone already says so in the engine\'s words, without a question', async () => {
+    const { ready } = setup();
+    const [a] = await ready();
+    press(true);
+    await new UpgradeFlow().upgrade(a.track_id, 'discard', a.rev);
+    toasts.clear();
+    const q = questions();
+    const run = vi.spyOn(api, 'upgrade');
+    await new UpgradeFlow().upgrade(a.track_id, 'discard', null);
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run.mock.calls).toEqual([[[a.track_id], 'discard', null, null]]);
+    expect(get(toasts)).toMatchObject([{ tone: 'problem' }]);
+    expect(get(toasts)[0].body).toMatch(/No better version/);
+  });
+
+  it('Discard of several: the panel waits during the read; the next pick drops the question', async () => {
+    const { f, ready } = setup();
+    const items = await ready();
+    const read = heldRead(f, 'upgrade_preview');
+    const run = vi.spyOn(api, 'upgrade');
+    const q = questions();
+    const flow = new UpgradeBatchFlow();
+    const pressed = flow.discard(items, name);
+    expect(flow.asking).toBe(true);
+    flow.clear();
+    expect(flow.asking).toBe(false);
+    read.answer();
+    await pressed;
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+    expect(flow.view).toBeNull();
+  });
+
+  it('Discard of several with nothing to delete reads again only while the panel still holds those songs', async () => {
+    const { f, ready } = setup();
+    const [a, b] = await ready();
+    const real = f.upgrade_preview.bind(f);
+    const flow = new UpgradeBatchFlow();
+    const asked: string[] = [];
+    vi.spyOn(api, 'upgrade_preview').mockImplementation(async (ids, mode) => {
+      asked.push(`${mode} ${ids!.join()}`);
+      return { ...await real(ids, mode), confirm: null } as never;
+    });
+    const other = flow.previews.read([b.track_id]);
+    await flow.discard([a], name);
+    await other;
+    expect(asked.filter((x) => x.endsWith(a.track_id))).toEqual([`discard ${a.track_id}`]);
+    expect(flow.previews.value!.ids).toEqual([b.track_id]);
+  });
+
+  it('the details\' Don\'t want it: the button waits during the read, and another song drops the question', async () => {
+    const { f, s } = setup('missing_files');
+    const ids = missingSet(s)!;
+    const read = heldRead(f, 'missing_files_preview');
+    const run = vi.spyOn(api, 'missing_files');
+    const q = questions();
+    const flow = new MissingFlow();
+    flow.follow(ids.plain);
+    const pressed = flow.dontWant([ids.plain]);
+    expect(flow.busy).toBe('dont_want');
+    flow.follow(ids.parked);
+    expect(flow.busy).toBeNull();
+    read.answer();
+    await pressed;
+    q.stop();
+    expect(q.got).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe('after the panel has moved on to another song, no button spins for the first one\'s run', () => {
+  it('Replace: it runs to its end and says so once; going back shows it still running', async () => {
+    const { ready } = setup();
+    const [a, b] = await ready();
+    const flow = new UpgradeFlow();
+    flow.follow(a.track_id);
+    const pressed = flow.upgrade(a.track_id, 'same_track', a.rev);
+    expect(flow.busy).toBe('same_track');
+    flow.follow(b.track_id);
+    expect(flow.busy).toBeNull();
+    flow.follow(a.track_id);
+    expect(flow.busy).toBe('same_track');
+    flow.follow(b.track_id);
+    await pressed;
+    expect(flow.busy).toBeNull();
+    expect(get(toasts)).toMatchObject([{ tone: 'success' }]);
+  });
+
+  it('the end of the first song\'s run leaves the second song\'s alone', async () => {
+    const { ready } = setup();
+    const [a, b] = await ready();
+    const flow = new UpgradeFlow();
+    flow.follow(a.track_id);
+    const first = flow.upgrade(a.track_id, 'same_track', a.rev);
+    flow.follow(b.track_id);
+    const own = flow.start('hide');
+    await first;
+    expect(flow.busy).toBe('hide');
+    own.end();
+    expect(flow.busy).toBeNull();
+  });
+
+  it('Keep, Done on a batch of checks, Convert and Download again follow the same rule', async () => {
+    const { group } = setup('todo_duplicates');
+    const pair = ((await group('duplicate'))!.items as DuplicateItem[])[0].pair;
+    const dup = new DuplicateFlow();
+    dup.follow(pair.group_id);
+    const kept = dup.keep(pair, 'all');
+    expect(dup.busy).toBe(true);
+    dup.follow('dup:8-9');
+    expect(dup.busy).toBe(false);
+    await kept;
+
+    const env = setup('missing_files');
+    const ids = missingSet(env.s)!;
+    const missing = new MissingFlow();
+    missing.follow(ids.plain);
+    const again = missing.downloadAgain([ids.plain]);
+    expect(missing.busy).toBe('download_again');
+    missing.follow(ids.parked);
+    expect(missing.busy).toBeNull();
+    await again;
+
+    const { ready } = setup();
+    const [a] = await ready();
+    const checks = new ChecksFlow();
+    checks.follow('a');
+    const done = checks.checked([a.track_id]);
+    checks.follow('b');
+    expect(checks.busy).toBeNull();
+    await done;
+    const aiff = new AiffFlow();
+    aiff.follow('a');
+    const converted = aiff.run(a.track_id, 'convert');
+    aiff.follow('b');
+    expect(aiff.busy).toBe(false);
+    await converted;
+  });
+});
+
+describe('a Missing files job whose panel was left', () => {
+  it('says its result as a toast; the panel keeps nothing and no button spins on the next pick', async () => {
+    const { s } = setup('missing_files');
+    const ids = missingSet(s)!;
+    const flow = new MissingFlow();
+    const pressed = flow.downloadAgain([ids.plain, ids.parked], { panel: true });
+    flow.clear();
+    expect(flow.busy).toBeNull();
+    await pressed;
+    expect(flow.ended).toBeNull();
+    expect(get(toasts)).toMatchObject([{ tone: 'success' }]);
   });
 });

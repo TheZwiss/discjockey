@@ -2,13 +2,13 @@
 // choice does the same thing on both pages (mockup todo-decisions). One flow per details panel: its cards (the choice,
 // disabled while a job runs) and its foot (the buttons) read the same flow. Every action is a write job through
 // runJob (its toast on a refusal); the finished job bumps filesVersion, and each page re-fetches what it shows.
+// What a panel's flow runs and asks belongs to what the panel showed at the press (PanelWork).
 import { api, CRASHED, rekordboxStatus, runJob, type JobOutcome } from '$lib/bridge/client';
 import { onEvent } from '$lib/bridge/events';
 import { waitForJob } from '$lib/stores/jobs';
 import type {
-  AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult, Res,
-  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UndoUpgradePreviewAnswer,
-  UpgradePreviewAnswer, UpgradeWays,
+  AiffBatchResult, AiffPlan, AiffScope, Confirm, DuplicatePair, JobSnap, JobStart, MissingAction, MissingPreview, MissingResult,
+  RekordboxStatus, RowRemoval, SwitchResult, TodoItem, TrashResult, UndoResult, UpgradePreviewAnswer, UpgradeWays,
 } from '$lib/bridge/types';
 import { latestOnly } from '$lib/latest';
 import { aiffProblem } from './aiffModel';
@@ -21,6 +21,7 @@ import {
   type BatchEnd,
   type BatchMode, type DuplicatePick, type RunRow, type UndoProblem, type Way,
 } from './decisionModel';
+import { dryRun, PanelWork, type Run } from './panelWork.svelte';
 import { PreviewRead } from './previews.svelte';
 
 /** The way a card's button runs: the pick where both ways are offered, else the engine's one way (a pick made before
@@ -28,62 +29,15 @@ import { PreviewRead } from './previews.svelte';
 export const pickedWay = (picked: Way | null, ways: Pick<UpgradeWays, 'choice' | 'way'>): Way =>
   (ways.choice ? (picked ?? ways.way) : ways.way);
 
-/** Discard deletes new versions, so it asks first, with the engine's question over `ids`
- *  (`upgrade_preview(ids, 'discard').confirm`): the answer to run after a yes. Null on a no, when the question can't be
- *  read (a toast says why), and when the engine has none because nothing would be deleted (`none`). */
-async function askDiscard(ids: string[], none?: () => void): Promise<UpgradePreviewAnswer | null> {
-  const p = await dryRun(() => api.upgrade_preview(ids, 'discard'));
-  if (!p) return null;
-  if (!p.confirm) { none?.(); return null; }
-  return (await confirm(p.confirm)) ? p : null;
-}
-
-/** A dry run read at a press, before the question: null when it can't be read (a toast says why). */
-async function dryRun<A>(call: () => Promise<Res<A>>): Promise<(A & { ok: true }) | null> {
-  let p: Res<A>;
-  try { p = await call(); } catch { p = { ...CRASHED, message: '' }; }
-  if (p.ok) return p;
-  toasts.problem(p);
-  return null;
-}
-
-/** Undo's question, one at a time per flow: a second press while it is read or open asks nothing. */
-class UndoQuestion {
-  #out = false;
-  #reads = latestOnly();
-
-  /** The panel does something else now: a question still being read is not asked. */
-  drop(): void {
-    this.#reads.next();
-  }
-  /** Asks the engine's question over `ids` (`undo_upgrade_preview`, whose `confirm` words it): true after a yes, to run
-   *  the undo over the same songs. Without a `confirm` none of them can be undone: `blocked` gets the answer, to say why
-   *  where a refusal stands. */
-  async ask(ids: string[], blocked: (p: UndoUpgradePreviewAnswer) => void): Promise<boolean> {
-    if (this.#out) return false;
-    this.#out = true;
-    const ticket = this.#reads.next();
-    try {
-      const p = await dryRun(() => api.undo_upgrade_preview(ids));
-      if (!p || !this.#reads.isLatest(ticket)) return false;
-      if (!p.confirm) { blocked(p); return false; }
-      return await confirm(p.confirm);
-    } finally {
-      this.#out = false;
-    }
-  }
-}
-
 /** The upgrade and the rekordbox check it leaves: Replace (the "In rekordbox" pick), Discard, Done, Undo. `busy`
- *  names the running action; a page may set it for one of its own (To-do's Hide), so the buttons wait for that too. */
+ *  names the running action of the song shown; a page may `start` one of its own (To-do's Hide), so the buttons wait
+ *  for that too. */
 export class UpgradeFlow {
   picked = $state<Way | null>(null);
-  busy = $state<string | null>(null);
   /** an undo's refusal, kept under its button until the next track */
   undoProblem = $state<string | null>(null);
-  #for = '';
+  #work = new PanelWork<string>();
   #onact: (() => void) | undefined;
-  #undo = new UndoQuestion();
 
   /** `onact`: called as an action's job starts (after its confirm), so a page can keep the track it acted on in
    *  view (the Library's hold; To-do keeps its item by its own selection). */
@@ -91,48 +45,62 @@ export class UpgradeFlow {
     this.#onact = opts.onact;
   }
 
+  get busy(): string | null {
+    return this.#work.running;
+  }
+  start(action: string): Run {
+    return this.#work.start(action);
+  }
   /** Another song starts over: no pick (the engine's way again where both are offered), no old refusal. */
   follow(track_id: string): void {
-    if (track_id === this.#for) return;
-    this.#for = track_id;
+    if (!this.#work.show(track_id)) return;
     this.picked = null;
     this.undoProblem = null;
-    this.#undo.drop();
+  }
+  /** The panel is gone. */
+  leave(): void {
+    this.#work.leave();
   }
   /** The way the button runs (`pickedWay` with this song's pick). */
   way(ways: Pick<UpgradeWays, 'choice' | 'way'>): Way {
     return pickedWay(this.picked, ways);
   }
   /** Replace (one way or the other) or Discard (spec §6.6). A replace needs no confirm: it can be undone until
-   *  Done (the hint under it says so); Discard deletes the new version, so it asks. "changed": runJob shows "This
-   *  track changed in the meantime."; the finished job re-fetches the page. `rev`: the one the card was read with: the
-   *  write is refused `changed` when the song's record is not at that rev any more. */
+   *  Done (the hint under it says so); Discard deletes the new version, so it asks, with the engine's question
+   *  (`upgrade_preview`). It has none when nothing is left to delete: the job then says so in the engine's words.
+   *  "changed": runJob shows "This track changed in the meantime."; the finished job re-fetches the page. `rev`: the one
+   *  the card was read with: the write is refused `changed` when the song's record is not at that rev any more. */
   async upgrade(track_id: string, mode: Way | 'discard', rev: string | null = null): Promise<void> {
-    if (mode === 'discard' && !(await askDiscard([track_id]))) return;
-    this.busy = mode;
+    if (this.busy) return;
+    if (mode === 'discard') {
+      let gone = false;
+      const yes = await this.#work.ask(() => api.upgrade_preview([track_id], 'discard'), () => (gone = true), 'discard');
+      if (!yes && !gone) return;
+    }
+    const job = this.#work.start(mode);
     this.#onact?.();
     await runJob(api.upgrade([track_id], mode, null, rev));
-    this.busy = null;
+    job.end();
   }
   /** "Done, checked in rekordbox". */
   async checked(track_id: string): Promise<void> {
-    this.#undo.drop();
-    this.busy = 'rekordbox';
+    this.#work.drop();
+    const job = this.#work.start('rekordbox');
     this.#onact?.();
     await runJob(api.rekordbox_checked([track_id]));
-    this.busy = null;
+    job.end();
   }
   /** "Undo the replace" (a Convert's or clean name's words: the check's `undo_text`): asks first, with the engine's
-   *  question; when it can't be undone any more, why stands under the button. A refusal of the job itself (a file
-   *  changed since) shows as runJob's toast and stays there too. */
+   *  question (`undo_upgrade_preview`); when it can't be undone any more, why stands under the button. A refusal of the
+   *  job itself (a file changed since) shows as runJob's toast and stays there too. */
   async undo(track_id: string): Promise<void> {
     if (this.busy) return;
-    if (!(await this.#undo.ask([track_id], (p) => (this.undoProblem = p.why_text)))) return;
-    this.busy = 'undo';
+    if (!(await this.#work.ask(() => api.undo_upgrade_preview([track_id]), (p) => (this.undoProblem = p.why_text)))) return;
+    const job = this.#work.start('undo');
     this.undoProblem = null;
     this.#onact?.();
     const r = await runJob<UndoResult>(api.undo_upgrade([track_id]), { success: false });
-    this.busy = null;
+    job.end();
     if (!r.ok) this.undoProblem = r.message;
     else toasts.show({ tone: 'success', title: r.result?.words || successCopy('undo_upgrade') || 'Undone.' });
   }
@@ -144,11 +112,10 @@ export class UpgradeFlow {
  *  window gets focus back (the user quits rekordbox, then returns) and after a job. `origin` is where the press came
  *  from (the job's batch scope: `library:selection` / `todo:selection`). One per panel. */
 export class AiffFlow {
-  busy = $state(false);
   problem = $state<string | null>(null);
   /** null until the first answer (or when the bridge couldn't say): the card then leaves out what depends on it */
   rekordbox = $state<RekordboxStatus | null>(null);
-  #for = '';
+  #work = new PanelWork<true>();
   #origin: 'library' | 'todo';
   #onact: (() => void) | undefined;
   #reads = latestOnly();
@@ -159,11 +126,12 @@ export class AiffFlow {
     this.#origin = opts.origin ?? 'library';
   }
 
+  get busy(): boolean {
+    return this.#work.running !== null;
+  }
   /** A new track starts over: no old problem. */
   follow(track_id: string): void {
-    if (track_id === this.#for) return;
-    this.#for = track_id;
-    this.problem = null;
+    if (this.#work.show(track_id)) this.problem = null;
   }
   async read(): Promise<void> {
     const ticket = this.#reads.next();
@@ -181,12 +149,12 @@ export class AiffFlow {
    *  skipped track stay in `problem`; no toast, the card says it where the button is. */
   async run(track_id: string, action: 'convert' | 'rename'): Promise<void> {
     if (this.busy) return;
-    this.busy = true;
+    const job = this.#work.start(true);
     this.problem = null;
     this.#onact?.();
     const out = await runJob<AiffBatchResult>(action === 'rename' ? api.rename([track_id]) : api.convert([track_id], this.#origin),
       { quiet: true, success: false });
-    this.busy = false;
+    job.end();
     this.problem = aiffProblem(out);
     void this.read();
   }
@@ -197,8 +165,7 @@ export class AiffFlow {
  *  Keep all is one "answer" job. */
 export class DuplicateFlow {
   chosen = $state<DuplicatePick | undefined>(undefined);
-  busy = $state(false);
-  #for = '';
+  #work = new PanelWork<true>();
   #onact: ((keep: string[]) => void) | undefined;
 
   /** `onact`: called as a Keep's jobs start, with the paths of the files that stay (all of them for Keep both), so a
@@ -207,11 +174,12 @@ export class DuplicateFlow {
     this.#onact = opts.onact;
   }
 
+  get busy(): boolean {
+    return this.#work.running !== null;
+  }
   /** A new group starts over from the app's pick. */
   follow(group_id: string): void {
-    if (group_id === this.#for) return;
-    this.#for = group_id;
-    this.chosen = undefined;
+    if (this.#work.show(group_id)) this.chosen = undefined;
   }
   pick(g: Pick<DuplicatePair, 'recommended'>): DuplicatePick {
     return this.chosen !== undefined ? this.chosen : g.recommended ?? null;
@@ -221,17 +189,17 @@ export class DuplicateFlow {
     else if (typeof pick === 'number') await this.#keepOne(g, pick);
   }
   async #keepAll(g: DuplicatePair): Promise<void> {
-    this.busy = true;
+    const job = this.#work.start(true);
     this.#onact?.(g.files.map((f) => f.path));
     await runJob(api.keep_duplicates(g.group_id, g.files.map((f) => f.path)));
-    this.busy = false;
+    job.end();
   }
   async #keepOne(g: DuplicatePair, keep: number): Promise<void> {
-    this.busy = true;
+    const job = this.#work.start(true);
     this.#onact?.(g.files.filter((x) => x.file_id === keep).map((x) => x.path));
     // one engine job moves every other file; its toast is the engine's own line ("Moved to …" / "Moved 2 files …")
     const r = await runJob(api.keep_file(g.group_id, keep, g.files.map((f) => f.path)), { success: false });
-    this.busy = false;
+    job.end();
     if (r.ok && r.message) toasts.show({ tone: 'success', title: r.message });
   }
 }
@@ -241,61 +209,66 @@ export class DuplicateFlow {
  *  new pick. An undo that left tracks as they were keeps its words until the next pick (`problem`: the line under the
  *  buttons, each refused track's reason for its row), also when the list is fetched again under the panel. */
 export class ChecksFlow {
-  /** `done`, `undo` (all) or `undo:<track_id>` (one row) */
-  busy = $state<string | null>(null);
   problem = $state<UndoProblem | null>(null);
-  #for = '';
+  #work = new PanelWork<string>();
   #onact: (() => void) | undefined;
-  #undo = new UndoQuestion();
 
   /** `onact`: called as an action's job starts (after its confirm), so the page keeps these tracks in its panel
    *  while the list changes under it (the batch item that becomes a single check, or goes). */
   constructor(opts: { onact?: () => void } = {}) {
     this.#onact = opts.onact;
   }
+  /** `done`, `undo` (all) or `undo:<track_id>` (one row) */
+  get busy(): string | null {
+    return this.#work.running;
+  }
   follow(key: string): void {
-    if (key === this.#for) return;
-    this.#for = key;
-    this.problem = null;
-    this.#undo.drop();
+    if (this.#work.show(key)) this.problem = null;
+  }
+  /** The page is gone. */
+  leave(): void {
+    this.#work.leave();
   }
   /** "Done, checked in rekordbox" for every track of the card (or the selection). */
   async checked(track_ids: string[]): Promise<void> {
     if (!track_ids.length || this.busy) return;
-    this.#undo.drop();
-    this.busy = 'done';
+    this.#work.drop();
+    const job = this.#work.start('done');
     this.#onact?.();
     await runJob(api.rekordbox_checked(track_ids));
-    this.busy = null;
+    job.end();
   }
   /** "Undo all {n}" / "Undo {n}", or a row's "Undo this one" (`row`): asks first, with the engine's question over these
    *  tracks; when none can be undone any more, why stands where a refusal does. The toast is the engine's `words`. */
   async undo(track_ids: string[], row = false): Promise<void> {
     if (!track_ids.length || this.busy) return;
-    if (!(await this.#undo.ask(track_ids,
+    if (!(await this.#work.ask(() => api.undo_upgrade_preview(track_ids),
       (p) => (this.problem = undoProblem({ ok: false, kind: 'refused', message: p.why_text }))))) return;
-    this.busy = row ? `undo:${track_ids[0]}` : 'undo';
+    const job = this.#work.start(row ? `undo:${track_ids[0]}` : 'undo');
     this.problem = null;
     this.#onact?.();
     const out = await runJob<UndoResult>(api.undo_upgrade(track_ids), { quiet: true, success: false });
-    this.busy = null;
+    job.end();
     this.problem = undoProblem(out);
     const n = out.result?.undone ?? 0;
     if (n) toasts.show({ tone: 'success', title: out.result?.words || undoneToast(n) });
   }
 }
+/** The Missing files buttons: which one was pressed is the window's own state. */
+type MissingPress = 'download_again' | 'dont_want';
+
 /** Download again and Don't want it for songs whose file waits as missing (issue 43, plan §7.4): one job per
  *  press (`missing_files(ids, action)`), shared by To-do's details (one song) and the selection panel (several). The
  *  panel reads the engine's previews first (`previews`: the button words, the songs that run, Don't want it's
  *  question). Don't want it asks first with the engine's `confirm` (the panel hands over the one it read; a single song's
- *  press reads it then). Nothing is lost by Download again, so it runs at once.
+ *  press reads it then, and the button waits meanwhile). Nothing is lost by Download again, so it runs at once.
  *  After the job the songs have left the Missing files group: the page's selection follows as after a Discard (its
  *  `onact` is called as the job starts, after the confirm, so it keeps the panel). Where the words go depends on
  *  where it was pressed: from the panel (`panel: true`) the job's result stays as `ended` (its words and the skipped
- *  songs' rows) until `clear()`; else (the details' button) a toast, as `jobToast` says it. `busy` names the running
- *  action. */
+ *  songs' rows) until `clear()`; else (the details' button), and when the panel was left while the job ran, a toast,
+ *  as `jobToast` says it. `busy` names the running action of what is shown. */
 export class MissingFlow {
-  busy = $state<MissingAction | null>(null);
+  #work = new PanelWork<MissingPress>();
   /** The result of the last job pressed in the panel, until `clear()`. */
   ended = $state.raw<MissingResult | null>(null);
   /** what the selection panel reads before a press: `missing_files_preview` once per action over the selection */
@@ -307,8 +280,17 @@ export class MissingFlow {
     this.#onact = opts.onact;
   }
 
-  /** The panel's Done, or the next pick: the end is put away. */
+  get busy(): MissingPress | null {
+    return this.#work.running;
+  }
+  /** The details show this song now. */
+  follow(track_id: string): void {
+    this.#work.show(track_id);
+  }
+  /** The panel's Done, the next pick, or the panel gone: the end is put away, and a job still running says what came
+   *  of it in a toast. */
   clear(): void {
+    this.#work.leave();
     this.ended = null;
   }
   /** `panel`: pressed in the selection panel (the end stays there), else the words are a toast. */
@@ -320,29 +302,23 @@ export class MissingFlow {
    *  the engine is asked about these songs now, and the yes runs for the dry run's `ids`. */
   async dontWant(ids: string[], opts: { panel?: boolean; confirm?: Confirm | null } = {}): Promise<void> {
     if (!ids.length || this.busy) return;
-    const q = opts.confirm === undefined ? await this.#question(ids) : { confirm: opts.confirm, ids };
-    if (!q?.confirm) return;
-    if (!(await confirm(q.confirm))) return;
-    await this.#run(q.ids, 'dont_want', !!opts.panel);
-  }
-  /** Don't want it's question for `ids` and the songs it is about, from the engine's dry run; null when it can't be read
-   *  or no song would run (a toast says why). */
-  async #question(ids: string[]): Promise<{ confirm: Confirm; ids: string[] } | null> {
-    const p = await dryRun(() => api.missing_files_preview(ids, 'dont_want'));
-    if (!p) return null;
-    if (!p.confirm) { nothingToRun(p); return null; }
-    return { confirm: p.confirm, ids: p.ids };
+    let run: string[] | undefined;
+    if (opts.confirm === undefined) {
+      run = (await this.#work.ask(() => api.missing_files_preview(ids, 'dont_want'), nothingToRun, 'dont_want'))?.ids;
+    } else if (opts.confirm && (await confirm(opts.confirm))) run = ids;
+    if (run) await this.#run(run, 'dont_want', !!opts.panel);
   }
 
-  async #run(ids: string[], action: MissingAction, panel: boolean): Promise<void> {
+  async #run(ids: string[], action: MissingPress, panel: boolean): Promise<void> {
     if (!ids.length || this.busy) return;
-    this.busy = action;
+    const job = this.#work.start(action);
     this.ended = null;
     this.#onact?.();
     const out = await runJob<MissingResult>(api.missing_files(ids, action), { quiet: true, success: false });
-    this.busy = null;
-    // the panel shows a result itself; a run that has none (refused before it started, crashed) says why in a toast
-    if (panel && out.result) this.ended = out.result;
+    job.end();
+    // the panel shows a result itself; a run that has none (refused before it started, crashed), or whose panel was
+    // left, says it in a toast
+    if (panel && out.result && job.here()) this.ended = out.result;
     else jobToast(out);
   }
 }
@@ -453,11 +429,17 @@ export class UpgradeBatchFlow {
   /** what the selection panel reads before a press: the dry run of each way (the card, the rows' words, the buttons) */
   readonly previews = new PreviewRead<Way, UpgradePreviewAnswer>(['same_track', 'new_track'],
     (ids, way) => api.upgrade_preview(ids, way));
+  /** Discard's question, read and asked */
+  #work = new PanelWork<'discard'>();
   #off: (() => void) | null = null;
   /** track_id → "Artist – Title" of the tracks the page or the progress has named, so the end can name a track that
    *  never had a progress row (a Resume, a batch found running, a track skipped before it was in work) */
   #known = new Map<string, string>();
 
+  /** A press is reading its question: the panel's buttons wait. */
+  get asking(): boolean {
+    return this.#work.running !== null;
+  }
   /** The page tells the flow the names of the tracks it lists. */
   know(names: Iterable<[string, string]>): void {
     for (const [id, name] of names) this.#known.set(id, name);
@@ -471,12 +453,14 @@ export class UpgradeBatchFlow {
     if (way === 'same_track' && all) await this.#begin(way, preview.ids, items, name, () => api.upgrade_all());
     else await this.#begin(way, preview.ids, items, name, this.#upgrade(way, preview));
   }
-  /** Discard: asks the engine's question over the selection first, then runs the songs its answer named. */
+  /** Discard: asks the engine's question over the selection first (`upgrade_preview`), then runs the songs its answer
+   *  named. */
   async discard(items: TodoItem[], name: (i: TodoItem) => string): Promise<void> {
     if (this.view?.phase === 'running') return;
     const ids = items.map((i) => i.track_id);
-    // nothing to delete any more: the panel reads again, and its button says why
-    const preview = await askDiscard(ids, () => void this.previews.read(ids));
+    // nothing to delete any more: the panel reads again, and its button says why (unless it holds other songs by now)
+    const preview = await this.#work.ask(() => api.upgrade_preview(ids, 'discard'),
+      () => { if (this.previews.of(ids)) void this.previews.read(ids); }, 'discard');
     if (preview) await this.#begin('discard', preview.ids, items, name, this.#upgrade('discard', preview));
   }
   /** The call for the songs a dry run named: a rev is the check of one song's record, sent where the answer has one. */
@@ -505,8 +489,13 @@ export class UpgradeBatchFlow {
       toasts.show({ tone: 'problem', title: "Couldn't stop.", body: r.message || undefined });
     }
   }
-  /** Done (or the next pick): the end is put away. A running batch stays. */
+  /** The panel is gone. */
+  leave(): void {
+    this.#work.leave();
+  }
+  /** Done (or the next pick): the end is put away, a question still being read is not asked. A running batch stays. */
   clear(): void {
+    this.leave();
     if (this.view?.phase === 'ended') this.view = null;
   }
   /** A batch job the hub reports running that this flow didn't start (the window was reloaded): follow its progress.
