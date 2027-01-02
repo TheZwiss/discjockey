@@ -36,20 +36,33 @@ from .offset import TimelineOffset
 
 
 class ReasonSaid(NamedTuple):
-    """The words of one reason in the three forms it is read in, side by side so a new reason can't get one and miss
+    """The words of one reason in the forms it is read in, side by side so a new reason can't get one and miss
     another. `text`: a piece of a sentence without its full stop (`rekordbox preview`, the reason table of
     `hub.outcomes`, the base of an item's sentence, `batches.words`). `short`: a few words under a song's name, None for
     a reason Same track never gives. `card`: what to do about it where New track is offered beside it, None for the
-    rest."""
+    rest. `at_sync`: the few words under a song's name after the sync's Auto-upgrade refused it for this (To-do's row
+    and the row of the sync's end), which say what stood in the way then; set for exactly the reasons the phase records
+    (`auto_upgrade.REFUSALS`), None for the rest."""
     text: str
     short: str | None = None
     card: str | None = None
+    at_sync: str | None = None
 
     @property
     def sentence(self) -> str:
-        """`text` as a sentence of its own: a capital first (rekordbox keeps its small letter) and a full stop."""
-        head = self.text if self.text.startswith("rekordbox") else self.text[:1].upper() + self.text[1:]
-        return f"{head}."
+        """`text` as a sentence of its own: a capital first and a full stop."""
+        return f"{_first_capital(self.text)}."
+
+    @property
+    def sync_line(self) -> str | None:
+        """What stood in the way, as a line under a song's name: `at_sync`, else `short`; None without either."""
+        said = self.at_sync or self.short
+        return _first_capital(said) if said else None
+
+
+def _first_capital(text: str) -> str:
+    """`text` with a capital first; rekordbox keeps its small letter."""
+    return text if text.startswith("rekordbox") else text[:1].upper() + text[1:]
 
 
 # `auto_refused` is the Auto-upgrade phase's own skip (stage C: the phase leaves a track out of its batch because a
@@ -65,7 +78,8 @@ class ReasonSaid(NamedTuple):
 # marked missing), so nothing is placed
 REASONS: dict[str, ReasonSaid] = {
     "no_upgrade": ReasonSaid("no better version is waiting", "no better version waiting"),
-    "needs_choice": ReasonSaid("it's a different edit, so you choose", "needs your choice"),
+    "needs_choice": ReasonSaid("it's a different edit, so you choose", "needs your choice",
+                               at_sync="couldn't compare it"),
     "file_missing": ReasonSaid(
         "the file isn't where Discjockey expects it", "its file is missing",
         "Same track needs your file where Discjockey expects it. Put it back, then try again."),
@@ -77,15 +91,18 @@ REASONS: dict[str, ReasonSaid] = {
     "timing": ReasonSaid(
         "Discjockey couldn't line the new file up with your rekordbox track exactly; analyse the track again in "
         "rekordbox and try again", "analyse it again in rekordbox",
-        "Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track."),
+        "Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.",
+        at_sync="couldn't line it up"),
     "not_analysed": ReasonSaid(
         "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit; analyse it "
         "in rekordbox, quit rekordbox, and try again", "not analysed in rekordbox yet",
-        "Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track."),
+        "Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.",
+        at_sync="not analysed in rekordbox"),
     "cloud": ReasonSaid(
         "this track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet",
         "in rekordbox's Cloud Library Sync",
-        "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead."),
+        "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead.",
+        at_sync="in Cloud Library Sync"),
     "downloaded": ReasonSaid("a file Discjockey downloaded is clean already"),
     "clean_aiff": ReasonSaid("already a clean AIFF"),
     "named_already": ReasonSaid("already has its clean name"),
@@ -99,7 +116,8 @@ REASONS: dict[str, ReasonSaid] = {
                           "changed in rekordbox meanwhile"),
     "other_library": ReasonSaid("your rekordbox library changed while Discjockey was working on it; try again",
                                 "rekordbox's library changed"),
-    "space": ReasonSaid("there isn't enough free space for the new AIFF file", "not enough free space"),
+    "space": ReasonSaid("there isn't enough free space for the new AIFF file", "not enough free space",
+                        at_sync="not enough free space"),
     "rekordbox_open": ReasonSaid("rekordbox is open; quit rekordbox, then try again", "rekordbox is open"),
     "busy": ReasonSaid("another Discjockey window or the Terminal is changing your rekordbox library; try again when "
                        "it is done", "rekordbox is being changed elsewhere"),

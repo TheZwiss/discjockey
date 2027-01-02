@@ -12,7 +12,7 @@ import { readingLine } from '../../stores/run';
 import { accountBlocked } from '../../components/accountModel';
 import type { PlaylistService, ReadStatus, TrackAiff, RekordboxCheckView, TodoItem, AiffBatchResult,
   ProblemKind, ItemResult, AiffPlan, PreviewAction, EmptyKind, JobSnap, SourceHow, Result, RunDetail } from '../types';
-import { endModel, endTitle, lastSyncStats } from '../../../pages/sync/endModel';
+import { endModel, endTitle, lastSyncStats, otherDetail, upgradedDetail } from '../../../pages/sync/endModel';
 import { PROBLEM_SECTIONS } from './data';
 import { fromLine, lengthLine, liveUsage, stepsFor, upgradeProgress, verdict } from '../../../pages/sync/cardState';
 import type { Action, Step } from '../events';
@@ -251,7 +251,13 @@ const ENGINE_ONLY_IDS = new Set([
   // first song as "after 0 tracks", and writes a count without its thousands separator (V6.7/V6.8, E7d2a)
   'end_nothing', 'end_nothing_no_rows', 'end_stopped_some_wait', 'end_stopped_none_wait', 'end_stopped_at_once',
   'end_sync_crashed', 'end_crashed_beats_problems', 'end_phase_alone', 'end_phase_alone_stopped',
-  'stopped_thousands', 'waiting_many']);
+  'stopped_thousands', 'waiting_many',
+  // an end row whose line is the template's (a folder, a note), and where the window says otherwise: it shows no row of a
+  // waiting song without the block, "Couldn't go in" for a refusal its own short table lacks, and "the file stays" of a
+  // dropped song that has none (V6.7/V6.8, E7d4a)
+  'detail_needs_you', 'detail_needs_you_no_folder', 'detail_added', 'detail_added_no_note', 'detail_placed',
+  'detail_rekordbox', 'detail_waits_no_block', 'detail_refused_other_reason', 'detail_refused_small_letter',
+  'detail_dropped_no_file']);
 
 const isEngineOnly = (c: ParityCase) => ENGINE_ONLY_FNS.has(c.fn) || ENGINE_ONLY_IDS.has(c.id);
 
@@ -281,6 +287,13 @@ const endOf = (exit_code: number, stopped_after: number | null, queued: number) 
   part_labels: { upgraded: '', waiting: '', refused: '' } } as unknown as RunDetail, null, 0);
 const noteOf = (m: ReturnType<typeof endModel>, test: string) => m.notes.find((n) => n.test === test)?.text ?? null;
 
+/** The row the end screen builds for a waiting or refused song whose row of the run's block is `auto`. */
+const autoRowOf = (part: 'waiting' | 'refused', row: Result, auto: object) => endModel({
+  started: '2026-10-19T21:23:00', finished: null, duration_s: null, sections: { upgrade_waits: [row] }, needs_you: [],
+  upgrades_ready: 0, folder_order: [], section_labels: {}, part_labels: { upgraded: '', waiting: '', refused: '' },
+  auto_upgrade: { line: null, results: [auto] },
+} as unknown as RunDetail, null, 0)[part][0];
+
 /** fn → the window's function on the case's arguments, in the engine's field names. */
 const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disable-line @typescript-eslint/no-explicit-any
   // the line while the playlists are read (V6.7/V6.8, E7c6a): the run store still makes it until W7c3 reads the
@@ -300,6 +313,13 @@ const ADAPTERS: Record<string, (...args: any[]) => unknown> = { // eslint-disabl
   done_share: (done: number, total: number) => upgradeProgress({ done, total, name: null }).share,
   usage_text: (service: string, used: number, allowance: number) =>
     liveUsage(null, { [service]: { used, allowance } })[0],
+  // the line under a song's name on the end screen (V6.7/V6.8, E7d4a): `upgradedDetail`, `otherDetail` and the row of a
+  // waiting or refused song; the other rows' folder and note stand in the template
+  end_detail: (part: string, row: Result, auto: { how?: 'in_place' | 'new_aiff' } | null) => {
+    if (part === 'other') return otherDetail(row) || null;
+    if (part === 'upgraded') return upgradedDetail(row.note, auto?.how) || null;
+    return autoRowOf(part as 'waiting' | 'refused', row, auto!)?.sub ?? null;
+  },
   // how a run ended (V6.7/V6.8, E7d2a): the end screen's title, its line of a stop and the one of the songs that wait
   run_end: (report: { exit_code: number; results: Result[] }, after: number | null) => {
     const m = endOf(report.exit_code, after, report.results.filter((r) => r.section === 'queued').length);

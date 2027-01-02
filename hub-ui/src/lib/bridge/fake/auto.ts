@@ -7,10 +7,10 @@ import { count } from '../../format';
 import type { HubEvent } from '../events';
 import type { AutoRefused, AutoUpgradeBlock, AutoUpgradeResult, RekordboxCheckView, RekordboxStatus, Result, RunSummary, StartNote,
   StartNotes, SyncPreview } from '../types';
-import { batchProgress, CARD_PLACED, cardSummary, dayText } from './checks';
+import { batchProgress, CARD_PLACED, cardSummary, dayText, REASONS, syncLine } from './checks';
 import { withWords } from './runWords';
 import { dateOnly, isoLocal, makeUpgrade, pathOf, qualityOf, result, runId, type FakeState, type FakeTrack } from './data';
-import { runDetail } from './runs';
+import { runDetail, WAITS_FOR_REKORDBOX } from './runs';
 import type { FakeUpgradeBlock } from './upgradeWays';
 
 /** The switch (on unless the state says off). */
@@ -26,12 +26,6 @@ export const REKORDBOX_STATE_TEXT: Record<RekordboxStatus['state'], string> = {
 export const rekordboxStatus = (s: FakeState): RekordboxStatus =>
   ({ state: s.rekordbox_state ?? 'ready', running: !!s.rekordbox_running });
 
-/** views.AUTO_REFUSED_SHORT: the short word of a refusal in To-do's row. */
-export const AUTO_REFUSED_SHORT: Record<AutoRefused['reason'], string> = {
-  timing: "couldn't line it up", not_analysed: 'not analysed in rekordbox', cloud: 'in Cloud Library Sync',
-  space: 'not enough free space', needs_choice: "couldn't compare it",
-};
-export const AUTO_WAITING_DETAIL = 'Waits for rekordbox to be closed';
 /** words.AUTO_BATCH_DETAIL */
 export const AUTO_BATCH_DETAIL = 'Upgraded during your sync';
 /** words.BATCH_PLACED */
@@ -73,14 +67,11 @@ export const autoWaits = (s: FakeState, up: FakeUpgradeBlock & { cutoff_hz?: nul
 /** views.upgrade_detail: an Upgrade ready row's short line. `same` is the row's quick `same_track` answer. */
 export function autoDetail(s: FakeState, t: FakeTrack, same: string | null, plain: string): string {
   const up = t.upgrade!;
-  if (autoWaits(s, up, same === null)) return AUTO_WAITING_DETAIL;
+  if (autoWaits(s, up, same === null)) return WAITS_FOR_REKORDBOX;
   const r = up.auto_refused;
-  if (r && AUTO_REFUSED_SHORT[r.reason]) {
+  if (r && REASONS[r.reason]?.at_sync) {
     const different = up.alignment?.result === 'different';
-    if (same === null || (same === r.reason && !different)) {
-      const short = AUTO_REFUSED_SHORT[r.reason];
-      return `${short[0].toUpperCase()}${short.slice(1)} · not upgraded at your sync`;
-    }
+    if (same === null || (same === r.reason && !different)) return `${syncLine(REASONS[r.reason])} · not upgraded at your sync`;
   }
   return plain;
 }

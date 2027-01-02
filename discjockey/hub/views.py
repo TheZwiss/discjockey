@@ -613,9 +613,33 @@ def end_lists(results: Sequence[Mapping], auto: Mapping | None, folder_order: Se
     return [{"key": key, "parts": found} for key, found in parts.items() if found], rest
 
 
+# the button that opens a song in To-do, by the list or Auto-upgrade part of the end screen its row stands in; under
+# "Other changes" only a ready upgrade has one (`end_button`)
+END_BUTTONS = {"needs_you": words.END_FIX, "refused": words.END_FIX, "waiting": words.END_REVIEW,
+               "rekordbox": words.END_REVIEW}
+
+
+def end_button(part: str, row: Mapping, state: dict, held: Collection[str]) -> str | None:
+    """The button of one row of the end screen (`part` as in `words.end_detail`): None where there is nothing to do,
+    and when To-do doesn't list the song now (hidden, gone from the list or from the records)."""
+    if part == "other":
+        act = words.END_REVIEW if row.get("section") == "upgrade_ready" else None
+    else:
+        act = END_BUTTONS.get(part)
+    if act is None:
+        return None
+    key = row["track_id"]
+    e = state["tracks"].get(key)
+    if part == "rekordbox":  # To-do lists an open check by itself, which `in_todo` doesn't count
+        listed = bool(e and e.get("rekordbox_check"))
+    else:
+        listed = in_todo(key, e, held, state.get("never") or {})
+    return act if listed else None
+
+
 def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | None = None,
                folder_order: list[str] | None = None, synced_since: Callable[[], bool] = lambda: False,
-               folder_there: Callable[[str], bool] = lambda path: True) -> dict:
+               folder_there: Callable[[str], bool] = lambda path: True, held: Collection[str] = ()) -> dict:
     """The end screen of a run: totals, its lists and the rows it only counts (`end_lists`), what changed for rekordbox,
     upgrades waiting. Every row that is shown one by one (not the tracks still waiting, not those of `rest`) gets its
     `badge`, and its `cover_url` with `cover`; `folder_order`: the playlist folders in playlists.txt order, for the
@@ -623,7 +647,8 @@ def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | N
     of every section (`report.SECTIONS`) and `part_labels` the titles of the Auto-upgrade parts that hold more than one
     section (`report.PART_LABELS`), so the window prints the engine's words. `said`: a crashed run's problem, in the
     words of its job's end. `synced_since`: whether a sync ran after this run, asked only when the rest of a stopped
-    one could be offered (`sync_rest`)."""
+    one could be offered (`sync_rest`). Each row of the lists has its line (`detail_text`) and its button (`act_text`);
+    `held`: the songs an open question waits on (`held_songs`), which To-do lists."""
     def shown(r: dict) -> dict:
         if not r.get("track_id") or r.get("section") == "queued":
             return r
@@ -643,8 +668,19 @@ def run_detail(run_id: str, data: dict, state: dict, today: date, cover: Url | N
     folders = sorted({p.rsplit("/", 1)[0] for p in new_files})
     summary = run_summary(run_id, data, today)
     lists, rest = end_lists(raw, summary["auto_upgrade"], folder_order or [], folder_there)
-    for part in (p for found in lists for p in found["parts"]):
-        part["rows"] = [made.get(id(r)) or shown(r) for r in part["rows"]]
+    phase = {x.get("track"): x for x in (summary["auto_upgrade"] or {}).get("results") or []}
+
+    def end_row(part: str, r: dict) -> dict:
+        row = made.get(id(r)) or shown(r)
+        e = state["tracks"].get(row["track_id"])
+        has_file = bool(e and e.get("path")) and not file_missing(e)
+        return {**row, "detail_text": words.end_detail(part, row, phase.get(row["track_id"]), has_file),
+                "act_text": end_button(part, row, state, held)}
+
+    for found in lists:
+        for part in found["parts"]:
+            kind = part["key"] if found["key"] == "auto_upgrade" else found["key"]
+            part["rows"] = [end_row(kind, r) for r in part["rows"]]
     return {**summary, "lists": lists, "rest": rest, "sections": sections, "needs_you": needs,
             "said": words.problem_words("crashed", CRASH_MESSAGE, None) if data.get("crashed") else None,
             "sync_rest": summary["end"]["state"] == "stopped" and still_waiting(results) > 0 and not synced_since(),
@@ -1702,18 +1738,14 @@ def discard_confirm(n: int) -> dict:
 
 
 # Auto-upgrade's marks on a parked upgrade (plan stage C §3, §4): To-do's row detail and the panel's facts
-AUTO_WAITING_DETAIL = "Waits for rekordbox to be closed"
-AUTO_REFUSED_DETAIL = "{short} · not upgraded at your sync"  # the reason first: To-do's row cuts the end at 1100
-AUTO_REFUSED_SHORT = {"timing": "couldn't line it up", "not_analysed": "not analysed in rekordbox",
-                      "cloud": "in Cloud Library Sync", "space": "not enough free space",
-                      "needs_choice": "couldn't compare it"}  # the five reasons the phase records (auto_upgrade.REFUSALS)
-
-
 def auto_refused_view(up: dict | None) -> dict | None:
     """The phase's refusal recorded on a parked upgrade, as `{reason, message, at}`; None without one, or when the
     record isn't one the phase writes (an unknown reason or no words)."""
     record = (up or {}).get("auto_refused")
-    if not isinstance(record, dict) or record.get("reason") not in AUTO_REFUSED_SHORT or not record.get("message"):
+    if not isinstance(record, dict) or not record.get("message"):
+        return None
+    said = eligible.REASONS.get(record.get("reason"))
+    if said is None or said.at_sync is None:  # not a reason the phase records
         return None
     return {"reason": record["reason"], "message": record["message"], "at": record.get("at")}
 
@@ -1732,13 +1764,12 @@ def upgrade_detail(e: dict, rb: RekordboxStatus | None, auto_on: bool, same_trac
     compared), unless a measurement since then says "a different edit"."""
     up = e["upgrade"]
     if auto_waits_mark(up, auto_on, same_track):
-        return AUTO_WAITING_DETAIL
+        return words.WAITS_FOR_REKORDBOX
     refused = auto_refused_view(up)
     if refused is not None:
         measured_different = (up.get("alignment") or {}).get("result") == "different"
         if same_track is None or (same_track == refused["reason"] and not measured_different):
-            short = AUTO_REFUSED_SHORT[refused["reason"]]
-            return AUTO_REFUSED_DETAIL.format(short=short[:1].upper() + short[1:])
+            return words.sync_refused_text(refused["reason"])
     return upgrade_status(up, same_track_format_ok(e, rb))
 
 

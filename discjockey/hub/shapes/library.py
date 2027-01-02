@@ -167,6 +167,20 @@ class RunSummary(TypedDict):
 
 
 @shape
+class EndRow(Result):
+    """A song's row as the end of a run shows it. The rows of `lists` carry the two fields below, those of `rest`,
+    which are only counted, neither."""
+    detail_text: NotRequired[Annotated[str | None, F(
+        "The line under the song's name; `note` is the whole sentence. Under \"Needs you\" the folder; how an upgraded "
+        "song went; what a waiting or refused one waits for or met; for the other changes what became of the song; "
+        "else the note. Null when there is nothing to say.")]]
+    act_text: NotRequired[Annotated[Literal["Fix", "Review"] | None, F(
+        "The button that opens the song in To-do: Fix under \"Needs you\" and \"Couldn't go in\", Review under "
+        "\"Still waiting\", \"Check in rekordbox\" and for a ready upgrade. Null where there is nothing to do, and "
+        "when To-do doesn't list the song now.")]]
+
+
+@shape
 class EndPart(TypedDict):
     """One block of songs the end of a run shows (a playlist folder, "Upgraded", "Needs you"), or the rows of a section
     it only counts."""
@@ -178,7 +192,8 @@ class EndPart(TypedDict):
     count_text: Annotated[str, F("How many: \"3 new tracks\" in `added`, else the number.")]
     path: Annotated[str | None, F("The folder Show in Finder opens, a path inside the music folder (`added` only); null "
                                   "where there is none.")]
-    rows: Annotated[list[Result], F("The rows. Those of `lists` carry `cover_url` and `badge`, those of `rest` neither.")]
+    rows: Annotated[list[EndRow], F("The rows. Those of `lists` carry `cover_url`, `badge`, `detail_text` and "
+                                    "`act_text`, those of `rest` none of them.")]
 
 
 @shape

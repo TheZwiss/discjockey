@@ -502,12 +502,13 @@ def test_runs_newest_first():
 def test_run_detail_for_the_end_screen():
     s = state(u=e("not_lossless", upgrade={"file": "Upgrades ready/A/x.aiff", "alignment": {"result": "exact"}}))
     d = views.run_detail("2026-10-19_214700", REPORT, s, TODAY)
-    assert [r["track_id"] for r in d["needs_you"]] == ["t5", "t6"]
-    assert d["for_rekordbox"] == {"new_files": 3, "folders": ["Library/A", "Library/A/not_lossless",
-                                                              "Library/B/not_lossless"]}
+    assert [r["track_id"] for r in _listed(d, "needs_you")] == ["t5", "t6"]
+    assert [(p["key"], [r["path"] for r in p["rows"]]) for p in _list(d, "added")["parts"]] == [
+        ("A", ["Library/A/X - 1.aiff", "Library/A/not_lossless/X - 3.wav"]),
+        ("B", ["Library/B/not_lossless/X - 2.aiff"])]
     assert d["upgrades_ready"] == 1 and d["report_md"] == "reports/2026-10-19_214700.md"
     assert [r["title"] for r in d["sections"]["new_lossless"]] == ["1"]
-    assert d["queued"] == 0 and d["folder_order"] == [] and "cover_url" not in d["sections"]["new_lossless"][0]
+    assert "queued" not in [p["key"] for p in d["rest"]] and "cover_url" not in d["sections"]["new_lossless"][0]
 
 
 def test_run_detail_gives_each_row_its_cover_and_the_playlist_order():
@@ -522,9 +523,10 @@ def test_run_detail_gives_each_row_its_cover_and_the_playlist_order():
     d = views.run_detail("x", data, state(t1=e()), TODAY, cover=cover, folder_order=["B", "A"])
     assert d["sections"]["new_lossless"][0]["cover_url"] == "cover/t1"
     assert d["sections"]["new_not_lossless"][0]["cover_url"] is None
-    assert d["needs_you"][0]["cover_url"] == "cover/t5"
+    assert _listed(d, "needs_you")[0]["cover_url"] == "cover/t5"
     assert "t7" not in asked and "t8" not in asked  # the tracks still waiting get no cover (not shown one by one)
-    assert d["queued"] == 2 and d["folder_order"] == ["B", "A"]
+    assert [(p["key"], len(p["rows"])) for p in d["rest"]] == [("queued", 2), ("recovered", 1)]
+    assert [p["key"] for p in _list(d, "added")["parts"]] == ["B", "A"]
 
 
 def test_run_detail_gives_each_row_shown_one_by_one_its_badge_and_leaves_the_report_as_it_is():
@@ -534,7 +536,7 @@ def test_run_detail_gives_each_row_shown_one_by_one_its_badge_and_leaves_the_rep
     assert d["sections"]["new_lossless"][0]["badge"] == {
         "tone": "lossless", "quality": "lossless", "text": "LOSSLESS", "line_text": "full spectrum up to 22 kHz",
         "picture": "current"}
-    assert [r["badge"]["text"] for r in d["needs_you"]] == ["NOT FOUND", "NO INTERNET"]
+    assert [r["badge"]["text"] for r in _listed(d, "needs_you")] == ["NOT FOUND", "NO INTERNET"]
     assert "badge" not in d["sections"]["queued"][0] and "badge" not in d["sections"]["recovered"][0]
     assert data == stored
 
@@ -558,6 +560,16 @@ END_PART_OF = {
 
 def _row(section, track_id="t1", **kw):
     return {"section": section, "folder": "A", "artist": "X", "title": "1", "track_id": track_id, "note": "", **kw}
+
+
+def _list(d, key):
+    """The run's list `key`."""
+    return next(found for found in d["lists"] if found["key"] == key)
+
+
+def _listed(d, key):
+    """The rows of the run's list `key`, part by part."""
+    return [r for p in _list(d, key)["parts"] for r in p["rows"]]
 
 
 def _places(lists, rest):
@@ -629,6 +641,60 @@ def test_show_in_finder_opens_only_a_folder_that_is_there():
                          folder_there=lambda path: path == "Library/A")
     assert [(p["title_text"], p["path"]) for p in d["lists"][0]["parts"]] == [
         ("A", "Library/A"), ("Gone", None), ("Your music", None)]
+
+
+def _ended(rows, st, held=()):
+    """(list or part, song, line, button) of every listed row of a run of `rows`."""
+    block = {"results": [{"track": r["track_id"], "state": "refused" if r["track_id"].startswith("r") else "waiting",
+                          "reason": "timing" if r["track_id"].startswith("r") else "rekordbox_open"}
+                         for r in rows if r["section"] == "upgrade_waits"]}
+    d = views.run_detail("x", {"results": rows, "auto_upgrade": block}, st, TODAY, held=held)
+    assert all("detail_text" not in r and "act_text" not in r for p in d["rest"] for r in p["rows"])
+    return [(p["key"] if found["key"] == "auto_upgrade" else found["key"], r["track_id"], r["detail_text"],
+             r["act_text"]) for found in d["lists"] for p in found["parts"] for r in p["rows"]]
+
+
+@pytest.mark.parametrize("entry, button", [
+    (e("missing"), "Fix"),                        # on the list: Not found
+    (e("weak", cutoff=16000), "Fix"),             # its problem became another one: To-do lists it there
+    (e(), None),                                  # gone from the list: it has its file now
+    (e("missing", hidden=True), None),            # hidden
+    (e("missing", in_playlists=False), None),     # left the playlists
+    (None, None),                                 # the records no longer have it
+], ids=["listed", "another_problem", "gone", "hidden", "left", "no_record"])
+def test_an_end_rows_button_is_there_only_while_to_do_lists_the_song(entry, button):
+    st = state(**({"a": entry} if entry is not None else {}))
+    assert _ended([_row("missing", "a")], st) == [("needs_you", "a", "A", button)]
+
+
+def test_an_end_rows_button_opens_a_song_to_do_lists_for_its_open_question():
+    assert _ended([_row("missing", "a")], state(a=e()), held={"a"})[0][3] == "Fix"
+
+
+def test_each_kind_of_end_row_has_its_own_line_and_button():
+    upgrade = {"file": "Upgrades ready/A/x.aiff", "alignment": {"result": "exact"}}
+    st = state(w=e("not_lossless", upgrade=upgrade), r=e("not_lossless", upgrade=upgrade),
+               u=e("not_lossless", upgrade=upgrade), m=e(), c=e(rekordbox_check={"reason": "converted"}), n=e())
+    rows = [_row("upgrade_waits", "w"), _row("upgrade_waits", "r"), _row("upgrade_ready", "u"), _row("moved", "m"),
+            _row("rekordbox_check", "c", note="analyse it again"), _row("new_lossless", "n")]
+    assert _ended(rows, st) == [
+        ("added", "n", None, None), ("waiting", "w", "Waits for rekordbox to be closed", "Review"),
+        ("refused", "r", "Couldn't line it up", "Fix"), ("other", "u", "a better version waits for you", "Review"),
+        ("other", "m", None, None), ("rekordbox", "c", "analyse it again", "Review")]
+    for key in ("w", "r", "u", "c"):  # done with since: no button on a song To-do no longer lists
+        st["tracks"][key] = e()
+    assert [button for *_, button in _ended(rows, st)] == [None] * 6
+
+
+@pytest.mark.parametrize("entry, line", [
+    (e(in_playlists=False), "no longer in a playlist; the file stays"),
+    (e("missing", in_playlists=False), "no longer in a playlist"),
+    (e(in_playlists=False, missing_since="2026-10-01"), "no longer in a playlist"),
+    (None, "no longer in a playlist"),
+], ids=["has_file", "never_had_one", "file_gone", "no_record"])
+def test_a_dropped_song_says_the_file_stays_only_while_it_has_one(entry, line):
+    st = state(**({"a": entry} if entry is not None else {}))
+    assert _ended([_row("dropped", "a")], st) == [("other", "a", line, None)]
 
 
 def test_every_report_section_gives_a_badge_with_a_text():
@@ -4344,11 +4410,14 @@ def test_a_batch_item_without_a_step_or_a_day_has_neither():
     assert batch["card"] is None and batch["day_text"] is None
 
 
-def test_run_detail_sends_the_reports_own_titles_of_its_sections_and_parts():
-    d = views.run_detail("x", {"results": []}, state(), TODAY)
-    assert d["section_labels"] == dict(report.SECTIONS) and d["section_labels"]["placed_missing"] == (
-        "Better versions put in (their files were missing)")
-    assert d["part_labels"] == {"upgraded": "Upgraded", "waiting": "Still waiting", "refused": "Couldn't go in"}
+def test_run_detail_titles_its_parts_with_the_reports_own_words():
+    rows = [_row("placed_missing", "p"), _row("upgraded", "u"), _row("upgrade_waits", "w"), _row("upgrade_waits", "r"),
+            _row("queued", "q")]
+    block = {"results": [{"track": "r", "state": "refused", "reason": "space"}]}
+    d = views.run_detail("x", {"results": rows, "auto_upgrade": block}, state(), TODAY)
+    assert [p["title_text"] for found in d["lists"] for p in found["parts"]] == [
+        "Upgraded", "Still waiting", "Couldn't go in", "Better versions put in (their files were missing)"]
+    assert [p["title_text"] for p in d["rest"]] == [dict(report.SECTIONS)["queued"]]
 
 
 def aiff_batch(batch_id, state="stopped", scope=None, kind="convert", planned=2):

@@ -47,7 +47,7 @@ import { TOOL_HINTS, downloadToolsWords, reportsText, settingsRows, toolRows, to
   from './settingsWords';
 import { browserOrder, checkResult, signInOffer, withOffers } from './accountWords';
 import { resultBadge, secondsLeftText, withWords } from './runWords';
-import { endLists, runDetail, syncRest } from './runs';
+import { endButton, endDetail, endLists, runDetail, syncRest } from './runs';
 import { JOB as TERMINAL_JOB, TERMINAL_SCENARIOS, blocksOf, consoleHolder, consoleScenarios, holderWaitText, type TerminalMode } from './console';
 import { TerminalJob } from './terminalJob';
 import { BAD_MISSING_ACTION, MISSING_ACTIONS, itemDetail, missingAll, missingDetail, missingScenarios, missingView, previewMissing,
@@ -1144,9 +1144,18 @@ export function createFakeBridge(scenario: string, opts: FakeOptions = {}): Hand
       const { lists, rest } = endLists(r.results, r.auto_upgrade, order,
         (path) => s.tracks.some((t) => pathOf(t)?.startsWith(`${path}/`)));
       const { results: _filed, ...held } = r;
+      const asked = new Set(s.imp.questions.map((x) => x.song_key));
+      const phase = new Map((r.auto_upgrade?.results ?? []).map((x) => [x.track, x]));
+      const endRow = (part: string, x: Result) => {
+        const row = shown(x);
+        const t = track(row.track_id!) ?? null;
+        return { ...row, detail_text: endDetail(part, row, phase.get(row.track_id!) ?? null, !!t && !t.fileGone && !!pathOf(t)),
+          act_text: endButton(part, row, (p) => (p === 'rekordbox' ? !!t?.rekordbox_check : inTodo(row.track_id!, t, asked, s.never))) };
+      };
       return ok({ run: { ...held, when_text: runWhenNow(r.started), sync_rest: syncRest(r, s.runs), sections,
         needs_you: r.needs_you.map(shown), queued: r.sections.queued?.length ?? 0, folder_order: order, rest,
-        lists: lists.map((l) => ({ ...l, parts: l.parts.map((p) => ({ ...p, rows: p.rows.map(shown) })) })) } });
+        lists: lists.map((l) => ({ ...l, parts: l.parts.map((p) => ({ ...p,
+          rows: p.rows.map((x) => endRow(l.key === 'auto_upgrade' ? p.key : l.key, x)) })) })) } });
     },
     async spectrum(track_id: string, which: Which) {
       const t = track(track_id);

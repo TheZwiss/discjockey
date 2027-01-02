@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createFakeBridge } from './bridge';
+import { REASONS, syncLine } from './checks';
 import { PART_LABELS, SECTION_LABELS } from './data';
 import type { HubEvent } from '../events';
-import { AUTO_REFUSED_SHORT as FAKE_SHORT, autoLine, autoPlanLine, beforeStartLine, placedWords, placePlanLine, planPhase, phaseEvents,
+import { autoLine, autoPlanLine, beforeStartLine, placedWords, placePlanLine, planPhase, phaseEvents,
   readyTracks } from './auto';
 import { missingSet } from './missingFiles';
 import { AUTO_REFUSED_SHORT } from '$lib/decisions/decisionModel';
@@ -274,8 +275,9 @@ describe('fake sync: the Auto-upgrade phase', () => {
     expect(js.job.last.RunFinished).toBeUndefined();
   });
 
-  it('the end screen\'s short reasons are To-do\'s (views.AUTO_REFUSED_SHORT), capitalised', () => {
-    expect(Object.fromEntries(Object.entries(FAKE_SHORT).map(([k, v]) => [k, v[0].toUpperCase() + v.slice(1)]))).toEqual(AUTO_REFUSED_SHORT);
+  it('the window\'s short reasons are the fake table\'s words after a sync (eligible.REASONS at_sync)', () => {
+    const recorded = Object.entries(REASONS).filter(([, said]) => said.at_sync);
+    expect(Object.fromEntries(recorded.map(([k, said]) => [k, syncLine(said)]))).toEqual(AUTO_REFUSED_SHORT);
   });
   it('the line is report.auto_upgrade_line: singulars, n = 0, the next-sync clause', () => {
     const r = (state: string, reason: string | null = null) => ({ track: 'x', name: 'x', state, reason, message: null, how: null }) as never;

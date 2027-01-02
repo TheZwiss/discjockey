@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from discjockey import batches, candidates, events, models, rbstep, rename, upgrades, words
+from discjockey import batches, candidates, convert, events, models, rbstep, rename, upgrades, words
 from discjockey.hub import shapes
 from discjockey.rekordbox import eligible
 from discjockey.rekordbox.write import WriteRefused
@@ -642,3 +642,11 @@ def test_the_day_bar_and_start_group_their_thousands_and_count_one_as_one():
     assert [words.start_label(n) for n in (0, 1, 1200)] == ["Start sync", "Start sync · 1 track",
                                                              "Start sync · 1,200 tracks"]
 
+
+
+def test_an_upgraded_songs_line_finds_the_notes_the_upgrade_writes():
+    done = "new file Library/A/x.aiff, lined up with rekordbox; the old one moved to Superseded/x.mp3"
+    kept = convert.kept_note(["title", "artist"])
+    assert words.upgraded_detail(f"{done}. {kept}", "new_aiff") == kept.removesuffix(".")
+    assert words.upgraded_detail(f"{done}. {rbstep.NO_TRACK_NOTE}", "new_aiff") == rbstep.NO_TRACK_NOTE.removesuffix(".")
+    assert words.upgraded_detail(done, "placed") is None

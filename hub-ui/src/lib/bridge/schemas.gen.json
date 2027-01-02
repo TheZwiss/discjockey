@@ -7561,9 +7561,9 @@
           "x-shown": true
         },
         "rows": {
-          "description": "The rows. Those of `lists` carry `cover_url` and `badge`, those of `rest` neither.",
+          "description": "The rows. Those of `lists` carry `cover_url`, `badge`, `detail_text` and `act_text`, those of `rest` none of them.",
           "items": {
-            "$ref": "#/$defs/Result"
+            "$ref": "#/$defs/EndRow"
           },
           "type": "array",
           "x-shown": true
@@ -7580,6 +7580,179 @@
         "count_text",
         "path",
         "rows"
+      ],
+      "type": "object"
+    },
+    "EndRow": {
+      "additionalProperties": false,
+      "description": "A song's row as the end of a run shows it. The rows of `lists` carry the two fields below, those of `rest`, which are only counted, neither.",
+      "properties": {
+        "act_text": {
+          "anyOf": [
+            {
+              "enum": [
+                "Fix",
+                "Review"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The button that opens the song in To-do: Fix under \"Needs you\" and \"Couldn't go in\", Review under \"Still waiting\", \"Check in rekordbox\" and for a ready upgrade. Null where there is nothing to do, and when To-do doesn't list the song now.",
+          "x-shown": true
+        },
+        "artist": {
+          "description": "The artist.",
+          "type": "string",
+          "x-shown": true
+        },
+        "badge": {
+          "$ref": "#/$defs/ResultBadge",
+          "description": "`run(run_id)` only: the badge of the rows shown one by one. Made when the run is read, never stored in its report.",
+          "x-shown": true
+        },
+        "cover_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`run(run_id)` only: the cover of rows shown one by one.",
+          "x-shown": false
+        },
+        "cutoff_hz": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The measured cutoff in Hz, or null.",
+          "x-shown": false
+        },
+        "detail_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The line under the song's name; `note` is the whole sentence. Under \"Needs you\" the folder; how an upgraded song went; what a waiting or refused one waits for or met; for the other changes what became of the song; else the note. Null when there is nothing to say.",
+          "x-shown": true
+        },
+        "error_kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ErrorKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For an error line: what kind; null elsewhere.",
+          "x-shown": true
+        },
+        "folder": {
+          "description": "The playlist folder.",
+          "type": "string",
+          "x-shown": true
+        },
+        "found_status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Status"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "upgrade_ready: the found file's status (`status` stays the current file's; a SoundCloud original can be lossless). Missing in runs saved before it.",
+          "x-shown": true
+        },
+        "note": {
+          "description": "What happened, in words.",
+          "type": "string",
+          "x-shown": true
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file's path, or null.",
+          "x-shown": true
+        },
+        "section": {
+          "description": "The report section the line belongs to (`report.SECTIONS`). `moved`, `adopted` and `conflicts` are no longer written by new runs; they stay in the list because past runs' reports have them.",
+          "type": "string",
+          "x-shown": true
+        },
+        "source": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the file came from: one of `Source`'s values, or another word the engine reports; null when there is none.",
+          "x-shown": true
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Status"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the sound check made of the file, or null.",
+          "x-shown": true
+        },
+        "title": {
+          "description": "The title.",
+          "type": "string",
+          "x-shown": true
+        },
+        "track_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The song's id, or null.",
+          "x-shown": false
+        }
+      },
+      "required": [
+        "section",
+        "folder",
+        "artist",
+        "title",
+        "track_id",
+        "note",
+        "status",
+        "source",
+        "cutoff_hz",
+        "path",
+        "error_kind"
       ],
       "type": "object"
     },

@@ -31,7 +31,7 @@ Missing     0
 
 Run › Hard_Bounce (2 new tracks)
 Folder  Library/Hard_Bounce
-Section       Folder       Artist  Title    Track id  Note  Status    Source  Cutoff hz  Path                                  Error kind  Badge text  Badge line text
-new_lossless  Hard_Bounce  A       Song t1  t1              lossless  none    none       Library/Hard_Bounce/A - Song t1.aiff  none        LOSSLESS    full spectrum up to 22 kHz
-new_lossless  Hard_Bounce  A       Song t2  t2              lossless  none    none       Library/Hard_Bounce/A - Song t2.aiff  none        LOSSLESS    full spectrum up to 22 kHz
+Section       Folder       Artist  Title    Track id  Note  Status    Source  Cutoff hz  Path                                  Error kind  Badge text  Badge line text             To-do
+new_lossless  Hard_Bounce  A       Song t1  t1              lossless  none    none       Library/Hard_Bounce/A - Song t1.aiff  none        LOSSLESS    full spectrum up to 22 kHz  none
+new_lossless  Hard_Bounce  A       Song t2  t2              lossless  none    none       Library/Hard_Bounce/A - Song t2.aiff  none        LOSSLESS    full spectrum up to 22 kHz  none
 2 of 2 shown

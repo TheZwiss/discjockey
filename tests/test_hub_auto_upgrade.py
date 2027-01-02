@@ -387,7 +387,7 @@ def test_a_run_carries_its_auto_upgrade_block_and_the_line(tmp_path):
     detail = views.run_detail("2026-11-09_210000", data, load_state(paths), date(2026, 11, 9))
     assert detail["auto_upgrade"]["line"] == summary["auto_upgrade"]["line"]
     assert [r["section"] for s in detail["sections"].values() for r in s] == ["upgraded", "upgrade_waits"]
-    assert detail["for_rekordbox"] == {"new_files": 0, "folders": []}                    # not a new file for rekordbox
+    assert [found["key"] for found in detail["lists"]] == ["auto_upgrade"]                # not a new file for rekordbox
 
 
 def test_a_run_without_the_block_has_none_and_an_empty_block_has_no_line():

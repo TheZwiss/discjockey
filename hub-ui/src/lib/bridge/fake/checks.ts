@@ -9,11 +9,12 @@ import { placeWords } from './places';
 import { songName } from './todoRows';
 
 /** `eligible.REASONS`: each reason's words side by side. `text`: a piece of a sentence; `short`: under a song's name;
- *  `card`: what to do about it where New track is offered beside it */
-export type ReasonSaid = { text: string; short?: string; card?: string };
+ *  `card`: what to do about it where New track is offered beside it; `at_sync`: under a song's name after the sync's
+ *  phase refused it, set for exactly the reasons the phase records */
+export type ReasonSaid = { text: string; short?: string; card?: string; at_sync?: string };
 export const REASONS: Record<string, ReasonSaid> = {
   no_upgrade: { text: 'no better version is waiting', short: 'no better version waiting' },
-  needs_choice: { text: "it's a different edit, so you choose", short: 'needs your choice' },
+  needs_choice: { text: "it's a different edit, so you choose", short: 'needs your choice', at_sync: "couldn't compare it" },
   file_missing: { text: "the file isn't where Discjockey expects it", short: 'its file is missing',
     card: 'Same track needs your file where Discjockey expects it. Put it back, then try again.' },
   away: { text: "its drive isn't connected", short: 'drive not connected',
@@ -22,13 +23,13 @@ export const REASONS: Record<string, ReasonSaid> = {
     short: "rekordbox's library can't be opened",
     card: 'Same track needs a rekordbox library Discjockey can open. Update Discjockey, or replace it as a new track.' },
   timing: { text: "Discjockey couldn't line the new file up with your rekordbox track exactly; analyse the track again in rekordbox and try again",
-    short: 'analyse it again in rekordbox',
+    short: 'analyse it again in rekordbox', at_sync: "couldn't line it up",
     card: 'Same track needs the track analysed again in rekordbox. Analyse it again, or replace it as a new track.' },
   not_analysed: { text: "rekordbox hasn't analysed this track yet, so Discjockey can't tell exactly where your cues sit; analyse it in rekordbox, quit rekordbox, and try again",
-    short: 'not analysed in rekordbox yet',
+    short: 'not analysed in rekordbox yet', at_sync: 'not analysed in rekordbox',
     card: 'Same track needs the track analysed in rekordbox first. Analyse it there, or replace it as a new track.' },
   cloud: { text: "this track is in rekordbox's Cloud Library Sync, which Discjockey doesn't change yet",
-    short: "in rekordbox's Cloud Library Sync",
+    short: "in rekordbox's Cloud Library Sync", at_sync: 'in Cloud Library Sync',
     card: "Same track can't change a track in rekordbox's Cloud Library Sync yet. Replace it as a new track instead." },
   downloaded: { text: 'a file Discjockey downloaded is clean already' },
   clean_aiff: { text: 'already a clean AIFF' },
@@ -41,7 +42,8 @@ export const REASONS: Record<string, ReasonSaid> = {
     short: "rekordbox didn't close normally" },
   changed: { text: 'your rekordbox track changed while Discjockey was working on it; try again', short: 'changed in rekordbox meanwhile' },
   other_library: { text: 'your rekordbox library changed while Discjockey was working on it; try again', short: "rekordbox's library changed" },
-  space: { text: "there isn't enough free space for the new AIFF file", short: 'not enough free space' },
+  space: { text: "there isn't enough free space for the new AIFF file", short: 'not enough free space',
+    at_sync: 'not enough free space' },
   rekordbox_open: { text: 'rekordbox is open; quit rekordbox, then try again', short: 'rekordbox is open' },
   busy: { text: 'another Discjockey window or the Terminal is changing your rekordbox library; try again when it is done',
     short: 'rekordbox is being changed elsewhere' },
@@ -53,6 +55,12 @@ export const REASONS: Record<string, ReasonSaid> = {
   not_missing: { text: 'its file is back, so there is nothing to put in its place' },
   relocated: { text: "this track was moved or removed in rekordbox since the replace, so Discjockey can't put it back safely" },
 };
+
+/** `ReasonSaid.sync_line`: what stood in the way, as a line under a song's name; rekordbox keeps its small letter */
+export function syncLine(said: ReasonSaid | undefined): string | null {
+  const words = said?.at_sync ?? said?.short;
+  return words ? (words.startsWith('rekordbox') ? words : words.charAt(0).toUpperCase() + words.slice(1)) : null;
+}
 
 /** `rbstep.REFUSED` without the sentences that carry a size or a name */
 const REFUSED: Record<string, string> = {

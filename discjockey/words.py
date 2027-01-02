@@ -2345,6 +2345,72 @@ def both_notes(notes: Sequence[str]) -> str:
     return " · ".join(dict.fromkeys(n for n in notes if n))
 
 
+# the line under a song's name on the end screen of a run, and the button beside it (`end_detail`, `views.run_detail`)
+WAITS_FOR_REKORDBOX = "Waits for rekordbox to be closed"  # To-do's row says it too
+WAITS_FOR_SYNC = "Waits for your next sync"
+# how an upgraded song went, by the Auto-upgrade block's `how`, when the note adds nothing of its own
+UPGRADED_HOW = {"new_aiff": "Now an AIFF file; rekordbox follows it", "in_place": "Same AIFF, lossless audio"}
+END_FIX = "Fix"
+END_REVIEW = "Review"
+# the two things an upgrade's note can add, found by the constants that wrote them (`convert._result`)
+_KEPT_RE = re.compile(re.escape(convert.KEPT_NOTE).replace(re.escape("{fields}"), "[^.]*?"))
+_NO_TRACK_RE = re.compile(re.escape(rbstep.NO_TRACK_NOTE))
+_MOVED_FROM_RE = re.compile("from Library/([^/]+)/")
+
+
+def upgraded_detail(note: str, how: str | None) -> str | None:
+    """The line of an upgraded song: what its note adds of its own (the edits kept in rekordbox, that the file isn't
+    in the rekordbox collection), else how it went (`how`: the block's; a placement's words are its note), else None."""
+    found = [m.group().removesuffix(".") for m in (p.search(note) for p in (_KEPT_RE, _NO_TRACK_RE)) if m]
+    return both_notes(found) if found else UPGRADED_HOW.get(how)
+
+
+def refused_detail(reason: str | None) -> str:
+    """The line of a song the sync's phase refused: what stood in the way (`eligible.REASONS`), else "Couldn't go
+    in"."""
+    said = eligible.REASONS.get(reason) if reason else None
+    return (said and said.sync_line) or report.PART_LABELS["refused"]
+
+
+def sync_refused_text(reason: str) -> str:
+    """To-do's line of a song the sync's phase refused (`reason`: one it records). The reason comes first: the row
+    cuts the end of a long line."""
+    return f"{refused_detail(reason)} · not upgraded at your sync"
+
+
+def other_detail(row: Mapping, has_file: bool) -> str | None:
+    """The line of a row under "Other changes": where a moved file came from, that an adopted one was found again, that
+    a dropped song is in no playlist now ("the file stays" only of a song with a file: `has_file`); else the few words
+    beside its badge ("a better version waits for you"), else its note."""
+    section = row.get("section")
+    if section == "moved":
+        found = _MOVED_FROM_RE.match(row.get("note") or "")
+        return f"from {found[1]}" if found else None
+    if section == "adopted":
+        return "found again after you moved it"
+    if section == "dropped":
+        return "no longer in a playlist; the file stays" if has_file else "no longer in a playlist"
+    return (row.get("badge") or {}).get("line_text") or row.get("note") or None
+
+
+def end_detail(part: str, row: Mapping, auto: Mapping | None, has_file: bool) -> str | None:
+    """The line under a song's name on the end screen of a run; the row's `note` is the whole sentence. `part`: the
+    list the row stands in, for the Auto-upgrade its part (`upgraded`, `waiting`, `refused`); `auto`: the Auto-upgrade
+    block's row for the song; `has_file`: the song has a file now (`other_detail`)."""
+    auto = auto or {}
+    if part == "needs_you":
+        return row.get("folder") or None
+    if part == "upgraded":
+        return upgraded_detail(row.get("note") or "", auto.get("how"))
+    if part == "waiting":
+        return WAITS_FOR_REKORDBOX if auto.get("reason") == "rekordbox_open" else WAITS_FOR_SYNC
+    if part == "refused":
+        return refused_detail(auto.get("reason"))
+    if part == "other":
+        return other_detail(row, has_file)
+    return row.get("note") or None  # added, placed, rekordbox
+
+
 def section_title(section: str) -> str:
     """The title of a report section; one this version does not know is said from its key."""
     return dict(report.SECTIONS).get(section) or section.replace("_", " ").capitalize()

@@ -205,10 +205,11 @@ describe('fake backend', () => {
     if (!usage.ok) throw new Error();
     expect(usage.usage!.days).toHaveLength(14);
   });
-  it('a run lists as many songs under "Needs you" and in its new files as it counts, each with its badge', async () => {
+  it('a run lists as many songs under "Needs you" and in its new files as it counts, each with its badge, line and button', async () => {
     const f = createFakeBridge('normal');
     const runs = await f.runs();
     if (!runs.ok) throw new Error();
+    const buttons = new Set<string | null | undefined>();
     for (const { run_id } of runs.runs) {
       const answer = await f.run(run_id);
       if (!answer.ok) throw new Error();
@@ -216,8 +217,12 @@ describe('fake backend', () => {
       const rows = (key: string) => lists.find((l) => l.key === key)?.parts.flatMap((p) => p.rows) ?? [];
       expect([rows('needs_you').length, rows('added').length]).toEqual([counts.needs_you, counts.added]);
       expect(lists.flatMap((l) => l.parts.flatMap((p) => p.rows)).every((r) => !!r.badge)).toBe(true);
-      expect(rest.flatMap((p) => p.rows).some((r) => !!r.badge)).toBe(false);
+      expect(rest.flatMap((p) => p.rows).some((r) => !!r.badge || 'detail_text' in r || 'act_text' in r)).toBe(false);
+      expect(lists.flatMap((l) => l.parts.flatMap((p) => p.rows)).every((r) => 'detail_text' in r && 'act_text' in r)).toBe(true);
+      expect(rows('needs_you').map((r) => r.detail_text)).toEqual(rows('needs_you').map((r) => r.folder || null));
+      rows('needs_you').forEach((r) => buttons.add(r.act_text));
     }
+    expect(buttons).toContain('Fix');
   });
   it('the openers answer what they opened', async () => {
     const f = createFakeBridge('normal', { speed: 100 });

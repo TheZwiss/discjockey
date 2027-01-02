@@ -21,7 +21,7 @@ from discjockey.hub import jobs, views
 from discjockey.library import load_state, save_state
 from discjockey.rekordbox import backup as rbbackup
 from discjockey.report import RunLog
-from discjockey.rekordbox import master
+from discjockey.rekordbox import eligible, master
 from discjockey.rekordbox.locate import Place
 from discjockey.settings import Settings
 from hub_helpers import make_api
@@ -961,3 +961,7 @@ def test_stop_pressed_while_the_phase_is_worked_out_starts_no_batch(tmp_path, mo
     assert out.stopped and out.batch is None and out.backup is None and events == []
     assert untouched(lib)[:2] == before[:2] and batch_count(lib) == 0
     assert [r.section for r in log.results] == ["upgrade_waits"] * 2
+
+
+def test_the_reasons_the_phase_records_are_those_with_words_for_a_sync():
+    assert {key for key, said in eligible.REASONS.items() if said.at_sync} == set(auto_upgrade.REFUSALS)

@@ -2489,6 +2489,24 @@ export type RunSummary = {
   auto_upgrade: RunAutoUpgrade | null;
 };
 /**
+ * A song's row as the end of a run shows it. The rows of `lists` carry the two fields below, those of `rest`,
+ * which are only counted, neither.
+ */
+export type EndRow = Result & {
+  /**
+   * The line under the song's name; `note` is the whole sentence. Under "Needs you" the folder; how an
+   * upgraded song went; what a waiting or refused one waits for or met; for the other changes what became of
+   * the song; else the note. Null when there is nothing to say.
+   */
+  detail_text?: string | null;
+  /**
+   * The button that opens the song in To-do: Fix under "Needs you" and "Couldn't go in", Review under "Still
+   * waiting", "Check in rekordbox" and for a ready upgrade. Null where there is nothing to do, and when To-do
+   * doesn't list the song now.
+   */
+  act_text?: 'Fix' | 'Review' | null;
+};
+/**
  * One block of songs the end of a run shows (a playlist folder, "Upgraded", "Needs you"), or the rows of a
  * section it only counts.
  */
@@ -2509,8 +2527,11 @@ export type EndPart = {
    * The folder Show in Finder opens, a path inside the music folder (`added` only); null where there is none.
    */
   path: string | null;
-  /** The rows. Those of `lists` carry `cover_url` and `badge`, those of `rest` neither. */
-  rows: Result[];
+  /**
+   * The rows. Those of `lists` carry `cover_url`, `badge`, `detail_text` and `act_text`, those of `rest` none
+   * of them.
+   */
+  rows: EndRow[];
 };
 /** One list of the end screen of a run. */
 export type EndList = {

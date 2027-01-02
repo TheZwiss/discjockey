@@ -5,7 +5,9 @@ note), the report's id is printed once and a row's badge by its words alone. The
 and picture and a row's cover are how the window draws it, and `sync_rest` its button.
 
 A run's rows (`lists` and `rest`) are a section each part, headed by its title and count, with the folder Show in Finder
-opens; what says the same rows a second time (`sections`, `needs_you`) and the words and orders the headings already
+opens. A row says one line, its note (the whole sentence); where it has none, the window's short line (`detail_text`)
+unless the row's folder or badge says that already. The window's button (`act_text`) is the column "To do". What says
+the same rows a second time (`sections`, `needs_you`) and the words and orders the headings already
 hold are left out. `--verbose` prints all of it."""
 from __future__ import annotations
 
@@ -24,7 +26,12 @@ BADGE_DRAWING = ("tone", "quality", "picture")  # a person reads the badge's `te
 
 
 def _row(row: Mapping, without: Collection[str] = ()) -> Mapping:
-    shown = {k: v for k, v in row.items() if k != "cover_url" and k not in without}
+    shown = {k: v for k, v in row.items() if k not in ("cover_url", "detail_text", "act_text") and k not in without}
+    line, said = row.get("detail_text"), (row.get("folder"), (row.get("badge") or {}).get("line_text"))
+    if line and not row.get("note") and line not in said:
+        shown["note"] = line
+    if "act_text" in row:
+        shown["to_do"] = row["act_text"]
     if badge := shown.get("badge"):
         shown["badge"] = {k: v for k, v in badge.items() if k not in BADGE_DRAWING}
     return shown

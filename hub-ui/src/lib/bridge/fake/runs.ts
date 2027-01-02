@@ -4,6 +4,7 @@
 import { minutesLong } from '../../format';
 import type { EndList, EndPart, Result, RunCounts, RunDetail, RunEnd } from '../types';
 import { SERVICE_TITLES } from './accountWords';
+import { REASONS, syncLine } from './checks';
 import { byName, compare } from './library';
 import { fold } from './names';
 import { byQuality, isoLocal, PART_LABELS, PROBLEM_SECTIONS, SECTION_LABELS, type FakeRun, type FakeTrack } from './data';
@@ -205,6 +206,54 @@ export function endLists(results: Result[], auto: Pick<NonNullable<RunDetail['au
     .map((key) => part(key, sectionTitle(key), counted.get(key)!));
   return { lists: (Object.keys(parts) as EndList['key'][]).filter((key) => parts[key].length)
     .map((key) => ({ key, parts: parts[key] })), rest };
+}
+
+/** The words of an end screen's row (`words.end_detail` and its helpers; tests/fixtures/parity/sync.json `detail_*`). */
+export const WAITS_FOR_REKORDBOX = 'Waits for rekordbox to be closed';
+const UPGRADED_HOW: Record<string, string> = {
+  new_aiff: 'Now an AIFF file; rekordbox follows it', in_place: 'Same AIFF, lossless audio' };
+const NOTE_EXTRAS = [/Kept your own [^.]*? in rekordbox\./,
+  /This file isn't in your rekordbox collection, so there was nothing to keep there\./];
+
+/** `words.upgraded_detail`: what the note adds of its own, else how the song went. */
+export function upgradedDetail(note: string, how: string | null): string | null {
+  const found = NOTE_EXTRAS.map((re) => re.exec(note)?.[0].replace(/\.$/, '')).filter(Boolean);
+  return found.length ? [...new Set(found)].join(' · ') : UPGRADED_HOW[how ?? ''] ?? null;
+}
+
+/** `words.refused_detail`. */
+export const refusedDetail = (reason: string | null): string => syncLine(REASONS[reason ?? '']) ?? PART_LABELS.refused;
+
+/** `words.other_detail`: the line of a row under "Other changes"; `hasFile`: the song has a file now. */
+export function otherDetail(r: Result, hasFile: boolean): string | null {
+  if (r.section === 'moved') {
+    const from = /^from Library\/([^/]+)\//.exec(r.note ?? '')?.[1];
+    return from ? `from ${from}` : null;
+  }
+  if (r.section === 'adopted') return 'found again after you moved it';
+  if (r.section === 'dropped') return hasFile ? 'no longer in a playlist; the file stays' : 'no longer in a playlist';
+  return r.badge?.line_text || r.note || null;
+}
+
+/** `words.end_detail`: `part` the list, for the Auto-upgrade its part; `auto` the block's row for the song. */
+export function endDetail(part: string, r: Result, auto: { reason?: string | null; how?: string | null } | null,
+  hasFile: boolean): string | null {
+  if (part === 'needs_you') return r.folder || null;
+  if (part === 'upgraded') return upgradedDetail(r.note ?? '', auto?.how ?? null);
+  if (part === 'waiting') return auto?.reason === 'rekordbox_open' ? WAITS_FOR_REKORDBOX : 'Waits for your next sync';
+  if (part === 'refused') return refusedDetail(auto?.reason ?? null);
+  if (part === 'other') return otherDetail(r, hasFile);
+  return r.note || null;   // added, placed, rekordbox
+}
+
+/** As views.END_BUTTONS. */
+const END_BUTTONS: Record<string, 'Fix' | 'Review'> = { needs_you: 'Fix', refused: 'Fix', waiting: 'Review', rekordbox: 'Review' };
+
+/** `views.end_button`: the row's button, null when To-do doesn't list the song now (`listed`: as `views.in_todo`, and
+ *  for a rekordbox row whether the song has an open check). */
+export function endButton(part: string, r: Result, listed: (part: string) => boolean): 'Fix' | 'Review' | null {
+  const act = part === 'other' ? (r.section === 'upgrade_ready' ? 'Review' : null) : END_BUTTONS[part] ?? null;
+  return act && listed(part) ? act : null;
 }
 
 /** A run as the fake keeps it, filed from its results (`views.run_detail`; `when_text`, `sync_rest`, `lists` and `rest`
