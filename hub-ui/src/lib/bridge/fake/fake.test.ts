@@ -1423,6 +1423,16 @@ describe('fake Dashboard: the next sync (views.next_sync)', () => {
     return { plan, ready: board.ready, board };
   }
 
+  it('counts as still to load the new downloads only, not the weekly upgrade checks', async () => {
+    const { plan, board } = await both('normal');
+    const actions = plan.groups.flatMap((g) => g.actions);
+    expect(actions.some((a) => a.kind === 'upgrade')).toBe(true);
+    expect(board.tiles.still_to_load.count).toBe(actions.filter((a) => a.kind === 'acquire').length);
+    // before the playlists were read nothing is counted, as the engine has no plan then
+    const unread = await createFakeBridge('normal', { prepare: (st) => { st.previewRead = false; } }).dashboard();
+    expect(unread).toMatchObject({ ready: null, tiles: { still_to_load: { count: null, days: null, fits_today: null } } });
+  });
+
   it('says the default choice of the Sync preview, a switched-off collection left out', async () => {
     const all = await both('normal');
     const off = all.plan.groups.flatMap((g) => g.actions)[0].in[0];
