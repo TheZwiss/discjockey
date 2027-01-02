@@ -69,10 +69,12 @@
 </Surface>
 
 <style>
-  .hint { padding: 0 var(--s-4) var(--s-3); margin-top: calc(-1 * var(--s-1)); }
+  .hint { padding: var(--s-3) var(--s-4); }
   .rows { display: flex; flex-direction: column; }
   .row { display: flex; align-items: center; gap: var(--s-2); border-top: var(--bw) solid var(--line-soft);
     padding-right: var(--s-4); transition: background var(--t-hover) var(--ease); }
+  /* above the first row the Surface already rules (under its head, or under the hint) */
+  .row:first-child { border-top: 0; }
   .row.ruled { border-top-color: var(--surface-line); }
   .row.on { background: var(--accent-wash); }
   .hit { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 11px 0 11px var(--s-4);

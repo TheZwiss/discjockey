@@ -1,7 +1,7 @@
 <script lang="ts">
   // What a choice does, one short line each (design language "colour has fixed jobs", decision log 2026-10-31): a
   // glyph and its colour say the kind of consequence, so the line reads at a glance and never needs a tooltip. kept:
-  // green ✓ (stays as it was, or fits), step: yellow ⓘ (needs a step from you), lost: red ✕ (something is lost),
+  // green ✓ (stays as it was, or fits), step: a yellow ringed ! (needs a step from you), lost: red ✕ (something is lost),
   // file: a grey folder (where a file goes; the text in muted grey). Spans throughout, so it may sit inside a
   // ChoiceGroup row's button.
   import type { Outcome } from './choiceModel';

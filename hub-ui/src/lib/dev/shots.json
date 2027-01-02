@@ -203,7 +203,7 @@
    {
     "eval": "(async () => { const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const seg = document.querySelector('[data-test=g-narrow]'); const host = seg.parentElement; for (const w of [260, 200, 160]) { host.style.width = w + 'px'; await frame(); const r = seg.querySelector('.radios'); const on = r.querySelector('.on'); if (r.scrollWidth > r.clientWidth + 1) throw new Error('Segmented overflows its strip at ' + w + ' px (' + r.scrollWidth + ' > ' + r.clientWidth + ')'); if (on.getBoundingClientRect().right > r.getBoundingClientRect().right + 1) throw new Error('The chosen segment leaves the strip at ' + w + ' px (§4)'); } host.style.width = ''; await frame(); })()"
    }
-  ]
+  , {"eval": "const cut = [...document.querySelectorAll('[data-test=gallery-choicegroup] [data-surface] :is(.n, .rec)')].filter((e) => e.scrollWidth > e.clientWidth); const wide = [...document.querySelectorAll('[data-test=gallery-choicegroup] [data-surface]')].map((e) => e.offsetWidth); if (cut.length || wide.length !== 3 || wide.some((w) => w !== 360)) throw new Error('ChoiceGroup samples: ' + cut.map((e) => e.textContent) + ' cut, widths ' + wide)"}]
  },
  {
   "name": "base-gallery-toggles",

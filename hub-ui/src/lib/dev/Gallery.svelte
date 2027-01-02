@@ -1345,8 +1345,8 @@
   </section>
 
   <section data-test="gallery-choicegroup">
-    {@render head('ChoiceGroup · OutcomeList', 'One of a few, each with a consequence (To-do\'s "In rekordbox", "Which file stays?"): the picked row lists what it does, the others a summary; a row that can\'t be picked is dimmed with its reason; a ruled last row; outcome glyphs: kept ✓, a step ⓘ, lost ✕, a file')}
-    <div class="col start w360">
+    {@render head('ChoiceGroup · OutcomeList', 'One of a few, each with a consequence (To-do\'s "In rekordbox", "Which file stays?"): the picked row lists what it does, the others a summary; a row that can\'t be picked is dimmed with its reason; a ruled last row; outcome glyphs: kept ✓, a step !, lost ✕, a file')}
+    <div class="col w360">
       <ChoiceGroup label="In rekordbox" value={galleryWay} onchange={(k) => (galleryWay = k)} test="g-choice"
         options={[
           { key: 'same', name: 'Same track', recommended: true, summary: 'Cues and beatgrid stay',
